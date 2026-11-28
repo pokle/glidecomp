@@ -151,11 +151,10 @@ test("dev login, create competition and task", async ({ page, request }) => {
     .poll(() => idFromSegment(new URL(page.url()).pathname.split("/")[2]))
     .toBe(createdCompId);
 
-  // Step 4: Create a task. "New task" is a row of the comp page's ⋯ menu
-  // (issue #863; an empty comp also has it in the Tasks section's empty
-  // state); it goes to the page that creates one (#819).
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "New task", exact: true }).click();
+  // Step 4: Create a task. "New task" is the comp page's bar's + (an empty
+  // comp also has it in the Tasks section's empty state); it goes to the
+  // page that creates one (#819).
+  await page.locator("header").getByRole("link", { name: "New task", exact: true }).click();
   await expect(page).toHaveURL(/\/task\/new$/);
   const taskForm = page.getByRole("main");
   await taskForm.getByRole("textbox", { name: "Name" }).fill("Day 1 - Ridge Run");

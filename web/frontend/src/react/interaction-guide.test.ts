@@ -160,7 +160,6 @@ Object.assign(ICON_MEANINGS, {
   QrCodeIcon: { means: "Sharing, as a QR code", labels: ["QR code", 'showQR ? "Hide QR" : "QR code"'] },
   // The bar's own button on an open competition and its tasks, not a ⋯ row.
   CloudUploadIcon: { means: "Submit your track", labels: ["Submit your track"] },
-  PlusIcon: { means: "Make a new one", labels: ["New task"] },
   CopyIcon: {
     means: "Copy between competitions",
     labels: ["Copy from another competition…", "Copy to a new competition…"],

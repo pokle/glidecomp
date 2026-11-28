@@ -75,9 +75,8 @@ async function onNewTaskPage(page: Page): Promise<void> {
 async function openFromComp(page: Page, compId: string): Promise<void> {
   await page.goto(`/comp/${compId}`);
   await onCompPage(page);
-  // "New task" is a row of the comp page's ⋯ menu (issue #863).
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "New task", exact: true }).click();
+  // "New task" is the comp page's bar's +.
+  await page.locator("header").getByRole("link", { name: "New task", exact: true }).click();
   await onNewTaskPage(page);
 }
 
@@ -185,13 +184,10 @@ test("a hidden comp's share key rides along to the new task", async ({ page }) =
   );
   const keyed = idFromSegment(new URL(page.url()).pathname.split("/")[2]);
 
-  // The ⋯ row's link, as the bar leaves it in the markup with the menu closed.
-  const link = page
-    .getByRole("navigation", { name: "Page actions" })
-    .getByRole("link", { name: "New task", exact: true });
+  // The bar's +, a link.
+  const link = page.locator("header").getByRole("link", { name: "New task", exact: true });
   await expect(link).toHaveAttribute("href", new RegExp(`${keyed}/task/new$`));
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "New task", exact: true }).click();
+  await link.click();
   await onNewTaskPage(page);
   expect(page.url()).toContain(keyed);
 

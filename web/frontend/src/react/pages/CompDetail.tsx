@@ -13,7 +13,6 @@ import {
   CopyIcon,
   EyeOffIcon,
   FileTextIcon,
-  PlusIcon,
   SettingsIcon,
 } from "lucide-react";
 import { NotFound } from "@/react/components/NotFound";
@@ -121,6 +120,14 @@ export function CompDetail() {
           trail={compCrumbs()}
           related={compPages(urlId, comp, isAdmin)}
           actions={comp ? compActions(urlId, comp, isAdmin) : []}
+          // The page lists the competition's tasks, so making a new one is
+          // the bar's +, as on every other page that lists what it adds to
+          // (owner's decision, 28 November 2026). It was a row of ⋯.
+          add={
+            comp && isAdmin
+              ? { label: "New task", to: compNewTaskPath(urlId, comp.name) }
+              : undefined
+          }
           // Submitting is the one thing a pilot comes to a live comp to DO,
           // so it is the bar's labelled button and not a row of ⋯. It goes
           // to /submit with the comp prefilled: from the comp page the task
@@ -156,7 +163,7 @@ export function CompDetail() {
 /**
  * The competition page's actions, under ⋯ (issue #863): the page is for
  * information, and every action goes in the bar. "Submit your track" is the
- * bar's own button, beside ⋯.
+ * bar's own button, beside ⋯, and "New task" is the bar's +.
  */
 function compActions(
   urlId: string,
@@ -179,17 +186,11 @@ function compActions(
   if (isAdmin) {
     actions.push(
       {
-        id: "new-task",
-        icon: PlusIcon,
-        label: "New task",
-        to: compNewTaskPath(urlId, comp.name),
-        group: true,
-      },
-      {
         id: "copy",
         icon: CopyIcon,
         label: "Copy to a new competition…",
         to: compCopyPath(urlId, comp.name),
+        group: true,
       },
       {
         id: "settings",
@@ -247,7 +248,7 @@ function CompDetailView({
   const tasksSection = (
     // break-before-page: when printing, each major section starts a fresh page.
     <Card id="tasks" className="scroll-mt-24 break-before-page">
-      {/* "New task" is in the bar's ⋯, with the page's other actions. */}
+      {/* "New task" is the bar's +. */}
       <SectionHeader title="Tasks" />
       {/* Above the list so the row badges' "see Task warnings above" holds. */}
       <ClassWarnings warnings={comp.class_coverage_warnings} tasks={comp.tasks} />
