@@ -755,6 +755,10 @@ this [More] menu if you really need it."
 - Where the task page says that a pilot's track is missing, the sentence
   carries a link to the same form.
 - Pass the bar only the actions this reader may use.
+- **A page that lists things has + beside ⋯ for a new one**: a competition
+  on Competitions, a pilot on Pilots, a task on the competition page (it was
+  a row of ⋯ until 28 November 2026, owner's decision), a key, a flight. The
+  plus is never a ⋯ row.
 - **A page whose work is adding shows its ways to add beside ⋯**, as
   buttons of the bar: the waypoints editor's Add waypoint and Add from map,
   and the route editor's New waypoint from the map (owner's decisions, 28
@@ -785,7 +789,6 @@ thing everywhere.
 | `ChartColumnIcon` | Task analysis and comp analysis, and nothing else |
 | `ShareIcon`, `QrCodeIcon` | Sharing |
 | `CloudUploadIcon` | Submit your track: the bar's button, not a ⋯ row |
-| `PlusIcon` | Make a new one |
 | `CopyIcon` | Copy between competitions |
 | `SettingsIcon` | Settings |
 | `ImportIcon` | Bring a file in |

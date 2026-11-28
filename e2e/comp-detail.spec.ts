@@ -419,6 +419,8 @@ test("the competition page's actions are in the bar's menu, and Submit your trac
   await expect(main.getByRole("link", { name: "Submit track", exact: true })).toHaveCount(0);
   await expect(page.locator("#tasks").getByRole("link", { name: "New task", exact: true })).toHaveCount(0);
 
+  // New task is the bar's +, not a row.
+  await expect(page.locator("header").getByRole("link", { name: "New task", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "More actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible();
   const labels = await page.getByRole("menu").getByRole("menuitem").allInnerTexts();
@@ -427,7 +429,6 @@ test("the competition page's actions are in the bar's menu, and Submit your trac
   // not, as the fixture has it; task-submit-link.spec.ts presses it).
   expect(labels).toEqual([
     "Download the results record (PDF)",
-    "New task",
     "Copy to a new competition…",
     "Settings",
   ]);
