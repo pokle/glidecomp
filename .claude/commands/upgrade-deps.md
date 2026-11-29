@@ -26,9 +26,11 @@ Read `docs/dependency-review-log.md`. At minimum, read the most recent two entri
   applies` and silently runs the unpatched code. Treat that warning as a
   finding: decide whether the patch is still needed on the new version and
   either port it or delete the entry and the file.
-- **wrangler, Miniflare and the vitest plugin move together.** wrangler is
-  pinned exact in every workspace because each release pins an exact Miniflare,
-  and Miniflare 5 is still a beta on npm. Before you bump, compare
+- **wrangler, Miniflare and the vitest plugin move together.** wrangler and
+  `@cloudflare/vitest-plugin` are both pinned exact in every workspace, because
+  each release of either pins an exact Miniflare, and Miniflare 5 is still a
+  beta on npm. (The plugin had a caret until 2026-11-29; a caret lets it float
+  onto a Miniflare that wrangler does not use.) Before you bump, compare
   `npm view wrangler@<new> dependencies.miniflare` with
   `npm view @cloudflare/vitest-plugin@<new> dependencies.miniflare`. Take a
   pair that agrees, so that `bun.lock` holds one Miniflare. Read the Miniflare
