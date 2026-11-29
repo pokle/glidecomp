@@ -88,11 +88,13 @@ export function CompDetail() {
   useCanonicalPath(comp && current ? compPath(compUrlId(comp, compId), comp.name) : null);
 
   // Deep links like /comp/:id#scores (the old /scores page redirects there):
-  // scroll once the sections exist.
+  // scroll once the sections exist. Keyed on the history entry as well as the
+  // hash, so pressing the Tasks row a second time scrolls again even though
+  // the hash has not changed.
   useEffect(() => {
     if (!comp || !location.hash) return;
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  }, [comp, location.hash]);
+  }, [comp, location.hash, location.key]);
 
   const isAdmin = useAdminView(!!comp?.is_admin);
   // This page is server-rendered, so anything clock-dependent has to settle
@@ -337,18 +339,13 @@ function CompDetailView({
       {/* The pages under this competition, as rows: the strip of section
           links that stuck under the old header is gone (issue #863, decision
           4), and its links are here and in the menu under the bar's title.
-          Tasks and Activity are sections of this page, below. Real links, so
+          Activity is a section of this page, below, and so is Tasks, whose
+          row scrolls down to it rather than opening a page. Real links, so
           they are in the server's HTML. Pilots is an organiser's page and
           appears once the user resolves; an open-distance competition has no
           legs to analyse. */}
       <nav aria-label="This competition" className="mt-4">
         <NavList label="This competition">
-          <NavRow to={compScoresPath(urlId, comp.name)} label="Scores" />
-          <NavRow
-            to={compWaypointsPath(urlId, comp.name)}
-            label="Waypoints"
-            value={comp.waypoint_count}
-          />
           {isAdmin ? (
             <NavRow
               to={compPilotsPath(urlId, comp.name)}
@@ -356,6 +353,15 @@ function CompDetailView({
               value={comp.pilot_count}
             />
           ) : null}
+          {/* The one row that stays on this page: it scrolls to the Tasks
+              section below (the hash effect above does the scrolling). */}
+          <NavRow to="#tasks" label="Tasks" value={comp.tasks.length} />
+          <NavRow to={compScoresPath(urlId, comp.name)} label="Scores" />
+          <NavRow
+            to={compWaypointsPath(urlId, comp.name)}
+            label="Waypoints"
+            value={comp.waypoint_count}
+          />
           {comp.scoring_format !== "open_distance" ? (
             <NavRow to={compAnalysisPath(urlId, comp.name)} label={COMP_ANALYSIS_LABEL} />
           ) : null}

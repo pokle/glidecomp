@@ -321,7 +321,15 @@ test("the competition's pages are rows on its page, a finger tall", async ({ pag
   await expect(page.getByRole("navigation", { name: "Sections" })).toHaveCount(0);
 
   const list = (await rows.getByRole("list").boundingBox())!;
-  for (const name of [/^Scores/, /^Waypoints/, /^Pilots/, /^Comp analysis/]) {
+  // In this order: who is flying, what they fly, the results, then the rest.
+  await expect(rows.getByRole("link")).toHaveText([
+    /^Pilots/,
+    /^Tasks/,
+    /^Scores/,
+    /^Waypoints/,
+    /^Comp analysis/,
+  ]);
+  for (const name of [/^Pilots/, /^Tasks/, /^Scores/, /^Waypoints/, /^Comp analysis/]) {
     const row = rows.getByRole("link", { name });
     await expect(row).toBeVisible();
     const box = (await row.boundingBox())!;
@@ -340,6 +348,17 @@ test("the competition's pages are rows on its page, a finger tall", async ({ pag
   const taskName = comp.tasks[0].name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const task = page.locator("#tasks").getByRole("link", { name: new RegExp(taskName) }).first();
   expect((await task.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  // Tasks is the one row that stays on the page: it scrolls down to the
+  // section, and does so again when pressed a second time.
+  const tasksRow = rows.getByRole("link", { name: /^Tasks/ });
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await tasksRow.click();
+    await expect(page).toHaveURL(new RegExp(`/comp/[^/]*${compId}#tasks$`));
+    await expect(page.locator("#tasks")).toBeInViewport();
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
 
   await rows.getByRole("link", { name: /^Scores/ }).click();
   await expect(page).toHaveURL(new RegExp(`/comp/[^/]*${compId}/scores`));
