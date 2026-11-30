@@ -12,11 +12,11 @@
   },
   "dependencies": {
     "@glidecomp/engine": "workspace:*",
-    "hono": "^4.13.20"
+    "hono": "^4.13.23"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260702.1",
     "typescript": "^7.0.2",
-    "wrangler": "4.166.0"
+    "wrangler": "4.169.0"
   }
 }

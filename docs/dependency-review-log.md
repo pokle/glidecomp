@@ -4,6 +4,123 @@ This log is written by the weekly upgrade routine at `.claude/commands/upgrade-d
 
 **Entries are point-in-time snapshots, and a lesson in one can be obsolete by the time you read it.** The routine is the current instruction; where the two disagree, the routine wins. One case is already known: the cycles below record hand-running `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=0 bunx playwright install chromium chromium-headless-shell` when the environment's pre-baked Chromium didn't match Playwright's pin. `bun run test:e2e` does that itself now — see `web/scripts/ensure-playwright-browsers.sh`. Don't repeat the manual step, and if you retire another recurring workaround, note it here rather than only in that cycle's Lessons, where the next session will read it as still-current advice. A second is the **wrangler cap**: the 2026-08-02 entry's advice to keep wrangler at 4.116.0 until Miniflare 5 leaves beta is retired, and its diagnosis was wrong. See "2026-11-22 — wrangler cap lifted".
 
+## 2026-11-29
+
+**`bun audit` opens and closes at 0.** Node 22.23.5 is still the newest 22.x,
+so `.node-version` stays. This is the first weekly cycle after the wrangler cap
+was lifted, and wrangler moves for the first time in a weekly PR. Every bump is
+a patch or an additive minor. No source change was needed. Two releases
+published on the morning of this run (wrangler 4.169.1 and
+`@cloudflare/vitest-plugin` 1.10.1) are held back by one release.
+
+### Security Vulnerabilities Fixed
+
+None in `bun audit`. Three bumps carry hardening that no advisory names:
+
+- **hono 4.13.23** (dist diff): `parseBody({ dot: true })` now refuses
+  `constructor.prototype.` keys as well as `__proto__.` (prototype pollution);
+  a route parameter's regex is wrapped in a group, so an alternation such as
+  `:id{a|b}` can no longer match more than intended (we use none); a mounted
+  path that cannot be decoded answers 400; `hono/client` no longer turns a
+  `//host` path into a network-path URL.
+- **better-auth 1.7.28–1.7.29**: deleting a user or revoking a session no
+  longer reports success when the delete did not happen; email OTP: a new code
+  replaces the earlier one, a resent code is not overwritten by a check in
+  flight, and no code is sent when a database hook refuses to create it. We use
+  `emailOTP`, `username`, `apiKey`, `jwt` and `mcp`.
+- **sharp 0.35.6**: three memory-leak fixes, a tighter `withExif` check and a
+  fix for ICC profile corruption (libvips 1.3.5).
+
+### Dependency Upgrades
+
+| Package | From | To | Workspaces | Notes |
+|---------|------|----|------------|-------|
+| **wrangler** | 4.166.0 | 4.169.0 | root, frontend, airscore-api, auth-api, competition-api, mcp-api, dev-router | Pinned exact. Bundles `miniflare 5.20261127.0-beta` and `workerd 1.20261127.1`. Read for this repository: `wrangler dev` now waits for the Worker to start before it reports ready (4.169.0), which helps the e2e's startup; a Worker upload now sends `database_id` for a D1 binding, to match the Workers API (Pages bundles keep `id`, no configuration change); `wrangler dispatch-namespace rename` is removed (4.167.0, unused); new `oidc_tokens` and RealtimeKit bindings (unused). Miniflare 5.20261123.0 to 5.20261127.0 changes no constructor option, so the seed is unaffected. Node floor unchanged. |
+| **@cloudflare/vitest-plugin** | ^1.9.0 | 1.10.0 (now exact) | auth-api, competition-api | Pairs with wrangler 4.169.0 on `miniflare 5.20261127.0-beta`. **Now pinned exact**: with the caret, the next `bun install` after 1.10.1 would have taken `miniflare 5.20261127.1-beta` and put a second Miniflare in the lock. Peers `vitest ^4.1.0 \|\| ^5.0.0`. 1.9.1 resolves the runner's `vitest/worker` import from the plugin, and `readD1Migrations()` throws on a missing directory. |
+| **better-auth**, **@better-auth/api-key**, **@better-auth/mcp** | 1.7.27 | 1.7.29 | frontend, auth-api | Fixes (above). **No schema change:** `@better-auth/core`'s `dist/db/get-tables.mjs` is identical (comment lines aside), and api-key's field declarations are identical. |
+| **hono** | 4.13.20 | 4.13.23 | frontend, airscore-api, auth-api, competition-api + root override | Dist diff (no changelog); the other changes are in the trie router (a null-prototype method map), SSE, JSX, basic-auth, JWT and MIME helpers. We import `hono`, `hono/cors`, `hono/body-limit`, `hono/factory` and `hono/client`. |
+| **mapbox-gl** | 3.35.2 | 3.36.0 | root, frontend | Fixes (fill layers no longer re-uploaded every frame, symbol scaling, dash arrays) and an experimental performance-statistics API. **CSP:** `WebAssembly.` (27), `new Function` (0) and `eval(` (0) across `dist/*.js`, the same as 3.35.2. |
+| **vite** | 8.3.8 | 8.4.0 | frontend (dev) + root override | Minor. **Moves to `rolldown ~1.3.2`**, so vite's nested rolldown 1.2.19 is gone from `bun.lock` (see the 2026-11-22 Lessons). `css: no-externalize by default even for SSR` touches our SSR build; `bun run build` and the SSR e2e pass. Node floor unchanged (`^20.19.0 \|\| >=22.12.0`). |
+| **dompurify** | 3.4.18 | 3.5.0 | frontend | Held last cycle because it was seven hours old; now seven days. Its changes are to SVG/MathML (custom elements removed inside them) and to nested `sanitize()` calls. `sanitizeHtml()` in `src/trusted-types.ts` uses `USE_PROFILES: { html: true }` and never nests, so neither applies. |
+| sharp | 0.35.5 | 0.35.6 | frontend (dev) + root override | Fixes (above). |
+| vitest | 5.1.1 | 5.1.2 | frontend, auth-api, competition-api | Patch. |
+| lucide-react | 1.77.0 | 1.84.0 | frontend | 55 icon names added, none removed (the `.d.ts` export lists compared). 1.84.0 was hours old, but the change is only new icons. |
+| react-router-dom | 7.18.6 | 7.18.7 | frontend | Patch. |
+| @types/react | ~19.3.0 (19.3.0) | ~19.3.3 | frontend (dev) | Same minor as `react` 19.3.1. |
+| @types/node | 25.9.9 | 25.9.12 | root (dev) | Patch. |
+| @cfworker/json-schema | 4.1.6 | 4.1.7 | mcp-api | `dereference()` no longer registers `$id`/`$anchor` inside a subschema that is not a schema position (dist diff). |
+| `anthropics/claude-code-action` | v1.0.286 | v1.0.290 | `.github/workflows/claude.yml` | Re-pinned to the peeled commit `4411a9e9…`. The other six actions are at the newest release in their major line. |
+
+### Code Changes Required
+
+None. `.claude/commands/upgrade-deps.md` now says the vitest plugin is pinned
+exact, like wrangler.
+
+### Overrides Added / Updated / Removed
+
+| Override | Action | Reason |
+|----------|--------|--------|
+| `hono` `^4.13.20` → `^4.13.23` | Updated | Aligned with the workspaces. |
+| `sharp` `^0.35.5` → `^0.35.6` | Updated | Aligned with the frontend. |
+| `vite` `^8.3.8` → `^8.4.0` | Updated | Aligned with the frontend. |
+
+### Packages Not Upgraded (intentional)
+
+| Package | Current | Latest | Reason |
+|---------|---------|--------|--------|
+| wrangler, @cloudflare/vitest-plugin | 4.169.0, 1.10.0 | 4.169.1, 1.10.1 | Both published 2026-11-29 08:20 UTC, hours before this run. 4.169.1 changes autoconfig and how local asset serving applies `.assetsignore`, which we do not need. Take the pair next cycle. |
+| **@astrojs/mdx** | 7.0.8 | 8.1.6 | Still vestigial. It wants its own PR to delete it. |
+| **three**, **@types/three** | 0.185.x | 0.187.0 | Pre-1.0 minor (two); focused PR. |
+| **katex** | 0.18.11 | 0.19.1 | Pre-1.0 minor; focused PR. |
+| kysely 0.29 | 0.28.20 | 0.29.9 | Pre-1.0 minor; `kysely-d1@0.4.0` (patched) is written against 0.28. |
+| @cloudflare/workers-types | 4.20260702.1 | 5.20261129.1 | Major. |
+| jsdom, concurrently 10, @types/node 26 | — | 31.0.1, 10.0.7, 26.6.11 | Majors. Reasons unchanged from 2026-09-27. |
+| Node | 22.23.5 | 22.23.5 | Already the newest 22.x (`nodejs.org/dist/index.json`). |
+
+### Verification
+
+All on Node 22.23.5 (the container's Node already matched `.node-version`).
+
+- `bun run typecheck:all` and `bun run --filter '@glidecomp/frontend' typecheck`:
+  clean.
+- `bun run test:all`: 1940 root/engine/airscore/dev-router/mcp-api/scripts,
+  1579 frontend, 249 auth-api (6 todo), 971 competition-api. 0 fail.
+- `bun run build`: clean (only the known `configLoader: 'native'` and
+  chunk-size warnings).
+- `bun run kill-state && bun run seed`, after the Miniflare bump: clean, from a fresh state.
+- `bun run test:e2e:ssr`: **107/107 passed** in 1.6 minutes, run first.
+- `bun run test:e2e`: **535 passed, 1 skipped, 0 failed, 0 flaky** in 20.8 minutes, exit 0, on the first run (with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=0`). No wrangler `✘ [ERROR]` lines.
+- `bun audit`: 0 before, 0 after.
+- `bun install` printed no `warn:` lines; both patches (`kysely-d1@0.4.0`,
+  `threebox-plugin@2.2.7`) still match the locked versions.
+- `bun.lock` holds one `wrangler`, one `miniflare`, one `vitest` and one
+  `vite`. One nested rolldown is left (`@astrojs/vite-plugin-astro/rolldown`
+  1.2.19), down from two.
+- Root `package.json` `dependencies`: read first (the same three legitimate
+  entries). All edits were made by hand in each workspace's `package.json`,
+  then `bun install`; `git diff package.json` (root) shows only the intended
+  bumps.
+- GitHub Actions: `git ls-remote --tags` for all seven; one re-pin.
+- Map-library bump: CSP grep done (above).
+
+### Lessons / Notes for Future Sessions
+
+- **A caret on the vitest plugin breaks the one-Miniflare rule.** wrangler was
+  pinned exact for this reason, but the plugin carried `^1.9.0`, which would
+  have floated to 1.10.1 (`miniflare 5.20261127.1-beta`) while wrangler stayed
+  on 4.169.0 (`5.20261127.0-beta`). Both are now exact, and the routine says so.
+- **Editing the `package.json` ranges by hand, then one `bun install`, is
+  quicker and safer than `bun update` per workspace** when every bump is known
+  in advance. It cannot add a stray root dependency, and this cycle it left no
+  stale nested copies in `bun.lock`.
+- **The vite rolldown copy went away on its own,** as the 2026-11-22 entry
+  predicted. The `@astrojs/vite-plugin-astro` copy remains until that plugin
+  moves to rolldown 1.3.
+- **The publish-time check held back two releases this cycle.** wrangler
+  4.169.1 and the plugin's 1.10.1 were hours old. Because the pair must agree
+  on one Miniflare, the right move was to take the previous agreeing pair
+  (4.169.0 and 1.10.0), not one of each.
+
 ## 2026-11-22 — wrangler cap lifted (focused PR)
 
 This is not a weekly cycle. It lifts the cap that held **wrangler at 4.116.0**
