@@ -4,6 +4,81 @@ One entry per run of the monthly standards routine
 ([`.claude/commands/standards-check.md`](../../.claude/commands/standards-check.md)),
 newest first. The register it works from is [`registry.json`](registry.json).
 
+## 2026-11-30: monthly run
+
+Five fingerprinted sources moved. Two were vendored schemas, now refreshed.
+The AI Catalog reversed its identifier grammar, which went to the owner as
+#920. The other two (MCP server-card discovery, llms.txt v2.1) need no
+change here. The FAI, APG and HIG searches found nothing new.
+
+| Standard | Follows | Latest | Status |
+|---|---|---|---|
+| MCP Server Card (SEP-2127) schema | v1 schema | `f2588b3239a084d4` | new (content): fixture refreshed |
+| ARD entry and manifest JSON Schema | v0.91 schema | `705aeb5e09bf42f9` | new (content): fixture refreshed |
+| AI Catalog specification | 1.0 | `0004eaf7c4e4aa2b` (v0.9 RC) | new (major for the spec, minor for us): #920 |
+| MCP Server Card discovery | SEP-2127 Final | `e9e5b9aee603cca9` | new (content): no effect here |
+| llms.txt format | llmstxt.org proposal | `163723af5ae3bc26` (v2.1) | new (minor): no change needed |
+| OAuth 2.1 (IETF draft) | 13 | 17 | behind: #780, unchanged since the last run |
+| FAI S7F | 2026 V1.0 | | research: nothing newer |
+| FAI S7A | 2025 edition | | research: nothing newer |
+| IGC flight recorder format | 2008 file format; spec 2024 + AL9 | | research: nothing newer |
+| WAI-ARIA APG | | | research: nothing newer |
+| Apple HIG | pages as read on 2026-11-21 | | research: nothing on a cited page |
+| All other entries | | | current |
+
+### Changes
+
+- **Server Card schema.** Adds the `JSONValue`/`JSONObject`/`JSONArray`
+  definitions and an optional `extensionsInfo` map on a remote. It is
+  server-level information for each extension, and it does not declare
+  support. Our card has no extensions, so `cardFor()` is unchanged. The
+  fixture was replaced with the upstream copy, byte for byte. PR'd.
+- **ARD entry schema.** Only the `identifier` pattern and description
+  changed. It now follows the AI Catalog grammar
+  `urn:air:<publisher>:<name>[:<kind>]`. Our `ard.json` still validates.
+  The fixture was refreshed. PR'd.
+- **AI Catalog: now "v0.9, a Release Candidate for v1.0".** RC
+  implementations use `"specVersion": "0.9"`. The `urn:air` grammar changed
+  from `{publisher}:{namespace}:{name}` to `{publisher}:{name}[:{kind}]`, so
+  our `urn:air:glidecomp.com:mcp:glidecomp` now reads as name `mcp`. Also new:
+  JCS input rules and rules for duplicate and unrecognised members, which our
+  file already meets. Changing a published identifier, and moving from 1.0
+  back to 0.9 while MCP's discovery doc still shows 1.0, are the owner's
+  calls. Raised as #920. The recommendation is to change the identifier and
+  keep "1.0".
+- **MCP Server Card discovery.** Adds client-side rules: `extensionsInfo` is
+  not a declaration of support, and security-relevant extension information
+  is trusted only from a same-origin card fetched over HTTPS. The "advisory"
+  wording now covers runtime fields only. Card location, headers, media types
+  and the catalog path are unchanged. No effect here.
+- **llms.txt v2.1.** Adds relative links with an optional `Base URL:` line,
+  allows H3+ subheadings in the top section and an optional summary paragraph
+  per H2 section, and drops the "Optional" section convention from the spec
+  ("sections use ordinary descriptive headings instead"). Our file uses
+  absolute links and no subheadings, so it still conforms. Its `## Optional`
+  heading is now just a heading, so it is still valid. A more descriptive
+  heading would be new wording, so it was left for the owner to rename if
+  they want (see the PR).
+- **OAuth 2.1.** Still draft 17. #780 has had no new activity since the last
+  run's comment, so nothing was added.
+- **FAI research.** Searches for S7F 2027 / 2026 V1.1, S7A 2026/2027, the
+  2026 CIVL plenary and IGC AL10 found nothing new. The AL9 amendment table
+  still leaves AL10 blank. The PDF probes could not be used (see Lessons).
+- **APG / HIG.** Nothing new for the APG. The HIG's "What's new" lists 6
+  November 2026 (product bezels, Live Activities UI kits) and 28 October
+  (macOS touch input). Neither touches a page the interaction guide cites,
+  and both predate or sit outside the 2026-11-21 reading.
+
+### Lessons
+
+- **The FAI PDFs now answer 403 to `curl` as well** (a Cloudflare challenge),
+  including the S7F 2026 and S7A 2025 files we link. A 403 is no longer
+  evidence that an edition is missing. The routine's FAI step now says so.
+- A source can move *backwards* in version: the AI Catalog went from "1.0" to
+  "0.9 RC". Read the status section of the spec, not only the number.
+- When one spec adopts another's grammar (ARD took the AI Catalog's `urn:air`
+  grammar), raise both in one issue, since one identifier sits in both files.
+
 ## 2026-10-31: monthly run
 
 Two sources moved: the AI Catalog specification text and the OAuth 2.1 draft.
