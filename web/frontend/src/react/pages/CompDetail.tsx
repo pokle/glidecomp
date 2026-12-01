@@ -8,7 +8,7 @@
  * Built on the RAC kit (src/react/rac/) like the task detail page.
  */
 import { Fragment, useEffect } from "react";
-import { useLocation, useParams } from "react-router-dom";
+import { useLocation, useNavigationType, useParams } from "react-router-dom";
 import {
   CopyIcon,
   EyeOffIcon,
@@ -34,6 +34,7 @@ import { Disclosure } from "@/react/rac/disclosure";
 import { NavList, NavRow } from "@/react/rac/nav-list";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { COMP_ANALYSIS_LABEL, compCrumbs, compPages } from "../lib/crumbs";
+import { hasSavedScroll } from "../lib/scroll-restoration";
 import { submitTrackAction } from "../comp/submit-track";
 import {
   compUrlId,
@@ -73,6 +74,7 @@ export function CompDetail() {
   // The route param may be a `${slug}-${id}` — the id is what the API needs.
   const compId = idFromSegment(compParam ?? "");
   const location = useLocation();
+  const navigationType = useNavigationType();
   // SSR seed: the server ran loadCompDetail for this URL, so render the comp in
   // the first paint and hydrate the same markup. Null on client boot / SPA nav.
   const initial = useInitialData<CompDetailLoaderData>();
@@ -90,11 +92,14 @@ export function CompDetail() {
   // Deep links like /comp/:id#scores (the old /scores page redirects there):
   // scroll once the sections exist. Keyed on the history entry as well as the
   // hash, so pressing the Tasks row a second time scrolls again even though
-  // the hash has not changed.
+  // the hash has not changed. Back or Forward to an entry the reader has
+  // already been on is the scroll restorer's (lib/scroll-restoration.ts):
+  // they return to where they were, not to the top of the section.
   useEffect(() => {
     if (!comp || !location.hash) return;
+    if (navigationType === "POP" && hasSavedScroll(location.key)) return;
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  }, [comp, location.hash, location.key]);
+  }, [comp, location.hash, location.key, navigationType]);
 
   const isAdmin = useAdminView(!!comp?.is_admin);
   // This page is server-rendered, so anything clock-dependent has to settle

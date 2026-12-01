@@ -92,6 +92,20 @@ function entryIndex(): number | null {
   return typeof state?.idx === "number" ? state.idx : null;
 }
 
+/**
+ * True when Back/Forward to this entry has an offset to restore — the
+ * reader's own position, which a page must not override with a scroll of its
+ * own. The comp page scrolls to its `#tasks` / `#scores` sections on arrival;
+ * coming BACK to such an entry (Tasks, scroll, open a task, Back) re-ran that
+ * scroll over the restored offset and the reader lost their place. A fresh
+ * load or a reload has nothing saved, so the hash still decides there.
+ */
+export function hasSavedScroll(key: string): boolean {
+  if (savedPositions.has(key)) return true;
+  const index = entryIndex();
+  return index !== null && savedByIndex.has(index);
+}
+
 /** How long a restore waits for async content to reach the target height. */
 export const RESTORE_GRACE_MS = 3000;
 /**
