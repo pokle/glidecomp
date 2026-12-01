@@ -1,364 +1,388 @@
 ---
-/** About page. Ported from react/pages/About.tsx. */
-import Base from "../layouts/Base.astro";
+/**
+ * About page, in the Letter shape (web/frontend/static/design.md): a short
+ * first-person note, then the credits as an index of what GlideComp is built
+ * on, each row the name, what it does here, and its licence.
+ */
+import Doc from "../layouts/Doc.astro";
 
-// Simple "name — description (licence)" acknowledgement sections, in display
-// order. The licence label is the one the project itself publishes; keep it in
-// step with the dependency when it is upgraded. The "UI & Styling" section has
-// nested links so it stays hand-written below.
-const sections = [
+/** A run of text with links in it: plain strings and linked phrases. */
+type Part = string | { href: string; text: string };
+
+interface Credit {
+  href: string;
+  name: string;
+  /** What it does in GlideComp, a sentence without its full stop. */
+  desc: Part[];
+  /** The licence the project itself publishes; keep it in step with the
+      dependency when it is upgraded. */
+  lic?: Part[];
+}
+
+interface Group {
+  id: string;
+  heading: string;
+  intro?: Part[];
+  items: Credit[];
+}
+
+const groups: Group[] = [
   {
-    heading: "Mapping & Geospatial",
+    id: "mapping",
+    heading: "Mapping and geospatial",
     items: [
       {
         href: "https://github.com/mapbox/mapbox-gl-js",
         name: "Mapbox GL JS",
-        desc: " — Interactive vector maps, terrain elevation and satellite imagery",
-        lic: "Mapbox Terms of Service",
+        desc: ["Interactive vector maps, terrain elevation and satellite imagery"],
+        lic: ["Mapbox Terms of Service"],
       },
       {
         href: "https://www.openstreetmap.org/copyright",
         name: "OpenStreetMap",
-        desc: " — The base map data behind the Mapbox styles, © OpenStreetMap contributors",
-        lic: "ODbL 1.0",
+        desc: ["The base map data behind the Mapbox styles, © OpenStreetMap contributors"],
+        lic: ["ODbL 1.0"],
       },
       {
         href: "https://github.com/Turfjs/turf",
         name: "Turf.js",
-        desc: " — Geospatial analysis (distance, bearing, bounding boxes)",
-        lic: "MIT",
+        desc: ["Geospatial analysis (distance, bearing, bounding boxes)"],
+        lic: ["MIT"],
       },
       {
         href: "https://github.com/jscastro76/threebox",
         name: "Threebox",
-        desc: " — Three.js integration for Mapbox GL",
-        lic: "MIT",
+        desc: ["Three.js integration for Mapbox GL"],
+        lic: ["MIT"],
       },
       {
         href: "https://github.com/darkskyapp/tz-lookup",
         name: "tz-lookup",
-        desc: " — Timezone from coordinates, so each task reads in its own local time. Its database is built from Evan Siroky's timezone-boundary-builder, itself derived from OpenStreetMap",
-        lic: "CC0 1.0",
+        desc: [
+          "Time zone from coordinates, so each task reads in its own local time. Its database is built from Evan Siroky's timezone-boundary-builder, itself derived from OpenStreetMap",
+        ],
+        lic: ["CC0 1.0"],
       },
     ],
   },
   {
-    heading: "3D & Rendering",
+    id: "rendering",
+    heading: "3D and rendering",
     items: [
-      { href: "https://github.com/mrdoob/three.js", name: "Three.js", desc: " — 3D graphics library", lic: "MIT" },
+      { href: "https://github.com/mrdoob/three.js", name: "Three.js", desc: ["3D graphics library"], lic: ["MIT"] },
+    ],
+  },
+  {
+    id: "competition-data",
+    heading: "Competition data",
+    intro: [
+      "The past competitions on this site were flown at real events, and scored and published by their organisers. GlideComp rescores the same tracks to show its working, so anyone can compare its scores with the official results.",
+    ],
+    items: [
+      {
+        href: "https://xc.highcloud.net",
+        name: "xc.highcloud.net",
+        desc: [
+          "The AirScore site that scored the Australian competitions here, and the source of their tasks, track logs and official results. Those flights remain the work of the pilots who flew them and the organisers who ran the events",
+        ],
+      },
+      {
+        href: "https://github.com/geoffwong/airscore",
+        name: "AirScore",
+        desc: [
+          "The GAP scoring software behind that site. GlideComp's scores are checked task by task against the results AirScore published",
+        ],
+        lic: ["GPL 2.0"],
+      },
+      {
+        href: "https://www.fai.org/sites/default/files/civl/documents/sporting_code_s7_f_-_xc_scoring_2026.pdf",
+        name: "FAI / CIVL Sporting Code Section 7F",
+        desc: ["The GAP cross-country scoring specification that GlideComp implements and explains"],
+      },
+    ],
+  },
+  {
+    id: "weather-data",
+    heading: "Weather data",
+    intro: [
+      "The task analysis shows the day's conditions: wind through the day, cloud cover and thermal height. These are modelled figures for a grid point near the task, not readings taken at launch, so the organiser's weather notes on each task are the local ground truth.",
+    ],
+    items: [
+      {
+        href: "https://open-meteo.com",
+        name: "Open-Meteo",
+        desc: ["Live forecasts, archived forecasts and historical weather, free and open"],
+        lic: [{ href: "https://creativecommons.org/licenses/by/4.0/", text: "CC BY 4.0" }],
+      },
+      {
+        href: "https://www.ecmwf.int",
+        name: "ECMWF",
+        desc: [
+          "The IFS forecast model, and the ERA5 reanalysis that covers older competitions, produced for the ",
+          { href: "https://climate.copernicus.eu", text: "Copernicus Climate Change Service" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "ui",
+    heading: "Interface and styling",
+    items: [
+      {
+        href: "https://react.dev",
+        name: "React",
+        desc: [
+          "The app itself, rendered with React DOM and routed with ",
+          { href: "https://reactrouter.com", text: "React Router" },
+        ],
+        lic: ["MIT"],
+      },
+      {
+        href: "https://react-spectrum.adobe.com/react-aria/",
+        name: "React Aria Components",
+        desc: [
+          "Adobe's accessible component primitives, with @internationalized/date for dates correct to their time zone",
+        ],
+        lic: ["Apache 2.0"],
+      },
+      {
+        href: "https://ui.shadcn.com",
+        name: "shadcn/ui",
+        desc: ["The design tokens and styling conventions our components are built to"],
+        lic: ["MIT"],
+      },
+      { href: "https://tabulator.info", name: "Tabulator", desc: ["The editable pilots grid"], lic: ["MIT"] },
+      { href: "https://lucide.dev", name: "Lucide", desc: ["Icon set"], lic: ["ISC"] },
+      { href: "https://sonner.emilkowal.ski", name: "Sonner", desc: ["Toast notifications"], lic: ["MIT"] },
+      {
+        href: "https://tailwindcss.com",
+        name: "Tailwind CSS",
+        desc: [
+          "Utility-first CSS framework, with clsx, tailwind-merge, class-variance-authority and tw-animate-css",
+        ],
+        lic: ["MIT"],
+      },
+      {
+        href: "https://katex.org",
+        name: "KaTeX",
+        desc: ["Fast maths typesetting for the scoring formulas"],
+        lic: ["MIT"],
+      },
+      {
+        href: "https://github.com/guilhermerodz/input-otp",
+        name: "input-otp",
+        desc: ["The one-time-code field for sign-in"],
+        lic: ["MIT"],
+      },
+      {
+        href: "https://github.com/zpao/qrcode.react",
+        name: "qrcode.react",
+        desc: ["The task and waypoint QR codes"],
+        lic: ["ISC"],
+      },
+      {
+        href: "https://github.com/fontsource/fontsource",
+        name: "Fontsource / Atkinson Hyperlegible Next",
+        desc: [
+          "Self-hosted web font designed for readability, © the Atkinson Hyperlegible Next Project Authors",
+        ],
+        lic: [{ href: "https://openfontlicense.org", text: "SIL Open Font License 1.1" }],
+      },
+    ],
+  },
+  {
+    id: "backend",
+    heading: "Backend and sign-in",
+    items: [
+      { href: "https://hono.dev", name: "Hono", desc: ["Web framework for Cloudflare Workers"], lic: ["MIT"] },
+      { href: "https://www.better-auth.com", name: "Better Auth", desc: ["Authentication library"], lic: ["MIT"] },
+      {
+        href: "https://kysely.dev",
+        name: "Kysely",
+        desc: ["Type-safe SQL query builder, with kysely-d1 for Cloudflare D1"],
+        lic: ["MIT"],
+      },
+      { href: "https://zod.dev", name: "Zod", desc: ["Schema validation for the API request bodies"], lic: ["MIT"] },
+      {
+        href: "https://sqids.org",
+        name: "Sqids",
+        desc: ["Short, non-sequential public ids for competitions and tasks"],
+        lic: ["MIT"],
+      },
+    ],
+  },
+  {
+    id: "build",
+    heading: "Build and platform",
+    items: [
+      { href: "https://vite.dev", name: "Vite", desc: ["Build tool and dev server"], lic: ["MIT"] },
+      { href: "https://astro.build", name: "Astro", desc: ["Static site builder for the content pages"], lic: ["MIT"] },
+      { href: "https://www.typescriptlang.org", name: "TypeScript", desc: ["Typed JavaScript"], lic: ["Apache 2.0"] },
+      { href: "https://bun.sh", name: "Bun", desc: ["JavaScript runtime, package manager and test runner"], lic: ["MIT"] },
+      {
+        href: "https://vitest.dev",
+        name: "Vitest",
+        desc: ["Unit test runner for the frontend and the workers"],
+        lic: ["MIT"],
+      },
+      { href: "https://playwright.dev", name: "Playwright", desc: ["End-to-end browser tests"], lic: ["Apache 2.0"] },
+      { href: "https://www.cloudflare.com", name: "Cloudflare", desc: ["Pages, Workers, D1, R2 and email hosting"] },
+    ],
+  },
+  {
+    id: "ai",
+    heading: "AI",
+    items: [
+      { href: "https://claude.ai/claude-code", name: "Claude Code", desc: ["AI coding assistant by Anthropic"] },
+    ],
+  },
+  {
+    id: "design",
+    heading: "Design resources",
+    items: [
+      {
+        href: "https://www.svgbackgrounds.com/set/free-svg-backgrounds-and-patterns/",
+        name: "SVGBackgrounds.com",
+        desc: ["Free SVG Backgrounds and Patterns, the site's SVG background patterns"],
+      },
     ],
   },
 ];
 
-// The tasks, tracks and official results that GlideComp replays for past
-// competitions, and the scoring specification it implements.
-const compData = [
+const toc = [
+  { href: "#about-me", label: "About me" },
   {
-    href: "https://xc.highcloud.net",
-    name: "xc.highcloud.net",
-    desc: " — The AirScore site that scored the Australian competitions here, and the source of their tasks, track logs and official results. Those flights remain the work of the pilots who flew them and the organisers who ran the events",
-    lic: null,
-  },
-  {
-    href: "https://github.com/geoffwong/airscore",
-    name: "AirScore",
-    desc: " — The GAP scoring software behind that site. GlideComp's scores are checked task by task against the results AirScore published",
-    lic: "GPL 2.0",
-  },
-  {
-    href: "https://www.fai.org/sites/default/files/civl/documents/sporting_code_s7_f_-_xc_scoring_2026.pdf",
-    name: "FAI / CIVL Sporting Code Section 7F",
-    desc: " — The GAP cross-country scoring specification that GlideComp implements and explains",
-    lic: null,
+    href: "#acknowledgements",
+    label: "Acknowledgements",
+    children: groups.map((g) => ({ href: `#${g.id}`, label: g.heading })),
   },
 ];
 
-const backend = [
-  { href: "https://hono.dev", name: "Hono", desc: " — Web framework for Cloudflare Workers", lic: "MIT" },
-  { href: "https://www.better-auth.com", name: "Better Auth", desc: " — Authentication library", lic: "MIT" },
-  { href: "https://kysely.dev", name: "Kysely", desc: " — Type-safe SQL query builder, with kysely-d1 for Cloudflare D1", lic: "MIT" },
-  { href: "https://zod.dev", name: "Zod", desc: " — Schema validation for the API request bodies", lic: "MIT" },
-  { href: "https://sqids.org", name: "Sqids", desc: " — Short, non-sequential public ids for competitions and tasks", lic: "MIT" },
-];
-
-const build = [
-  { href: "https://vite.dev", name: "Vite", desc: " — Build tool and dev server", lic: "MIT" },
-  { href: "https://astro.build", name: "Astro", desc: " — Static site builder for the content pages", lic: "MIT" },
-  { href: "https://www.typescriptlang.org", name: "TypeScript", desc: " — Typed JavaScript", lic: "Apache 2.0" },
-  { href: "https://bun.sh", name: "Bun", desc: " — JavaScript runtime, package manager and test runner", lic: "MIT" },
-  { href: "https://vitest.dev", name: "Vitest", desc: " — Unit test runner for the frontend and the workers", lic: "MIT" },
-  { href: "https://playwright.dev", name: "Playwright", desc: " — End-to-end browser tests", lic: "Apache 2.0" },
-  { href: "https://www.cloudflare.com", name: "Cloudflare", desc: " — Pages, Workers, D1, R2 and email hosting", lic: null },
-];
+const ext = { target: "_blank", rel: "noopener noreferrer" };
 ---
 
-<Base page="about" title="GlideComp - About">
-  <div class="min-h-screen bg-background text-foreground py-6 px-page-safe">
-    <div class="max-w-2xl mx-auto">
-      <header class="mb-10">
-        <h1 class="text-3xl font-bold flex items-center gap-3">
-          <img src="/icon.svg" alt="GlideComp logo" class="w-8 h-8" />
-          About GlideComp
-        </h1>
-      </header>
+<Doc
+  page="about"
+  title="About - GlideComp"
+  heading="About GlideComp"
+  lede="Why it exists, and what it is built on."
+  toc={toc}
+>
+  <section id="about-me" class="letter">
+    <h2>About me</h2>
+    <p class="letter-open">I want to learn from better pilots, and ultimately outcompete them!</p>
+    <p>
+      Competitions are a rare chance to fly in the same air as the best pilots in the world. After
+      the task, you can talk to them and study their flights.
+    </p>
+    <p>
+      I built GlideComp to see which line they took, how fast they flew, how well they climbed, and
+      in the end how they scored!
+    </p>
+    <p class="letter-sign">Tushar Pokle, summer 2026</p>
+  </section>
 
-      <h2 class="text-xl font-semibold mb-4">About me</h2>
-      <section class="mb-10 space-y-4">
-        <p>I want to learn from better pilots, and ultimately outcompete them!</p>
-        <p>
-          Competitions are a rare chance to fly in the same air as the best pilots in the world.
-          After the task, you can talk to them and study their flights.
-        </p>
-        <p>
-          I built GlideComp to see which line they took, how fast they flew, how well they
-          climbed, and in the end how they scored!
-        </p>
-        <p class="text-sm text-muted-foreground mt-2">— Tushar Pokle (Summer 2026)</p>
-      </section>
-
-      <h2 class="text-xl font-semibold mb-4">Acknowledgements</h2>
-      <p class="text-muted-foreground mb-6">
-        These libraries, tools, data sources and resources made GlideComp possible.
-      </p>
-
-      {
-        sections.map((group) => (
-          <section class="mb-10">
-            <h2 class="text-xl font-semibold mb-4">{group.heading}</h2>
-            <ul class="space-y-3">
-              {group.items.map((item) => (
-                <li>
-                  <a href={item.href} target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-                    {item.name}
-                  </a>
-                  <span class="text-muted-foreground">{item.desc}</span>
-                  {item.lic && <span class="text-muted-foreground"> ({item.lic})</span>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
-      }
-
-      <section class="mb-10">
-        <h2 class="text-xl font-semibold mb-4">Competition Data</h2>
-        <p class="text-muted-foreground mb-4">
-          The past competitions on this site were flown at real events, and scored and published
-          by their organisers. GlideComp rescores the same tracks to show its working, so anyone
-          can compare its scores with the official results.
-        </p>
-        <ul class="space-y-3">
-          {
-            compData.map((item) => (
+  <section id="acknowledgements">
+    <h2>Acknowledgements</h2>
+    <p>These libraries, tools, data sources and resources made GlideComp possible.</p>
+    {
+      groups.map((group) => (
+        <div class="credit-group" id={group.id}>
+          <h3>{group.heading}</h3>
+          {group.intro && (
+            <p>
+              {group.intro.map((part) =>
+                typeof part === "string" ? part : <a href={part.href} {...ext}>{part.text}</a>
+              )}
+            </p>
+          )}
+          <ul class="credits">
+            {group.items.map((item) => (
               <li>
-                <a href={item.href} target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
+                <a class="credit-name" href={item.href} {...ext}>
                   {item.name}
                 </a>
-                <span class="text-muted-foreground">{item.desc}</span>
-                {item.lic && <span class="text-muted-foreground"> ({item.lic})</span>}
+                <span class="credit-desc">
+                  {item.desc.map((part) =>
+                    typeof part === "string" ? part : <a href={part.href} {...ext}>{part.text}</a>
+                  )}
+                  {item.lic && (
+                    <span class="credit-lic">
+                      {item.lic.map((part) =>
+                        typeof part === "string" ? part : <a href={part.href} {...ext}>{part.text}</a>
+                      )}
+                    </span>
+                  )}
+                </span>
               </li>
-            ))
-          }
-        </ul>
-      </section>
+            ))}
+          </ul>
+        </div>
+      ))
+    }
+  </section>
+</Doc>
 
-      <section class="mb-10">
-        <h2 class="text-xl font-semibold mb-4">Weather Data</h2>
-        <p class="text-muted-foreground mb-4">
-          The task analysis shows the day's conditions: wind through the day, cloud cover and
-          thermal height. These are <strong class="font-medium text-foreground">modelled</strong>
-          figures for a grid point near the task, not readings taken at launch, so the organiser's
-          weather notes on each task are the local ground truth.
-        </p>
-        <ul class="space-y-3">
-          <li>
-            <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              Open-Meteo
-            </a>
-            <span class="text-muted-foreground"> — Live forecasts, archived forecasts and historical weather, free and open, under </span>
-            <a
-              href="https://creativecommons.org/licenses/by/4.0/"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="font-medium hover:underline"
-            >
-              CC BY 4.0
-            </a>
-          </li>
-          <li>
-            <a href="https://www.ecmwf.int" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              ECMWF
-            </a>
-            <span class="text-muted-foreground">
-              — The IFS forecast model, and the ERA5 reanalysis that covers older competitions,
-              produced for the
-            </span>
-            <a
-              href="https://climate.copernicus.eu"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="font-medium hover:underline"
-            >
-              Copernicus Climate Change Service
-            </a>
-          </li>
-        </ul>
-      </section>
+<style>
+  /* The letter: the note set a step larger than the credits, signed. */
+  .letter p {
+    font-size: var(--fs-lead);
+    line-height: 1.55;
+  }
+  .letter .letter-sign {
+    font-size: var(--fs-body);
+    font-weight: 600;
+    color: var(--color-ink-2);
+  }
 
-      <section class="mb-10">
-        <h2 class="text-xl font-semibold mb-4">UI &amp; Styling</h2>
-        <ul class="space-y-3">
-          <li>
-            <a href="https://react.dev" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              React
-            </a>
-            <span class="text-muted-foreground">
-              {" "}— The app itself, rendered with React DOM and routed with{" "}
-            </span>
-            <a href="https://reactrouter.com" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              React Router
-            </a>
-            <span class="text-muted-foreground"> (MIT)</span>
-          </li>
-          <li>
-            <a href="https://react-spectrum.adobe.com/react-aria/" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              React Aria Components
-            </a>
-            <span class="text-muted-foreground">
-              {" "}— Adobe's accessible component primitives, with @internationalized/date for
-              time zone–correct dates (Apache 2.0)
-            </span>
-          </li>
-          <li>
-            <a href="https://ui.shadcn.com" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              shadcn/ui
-            </a>
-            <span class="text-muted-foreground">
-              {" "}— the design tokens and styling conventions our components are
-              built to (MIT)
-            </span>
-          </li>
-          <li>
-            <a href="https://tabulator.info" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              Tabulator
-            </a>
-            <span class="text-muted-foreground"> — The editable pilots grid (MIT)</span>
-          </li>
-          <li>
-            <a href="https://lucide.dev" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              Lucide
-            </a>
-            <span class="text-muted-foreground"> — Icon set (ISC)</span>
-          </li>
-          <li>
-            <a href="https://sonner.emilkowal.ski" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              Sonner
-            </a>
-            <span class="text-muted-foreground"> — Toast notifications (MIT)</span>
-          </li>
-          <li>
-            <a href="https://tailwindcss.com" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              Tailwind CSS
-            </a>
-            <span class="text-muted-foreground">
-              {" "}— Utility-first CSS framework, with clsx, tailwind-merge, class-variance-authority
-              and tw-animate-css (MIT)
-            </span>
-          </li>
-          <li>
-            <a href="https://katex.org" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              KaTeX
-            </a>
-            <span class="text-muted-foreground"> — Fast math typesetting for the scoring formulas (MIT)</span>
-          </li>
-          <li>
-            <a href="https://github.com/guilhermerodz/input-otp" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              input-otp
-            </a>
-            <span class="text-muted-foreground"> — One-time-code field for sign-in (MIT), and </span>
-            <a href="https://github.com/zpao/qrcode.react" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              qrcode.react
-            </a>
-            <span class="text-muted-foreground"> for the task and waypoint QR codes (ISC)</span>
-          </li>
-          <li>
-            <a href="https://github.com/fontsource/fontsource" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              Fontsource / Atkinson Hyperlegible Next
-            </a>
-            <span class="text-muted-foreground">
-              {" "}— Self-hosted web font designed for readability, © the Atkinson Hyperlegible Next
-              Project Authors, under the{" "}
-            </span>
-            <a href="https://openfontlicense.org" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              SIL Open Font License 1.1
-            </a>
-          </li>
-        </ul>
-      </section>
+  .credit-group {
+    margin-top: var(--space-2xl);
+  }
+  .credit-group > * + * {
+    margin-top: var(--space-sm);
+  }
 
-      <section class="mb-10">
-        <h2 class="text-xl font-semibold mb-4">Backend &amp; Auth</h2>
-        <ul class="space-y-3">
-          {
-            backend.map((item) => (
-              <li>
-                <a href={item.href} target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-                  {item.name}
-                </a>
-                <span class="text-muted-foreground">{item.desc}</span>
-                {item.lic && <span class="text-muted-foreground"> ({item.lic})</span>}
-              </li>
-            ))
-          }
-        </ul>
-      </section>
-
-      <section class="mb-10">
-        <h2 class="text-xl font-semibold mb-4">Build &amp; Platform</h2>
-        <ul class="space-y-3">
-          {
-            build.map((item) => (
-              <li>
-                <a href={item.href} target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-                  {item.name}
-                </a>
-                <span class="text-muted-foreground">{item.desc}</span>
-                {item.lic && <span class="text-muted-foreground"> ({item.lic})</span>}
-              </li>
-            ))
-          }
-        </ul>
-      </section>
-
-      <section class="mb-10">
-        <h2 class="text-xl font-semibold mb-4">AI</h2>
-        <ul class="space-y-3">
-          <li>
-            <a href="https://claude.ai/claude-code" target="_blank" rel="noopener noreferrer" class="font-medium hover:underline">
-              Claude Code
-            </a>
-            <span class="text-muted-foreground"> — AI coding assistant by Anthropic</span>
-          </li>
-        </ul>
-      </section>
-
-      <section class="mb-10">
-        <h2 class="text-xl font-semibold mb-4">Design Resources</h2>
-        <ul class="space-y-3">
-          <li>
-            <a
-              href="https://www.svgbackgrounds.com/set/free-svg-backgrounds-and-patterns/"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="font-medium hover:underline"
-            >
-              Free SVG Backgrounds and Patterns by SVGBackgrounds.com
-            </a>
-            <span class="text-muted-foreground"> — SVG background patterns</span>
-          </li>
-        </ul>
-      </section>
-
-    </div>
-  </div>
-</Base>
+  /* The credits: an index of rows parted by hairlines, the name on the left
+     and what it does, then its licence, on the right. */
+  .credits {
+    list-style: none;
+    padding: 0;
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+  }
+  .credits li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2xs);
+    margin: 0;
+    max-width: none;
+    padding-block: var(--space-sm);
+    border-top: var(--rule-hair) solid var(--color-rule);
+  }
+  @media (min-width: 40rem) {
+    .credits li {
+      grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+      column-gap: var(--space-lg);
+    }
+  }
+  .credit-name {
+    justify-self: start;
+    font-weight: 700;
+    color: var(--color-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--color-rule);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+  }
+  .credit-name:hover {
+    color: var(--color-signal-text);
+    text-decoration-color: currentColor;
+  }
+  .credit-desc {
+    color: var(--color-ink-2);
+  }
+  .credit-lic {
+    display: block;
+    margin-top: var(--space-3xs);
+    font-size: var(--fs-small);
+  }
+</style>

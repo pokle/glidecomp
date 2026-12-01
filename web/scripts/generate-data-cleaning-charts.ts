@@ -95,8 +95,8 @@ const REAL: RealExample[] = [
     zoneLabel: 'AEDT',
     caption:
       'Bright Open 2026, task 1: mid-glide, the logger wrote a fix nearly 9,600 m BELOW ' +
-      'the flight — eight kilometres under the valley floor, a vertical speed no aircraft ' +
-      'could fly — and returned to the true altitude one second later.',
+      'the flight (eight kilometres under the valley floor, a vertical speed no aircraft ' +
+      'could fly) and returned to the true altitude one second later.',
   },
   {
     kind: 'real',
@@ -108,8 +108,8 @@ const REAL: RealExample[] = [
     utcOffsetHours: 11,
     zoneLabel: 'AEDT',
     caption:
-      'Forbes Flatlands 2025, task 1: for one fix the GPS altitude collapsed to 0 m — the ' +
-      'format’s “no altitude” value — while the pilot was cruising near 2,500 m, then ' +
+      'Forbes Flatlands 2025, task 1: for one fix the GPS altitude collapsed to 0 m (the ' +
+      'format’s “no altitude” value) while the pilot was cruising near 2,500 m, then ' +
       'recovered immediately.',
   },
 ];
@@ -156,13 +156,13 @@ const SYNTHETIC: SyntheticExample[] = [
       'Illustration (synthetic data, real cleaning engine): mid-climb, the GPS channel ' +
       'jumps ~340 m for four fixes while the barometer keeps reading a smooth climb. The ' +
       'GPS-minus-barometer difference leaps out of its rolling baseline, so the fixes are ' +
-      'repaired to the barometric altitude plus the current offset — landing back on the ' +
+      'repaired to the barometric altitude plus the current offset, landing back on the ' +
       'true line.',
   },
   {
     kind: 'synthetic',
     id: 'illustration-real-dive',
-    title: 'A genuine spiral dive — repaired: nothing',
+    title: 'A genuine spiral dive: nothing repaired',
     utcOffsetHours: 11,
     zoneLabel: 'AEDT',
     expectRepairs: false,
@@ -180,14 +180,14 @@ const SYNTHETIC: SyntheticExample[] = [
     },
     caption:
       'Illustration (synthetic data, real cleaning engine): a spiral dive sheds 720 m in ' +
-      '40 seconds — dramatic, but real, and the barometer plunges in step with the GPS. ' +
+      '40 seconds. Dramatic, but real: the barometer plunges in step with the GPS. ' +
       'The difference between the channels never moves, so nothing is flagged and nothing ' +
       'is repaired. The cleaned line is simply the raw GPS line.',
   },
   {
     kind: 'synthetic',
     id: 'illustration-sea-level',
-    title: 'A beach landing at 0 m — repaired: nothing',
+    title: 'A beach landing at 0 m: nothing repaired',
     utcOffsetHours: 11,
     zoneLabel: 'AEDT',
     expectRepairs: false,
@@ -206,7 +206,7 @@ const SYNTHETIC: SyntheticExample[] = [
     caption:
       'Illustration (synthetic data, real cleaning engine): a slow coastal glide-out to a ' +
       'beach landing at essentially 0 m. Every step is gentle and the barometer agrees ' +
-      'throughout, so the sea-level altitudes are kept exactly as logged — an altitude is ' +
+      'throughout, so the sea-level altitudes are kept exactly as logged. An altitude is ' +
       'never treated as wrong because of its value, only because the physics says it ' +
       'cannot be real.',
   },
@@ -308,8 +308,8 @@ function renderFigure(d: FigureData): string {
   const lines: string[] = [];
   const push = (s: string) => lines.push(s);
 
-  push(`<figure id="${d.id}" class="mb-8 ${FIGURE_MAX_W}">`);
-  push(`  <h3 class="text-base font-semibold mb-2">${d.title}</h3>`);
+  push(`<figure id="${d.id}" class="${FIGURE_MAX_W}">`);
+  push(`  <h3>${d.title}</h3>`);
   push(`  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${ariaLabel.replace(/"/g, '&quot;')}" class="w-full h-auto">`);
   // gridlines
   for (const t of ticks) {
@@ -356,7 +356,7 @@ function renderFigure(d: FigureData): string {
     push(`    <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-3 bg-chart-2/10 border border-border"></span>repaired fixes</span>`);
   }
   push(`  </div>`);
-  push(`  <figcaption class="mt-2 text-sm text-muted-foreground leading-relaxed">${d.caption}</figcaption>`);
+  push(`  <figcaption>${d.caption}</figcaption>`);
   push(`</figure>`);
   return lines.join('\n');
 }
@@ -389,7 +389,7 @@ function buildReal(ex: RealExample): string {
     `${ex.caption} ${range.fixCount} fix${range.fixCount === 1 ? '' : 'es'} around ` +
     `${timeLabel} repaired; the largest was ${Math.round(range.maxCorrectionMeters).toLocaleString('en-AU')} m ` +
     `from the true ~${trueAlt.toLocaleString('en-AU')} m. The barometric channel reads 0 for the whole ` +
-    `flight — this scoring-server export carries no barometer, so the vertical-speed rule made the call.`;
+    `flight: this scoring-server export carries no barometer, so the vertical-speed rule made the call.`;
 
   return renderFigure({
     id: ex.id,
@@ -449,7 +449,7 @@ function buildExample(ex: Example): string {
 
 const header = (what: string) => `---
 /**
- * GENERATED by web/scripts/generate-data-cleaning-charts.ts — do not edit.
+ * GENERATED by web/scripts/generate-data-cleaning-charts.ts: do not edit.
  * ${what}
  * Re-run the generator (against the glidecomp-archive checkout) and commit
  * to update.
@@ -469,7 +469,7 @@ writeFileSync(
 writeFileSync(
   join(outDir, 'DataCleaningChartsSynthetic.astro'),
   header(
-    'SYNTHETIC two-channel scenarios fed through the real cleanAltitudes\n * engine (labelled as illustrations on the page) — the barometer\n * cross-check, which archive exports cannot show.',
+    'SYNTHETIC two-channel scenarios fed through the real cleanAltitudes\n * engine (labelled as illustrations on the page), the barometer\n * cross-check, which archive exports cannot show.',
   ) + SYNTHETIC.map(buildExample).join('\n\n') + '\n',
 );
 console.log(`wrote DataCleaningCharts.astro + DataCleaningChartsSynthetic.astro in ${outDir}`);

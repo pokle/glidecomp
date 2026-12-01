@@ -30,7 +30,7 @@ const FIGURES = [
 /** The smallest painted label size the standard allows. */
 const MIN_PX = 11;
 /** The largest a label may be painted, at any width. The figure's cap gives
- * 17.3px; body text on this page is 14px. */
+ * 17.3px; body text on this page is 17px. */
 const MAX_PX = 18;
 
 interface FigureReport {

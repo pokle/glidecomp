@@ -1,0 +1,76 @@
+---
+/**
+ * The long-document shape every reading page shares: the scoring guides, the
+ * legal page and the assistant guide (web/frontend/static/design.md). A title
+ * block, then one reading column centred under the page bar, with the page's
+ * contents in the left margin, held in view, once the screen has a margin
+ * wide enough to hold its entries on one line (88rem), and above the article
+ * before that.
+ *
+ * The article is the `prose-doc` column in styles/site.css, which sets its
+ * type, so a page writes plain semantic HTML: sections with ids, h2/h3, p,
+ * lists, figures, tables, and `.well` for a worked example or formula.
+ * Utility classes on that markup still win, so leave them off prose.
+ */
+import Base from "./Base.astro";
+import type { PageId } from "../components/SiteHeader.astro";
+
+export interface TocItem {
+  href: string;
+  label: string;
+  children?: TocItem[];
+}
+
+interface Props {
+  /** The document's <title>. */
+  title: string;
+  description?: string;
+  page: PageId;
+  /** The page's one h1. */
+  heading: string;
+  /** One line under the heading: what the page explains. */
+  lede?: string;
+  /** The page's sections, in order; omitted for a page too short to need it. */
+  toc?: TocItem[];
+}
+
+const { title, description, page, heading, lede, toc } = Astro.props;
+---
+
+<Base page={page} title={title} description={description}>
+  <div class="doc-wrap">
+    <header class="doc-head doc-column">
+      <h1>{heading}</h1>
+      {lede && <p class="doc-lede">{lede}</p>}
+      <slot name="meta" />
+    </header>
+    <div class="doc-layout">
+      {
+        toc && toc.length > 0 && (
+          <nav class="doc-toc" aria-label="Contents">
+            <p class="doc-toc-label">Contents</p>
+            <ol>
+              {toc.map((item) => (
+                <li>
+                  <a href={item.href}>{item.label}</a>
+                  {item.children && item.children.length > 0 && (
+                    <ol>
+                      {item.children.map((child) => (
+                        <li>
+                          <a href={child.href}>{child.label}</a>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )
+      }
+      <article class="doc-column prose-doc">
+        <slot />
+      </article>
+    </div>
+  </div>
+</Base>

@@ -95,7 +95,5 @@ const href = page ? `${S7F_PDF}#page=${page}` : S7F_PDF;
   href={href}
   target="_blank"
   rel="noopener noreferrer"
-  class:list={["underline hover:text-foreground", extraClass]}
->
-  {label ?? `§${section}`}
-</a>
+  class:list={["text-link", extraClass]}
+>{label ?? `§${section}`}</a>

@@ -7,39 +7,95 @@
  * SSR comp routes and the SPA route rewrites still take precedence; this only
  * catches genuinely unrouted paths.
  *
- * Styled with Tailwind utilities (not the homepage's `.hero`/`.button` classes,
- * which are bundled only with index.astro), matching the other static pages.
+ * In the Index-First shape (web/frontend/static/design.md): the head says what
+ * happened, and the page is the places to go next, as rows.
  */
 import Base from "../layouts/Base.astro";
+
+const places = [
+  { href: "/", name: "Home", text: "What GlideComp is, and where to submit a track." },
+  { href: "/comp", name: "Competitions", text: "Every public competition, with its tasks and scores." },
+  { href: "/scoring", name: "Scoring guide", text: "How GAP and open distance are scored." },
+];
 ---
 
-<Base page="not-found" title="Page not found — GlideComp" description="This page does not exist.">
-  <div class="min-h-[60vh] bg-background text-foreground px-page-safe py-24">
-    <div class="max-w-xl mx-auto text-center">
-      <p class="text-sm font-semibold tracking-widest text-muted-foreground uppercase">404</p>
-      <h1 class="mt-2 text-4xl font-bold">Page not found</h1>
-      <p class="mt-4 text-muted-foreground">
-        This page doesn't exist, or it has moved. Check the address, or try one
-        of these links.
-      </p>
-      <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
-        <a
-          href="/"
-          class="inline-flex items-center rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity"
-        >
-          Back to home
-        </a>
-        <a
-          href="/comp"
-          class="inline-flex items-center rounded-md border border-border px-5 py-2.5 text-sm font-medium hover:bg-muted transition-colors"
-        >
-          Browse competitions
-        </a>
-      </div>
-      <p class="mt-6 text-sm text-muted-foreground">
-        Want to know how scoring works? Read
-        <a href="/scoring" class="underline hover:text-foreground">the scoring guide</a>.
-      </p>
-    </div>
+<Base page="not-found" title="Page not found - GlideComp" description="This page does not exist, or it has moved. Check the address, or go to the home page, the competitions or the scoring guide.">
+  <div class="site-wrap nf">
+    <h1>Page not found</h1>
+    <p class="nf-lede">
+      This page doesn't exist, or it has moved. Check the address, or try one of these.
+    </p>
+    <ul class="nf-rows">
+      {
+        places.map((p) => (
+          <li>
+            <a href={p.href}>
+              <span class="nf-name">{p.name}</span>
+              <span class="nf-text">{p.text}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
   </div>
 </Base>
+
+<style>
+  .nf {
+    padding-block: var(--space-2xl) var(--section-gap);
+  }
+  .nf h1 {
+    font-size: var(--fs-display);
+    font-weight: 700;
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    max-width: 12ch;
+  }
+  .nf-lede {
+    margin-top: var(--space-md);
+    max-width: 44ch;
+    font-size: var(--fs-lead);
+    line-height: 1.45;
+    color: var(--color-ink-2);
+  }
+  .nf-rows {
+    list-style: none;
+    margin: var(--space-2xl) 0 0;
+    padding: 0;
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+  }
+  .nf-rows a {
+    display: grid;
+    gap: var(--space-2xs);
+    padding-block: var(--space-lg);
+    border-top: var(--rule-hair) solid var(--color-rule);
+    color: inherit;
+    text-decoration: none;
+  }
+  @media (min-width: 60rem) {
+    .nf-rows a {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      column-gap: var(--gap-columns);
+      align-items: baseline;
+    }
+  }
+  .nf-rows a:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
+  .nf-name {
+    font-size: var(--fs-title);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+  }
+  .nf-rows a:hover .nf-name {
+    color: var(--color-signal-text);
+  }
+  .nf-text {
+    color: var(--color-ink-2);
+  }
+</style>

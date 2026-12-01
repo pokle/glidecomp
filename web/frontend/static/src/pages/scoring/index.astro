@@ -1,254 +1,253 @@
 ---
-/** Scoring formats overview page. Ported from react/pages/Scoring.tsx. */
+/**
+ * Scoring guides index, in the Index-First shape
+ * (web/frontend/static/design.md): the page is the list of guides, set as
+ * full-width rows parted by hairlines, grouped by what they explain. Ported
+ * from react/pages/Scoring.tsx.
+ */
 import Base from "../../layouts/Base.astro";
+
+interface Guide {
+  href: string;
+  name: string;
+  /** What the format or check is, in a few words. */
+  tag: string;
+  text: string;
+  /** The row's link label: what reading it gets you. */
+  action: string;
+}
+
+const formats: Guide[] = [
+  {
+    href: "/scoring/gap",
+    name: "GAP",
+    tag: "Race to goal",
+    text: "The FAI/CIVL standard, used at most hang gliding and paragliding competitions. Pilots race a set course of turnpoints to goal. A task is worth up to 1000 points, shared out for distance, time, leading and arrival according to how each pilot did against the rest of the field.",
+    action: "Read how GAP works",
+  },
+  {
+    href: "/scoring/open-distance",
+    name: "Open distance",
+    tag: "Fly as far as you can",
+    text: "Everyone launches from the same place and flies as far as they can, with no course and no goal. Your score is the straight-line distance, in metres, from the edge of the take-off cylinder to the furthest point you reached.",
+    action: "Read how open distance works",
+  },
+];
+
+const checks: Guide[] = [
+  {
+    href: "/scoring/data-cleaning",
+    name: "Track data cleaning",
+    tag: "Honest inputs, honest scores",
+    text: "GPS dropouts and signal reflections sometimes log an altitude no glider could fly. GlideComp repairs these spikes before analysis, by checking the GPS altitude against the barometer, or against what a glider can physically do when there is no barometer. The pilot's report card lists every repair. Positions, times and the original file are never changed.",
+    action: "Read how data cleaning works",
+  },
+  {
+    href: "/scoring/track-validity",
+    name: "Track validity checks",
+    tag: "Is this really your flight of this task?",
+    text: "Sometimes a pilot uploads the wrong file, such as a flight from another day or another site. GlideComp checks every tracklog against its task, and withholds one that cannot be that flight. Lesser concerns are only flagged and never change a score. The scorekeeper can overrule any verdict.",
+    action: "Read how track validity works",
+  },
+];
+
+const groups = [
+  {
+    id: "formats",
+    heading: "The two formats",
+    line: "The organiser picks one in the competition's settings.",
+    guides: formats,
+  },
+  {
+    id: "checks",
+    heading: "Before a track is scored",
+    line: "What GlideComp checks and repairs in every tracklog.",
+    guides: checks,
+  },
+];
 ---
 
-<Base page="scoring" title="GlideComp - Scoring">
-  <div class="min-h-screen bg-background text-foreground py-6 px-page-safe">
-    <div class="max-w-2xl mx-auto">
-      <header class="mb-10">
-        <h1 class="text-3xl font-bold flex items-center gap-3">
-          <img src="/icon.svg" alt="GlideComp logo" class="w-8 h-8" />
-          Scoring
-        </h1>
-        <p class="text-muted-foreground mt-1">How GlideComp scores competitions</p>
-      </header>
+<Base
+  page="scoring"
+  title="Scoring - GlideComp"
+  description="How GlideComp scores hang gliding and paragliding competitions: the GAP and open-distance formats, and the checks and repairs every tracklog gets before it is scored."
+>
+  <div class="site-wrap">
+    <header class="index-head">
+      <h1>Scoring</h1>
+      <p class="index-lede">How GlideComp scores a competition, and what it checks first.</p>
+    </header>
 
-      <section class="mb-10">
-        <div class="space-y-4 text-sm leading-relaxed">
-          <p class="text-muted-foreground">
-            Every competition is scored in one of two formats, which the organiser picks in the
-            competition's settings. The last two guides explain what GlideComp checks and
-            repairs in each tracklog before scoring it.
-          </p>
-        </div>
-      </section>
+    {
+      groups.map((group) => (
+        <section class="index-group" aria-labelledby={group.id}>
+          <div class="index-group-head">
+            <h2 id={group.id}>{group.heading}</h2>
+            <p>{group.line}</p>
+          </div>
+          <ul class="index-rows">
+            {group.guides.map((g) => (
+              <li>
+                <a class="index-row" href={g.href}>
+                  <span class="index-name">
+                    <span class="index-title">{g.name}</span>
+                    <span class="index-tag">{g.tag}</span>
+                  </span>
+                  <span class="index-body">
+                    <span class="index-text">{g.text}</span>
+                    <span class="index-action">{g.action}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
 
-      {/* GAP */}
-      <a
-        href="/scoring/gap"
-        class="block mb-6 p-5 rounded-lg border border-border bg-card hover:border-primary/60 transition-colors group"
-      >
-        <div class="flex items-center justify-between gap-3 mb-2">
-          <h2 class="flex flex-wrap items-baseline gap-x-2 text-xl font-bold">
-            GAP <span class="text-sm font-normal text-muted-foreground">race to goal</span>
-          </h2>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="shrink-0 text-muted-foreground group-hover:text-foreground transition-colors"
-          >
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </div>
-        <p class="text-sm text-muted-foreground leading-relaxed">
-          The FAI/CIVL standard, used at most hang gliding and paragliding competitions. Pilots
-          race a set course of turnpoints to goal. A task is worth up to 1000 points, shared out
-          for distance, time, leading and arrival according to how each pilot did against the
-          rest of the field.
-        </p>
-        <span class="inline-flex items-center gap-1 text-sm font-medium mt-3 text-foreground group-hover:underline">
-          Read how GAP works
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </span>
-      </a>
-
-      {/* Open Distance */}
-      <a
-        href="/scoring/open-distance"
-        class="block mb-6 p-5 rounded-lg border border-border bg-card hover:border-primary/60 transition-colors group"
-      >
-        <div class="flex items-center justify-between gap-3 mb-2">
-          <h2 class="flex flex-wrap items-baseline gap-x-2 text-xl font-bold">
-            Open distance
-            <span class="text-sm font-normal text-muted-foreground">
-              fly as far as you can
-            </span>
-          </h2>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="shrink-0 text-muted-foreground group-hover:text-foreground transition-colors"
-          >
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </div>
-        <p class="text-sm text-muted-foreground leading-relaxed">
-          Everyone launches from the same place and flies as far as they can, with no course and
-          no goal. Your score is the straight-line distance, in metres, from the edge of the
-          take-off cylinder to the furthest point you reached.
-        </p>
-        <span class="inline-flex items-center gap-1 text-sm font-medium mt-3 text-foreground group-hover:underline">
-          Read how open distance works
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </span>
-      </a>
-
-      {/* Data cleaning */}
-      <a
-        href="/scoring/data-cleaning"
-        class="block mb-6 p-5 rounded-lg border border-border bg-card hover:border-primary/60 transition-colors group"
-      >
-        <div class="flex items-center justify-between gap-3 mb-2">
-          <h2 class="flex flex-wrap items-baseline gap-x-2 text-xl font-bold">
-            Track data cleaning
-            <span class="text-sm font-normal text-muted-foreground">
-              honest inputs to honest scores
-            </span>
-          </h2>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="shrink-0 text-muted-foreground group-hover:text-foreground transition-colors"
-          >
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </div>
-        <p class="text-sm text-muted-foreground leading-relaxed">
-          GPS dropouts and signal reflections sometimes log an altitude no glider could fly.
-          GlideComp repairs these spikes before analysis, by checking the GPS altitude against the
-          barometer, or against what a glider can physically do when there is no barometer. The
-          pilot's report card lists every repair. Positions, times and the original file are
-          never changed.
-        </p>
-        <span class="inline-flex items-center gap-1 text-sm font-medium mt-3 text-foreground group-hover:underline">
-          Read how data cleaning works
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </span>
-      </a>
-
-      {/* Track validity */}
-      <a
-        href="/scoring/track-validity"
-        class="block mb-6 p-5 rounded-lg border border-border bg-card hover:border-primary/60 transition-colors group"
-      >
-        <div class="flex items-center justify-between gap-3 mb-2">
-          <h2 class="flex flex-wrap items-baseline gap-x-2 text-xl font-bold">
-            Track validity checks
-            <span class="text-sm font-normal text-muted-foreground">
-              is this really your flight of this task?
-            </span>
-          </h2>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="shrink-0 text-muted-foreground group-hover:text-foreground transition-colors"
-          >
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </div>
-        <p class="text-sm text-muted-foreground leading-relaxed">
-          Sometimes a pilot uploads the wrong file, such as a flight from another day or another
-          site. GlideComp checks every tracklog against its task, and withholds one that cannot be
-          that flight. Lesser concerns are only flagged and never change a score. The scorekeeper
-          can overrule any verdict.
-        </p>
-        <span class="inline-flex items-center gap-1 text-sm font-medium mt-3 text-foreground group-hover:underline">
-          Read how track validity works
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </span>
-      </a>
-
-      <div class="mt-10 pt-6 border-t border-border">
-        <h2 class="text-base font-semibold mb-2">When the scoring changes</h2>
-        <p class="text-sm text-muted-foreground leading-relaxed">
-          When GlideComp fixes a scoring fault or moves closer to the FAI specification, every
-          competition is rescored, so your points can change without the organiser doing
-          anything. Each change is written up with what moved, who it affects and why.
-          <a
-            href="https://github.com/pokle/glidecomp/tree/master/web/engine/scoring-changes"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="underline hover:text-foreground"
-          >
-            Read the scoring changelog on GitHub</a>.
-        </p>
-      </div>
-
-    </div>
+    <section class="index-changes" aria-labelledby="changes">
+      <h2 id="changes">When the scoring changes</h2>
+      <p>
+        When GlideComp fixes a scoring fault or moves closer to the FAI specification, every
+        competition is rescored, so your points can change without the organiser doing anything.
+        Each change is written up with what moved, who it affects and why.
+        <a
+          class="text-link"
+          href="https://github.com/pokle/glidecomp/tree/master/web/engine/scoring-changes"
+          target="_blank"
+          rel="noopener noreferrer">Read the scoring changelog on GitHub</a>.
+      </p>
+    </section>
   </div>
 </Base>
+
+<style>
+  .index-head {
+    padding-block: var(--space-2xl) var(--space-3xl);
+  }
+  .index-head h1 {
+    font-size: var(--fs-display);
+    font-weight: 700;
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+  }
+  .index-lede {
+    margin-top: var(--space-md);
+    max-width: 40ch;
+    font-size: var(--fs-lead);
+    line-height: 1.45;
+    color: var(--color-ink-2);
+  }
+
+  .index-group + .index-group {
+    margin-top: var(--space-3xl);
+  }
+  .index-group-head {
+    display: grid;
+    gap: var(--space-xs);
+    margin-bottom: var(--space-lg);
+  }
+  @media (min-width: 60rem) {
+    .index-group-head {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      column-gap: var(--gap-columns);
+      align-items: baseline;
+    }
+  }
+  .index-group-head h2 {
+    font-size: var(--fs-title);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .index-group-head p {
+    color: var(--color-ink-2);
+  }
+
+  /* Each guide is one row and one link: its name on the left, what it
+     explains on the right, parted from the next by a hairline. */
+  .index-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+  }
+  .index-row {
+    display: grid;
+    gap: var(--space-sm);
+    padding-block: var(--space-xl);
+    border-top: var(--rule-hair) solid var(--color-rule);
+    color: inherit;
+    text-decoration: none;
+  }
+  @media (min-width: 60rem) {
+    .index-row {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      column-gap: var(--gap-columns);
+    }
+  }
+  .index-row:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
+  .index-name {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+  }
+  .index-title {
+    font-size: var(--fs-section);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: var(--tracking-display);
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+  .index-tag {
+    font-size: var(--fs-lead);
+    color: var(--color-ink-2);
+  }
+  .index-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+  }
+  .index-text {
+    max-width: 62ch;
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    color: var(--color-ink-2);
+  }
+  .index-action {
+    font-weight: 600;
+    color: var(--color-signal-text);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+  }
+  .index-row:hover .index-title,
+  .index-row:hover .index-action {
+    color: var(--color-signal-text);
+  }
+  .index-row:hover .index-action {
+    text-decoration-thickness: 2px;
+  }
+
+  .index-changes {
+    margin-block: var(--space-3xl) var(--section-gap);
+    padding: var(--space-xl);
+    border-radius: var(--radius-well);
+    background: var(--color-paper-3);
+  }
+  .index-changes h2 {
+    font-size: var(--fs-title);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .index-changes p {
+    margin-top: var(--space-sm);
+    max-width: var(--site-measure);
+    font-size: 1.0625rem;
+    line-height: 1.65;
+  }
+</style>

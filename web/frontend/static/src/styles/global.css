@@ -1,10 +1,19 @@
+/* Hallmark · shape: Workbench (/), Long Document (guides, /legal, /assistant), Index-First (/scoring, 404), Letter (/about) · genre: modern-minimal · theme: brand · redesign: full
+ * paper: var(--background) #f2f2f7 · accent: var(--primary) #0071e3 · display: Atkinson Hyperlegible Next · body: Atkinson Hyperlegible Next · hero: Stage (/), Banner (the rest) · nav: kept (the page bar, SiteHeader.astro) · footer: mast · signature: the real report card, every point of a score explained
+ * axes: grey-ground/grotesk/blue · posture: Restrained · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V3 · weakest: V, the guides share one document shape by design (one system, five guides); varied the homepage instead, which leads with the product's own captures */
+/* Hallmark · copy rewritten from facts already on the pages; every changed line is listed in the PR */
+
 /*
  * Stylesheet for the static content pages. Reuses the SPA's design tokens,
- * fonts and .bg-hills utility verbatim by importing its globals.css, so the
- * static pages stay pixel-identical to the React app. Tailwind v4 scans the
- * Astro templates below for utility classes.
+ * fonts and utilities verbatim by importing its globals.css, then maps
+ * Hallmark's roles onto those tokens (tokens.css) and adds the pages' own
+ * shared shapes (site.css). The system is locked in ../../design.md. Tailwind
+ * v4 scans the Astro templates below for utility classes.
  */
 @import "../../../src/react/globals.css";
+@import "./tokens.css";
+@import "./site.css";
 
 @source "../pages/**/*.{astro,mdx}";
 @source "../layouts/**/*.astro";
@@ -16,6 +25,13 @@
  * The bar is 44 px of control and 16 px of padding, below the status bar; the
  * rest is air. On a short screen the bar scrolls away with the page.
  */
+/* No sideways scroll at any width; `clip`, not `hidden`, so the sticky page
+   bar and the contents rail keep working. */
+html,
+body {
+  overflow-x: clip;
+}
+
 html {
   scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
 }

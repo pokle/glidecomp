@@ -140,8 +140,11 @@ const ROW =
   "flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-base outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground";
 const HEAD = "px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground";
 const RULE = "-mx-1 my-1 h-px bg-border";
-/** The bar is as wide as the widest thing under it. */
-const WIDTH = isHome ? "max-w-6xl" : "max-w-3xl";
+/** The bar is as wide as the widest thing under it: the full column on the
+    pages laid out across it (the home page, the scoring index, the 404), the
+    reading column on a document (design.md). */
+const WIDE: PageId[] = ["home", "scoring", "not-found"];
+const WIDTH = WIDE.includes(page) ? "max-w-6xl" : "max-w-3xl";
 ---
 
 <!-- `pt-safe` holds the controls below the status bar and `px-gutter-safe`

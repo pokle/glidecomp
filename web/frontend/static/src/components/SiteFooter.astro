@@ -1,32 +1,43 @@
 ---
 /**
  * The canonical footer for every static page, rendered full-width by
- * Base.astro after the page content: brand blurb + link columns on the
- * soft-gray section surface, with a hairline top border (Inscribe-style).
- * It is page content at the foot of the page, never fixed to the screen.
+ * Base.astro after the page content: a mast (the wordmark large, with one
+ * line on what GlideComp is) over the link columns, on the tinted section
+ * surface, with a hairline top border. It is page content at the foot of the
+ * page, never fixed to the screen. See web/frontend/static/design.md.
  */
 const year = new Date().getFullYear();
 
 /** A footer link: a 44 px row for a finger (the app's footer, Shell.tsx). */
 const link =
   "inline-flex min-h-11 min-w-11 items-center text-muted-foreground transition-colors hover:text-link";
+/** A column's name: the body face, a step smaller, sentence case. */
+const groupHead = "mb-1 text-sm font-semibold text-foreground";
 ---
 
 <!-- `pb-safe` on the surface (so its fill still reaches the bottom edge) and
      the gutter grown past a landscape notch — issue #642. -->
 <footer class="border-t bg-secondary pb-safe">
-  <div class="mx-auto w-full max-w-6xl px-gutter-safe py-14">
-    <div class="flex flex-wrap justify-between gap-x-10 gap-y-10">
-      <div class="max-w-xs">
-        <a href="/" class="inline-flex min-h-11 items-center font-brand text-lg font-semibold tracking-tight">GlideComp</a>
-        <p class="mt-1 text-sm leading-relaxed text-muted-foreground">
-          Scoring and flight analysis for hang gliding and paragliding
-          competitions — every point explained, every track compared.
+  <div class="site-wrap pt-16 pb-10">
+    <div class="grid grid-cols-1 gap-x-8 gap-y-12 lg:grid-cols-12">
+      <div class="lg:col-span-5">
+        <a
+          href="/"
+          class="inline-flex min-h-11 items-center font-brand text-4xl font-bold tracking-tight sm:text-5xl"
+        >
+          GlideComp
+        </a>
+        <p class="mt-3 max-w-sm text-base leading-relaxed text-muted-foreground">
+          Scoring and flight analysis for hang gliding and paragliding competitions: every point
+          explained, every track compared.
         </p>
       </div>
-      <nav aria-label="Footer" class="flex flex-wrap gap-x-14 gap-y-8">
+      <nav
+        aria-label="Footer"
+        class="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:col-span-7"
+      >
         <div>
-          <h4 class="mb-1 text-sm font-semibold">Product</h4>
+          <h2 class={groupHead}>Product</h2>
           <ul class="text-sm">
             <li><a href="/comp" class={link}>Competitions</a></li>
             <li><a href="/scoring" class={link}>Scoring guide</a></li>
@@ -37,10 +48,10 @@ const link =
           </ul>
         </div>
         <div>
-          <h4 class="mb-1 text-sm font-semibold">Resources</h4>
+          <h2 class={groupHead}>Resources</h2>
           <ul class="text-sm">
             <li><a href="/about" class={link}>About</a></li>
-            <li><a href="/assistant" class={link}>Use GlideComp from your AI assistant</a></li>
+            <li><a href="/assistant" class={link}>Your AI assistant</a></li>
             <li>
               <a
                 href="https://github.com/pokle/glidecomp"
@@ -64,15 +75,15 @@ const link =
           </ul>
         </div>
         <div>
-          <h4 class="mb-1 text-sm font-semibold">Legal</h4>
+          <h2 class={groupHead}>Legal</h2>
           <ul class="text-sm">
             <li><a href="/legal" class={link}>Privacy &amp; Terms</a></li>
           </ul>
         </div>
       </nav>
     </div>
-    <div class="mt-12 border-t pt-6 text-center text-sm text-muted-foreground">
-      © {year} GlideComp · Made for club comps
-    </div>
+    <p class="mt-14 border-t pt-6 text-sm text-muted-foreground">
+      © {year} GlideComp. Made for club comps.
+    </p>
   </div>
 </footer>

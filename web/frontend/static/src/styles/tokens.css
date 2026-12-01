@@ -1,0 +1,103 @@
+/*
+ * Hallmark roles for the static content pages, mapped onto the SPA's brand
+ * tokens in src/react/globals.css (the grouped grey ground, the blue that
+ * holds a white label, Atkinson Hyperlegible Next). The brand is kept: every
+ * colour below is a reference to a token the app already declares, so dark
+ * mode follows the app's `.dark` block with no second palette to drift.
+ *
+ * Named apart from Tailwind's own namespaces on purpose. globals.css maps
+ * `--color-muted`, `--color-accent`, `--text-*`, `--ease-*` and
+ * `--container-*` onto utilities the page bar uses, so these roles take
+ * `--color-*` names Tailwind does not own and `--fs-*`, `--motion-*` and
+ * `--site-*` for the rest. See web/frontend/static/design.md.
+ */
+:root {
+  /* Colour: paper, ink, the rules between, one accent. */
+  --color-paper: var(--background);
+  --color-paper-2: var(--card);
+  --color-paper-3: var(--secondary);
+  --color-ink: var(--foreground);
+  --color-ink-2: var(--muted-foreground);
+  --color-rule: var(--border);
+  --color-signal: var(--primary);
+  --color-accent-ink: var(--primary-foreground);
+  --color-signal-text: var(--link);
+  --color-focus: var(--ring);
+  /* The analysis charts were captured on white, so they keep a white plate in
+     both themes rather than sit on a ground they were never drawn for. */
+  --color-plate: #ffffff;
+  --color-plate-ink: #1d1d1f;
+
+  /* Type: one family does both jobs, as it does in the app. */
+  --font-display: var(--font-app);
+  --font-body: var(--font-app);
+  --font-code: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
+    "Liberation Mono", monospace;
+  --fs-display: clamp(2.75rem, 5vw + 1rem, 5.25rem);
+  --fs-display-s: clamp(2.25rem, 3.4vw + 0.75rem, 3.75rem);
+  --fs-section: clamp(2rem, 2.5vw + 1rem, 3.25rem);
+  --fs-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.625rem);
+  --fs-lead: clamp(1.125rem, 0.35vw + 1rem, 1.375rem);
+  --fs-body: 1rem;
+  --fs-prose: 1.0625rem;
+  --fs-small: 0.875rem;
+  --tracking-display: -0.03em;
+
+  /* Space: the 4px scale. */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* The canvas. The content column matches the app's wide page bar
+     (max-w-6xl, 1152px), so the bar's edges and the page's line up. */
+  --site-max: 1152px;
+  --site-gutter: 40px;
+  /* Atkinson's "0" is narrow, so 58ch is about 75 characters of prose. */
+  --site-measure: 58ch;
+  --gap-columns: 32px;
+  --section-gap-s: 112px;
+  --section-gap: 144px;
+  --section-gap-l: 176px;
+
+  /* Shape. A border or a shadow, never both. */
+  --radius-card: 20px;
+  --radius-well: 14px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+
+  /* Motion. */
+  --motion-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  /* Layers. The page bar sits at z-40 (SiteHeader.astro). */
+  --z-raised: 10;
+}
+
+@media (max-width: 60rem) {
+  :root {
+    --site-gutter: 24px;
+    --section-gap-s: 80px;
+    --section-gap: 96px;
+    --section-gap-l: 120px;
+  }
+}
+
+@media (max-width: 40rem) {
+  :root {
+    --site-gutter: 16px;
+    --section-gap-s: 56px;
+    --section-gap: 72px;
+    --section-gap-l: 88px;
+    --gap-columns: 16px;
+  }
+}
