@@ -433,6 +433,10 @@ export function MasterDetail({
   }
   // `after` only means something beside a PINNED pane.
   const split = after != null && !navigation;
+  // A docked detail that has left for its window leaves an empty place: not
+  // a second region of the same name, and not a stop for Tab.
+  const away =
+    floating?.internal.dock && floating.internal.active && !floating.docked && floating.mode !== "full";
 
   const pair = (
     <>
@@ -454,7 +458,12 @@ export function MasterDetail({
                 // prints whole, both halves, whichever one is on screen.
                 !showingDetail && "hidden @5xl:block print:block"
               )
-            : floating
+            : floating?.internal.dock
+              ? // PROTOTYPE: stacked, the detail starts here, in the page,
+                // and leaves for its window once scrolled past (see
+                // FloatingWindow.tsx, `dock`). Not sticky: it scrolls away.
+                "mb-4 @5xl:sticky @5xl:z-10 @5xl:mb-0"
+              : floating
               ? // Stacked, the detail is in its window, not here. Hidden by
                 // the container query rather than by what was measured, so
                 // a phone never paints the pane and then takes it away.
@@ -511,6 +520,8 @@ export function MasterDetail({
           aria-labelledby={detailHeadingId}
           aria-label={detailAriaLabel}
           tabIndex={0}
+          aria-hidden={away || undefined}
+          inert={away || undefined}
           className={cn(
             "rounded-lg border bg-card outline-none",
             paneWidthClassName,
@@ -526,7 +537,23 @@ export function MasterDetail({
             paneClassName
           )}
         >
-          {floating ? <FloatSlot float={floating} kind="flow" /> : detail}
+          {floating ? (
+            <FloatSlot
+              float={floating}
+              kind="flow"
+              className={
+                floating.internal.dock
+                  ? // A box, so its place can be watched, holding the
+                    // detail's height before it arrives (the server sends
+                    // it empty) and while it is away, when it is drawn as
+                    // an empty place.
+                    "block min-h-[15.875rem] rounded-lg sm:min-h-[19.875rem] @5xl:min-h-0 data-away:border data-away:border-dashed data-away:bg-muted/40"
+                  : undefined
+              }
+            />
+          ) : (
+            detail
+          )}
         </div>
       </div>
       <SplitHandle

@@ -99,8 +99,12 @@ type SlotKind = "flow" | "full";
  */
 export interface FloatingDetail {
   /** null while the detail is in the page's flow: side by side, on the
-   * server, and until the layout has been measured. */
+   * server, until the layout has been measured, and while DOCKED. */
   mode: FloatMode | null;
+  /** Stacked, and in its place in the page because the reader has not
+   * scrolled past it yet (`dock`, below). The detail is a picture there, as
+   * on the small window: a finger on it scrolls the page. */
+  docked: boolean;
   /** Bring a tucked window back. The reader asked to see something in it,
    * by pressing `pressed`: the window returns clear of it. With `"large"` it
    * also comes back large, or grows from small: for a question only a live
@@ -111,6 +115,9 @@ export interface FloatingDetail {
     state: FloatState;
     active: boolean;
     typing: boolean;
+    /** The caller asked for `dock`. */
+    dock: boolean;
+    docked: boolean;
     host: HTMLDivElement | null;
     slots: Record<SlotKind, HTMLElement | null>;
     slotRef: Record<SlotKind, (el: HTMLElement | null) => void>;
@@ -118,16 +125,43 @@ export interface FloatingDetail {
     update: (next: FloatState) => void;
     /** Set by the window: called before a change it should animate. */
     beforeChange: { current: (() => void) | null };
+    /** Set by the window: called before the detail leaves its place in the
+     * page for the window, or comes back to it. */
+    beforeDock: { current: (() => void) | null };
   };
 }
+
+/**
+ * PROTOTYPE (not yet the owner's decision; docs/interaction-guide.md 2.8
+ * still says the window starts small). With `dock`, a stacked detail starts
+ * in its place in the page, full width, like any figure. Once the reader has
+ * scrolled more than half of it under the page bar it leaves for the window,
+ * as a video does in picture-in-picture, and when they scroll back to its
+ * place it returns there. Its place keeps its height while it is away, so
+ * the page under the reader's finger never moves.
+ */
+export interface FloatingDetailOptions {
+  dock?: boolean;
+}
+
+/** The page bar, for where "under the bar" begins (3.75rem and a little). */
+const DOCK_BAR_PX = 64;
+/** Less than this much of its place on screen, scrolled past: it floats. */
+const DOCK_RATIO = 0.5;
 
 /**
  * `storageKey` is the one MasterDetail remembers this pane's fold under, so a
  * reader who had hidden the pinned pane meets the window already tucked.
  */
-export function useFloatingDetail(storageKey: string): FloatingDetail {
+export function useFloatingDetail(
+  storageKey: string,
+  { dock = false }: FloatingDetailOptions = {}
+): FloatingDetail {
   const [state, setState] = useState<FloatState>(DEFAULT_FLOAT);
   const [active, setActive] = useState(false);
+  // In its place until shown otherwise: the server renders it there.
+  const [dockedState, setDocked] = useState(dock);
+  const dockedStateRef = useRef(dock);
   const [typing, setTyping] = useState(false);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [slots, setSlots] = useState<Record<SlotKind, HTMLElement | null>>({
@@ -173,7 +207,13 @@ export function useFloatingDetail(storageKey: string): FloatingDetail {
   const stateRef = useRef(state);
   stateRef.current = state;
   const beforeChange = useRef<(() => void) | null>(null);
+  const beforeDock = useRef<(() => void) | null>(null);
+  const docked = dock && active && dockedState && !slots.full;
+  const dockedRef = useRef(docked);
+  dockedRef.current = docked;
   const reveal = useCallback((pressed?: Element | null, size?: "large") => {
+    // In its place in the page, it is on screen already.
+    if (dockedRef.current) return;
     const s = stateRef.current;
     if (!s.tucked && (!size || s.size === size)) return;
     // Back as the small window, on the half of the screen the reader is not
@@ -190,7 +230,50 @@ export function useFloatingDetail(storageKey: string): FloatingDetail {
     update({ ...s, tucked: false, size: size ?? "small", edge });
   }, [update]);
 
-  const floating = active && !slots.full;
+  // Docked or not, from where its place in the page is. Observed on the
+  // place, which keeps its height while the detail is away, so leaving
+  // cannot move what is observed and the two cannot chase each other.
+  useEffect(() => {
+    const place = slots.flow;
+    if (!dock || !active || slots.full || !place) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const e = entries[entries.length - 1];
+        if (!e) return;
+        const top = e.rootBounds?.top ?? DOCK_BAR_PX;
+        const past = e.boundingClientRect.top < top;
+        const next = !(past && e.intersectionRatio < DOCK_RATIO);
+        if (dockedStateRef.current === next) return;
+        dockedStateRef.current = next;
+        if (!next && host) {
+          // Away: the place keeps the detail's height, and shows that it
+          // is a place.
+          place.style.minHeight = `${place.offsetHeight}px`;
+          place.dataset.away = "";
+        } else {
+          place.style.minHeight = "";
+          delete place.dataset.away;
+        }
+        beforeDock.current?.();
+        setDocked(next);
+      },
+      {
+        rootMargin: `-${DOCK_BAR_PX}px 0px 0px 0px`,
+        threshold: [0, 0.1, 0.25, DOCK_RATIO, 0.75, 1],
+      }
+    );
+    io.observe(place);
+    return () => {
+      io.disconnect();
+      place.style.minHeight = "";
+      delete place.dataset.away;
+      dockedStateRef.current = true;
+      setDocked(true);
+    };
+  }, [dock, active, slots.flow, slots.full, host]);
+
+  const floating = active && !slots.full && !docked;
 
   // Out of the keyboard's way. Only where a keyboard takes screen: with a
   // mouse and real keys, a map that left whenever a field was focused would
@@ -222,7 +305,7 @@ export function useFloatingDetail(storageKey: string): FloatingDetail {
 
   const mode: FloatMode | null = slots.full
     ? "full"
-    : !active
+    : !active || docked
       ? null
       : state.tucked || typing
         ? "tucked"
@@ -231,10 +314,24 @@ export function useFloatingDetail(storageKey: string): FloatingDetail {
   return useMemo(
     () => ({
       mode,
+      docked,
       reveal,
-      internal: { state, active, typing, host, slots, slotRef, setActive, update, beforeChange },
+      internal: {
+        state,
+        active,
+        typing,
+        dock,
+        docked,
+        host,
+        slots,
+        slotRef,
+        setActive,
+        update,
+        beforeChange,
+        beforeDock,
+      },
     }),
-    [mode, reveal, state, active, typing, host, slots, slotRef, update]
+    [mode, docked, reveal, state, active, typing, dock, host, slots, slotRef, update]
   );
 }
 
@@ -406,10 +503,11 @@ export function FloatingContent({
    */
   children: ReactNode | ((mode: FloatMode | null) => ReactNode);
 }) {
-  const { state, active, typing, update, beforeChange, host: el, slots } = float.internal;
-  const { mode } = float;
+  const { state, active, typing, update, beforeChange, beforeDock, host: el, slots } =
+    float.internal;
+  const { mode, docked } = float;
   const full = mode === "full";
-  const floating = active && !full;
+  const floating = active && !full && !docked;
   const hidden = mode === "tucked";
   const edgeClass = tallBar ? EDGE_TALL_BAR : EDGE;
 
@@ -460,6 +558,17 @@ export function FloatingContent({
     };
   }, [beforeChange, captureFlip]);
 
+  // Between its place in the page and the window, it is seen to go: from
+  // wherever it is drawn now.
+  useEffect(() => {
+    beforeDock.current = () => {
+      if (el?.isConnected) flipFrom.current = el.getBoundingClientRect();
+    };
+    return () => {
+      beforeDock.current = null;
+    };
+  }, [beforeDock, el]);
+
   /** A change the reader made by a control: animate it, and follow it. */
   const act = useCallback(
     (next: FloatState, focus: "window" | "tab" | null = "window") => {
@@ -497,7 +606,12 @@ export function FloatingContent({
       // Nowhere to show it yet (the page is still loading its slot).
       el.remove();
     }
-    const animate = want === "window" && placed.current === "window";
+    const animate =
+      (want === "window" && placed.current === "window") ||
+      // Into the window from its place in the page, or back.
+      (want !== placed.current &&
+        (want === "window" || want === "flow") &&
+        (placed.current === "window" || placed.current === "flow"));
     placed.current = want;
 
     el.className =

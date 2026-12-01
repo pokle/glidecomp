@@ -268,7 +268,9 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // On a phone the map is a floating window (see FloatingWindow.tsx). Held
   // here because the page lays the map out for it, and brings it back when
   // the reader picks a step it had been put away for.
-  const float = useFloatingDetail("score-map");
+  // PROTOTYPE (`dock`): it starts in the page, full width, and floats only
+  // once the reader has scrolled past it.
+  const float = useFloatingDetail("score-map", { dock: true });
   // Whether the map is on the whole flight, or the reader has moved it, or
   // a step has flown it to a point. Off it, a button puts it back.
   const [mapFramed, setMapFramed] = useState(true);
@@ -637,18 +639,23 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     <>
       <div
         ref={mapRef}
+        // Docked in the page on a phone, the map is a picture (PROTOTYPE): a
+        // finger on it scrolls the page. Its slider below stays live.
+        inert={float.docked}
         className={cn(
           mode == null
             ? "relative h-56 overflow-hidden rounded-lg border sm:h-72 @5xl:h-[calc(100vh-8rem)]"
             : // The window, or the page, is the frame: the map fills it.
               "relative min-h-0 flex-1 overflow-hidden",
-          floatMapClass(mode)
+          // Docked, it is a picture, as the small window is: its controls
+          // would not answer.
+          floatMapClass(float.docked ? "small" : mode)
         )}
       >
         {mode == null && !mapInView ? mapFallback : map}
         {/* Off the flight: one press puts the whole of it back in view. Not
             on the small window, whose map takes no touch. */}
-        {mapFramed || mode === "small" || mode === "tucked" ? null : (
+        {mapFramed || float.docked || mode === "small" || mode === "tucked" ? null : (
           <button
             type="button"
             title="Show the whole flight"
