@@ -532,6 +532,13 @@ test("on a phone the map starts in the page and floats once scrolled past; Add f
   await expect(map).toHaveAttribute("data-corner", "top-centre");
   // Small, it is a picture, which takes no input: no place search on it.
   await expect(map.getByRole("combobox", { name: "Search for a place" })).toHaveCount(0);
+  // The rest is read with the window at the foot, carried there by the
+  // keyboard. At the top, the page's scroll padding is the window, and
+  // Playwright's clicks (the bar's ⋯ included) would scroll the page to
+  // clear it, and the map back into its place. A finger does not.
+  await page.getByRole("button", { name: "Move or hide map" }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(map).toHaveAttribute("data-corner", "bottom-centre");
 
   // Add from map: the next tap places a point, so the map must take a tap.
   await barAction(page, "Add from map");
