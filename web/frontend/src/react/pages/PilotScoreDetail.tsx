@@ -639,23 +639,20 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     <>
       <div
         ref={mapRef}
-        // Docked in the page on a phone, the map is a picture (PROTOTYPE): a
-        // finger on it scrolls the page. Its slider below stays live.
-        inert={float.docked}
         className={cn(
           mode == null
             ? "relative h-56 overflow-hidden rounded-lg border sm:h-72 @5xl:h-[calc(100vh-8rem)]"
             : // The window, or the page, is the frame: the map fills it.
               "relative min-h-0 flex-1 overflow-hidden",
-          // Docked, it is a picture, as the small window is: its controls
-          // would not answer.
-          floatMapClass(float.docked ? "small" : mode)
+          // In the page on a phone it is the large window's size, so it
+          // keeps the large window's controls: the full set does not fit.
+          floatMapClass(float.docked ? "large" : mode)
         )}
       >
         {mode == null && !mapInView ? mapFallback : map}
         {/* Off the flight: one press puts the whole of it back in view. Not
             on the small window, whose map takes no touch. */}
-        {mapFramed || float.docked || mode === "small" || mode === "tucked" ? null : (
+        {mapFramed || mode === "small" || mode === "tucked" ? null : (
           <button
             type="button"
             title="Show the whole flight"

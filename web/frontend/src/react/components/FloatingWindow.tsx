@@ -102,8 +102,8 @@ export interface FloatingDetail {
    * server, until the layout has been measured, and while DOCKED. */
   mode: FloatMode | null;
   /** Stacked, and in its place in the page because the reader has not
-   * scrolled past it yet (`dock`, below). The detail is a picture there, as
-   * on the small window: a finger on it scrolls the page. */
+   * scrolled past it yet (`dock`, below). The detail is live there, as in
+   * the column side by side. */
   docked: boolean;
   /** Bring a tucked window back. The reader asked to see something in it,
    * by pressing `pressed`: the window returns clear of it. With `"large"` it
@@ -144,6 +144,11 @@ export interface FloatingDetailOptions {
   dock?: boolean;
 }
 
+/** Where a docked detail's window first appears: at the top, in the middle,
+ * near where its place in the page scrolled off. A reader who has moved it
+ * since meets it where they left it. */
+const DOCK_FLOAT: FloatState = { ...DEFAULT_FLOAT, edge: "top" };
+
 /** The page bar, for where "under the bar" begins (3.75rem and a little). */
 const DOCK_BAR_PX = 64;
 /** Less than this much of its place on screen, scrolled past: it floats. */
@@ -157,7 +162,8 @@ export function useFloatingDetail(
   storageKey: string,
   { dock = false }: FloatingDetailOptions = {}
 ): FloatingDetail {
-  const [state, setState] = useState<FloatState>(DEFAULT_FLOAT);
+  const initial = dock ? DOCK_FLOAT : DEFAULT_FLOAT;
+  const [state, setState] = useState<FloatState>(initial);
   const [active, setActive] = useState(false);
   // In its place until shown otherwise: the server renders it there.
   const [dockedState, setDocked] = useState(dock);
@@ -192,8 +198,10 @@ export function useFloatingDetail(
     const stored = readStoredFloat(storageKey);
     if (stored) setState(stored);
     else if (readStoredCollapsed(storageKey)) {
-      setState({ ...DEFAULT_FLOAT, tucked: true });
+      setState({ ...initial, tucked: true });
     }
+    // `initial` follows `dock`, which a page does not change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
 
   const update = useCallback(

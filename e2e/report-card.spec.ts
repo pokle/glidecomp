@@ -252,7 +252,7 @@ test.describe("the pilot report card", () => {
     // In the page, the width of the page.
     const inPage = (await map.boundingBox())!;
     expect(inPage.width).toBeGreaterThan(340);
-    // Its slider is live there; the map is a picture.
+    // Its slider is live there, and so is the map.
     await expect(page.getByRole("slider", { name: "Flight time" })).toBeVisible({
       timeout: 30_000,
     });
@@ -267,10 +267,30 @@ test.describe("the pilot report card", () => {
       });
     await expect.poll(mark, { timeout: 30_000 }).not.toBeNull();
     const before = await mark();
+
+    // A drag on the map in the page moves the map, not the page.
+    // Retried: a drag during the map's opening fit to the flight is undone
+    // by the fit.
+    const box = (await map.boundingBox())!;
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 3 };
+    const refit = page.getByRole("button", { name: "Show the whole flight" });
+    await expect(async () => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x - 120, from.y + 60, { steps: 8 });
+      await page.mouse.up();
+      await expect(refit).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await refit.click();
+    await expect(refit).toBeHidden();
+
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
 
     await scrollPastMap(page);
     await expect(win(page)).toHaveAttribute("data-floating", "small");
+    // At the top, in the middle: near where its place scrolled off.
+    await expect(win(page)).toHaveAttribute("data-corner", "top-centre");
     // Its place keeps its height: nothing under the reader's finger moves.
     expect(await page.evaluate(() => window.scrollY)).toBe(PAST_MAP_Y);
     expect(
@@ -297,14 +317,15 @@ test.describe("the pilot report card", () => {
     await expect(map).toBeVisible({ timeout: 30_000 });
     await scrollPastMap(page);
     await expect(map).toHaveAttribute("data-floating", "small");
-    // At the foot, where it covers none of the page's opening lines, and in
-    // the middle, where neither thumb scrolls.
-    await expect(map).toHaveAttribute("data-corner", "bottom-centre");
+    // At the top, near where its place in the page scrolled off, and in the
+    // middle, where neither thumb scrolls.
+    await expect(map).toHaveAttribute("data-corner", "top-centre");
 
     // Small, it is a map in a corner: it does not take the screen.
     const small = await settled(page);
     expect(small.width, "a corner, not a band").toBeLessThan(200);
-    expect(small.y, "below the page's first screenful of text").toBeGreaterThan(500);
+    expect(small.y, "under the page bar").toBeGreaterThanOrEqual(60);
+    expect(small.y).toBeLessThan(100);
     expect(
       Math.abs(small.x + small.width / 2 - 195),
       "in the middle of the screen"
@@ -344,11 +365,10 @@ test.describe("the pilot report card", () => {
 
     // Nothing here needs a drag (guide 2.9): the grabber is a button too.
     await page.getByRole("button", { name: "Move or hide map" }).click();
-    await page.getByRole("menuitem", { name: "Move to the top" }).click();
-    await expect(map).toHaveAttribute("data-corner", "top-centre");
-    const high = await settled(page);
-    expect(high.y, "under the page bar").toBeGreaterThanOrEqual(60);
-    expect(high.y).toBeLessThan(100);
+    await page.getByRole("menuitem", { name: "Move to the bottom" }).click();
+    await expect(map).toHaveAttribute("data-corner", "bottom-centre");
+    const low = await settled(page);
+    expect(780 - (low.y + low.height), "against the foot").toBeLessThan(30);
 
     await page.getByRole("button", { name: "Move or hide map" }).click();
     await page.getByRole("menuitem", { name: "Hide" }).click();
@@ -383,7 +403,7 @@ test.describe("the pilot report card", () => {
     await expect(page.getByRole("region", { name: "Track map" })).toBeVisible({ timeout: 30_000 });
     await scrollPastMap(page);
     const map = win(page);
-    await expect(map).toHaveAttribute("data-corner", "bottom-centre");
+    await expect(map).toHaveAttribute("data-corner", "top-centre");
 
     // Small, the whole face carries it, not only the grabber: it is a
     // picture, and no touch on it is the map's.
