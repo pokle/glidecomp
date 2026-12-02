@@ -210,12 +210,14 @@ test.describe("the pilot report card", () => {
   });
 
   /**
-   * On a phone the map is a floating window (owner's decision, 28 November
-   * 2026; docs/interaction-guide.md 2.8, `components/FloatingWindow.tsx`).
+   * On a phone the map is a floating window (owner's decisions, 28 November
+   * and 2 December 2026; docs/interaction-guide.md 2.8,
+   * `components/FloatingWindow.tsx`).
    *
    * It was pinned under the page bar, and held half the screen for as long
-   * as the reader was in the Flight section. Now it covers a corner, and the
-   * reader says which, how large, and whether at all.
+   * as the reader was in the Flight section. Now it is a picture in the
+   * page until the reader has scrolled past it, and then covers a corner,
+   * and the reader says which, how large, and whether at all.
    *
    * These run in the desktop project at a phone's width, with a mouse: the
    * window is driven by pointer events, which a mouse and a finger both are.
@@ -233,9 +235,16 @@ test.describe("the pilot report card", () => {
     });
     return (await win(page).boundingBox())!;
   };
-  /** PROTOTYPE (`dock`): the map starts in the page and floats only once
+  /** The map starts in the page and floats only once
    * the reader has scrolled past it. The window's own tests start there. */
   const PAST_MAP_Y = 900;
+  /** Choose a row of the window's menu as a finger does. Playwright's click
+   * scrolls the row into view first, minding the page's scroll padding,
+   * which is the window: it would scroll the page under a window at the
+   * top, and the map back into its place. */
+  const pick = async (page: Page, name: string) => {
+    await page.getByRole("menuitem", { name }).dispatchEvent("click");
+  };
   const scrollPastMap = async (page: Page) => {
     await page.evaluate((y) => window.scrollTo(0, y), PAST_MAP_Y);
     await expect(page.locator("[data-away]")).toHaveCount(1);
@@ -252,7 +261,7 @@ test.describe("the pilot report card", () => {
     // In the page, the width of the page.
     const inPage = (await map.boundingBox())!;
     expect(inPage.width).toBeGreaterThan(340);
-    // Its slider is live there, and so is the map.
+    // Its slider is live there; the map is a picture.
     await expect(page.getByRole("slider", { name: "Flight time" })).toBeVisible({
       timeout: 30_000,
     });
@@ -268,22 +277,15 @@ test.describe("the pilot report card", () => {
     await expect.poll(mark, { timeout: 30_000 }).not.toBeNull();
     const before = await mark();
 
-    // A drag on the map in the page moves the map, not the page.
-    // Retried: a drag during the map's opening fit to the flight is undone
-    // by the fit.
+    // A picture: a finger on the map in the page lands on the page, not on
+    // the map, so it scrolls the page (owner's decision, 2 December 2026: a
+    // live map there caught the thumb).
     const box = (await map.boundingBox())!;
-    const from = { x: box.x + box.width / 2, y: box.y + box.height / 3 };
-    const refit = page.getByRole("button", { name: "Show the whole flight" });
-    await expect(async () => {
-      await page.mouse.move(from.x, from.y);
-      await page.mouse.down();
-      await page.mouse.move(from.x - 120, from.y + 60, { steps: 8 });
-      await page.mouse.up();
-      await expect(refit).toBeVisible({ timeout: 1_000 });
-    }).toPass({ timeout: 30_000 });
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    await refit.click();
-    await expect(refit).toBeHidden();
+    const onMap = await page.evaluate(
+      ({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".mapboxgl-map"),
+      { x: box.x + box.width / 2, y: box.y + box.height / 3 }
+    );
+    expect(onMap, "a touch on the map in the page is not the map's").toBe(false);
 
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
 
@@ -365,13 +367,13 @@ test.describe("the pilot report card", () => {
 
     // Nothing here needs a drag (guide 2.9): the grabber is a button too.
     await page.getByRole("button", { name: "Move or hide map" }).click();
-    await page.getByRole("menuitem", { name: "Move to the bottom" }).click();
+    await pick(page, "Move to the bottom");
     await expect(map).toHaveAttribute("data-corner", "bottom-centre");
     const low = await settled(page);
     expect(780 - (low.y + low.height), "against the foot").toBeLessThan(30);
 
     await page.getByRole("button", { name: "Move or hide map" }).click();
-    await page.getByRole("menuitem", { name: "Hide" }).click();
+    await pick(page, "Hide");
     await expect(map).toBeHidden();
     const tab = page.getByRole("button", { name: "Show map" });
     await expect(tab).toBeVisible();
@@ -492,7 +494,7 @@ test.describe("the pilot report card", () => {
     const map = win(page);
 
     await page.getByRole("button", { name: "Move or hide map" }).click();
-    await page.getByRole("menuitem", { name: "Hide" }).click();
+    await pick(page, "Hide");
     await expect(map).toBeHidden();
 
     // A step is a question put to the map. In the lower half of the screen,

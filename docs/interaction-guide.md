@@ -25,7 +25,7 @@ Each line is a rule. The number is the section that explains it.
 - Put what the reader chose to look at in the URL. ([2.4](#24-the-url-holds-the-view))
 - A reload and a shared link show the same page. Unsaved work that must survive is a draft. ([2.5](#25-reload-a-shared-link-and-drafts))
 - Anything that opens a page is a real link, built with the path helpers. ([2.6](#26-links-are-links))
-- Nothing is fixed to an edge of the screen, and nothing sticks to the bottom. One thing floats: a map on a phone, in a window the reader moves. ([2.8](#28-the-keyboard-and-the-screens-edges))
+- Nothing is fixed to an edge of the screen, and nothing sticks to the bottom. One thing floats: a map on a phone, in a window the reader moves, while its place in the page is off the screen. ([2.8](#28-the-keyboard-and-the-screens-edges))
 - Nothing needs a hover or a drag. ([2.9](#29-the-pointer))
 - An organiser's page sends anyone else on to the public page. ([2.10](#210-a-page-the-reader-may-not-use))
 
@@ -300,15 +300,30 @@ broke on an iPhone.
   from script. Do not add a third.
 - **Nothing sticks to the bottom.**
 - **One thing floats: a map on a phone** (`components/FloatingWindow.tsx`,
-  owner's decision, 28 November 2026). A map pinned under the bar held half
-  of a phone's screen, and the only way out was to hide it. Stacked, the map
-  is a window over the page, as a video is in picture-in-picture. Side by
-  side it is a column of the page, as before.
-  - It starts small, in the middle of the bottom edge, where neither thumb
-    scrolls. The reader carries it and it rests in the nearest of six
-    places: the left, the middle or the right of the top or the bottom. Dragged or
-    flicked off a side, it is put away, and a tab on that edge brings it
-    back. Its place, its size and whether it is put away are remembered.
+  owner's decisions, 28 November and 2 December 2026). A map pinned under the
+  bar held half of a phone's screen, and the only way out was to hide it.
+  Stacked, the map is a window over the page, as a video is in
+  picture-in-picture. Side by side it is a column of the page, as before.
+  - It starts IN ITS PLACE in the page, the width of the page, like any
+    figure. While more than half of that place is off the screen, scrolled
+    under the bar or still below the foot, the map is in the window instead;
+    scrolled back to its place, it goes back there. Its place keeps its
+    height while it is away, drawn as an empty box, so the page under the
+    reader's finger never moves.
+  - In its place on a phone the map is a picture, as on the small window:
+    a finger on it scrolls the page (owner's decision, 2 December 2026: a
+    live map there caught the thumb that meant to scroll past it). Its
+    "larger" in the corner opens the map's own page, where it is live. A
+    page that arms the map to place a point makes it live there while it is
+    armed.
+  - The window appears small, in the middle of the edge its place went off
+    by: the top when the reader has scrolled past it, the foot when it is
+    still to come. That is near where the reader last saw it, and where
+    neither thumb scrolls. The reader carries it and it rests in the nearest
+    of six places: the left, the middle or the right of the top or the
+    bottom. Dragged or flicked off a side, it is put away, and a tab on that
+    edge brings it back. Its side, its size and whether it is put away are
+    remembered.
   - Its sizes are a ladder: small, large, and the map's own page at full
     size. Two glyphs walk it, in the top right corner of the map at every
     size: arrows inward for one step smaller, arrows outward for one step
@@ -352,7 +367,10 @@ broke on an iPhone.
     `MasterDetail`), and so does the route editor's map (owner's decision, 28
     November 2026), which has no `MasterDetail`: it floats on the screens
     where those two do (`useFloatOnNarrowScreen`), and is a block under the
-    list on the others. Nothing else floats without the owner's decision.
+    list on the others. On a phone its place is under the list, so the
+    window is at the foot while the reader works the list, and the map drops
+    into its place when they scroll down to it. Nothing else floats without
+    the owner's decision.
   - The waypoints map's full-size page is for everyone, read-only for a
     visitor (owner's decision, 28 November 2026). The route map's is the
     organisers', as the route editor is.
@@ -478,6 +496,9 @@ WCAG 2.1.1, 2.1.2.
   November 2026: the window is too small to spend on them). There the map
   is zoomed by its gestures and, focused, by the keyboard. The buttons are
   one press away, on the map's full-size page.
+- In its place in the page on a phone, the floating map is a picture and
+  takes no keys (2.8). Its "larger", in its corner, is a link to the map's
+  full-size page, where the map is live and takes them.
 
 ### 3.6 Focus
 
@@ -493,7 +514,8 @@ WCAG 2.4.3, 2.4.7, 2.4.11.
   toast must not cover the focused element either.
 - The floating map covers a corner of the page, and can cover a focused
   control there. The reader moves it or puts it away, and it follows the
-  page bar in the focus order, so it is never far to reach. Resting at the
+  page bar in the focus order, so it is never far to reach. Its empty place
+  in the page, while it is away, is not a stop for Tab. Resting at the
   bottom, it makes the page longer, so the last control can always be
   scrolled clear of it.
 - **Focus order follows reading order.** A dialog takes focus when it opens

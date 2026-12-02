@@ -90,11 +90,12 @@
  *
  * A pinned map held half of a phone's screen, and the fold was all or
  * nothing. A caller may pass `floating` (from `useFloatingDetail`) and,
- * stacked, the detail leaves the page's flow for a small window the reader
- * moves, sizes and puts away: see `FloatingWindow.tsx`, and
- * docs/interaction-guide.md 2.8, which allows it. Nothing is pinned then, so
- * there is no fold toggle, and rows clear only the page bar. Side by side
- * nothing changes. The report card's map and the waypoints map use it.
+ * stacked, the detail is a figure in the page that leaves for a small window
+ * the reader moves, sizes and puts away while its place is off the screen:
+ * see `FloatingWindow.tsx`, and docs/interaction-guide.md 2.8, which allows
+ * it. Nothing is pinned then, so there is no fold toggle, and rows clear only
+ * the page bar. Side by side nothing changes. The report card's map and the
+ * waypoints map use it.
  *
  * The pane is then only the detail's place. The detail itself is rendered
  * once by the caller in a `FloatingContent`, which moves it between that
@@ -260,6 +261,7 @@ export function MasterDetail({
   storageKey,
   hideDetailInPrint = false,
   floating,
+  floatPlaceClassName,
   navigation,
   onWideChange,
   after,
@@ -317,6 +319,11 @@ export function MasterDetail({
    * toggle: the window's own Hide is the fold. Not for `navigation`.
    */
   floating?: FloatingDetail;
+  /** With `floating`: the detail's place in the page, stacked, holds this
+   * height before the detail arrives, so a server-rendered page does not
+   * move under the reader when it does. E.g. `min-h-[15.875rem]
+   * @5xl:min-h-0`: the detail's own height on a phone. */
+  floatPlaceClassName?: string;
   /** Opt the STACKED layout out of pinning and into one-pane-at-a-time (see
    * the file doc). The caller owns which one is showing — in the URL, so
    * Back is the way out of the detail — and this component only lays it out. */
@@ -435,8 +442,7 @@ export function MasterDetail({
   const split = after != null && !navigation;
   // A docked detail that has left for its window leaves an empty place: not
   // a second region of the same name, and not a stop for Tab.
-  const away =
-    floating?.internal.dock && floating.internal.active && !floating.docked && floating.mode !== "full";
+  const away = floating?.internal.active && !floating.docked && floating.mode !== "full";
 
   const pair = (
     <>
@@ -458,16 +464,11 @@ export function MasterDetail({
                 // prints whole, both halves, whichever one is on screen.
                 !showingDetail && "hidden @5xl:block print:block"
               )
-            : floating?.internal.dock
-              ? // PROTOTYPE: stacked, the detail starts here, in the page,
-                // and leaves for its window once scrolled past (see
-                // FloatingWindow.tsx, `dock`). Not sticky: it scrolls away.
+            : floating
+              ? // Stacked, the detail starts here, in the page, and leaves
+                // for its window while this place is off the screen (see
+                // FloatingWindow.tsx). Not sticky: it scrolls away.
                 "mb-4 @5xl:sticky @5xl:z-10 @5xl:mb-0"
-              : floating
-              ? // Stacked, the detail is in its window, not here. Hidden by
-                // the container query rather than by what was measured, so
-                // a phone never paints the pane and then takes it away.
-                "hidden @5xl:sticky @5xl:z-10 @5xl:block print:block"
               : cn(
                   // Stacked, the pane pins to the top and the master pages
                   // beneath it, covered edge to edge by the bleed surface.
@@ -541,15 +542,13 @@ export function MasterDetail({
             <FloatSlot
               float={floating}
               kind="flow"
-              className={
-                floating.internal.dock
-                  ? // A box, so its place can be watched, holding the
-                    // detail's height before it arrives (the server sends
-                    // it empty) and while it is away, when it is drawn as
-                    // an empty place.
-                    "block min-h-[15.875rem] rounded-lg sm:min-h-[19.875rem] @5xl:min-h-0 data-away:border data-away:border-dashed data-away:bg-muted/40"
-                  : undefined
-              }
+              // A box, so its place can be watched, holding the detail's
+              // height before it arrives (the server sends it empty) and
+              // while it is away, when it is drawn as an empty place.
+              className={cn(
+                "block rounded-lg data-away:border data-away:border-dashed data-away:bg-muted/40",
+                floatPlaceClassName
+              )}
             />
           ) : (
             detail

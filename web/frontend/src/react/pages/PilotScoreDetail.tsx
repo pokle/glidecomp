@@ -69,7 +69,7 @@ import {
   floatDragRow,
   useFloatingDetail,
 } from "../components/FloatingWindow";
-import { floatMapClass } from "../comp/float-map";
+import { floatMapClass, inertWhenPicture } from "../comp/float-map";
 import { cn } from "@/react/lib/utils";
 import { TrackScrubber, nearestFixIndexByTime } from "../score-detail/TrackScrubber";
 import {
@@ -268,9 +268,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // On a phone the map is a floating window (see FloatingWindow.tsx). Held
   // here because the page lays the map out for it, and brings it back when
   // the reader picks a step it had been put away for.
-  // PROTOTYPE (`dock`): it starts in the page, full width, and floats only
-  // once the reader has scrolled past it.
-  const float = useFloatingDetail("score-map", { dock: true });
+  const float = useFloatingDetail("score-map");
   // Whether the map is on the whole flight, or the reader has moved it, or
   // a step has flown it to a point. Off it, a button puts it back.
   const [mapFramed, setMapFramed] = useState(true);
@@ -635,24 +633,26 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // reader drew on it) is the same map in all three. `float.mode` says which
   // it is in, and the layout follows.
   const mode = float.mode;
+  // In its place in the page on a phone, the map is a picture: a finger on
+  // it scrolls the page (FloatingWindow.tsx). Its slider stays live.
+  const docked = float.docked ? "picture" : null;
   const detail = (
     <>
       <div
         ref={mapRef}
+        {...inertWhenPicture(docked)}
         className={cn(
           mode == null
             ? "relative h-56 overflow-hidden rounded-lg border sm:h-72 @5xl:h-[calc(100vh-8rem)]"
             : // The window, or the page, is the frame: the map fills it.
               "relative min-h-0 flex-1 overflow-hidden",
-          // In the page on a phone it is the large window's size, so it
-          // keeps the large window's controls: the full set does not fit.
-          floatMapClass(float.docked ? "large" : mode)
+          floatMapClass(mode, docked)
         )}
       >
         {mode == null && !mapInView ? mapFallback : map}
         {/* Off the flight: one press puts the whole of it back in view. Not
             on the small window, whose map takes no touch. */}
-        {mapFramed || mode === "small" || mode === "tucked" ? null : (
+        {mapFramed || docked || mode === "small" || mode === "tucked" ? null : (
           <button
             type="button"
             title="Show the whole flight"
@@ -834,6 +834,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
           detailAriaLabel="Track map"
           storageKey="score-map"
           floating={float}
+          // The map and its slider, on a phone (see `detail`).
+          floatPlaceClassName="min-h-[15.875rem] sm:min-h-[19.875rem] @5xl:min-h-0"
           bleed="page"
           // 11fr/9fr, the split this page has always opened on.
           defaultMasterShare={11 / 20}

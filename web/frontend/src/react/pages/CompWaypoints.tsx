@@ -38,8 +38,9 @@
  * has.
  *
  * List and map are laid out by the shared {@link MasterDetail}: the map is
- * the sticky right-hand column on a wide screen, and on a phone it FLOATS
- * over the list in a window the reader moves, sizes and puts away
+ * the sticky right-hand column on a wide screen. On a phone it is a picture
+ * above the list, and once that has scrolled off it FLOATS over the list in
+ * a window the reader moves, sizes and puts away
  * (components/FloatingWindow.tsx; docs/interaction-guide.md 2.8). It was
  * pinned under the bar there until 28 November 2026, and held half the
  * screen; a row's locate pin brings a window that was put away back, clear
@@ -100,7 +101,7 @@ import {
   floatDragRow,
   useFloatingDetail,
 } from "@/react/components/FloatingWindow";
-import { floatMapClass } from "../comp/float-map";
+import { floatMapClass, inertWhenPicture } from "../comp/float-map";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { Page, PageBar, commitClass, type BarAction, type BarAdd } from "@/react/rac/page-bar";
 import { SearchField } from "@/react/rac/field";
@@ -337,7 +338,8 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   /**
    * Arm the map for one tap, with a map on screen to take it. The small
    * window is a picture, which takes no touch, so a window that is small or
-   * put away comes up large and live.
+   * put away comes up large and live. The picture in the page is live while
+   * armed (`docked`).
    */
   function toggleAddFromMap() {
     if (!addMode && (mode === "small" || mode === "tucked")) reveal(null, "large");
@@ -412,8 +414,13 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   // to place a point) is the same map in all three. `mode` says which it is
   // in, and the layout follows: null in the column, then the window's size,
   // or "full".
-  /** A map the reader can work: not the small window's picture. */
-  const live = mode !== "small" && mode !== "tucked";
+  // In its place in the page on a phone, the map is a picture: a finger on
+  // it scrolls the page (FloatingWindow.tsx). Armed to place a point, it is
+  // live there: the reader has asked for a tap on it.
+  const docked = float.docked ? (addMode ? "live" : "picture") : null;
+  /** A map the reader can work: not the small window's picture, nor the
+   * picture in the page. */
+  const live = mode !== "small" && mode !== "tucked" && docked !== "picture";
   // Everyone may open the map at full size (owner's decision, 28 November
   // 2026). It was the organisers' alone while it was only a place to add
   // points from.
@@ -449,16 +456,18 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
     <>
       <div
         ref={mapRef}
+        {...inertWhenPicture(docked)}
         className={cn(
           mode == null
-            ? // The column, side by side. An explicit height: Mapbox renders
-              // nothing into an unsized container.
-              "h-[520px]"
+            ? // Its place in the page on a phone, and the column side by
+              // side. An explicit height: Mapbox renders nothing into an
+              // unsized container.
+              "h-64 sm:h-80 @5xl:h-[520px]"
             : // The window, or the page, is the frame: the map fills it.
               "relative min-h-0 flex-1 overflow-hidden",
           // The column has the way to the full-size page in its corner only
           // for an organiser; a visitor's keeps the map's own controls there.
-          (mode != null || fullTo) && floatMapClass(mode)
+          (mode != null || fullTo || docked) && floatMapClass(mode, docked)
         )}
       >
         {mode == null && !mapInView ? (
@@ -471,8 +480,9 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
               addMode={addMode}
               fitNonce={fitNonce}
               focus={focus}
-              // Not on the small window's picture, which takes no input.
-              placeSearch={isAdmin && live}
+              // Not on a picture, which takes no input, nor in the page on a
+              // phone, where it would come and go with Add from map.
+              placeSearch={isAdmin && live && !float.docked}
               // The map's top right corner has the size buttons.
               searchBelow
               // The same ground in view when the window changes size.
@@ -734,7 +744,11 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             paneWidthClassName="w-full"
             paneWrapClassName={PANE_WRAP}
             // Side by side the column starts lower than MasterDetail assumes.
-            paneClassName="@5xl:max-h-[calc(100vh-9.5rem)]"
+            // Stacked it is the map's place, which sizes itself, so it needs
+            // neither the pane's cap nor a scrollbar of its own.
+            paneClassName="max-h-none overflow-y-visible @5xl:max-h-[calc(100vh-9.5rem)] @5xl:overflow-y-auto"
+            // The map and its count line, on a phone (see `detail`).
+            floatPlaceClassName="min-h-[18rem] sm:min-h-[22rem] @5xl:min-h-0"
             // No `detail`: the pane is the map's place, side by side. The map
             // itself is rendered once, above, and is moved there, into its
             // window or onto its own page (FloatingContent).

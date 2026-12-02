@@ -922,15 +922,16 @@ test("Load from XContest is a page, and refuses a code under its field", async (
 });
 
 /**
- * On a phone the route's map floats (components/FloatingWindow.tsx): small,
- * in the middle of the foot, as a picture, where it was a block under the
- * list that a finger panned instead of scrolling the page. What is this
- * page's: placing a point needs a LIVE map, so "New waypoint from the map"
- * brings the window up large, put away or not; and the place search in the
- * window does not put the window away, as a field of the page does while a
- * keyboard is up. None of it touches the draft.
+ * On a phone the route's map is a picture in its place under the list, and
+ * floats while that place is off the screen (components/FloatingWindow.tsx;
+ * guide 2.8): a live block there was panned by a finger that meant to scroll
+ * the page. What is this page's: placing a point needs a LIVE map, so "New
+ * waypoint from the map" makes the map in the page live, and brings a
+ * window up large, put away or not; and the place search in the window does
+ * not put the window away, as a field of the page does while a keyboard is
+ * up. None of it touches the draft.
  */
-test("on a phone the route's map floats, and placing a waypoint brings it up large", { tag: PHONE_ONLY }, async ({
+test("on a phone the route's map is in the page until the list pushes it off, and placing a waypoint makes it live", { tag: PHONE_ONLY }, async ({
   page,
   context,
 }) => {
@@ -943,12 +944,34 @@ test("on a phone the route's map floats, and placing a waypoint brings it up lar
   await page.goto(`/comp/${compId}/task/${taskId}/route`);
   expect(await routeCodes(page)).toEqual(["ALPHA", "BRAVO", "CHARL"]);
 
+  // Three turnpoints leave the map's place under the list on the screen:
+  // the map is there, as a picture, which takes no input.
+  const section = page.locator("section[aria-label='Map']");
+  await expect(section).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("[data-floating]")).toHaveCount(0);
+  await expect(section.locator(".mapboxgl-map")).toHaveCount(1, { timeout: 20_000 });
+  const inert = () =>
+    section.evaluate((el) => !!el.querySelector(".mapboxgl-map")?.closest("[inert]"));
+  expect(await inert(), "the map in the page is a picture").toBe(true);
+  await expect(section.getByRole("combobox", { name: "Search for a place" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Map at full size" })).toHaveCount(0);
+  await expectNoSidewaysScroll(page, "the route editor with its map in the page");
+
+  // The next tap places a point, so the map must take a tap: in the page,
+  // it is live while armed.
+  await barAction(page, "New waypoint from the map");
+  await expect(section.getByText("Tap the map to place a new waypoint")).toBeVisible();
+  expect(await inert(), "armed, the map in the page is live").toBe(false);
+  await section.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(await inert()).toBe(true);
+
+  // The Start section pushes the map's place below the screen: the map
+  // floats, small, at the foot, near where it went.
+  await page.getByRole("button", { name: /^Start Speed Section \(SSS\)/ }).click();
+  await page.evaluate(() => window.scrollTo(0, 0));
   const map = page.getByRole("region", { name: "Route map" });
   await expect(map).toHaveAttribute("data-floating", "small", { timeout: 20_000 });
   await expect(map).toHaveAttribute("data-corner", "bottom-centre");
-  // The block under the list went with the window, and so did its link.
-  await expect(page.getByRole("link", { name: "Map at full size" })).toHaveCount(0);
-  await expect(page.locator("section[aria-label='Map']")).toHaveCount(0);
   await expectNoSidewaysScroll(page, "the route editor with its map floating");
   // Small, it is a picture, which takes no input: no place search on it.
   await expect(map.getByRole("combobox", { name: "Search for a place" })).toHaveCount(0);
@@ -981,16 +1004,20 @@ test("on a phone the route's map floats, and placing a waypoint brings it up lar
   await expect(search).toBeFocused();
   await expect(map).toHaveAttribute("data-floating", "large");
   // A field of the page does put it away, and it comes back afterwards.
-  await page.getByRole("button", { name: /^Start Speed Section \(SSS\)/ }).click();
   const gates = page.getByRole("main").getByRole("textbox").first();
   await gates.click();
   await expect(map).toBeHidden();
   await gates.blur();
+  // Back at the top of the page, where the map's place is off the screen
+  // (the field may have scrolled the page to clear the window).
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expect(map).toHaveAttribute("data-floating", "large");
 
   // Put away, "New waypoint from the map" brings it back large too.
   await page.getByRole("button", { name: "Move or hide map" }).click();
-  await page.getByRole("menuitem", { name: "Hide" }).click();
+  // As a finger does: Playwright's click scrolls the row into view first,
+  // minding the page's scroll padding, which is the window.
+  await page.getByRole("menuitem", { name: "Hide" }).dispatchEvent("click");
   await expect(map).toBeHidden();
   await expect(page.getByRole("button", { name: "Show map" })).toBeVisible();
   await barAction(page, "New waypoint from the map");
@@ -1028,7 +1055,10 @@ test("Expand map opens the route's map page with the SAME map, and the draft goe
   const map = page.getByRole("region", { name: "Route map" });
   const expand = page.getByRole("link", { name: "Expand map" });
   if (isMobile) {
-    // The way to the full-size page is on the large window.
+    // The way to the full-size page is on the large window. The Start
+    // section has pushed the map's place below the screen, so the map is in
+    // the window at the top of the page.
+    await page.evaluate(() => window.scrollTo(0, 0));
     await expect(map).toHaveAttribute("data-floating", "small", { timeout: 20_000 });
     await expect(expand).toBeHidden();
     await page.getByRole("button", { name: "Enlarge map" }).click();
@@ -1101,7 +1131,10 @@ test("Expand map opens the route's map page with the SAME map, and the draft goe
   await expect(page).toHaveURL(ROUTE_URL);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   expect(await mark(), "still the same map element").toBe(before);
-  if (isMobile) await expect(map).toHaveAttribute("data-floating", "large");
+  // On a phone it comes back to its place under the list, or to the large
+  // window it left from if that place is off the screen: the way to the
+  // full-size page is in its corner either way.
+  if (isMobile) await expect(expand).toBeVisible();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 
   // A reload stands on the full-size page, inside the editor: nothing asks,

@@ -154,8 +154,8 @@ test("the report card's map button, time slider and flight steps", { tag: PHONE_
   await page.goto(`/comp/${compId}/task/${taskId}/pilot/${pilotId}`, {
     waitUntil: "domcontentloaded",
   });
-  // PROTOTYPE (`dock`): on a phone the map starts in the page, where the
-  // way to its full-size page is in its corner.
+  // On a phone the map starts in the page (docs/interaction-guide.md 2.8),
+  // where the way to its full-size page is in its corner.
   const inPage = page.getByRole("link", { name: "Expand map" });
   await inPage.waitFor({ timeout: 60_000 });
   await expectTarget(inPage, "the map's expand button, in the page");
