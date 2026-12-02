@@ -8,7 +8,10 @@
  *   default selection into the query, the canonical slug settling) cancelled
  *   the restore, and the reader landed at the top;
  * - issue #846: content loading late ABOVE the restored offset moved the
- *   reader off it, because the restore scrolled once and stopped.
+ *   reader off it, because the restore scrolled once and stopped;
+ * - iOS Safari's swipe back: the browser moved the page itself a few frames
+ *   after Back, and the page the reader returned to kept the offset of the
+ *   one they had left.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
@@ -20,6 +23,7 @@ import {
   type NavigateOptions,
 } from "react-router-dom";
 import {
+  FOREIGN_GRACE_MS,
   HOLD_MS,
   RESTORE_GRACE_MS,
   SETTLE_MS,
@@ -193,10 +197,21 @@ describe("restoreScroll", () => {
     });
   }
 
+  it("puts right a scroll nobody asked for straight after Back — Safari's swipe back", () => {
+    page.height = 3000;
+    const restore = restoreScroll(0);
+    frames(48);
+    // The browser lays its own offset (the page the reader left) on top.
+    scrollBySomeoneElse(900);
+    expect(page.y).toBe(0);
+    expect(restore.active).toBe(true);
+    restore.cancel();
+  });
+
   it("ends when something else scrolls the page — a scrollbar drag, find in page", () => {
     page.height = 3000;
     const restore = restoreScroll(1500);
-    frames(16);
+    frames(FOREIGN_GRACE_MS + 16);
     scrollBySomeoneElse(400);
     expect(restore.active).toBe(false);
 
@@ -275,6 +290,22 @@ describe("useScrollRestoration", () => {
     await back();
     frames(32);
     expect(page.y).toBe(1200);
+  });
+
+  it("Back to a page left at the top keeps it there when the browser scrolls it late", async () => {
+    // The reader leaves this page at the top, scrolls the next one, and
+    // swipes back.
+    page.height = 3000;
+    scrollBySomeoneElse(0);
+    go("/comp/1/task/2/analysis/metrics/glide-speed");
+    scrollBySomeoneElse(900);
+    await back();
+    frames(48);
+    // iOS Safari carries the offset it was showing over to the page it went
+    // back to, a few frames after the popstate.
+    scrollBySomeoneElse(900);
+    frames(32);
+    expect(page.y).toBe(0);
   });
 
   it("Back restores an entry whose address was corrected in the instant the reader left", async () => {

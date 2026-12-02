@@ -34,7 +34,7 @@ import { Disclosure } from "@/react/rac/disclosure";
 import { NavList, NavRow } from "@/react/rac/nav-list";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { COMP_ANALYSIS_LABEL, compCrumbs, compPages } from "../lib/crumbs";
-import { hasSavedScroll } from "../lib/scroll-restoration";
+import { isBackOrForward } from "../lib/scroll-restoration";
 import { submitTrackAction } from "../comp/submit-track";
 import {
   compUrlId,
@@ -97,7 +97,7 @@ export function CompDetail() {
   // they return to where they were, not to the top of the section.
   useEffect(() => {
     if (!comp || !location.hash) return;
-    if (navigationType === "POP" && hasSavedScroll(location.key)) return;
+    if (isBackOrForward(navigationType)) return;
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }, [comp, location.hash, location.key, navigationType]);
 
