@@ -8,7 +8,7 @@
  * Built on the RAC kit (src/react/rac/) like the task detail page.
  */
 import { Fragment, useEffect } from "react";
-import { useLocation, useParams } from "react-router-dom";
+import { useLocation, useNavigationType, useParams } from "react-router-dom";
 import {
   CopyIcon,
   EyeOffIcon,
@@ -34,6 +34,7 @@ import { Disclosure } from "@/react/rac/disclosure";
 import { NavList, NavRow } from "@/react/rac/nav-list";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { COMP_ANALYSIS_LABEL, compCrumbs, compPages } from "../lib/crumbs";
+import { isBackOrForward } from "../lib/scroll-restoration";
 import { submitTrackAction } from "../comp/submit-track";
 import {
   compUrlId,
@@ -73,6 +74,7 @@ export function CompDetail() {
   // The route param may be a `${slug}-${id}` — the id is what the API needs.
   const compId = idFromSegment(compParam ?? "");
   const location = useLocation();
+  const navigationType = useNavigationType();
   // SSR seed: the server ran loadCompDetail for this URL, so render the comp in
   // the first paint and hydrate the same markup. Null on client boot / SPA nav.
   const initial = useInitialData<CompDetailLoaderData>();
@@ -88,11 +90,16 @@ export function CompDetail() {
   useCanonicalPath(comp && current ? compPath(compUrlId(comp, compId), comp.name) : null);
 
   // Deep links like /comp/:id#scores (the old /scores page redirects there):
-  // scroll once the sections exist.
+  // scroll once the sections exist. Keyed on the history entry as well as the
+  // hash, so pressing the Tasks row a second time scrolls again even though
+  // the hash has not changed. Back or Forward to an entry the reader has
+  // already been on is the scroll restorer's (lib/scroll-restoration.ts):
+  // they return to where they were, not to the top of the section.
   useEffect(() => {
     if (!comp || !location.hash) return;
+    if (isBackOrForward(navigationType)) return;
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  }, [comp, location.hash]);
+  }, [comp, location.hash, location.key, navigationType]);
 
   const isAdmin = useAdminView(!!comp?.is_admin);
   // This page is server-rendered, so anything clock-dependent has to settle
@@ -337,18 +344,13 @@ function CompDetailView({
       {/* The pages under this competition, as rows: the strip of section
           links that stuck under the old header is gone (issue #863, decision
           4), and its links are here and in the menu under the bar's title.
-          Tasks and Activity are sections of this page, below. Real links, so
+          Activity is a section of this page, below, and so is Tasks, whose
+          row scrolls down to it rather than opening a page. Real links, so
           they are in the server's HTML. Pilots is an organiser's page and
           appears once the user resolves; an open-distance competition has no
           legs to analyse. */}
       <nav aria-label="This competition" className="mt-4">
         <NavList label="This competition">
-          <NavRow to={compScoresPath(urlId, comp.name)} label="Scores" />
-          <NavRow
-            to={compWaypointsPath(urlId, comp.name)}
-            label="Waypoints"
-            value={comp.waypoint_count}
-          />
           {isAdmin ? (
             <NavRow
               to={compPilotsPath(urlId, comp.name)}
@@ -356,6 +358,15 @@ function CompDetailView({
               value={comp.pilot_count}
             />
           ) : null}
+          {/* The one row that stays on this page: it scrolls to the Tasks
+              section below (the hash effect above does the scrolling). */}
+          <NavRow to="#tasks" label="Tasks" value={comp.tasks.length} />
+          <NavRow to={compScoresPath(urlId, comp.name)} label="Scores" />
+          <NavRow
+            to={compWaypointsPath(urlId, comp.name)}
+            label="Waypoints"
+            value={comp.waypoint_count}
+          />
           {comp.scoring_format !== "open_distance" ? (
             <NavRow to={compAnalysisPath(urlId, comp.name)} label={COMP_ANALYSIS_LABEL} />
           ) : null}

@@ -58,6 +58,21 @@
  * The hold never fights the reader. Any wheel, touch, key or pointer press
  * ends it, and so does any scroll the hold did not cause (a scrollbar drag,
  * find-in-page): the page is then theirs, anchoring and all.
+ *
+ * ## Safari's swipe back puts its own offset on the page
+ *
+ * Swiping back from the left edge in iOS Safari landed on the right page at
+ * the offset of the page the reader had just left: scroll the pilots list,
+ * swipe back, and the comp page was scrolled as far. The browser moves the
+ * page itself a few frames after the popstate, even with restoration set to
+ * "manual", and two things let that stand:
+ * - an entry left at the top was "restored" with one `scrollTo(0, 0)` and no
+ *   hold, so whatever came after it won;
+ * - a hold took any scroll it did not cause for the reader's own, and let go.
+ * So Back always holds, the top included, and for {@link FOREIGN_GRACE_MS}
+ * after it starts a scroll nobody asked for is put right rather than obeyed.
+ * The swipe's touches came before the popstate, so they are not a takeover;
+ * the reader's next touch, wheel or key still is, at once.
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
@@ -92,6 +107,26 @@ function entryIndex(): number | null {
   return typeof state?.idx === "number" ? state.idx : null;
 }
 
+/**
+ * How many locations the hook has rendered in this document. The first is
+ * the page load itself, which react-router also calls a POP: there is no
+ * page before it whose offset could leak, and a hash in its URL is the
+ * page's to scroll to.
+ */
+let locationsRendered = 0;
+
+/**
+ * True when this navigation is Back or Forward to an entry the reader has
+ * been on — a POP after the page load — whose scroll is the restorer's. A
+ * page that scrolls to its URL's hash on arrival (the comp page's `#tasks`)
+ * must leave these alone: re-running that scroll over the restored offset
+ * put the reader at the top of the section, not where they were. Call it
+ * from an effect, after the hook has seen the location.
+ */
+export function isBackOrForward(navigationType: string): boolean {
+  return navigationType === "POP" && locationsRendered > 1;
+}
+
 /** How long a restore waits for async content to reach the target height. */
 export const RESTORE_GRACE_MS = 3000;
 /**
@@ -105,6 +140,12 @@ export const HOLD_MS = 3000;
 export const SETTLE_MS = 500;
 /** …but never later than this, whatever the page keeps doing. */
 export const HOLD_LIMIT_MS = 10_000;
+/**
+ * For this long after Back, a scroll the hold did not cause and the reader
+ * did not start (no touch, wheel, key or pointer press) is the browser's own
+ * restoration landing late — iOS Safari after a swipe back — and is undone.
+ */
+export const FOREIGN_GRACE_MS = 1000;
 /** Sub-pixel offsets (a phone's device pixel ratio) are not a drift. */
 const TOLERANCE_PX = 1;
 
@@ -152,13 +193,19 @@ export function restoreScroll(target: number): ScrollRestore {
 
   // A scroll the hold did not cause ends it. Its own scrollTo lands on the
   // target, and a document too short for the target clamps to its end; any
-  // other offset was somebody else's doing.
+  // other offset was somebody else's doing. Straight after Back that is the
+  // browser's (Safari's swipe back), so it is put right instead; after the
+  // grace it is the reader's (a scrollbar drag, find in page).
   function onScroll() {
     if (!restored) return;
     const y = window.scrollY;
     const max = maxScroll();
     if (Math.abs(y - target) <= TOLERANCE_PX) return;
     if (target > max && y >= max - TOLERANCE_PX) return;
+    if (performance.now() - started <= FOREIGN_GRACE_MS) {
+      window.scrollTo(0, Math.min(target, max));
+      return;
+    }
     stop();
   }
 
@@ -209,6 +256,7 @@ export function useScrollRestoration(): void {
   const currentKey = useRef(location.key);
   const currentIndex = useRef<number | null>(null);
   const prevPathname = useRef(location.pathname);
+  const mounted = useRef(false);
   // The Back/Forward restore in flight. A ref, not the layout effect's
   // cleanup: a same-page REPLACE straight after Back must not cancel it.
   const restoring = useRef<ScrollRestore | null>(null);
@@ -238,6 +286,10 @@ export function useScrollRestoration(): void {
     // any clamp-induced scroll event — so re-keying here keeps the old
     // entry's saved offset intact.
     currentKey.current = location.key;
+    // Counted from the hook's mount, which is the page load: the Shell mounts
+    // it once per document.
+    locationsRendered = mounted.current ? locationsRendered + 1 : 1;
+    mounted.current = true;
     const index = entryIndex();
     currentIndex.current = index;
     const samePathname = location.pathname === prevPathname.current;
@@ -251,7 +303,11 @@ export function useScrollRestoration(): void {
         savedPositions.get(location.key) ??
         (index !== null ? savedByIndex.get(index) : undefined) ??
         0;
-      if (target > 0) restoring.current = restoreScroll(target);
+      // The top is held too: a browser's own late restore (Safari's swipe
+      // back) would otherwise leave the last page's offset on this one. The
+      // page load is a POP as well, with no last page and nothing saved, and
+      // its hash (the comp page's #scores) must be free to move it.
+      if (target > 0 || locationsRendered > 1) restoring.current = restoreScroll(target);
       else window.scrollTo(0, 0);
       return;
     }
