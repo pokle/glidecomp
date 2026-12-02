@@ -470,15 +470,25 @@ test("device export: the QR section carries the swap toggle", async ({ page }) =
   expect(mutated()).toBe(false);
 });
 
+/** Choose a row of the floating map's menu as a finger does. Playwright's
+ * click scrolls the row into view first, minding the page's scroll padding,
+ * which is the window: under a window at the top it would scroll the page,
+ * and the map back into its place. */
+async function pickWindowMenu(page: Page, name: string) {
+  await page.getByRole("menuitem", { name }).dispatchEvent("click");
+}
+
 /**
- * On a phone the map floats (FloatingWindow.tsx): small, in the middle of the
- * foot, as a picture. What is this page's: placing a point needs a LIVE map,
- * so Add from map brings the window up large; a row's pin is a question put
- * to the map, so it brings a window that was put away back, clear of the row;
- * and the place search in the window does not put the window away, as the
- * bar's filter does while a keyboard is up. None of it touches the draft.
+ * On a phone the map starts in its place above the list, as a picture, and
+ * floats once the list has scrolled it away (FloatingWindow.tsx; guide 2.8).
+ * What is this page's: placing a point needs a LIVE map, so Add from map
+ * makes the map in the page live, and brings a window up large; a row's pin
+ * is a question put to the map, so it brings a window that was put away
+ * back, clear of the row; and the place search in the window does not put
+ * the window away, as the bar's filter does while a keyboard is up. None of
+ * it touches the draft.
  */
-test("on a phone the map floats; Add from map brings it up large, and a row's pin brings it back", { tag: PHONE_ONLY }, async ({
+test("on a phone the map starts in the page and floats once scrolled past; Add from map makes it live, and a row's pin brings it back", { tag: PHONE_ONLY }, async ({
   page,
   context,
 }) => {
@@ -493,14 +503,42 @@ test("on a phone the map floats; Add from map brings it up large, and a row's pi
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 
   const map = page.getByRole("region", { name: "Waypoint map" });
-  await expect(map).toHaveAttribute("data-floating", "small", { timeout: 20_000 });
-  await expect(map).toHaveAttribute("data-corner", "bottom-centre");
+  // In its place, above the list: a picture, which takes no input, so no
+  // place search on it and no touch of the map's.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(map).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("[data-floating]")).toHaveCount(0);
+  await expect(map.locator(".mapboxgl-map")).toHaveCount(1, { timeout: 20_000 });
+  await expect(map.getByRole("combobox", { name: "Search for a place" })).toHaveCount(0);
+  const inert = () => map.evaluate((el) => !!el.querySelector(".mapboxgl-map")?.closest("[inert]"));
+  expect(await inert(), "the map in the page is a picture").toBe(true);
   // The pinned pane's fold, and its Maximise, went with the pane.
   await expect(page.getByRole("button", { name: "Hide map", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Maximise map" })).toHaveCount(0);
   await expectNoSidewaysScroll(page);
+
+  // Add from map, with the map in the page: it is live while armed, and
+  // says so under itself.
+  await barAction(page, "Add from map");
+  await expect(map.getByText("Tap the map to place…")).toBeVisible();
+  expect(await inert(), "armed, the map in the page is live").toBe(false);
+  await map.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.getByText("Tap the map to place…")).toHaveCount(0);
+  expect(await inert()).toBe(true);
+
+  // Scrolled past, it floats: small, at the top, near where it went.
+  await page.evaluate(() => window.scrollTo(0, 1200));
+  await expect(map).toHaveAttribute("data-floating", "small");
+  await expect(map).toHaveAttribute("data-corner", "top-centre");
   // Small, it is a picture, which takes no input: no place search on it.
   await expect(map.getByRole("combobox", { name: "Search for a place" })).toHaveCount(0);
+  // The rest is read with the window at the foot, carried there by the
+  // keyboard. At the top, the page's scroll padding is the window, and
+  // Playwright's clicks (the bar's ⋯ included) would scroll the page to
+  // clear it, and the map back into its place. A finger does not.
+  await page.getByRole("button", { name: "Move or hide map" }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(map).toHaveAttribute("data-corner", "bottom-centre");
 
   // Add from map: the next tap places a point, so the map must take a tap.
   await barAction(page, "Add from map");
@@ -533,7 +571,7 @@ test("on a phone the map floats; Add from map brings it up large, and a row's pi
 
   // Put away, Add from map brings it back large too.
   await page.getByRole("button", { name: "Move or hide map" }).click();
-  await page.getByRole("menuitem", { name: "Hide" }).click();
+  await pickWindowMenu(page, "Hide");
   await expect(map).toBeHidden();
   await expect(page.getByRole("button", { name: "Show map" })).toBeVisible();
   await barAction(page, "Add from map");
@@ -543,7 +581,7 @@ test("on a phone the map floats; Add from map brings it up large, and a row's pi
   // A row's pin asks the map a question: a window that was put away comes
   // back, small, on the half of the screen away from the row.
   await page.getByRole("button", { name: "Move or hide map" }).click();
-  await page.getByRole("menuitem", { name: "Hide" }).click();
+  await pickWindowMenu(page, "Hide");
   await expect(map).toBeHidden();
   // A row in the lower half of the screen, so the window has to come back
   // at the top.
@@ -721,7 +759,6 @@ test("Back leaves the editor without asking, and the draft waits for Forward", a
  */
 test("Expand map opens the map's own page with the SAME map, and the draft goes with it", async ({
   page,
-  isMobile,
 }) => {
   const mutated = trackMutations(page);
   await editWaypoint(page, await firstWaypointRow(page), waypoints[0].code, "Name", "E2E Full");
@@ -729,18 +766,12 @@ test("Expand map opens the map's own page with the SAME map, and the draft goes 
 
   const map = page.getByRole("region", { name: "Waypoint map" });
   const expand = page.getByRole("link", { name: "Expand map" });
-  if (isMobile) {
-    // The way to the full-size page is on the large window.
-    await expect(map).toHaveAttribute("data-floating", "small", { timeout: 20_000 });
-    await expect(expand).toBeHidden();
-    await page.getByRole("button", { name: "Enlarge map" }).click();
-    await expect(map).toHaveAttribute("data-floating", "large");
-  } else {
-    // Side by side there is no window and no fold: the map is a column of
-    // the page, with the same "larger" in its corner.
-    await expect(page.locator("[data-floating]")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Hide map", exact: true })).toHaveCount(0);
-  }
+  // Side by side the map is a column of the page, and on a phone it starts
+  // in its place above the list: no window and no fold either way, and the
+  // same "larger" in its corner.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator("[data-floating]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Hide map", exact: true })).toHaveCount(0);
   await expect(expand).toBeVisible({ timeout: 20_000 });
   // Mark the map's element: the page that opens must show THIS map.
   const mark = () =>
@@ -797,7 +828,8 @@ test("Expand map opens the map's own page with the SAME map, and the draft goes 
   await shrink.click();
   await onEditorList(page, waypoints.length);
   expect(await mark(), "still the same map element").toBe(before);
-  if (isMobile) await expect(map).toHaveAttribute("data-floating", "large");
+  // Back in its place in the page, on a phone too.
+  await expect(page.locator("[data-floating]")).toHaveCount(0);
   await expect(page.getByText("Tap the map to place…")).toHaveCount(0);
   await expect(await firstWaypointRow(page)).toContainText("E2E Full");
   await expect(page.getByText("Unsaved changes")).toBeVisible();
@@ -914,8 +946,8 @@ test("anonymous visitors get the same list, read-only, and no editor pages", asy
   expect(labels[1]).toBe("QR code");
   await expect(page.getByRole("link", { name: "Add waypoint" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
-  // The map at full size is everyone's, read-only for a visitor.
-  if (isMobile) await page.getByRole("button", { name: "Enlarge map" }).click();
+  // The map at full size is everyone's, read-only for a visitor. Its way
+  // there is in the corner of the map in the page, at every width.
   await expect(page.getByRole("region", { name: "Waypoint map" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Expand map" })).toBeVisible();
   await expect(page.locator(".tabulator")).toHaveCount(0);

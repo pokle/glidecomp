@@ -26,7 +26,7 @@ import { floatDragRow, type FloatMode } from "@/react/components/FloatingWindow"
 import { useInView } from "../lib/use-in-view";
 import { taskRouteAddWaypointPath } from "../lib/slug";
 import { newWaypointSearch } from "./AddWaypointForm";
-import { floatMapClass } from "./float-map";
+import { floatMapClass, inertWhenPicture } from "./float-map";
 import { appendTurnpoint } from "./route-draft";
 import { buildRoute } from "./route-editor";
 import { draftFromRecord, inferAddedType } from "./turnpoint-draft";
@@ -78,6 +78,7 @@ export function RouteMapPane({
   setAddMode,
   onNote,
   mode,
+  docked,
   footer,
 }: {
   editor: RouteEditorState;
@@ -89,17 +90,20 @@ export function RouteMapPane({
   /** Where the map is (FloatingContent): null under the list, the window's
    * size, or "full". */
   mode: FloatMode | null;
+  /** In its place in the page on a phone: a "picture", or "live" while
+   * armed to place a point (float-map.ts). */
+  docked: "picture" | "live" | null;
   /** The full-size page's last row, under the map. */
   footer?: ReactNode;
 }) {
   const navigate = useNavigate();
   const { update, urlId, compName, taskId, taskName, openDistance } = editor;
-  // Mapbox waits until its box nears the screen (lib/use-in-view.ts). On a
-  // phone that is the window; until it is placed there, the map's place in
-  // the page is hidden, and a map made in a hidden box is made at no size.
+  // Mapbox waits until its box nears the screen (lib/use-in-view.ts): its
+  // place under the list, or the window.
   const [mapRef, mapInView] = useInView<HTMLDivElement>();
-  /** A map the reader can work: not the small window's picture. */
-  const live = mode !== "small" && mode !== "tucked";
+  /** A map the reader can work: not the small window's picture, nor the
+   * picture in the page. */
+  const live = mode !== "small" && mode !== "tucked" && docked !== "picture";
 
   // Competition waypoints as map markers (index is the marker id, resolved
   // back to the record on pick so all details carry across).
@@ -168,16 +172,17 @@ export function RouteMapPane({
     <div
       className={
         mode == null
-          ? // Under the list, on a wide screen. An explicit height: Mapbox
-            // renders nothing into an unsized container.
-            "flex h-96 flex-col overflow-hidden rounded-xl border border-border"
+          ? // Under the list. An explicit height: Mapbox renders nothing
+            // into an unsized container.
+            "flex h-72 flex-col overflow-hidden rounded-xl border border-border min-[66rem]:h-96"
           : // The window, or the page, is the frame: the map fills it.
             "flex min-h-0 flex-1 flex-col"
       }
     >
       <div
         ref={mapRef}
-        className={cn("relative min-h-0 flex-1 overflow-hidden", floatMapClass(mode))}
+        {...inertWhenPicture(docked)}
+        className={cn("relative min-h-0 flex-1 overflow-hidden", floatMapClass(mode, docked))}
       >
         {mode == null && !mapInView ? (
           fallback
@@ -188,8 +193,9 @@ export function RouteMapPane({
               waypoints={mapWaypoints}
               addMode={addMode}
               fitNonce={fitNonce}
-              // Not on the small window's picture, which takes no input.
-              placeSearch={live}
+              // Not on a picture, which takes no input, nor in the page on a
+              // phone, where it would come and go with arming the map.
+              placeSearch={live && !docked}
               // The map's top right corner has the size buttons.
               searchBelow
               // The same ground in view when the window changes size.

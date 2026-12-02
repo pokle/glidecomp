@@ -1,7 +1,17 @@
 /**
  * A detail that floats over the page on a phone, the way a video does in
- * picture-in-picture (owner's decisions, 28 November 2026;
+ * picture-in-picture (owner's decisions, 28 November and 2 December 2026;
  * docs/interaction-guide.md 2.8 holds the rule and this is its one owner).
+ *
+ * It starts IN ITS PLACE in the page, the width of the page, like any
+ * figure, and floats only while that place is off the screen: more than half
+ * of it scrolled under the page bar, or still more than half below the foot.
+ * Scrolled back to its place, it goes back there. The window appears at the
+ * edge its place went off by: at the top when the reader has scrolled past
+ * it, at the foot when it is still to come. Its place keeps its height while
+ * it is away, so the page under the reader's finger never moves. In its
+ * place on a phone, a map is a picture, as on the small window: a finger on
+ * it scrolls the page (the page lays that out: see `float.docked`).
  *
  * It replaces {@link MasterDetail}'s PINNED pane where a caller opts in. A
  * pinned map held half of a phone's screen for as long as the reader was in
@@ -86,7 +96,8 @@ import {
 
 /**
  * Where the detail is and how the reader sees it: the window, small or
- * large; its tab, when put away; or the full-size page.
+ * large; its tab, when put away; or the full-size page. (In its place in
+ * the page it is null: see `docked`.)
  */
 export type FloatMode = "small" | "large" | "tucked" | "full";
 
@@ -99,8 +110,13 @@ type SlotKind = "flow" | "full";
  */
 export interface FloatingDetail {
   /** null while the detail is in the page's flow: side by side, on the
-   * server, and until the layout has been measured. */
+   * server, until the layout has been measured, and while DOCKED. */
   mode: FloatMode | null;
+  /** Stacked, and in its place in the page because that place is on the
+   * screen. A map is a picture there, as on the small window: a finger on
+   * it scrolls the page. (Side by side, `docked` is false: the column is
+   * not a phone's, and its map is live.) */
+  docked: boolean;
   /** Bring a tucked window back. The reader asked to see something in it,
    * by pressing `pressed`: the window returns clear of it. With `"large"` it
    * also comes back large, or grows from small: for a question only a live
@@ -111,6 +127,7 @@ export interface FloatingDetail {
     state: FloatState;
     active: boolean;
     typing: boolean;
+    docked: boolean;
     host: HTMLDivElement | null;
     slots: Record<SlotKind, HTMLElement | null>;
     slotRef: Record<SlotKind, (el: HTMLElement | null) => void>;
@@ -118,8 +135,16 @@ export interface FloatingDetail {
     update: (next: FloatState) => void;
     /** Set by the window: called before a change it should animate. */
     beforeChange: { current: (() => void) | null };
+    /** Set by the window: called before the detail leaves its place in the
+     * page for the window, or comes back to it. */
+    beforeDock: { current: (() => void) | null };
   };
 }
+
+/** The page bar, if it cannot be measured: where "under the bar" begins. */
+const BAR_PX = 64;
+/** Less than this much of its place on the screen: it floats. */
+const DOCK_RATIO = 0.5;
 
 /**
  * `storageKey` is the one MasterDetail remembers this pane's fold under, so a
@@ -128,6 +153,9 @@ export interface FloatingDetail {
 export function useFloatingDetail(storageKey: string): FloatingDetail {
   const [state, setState] = useState<FloatState>(DEFAULT_FLOAT);
   const [active, setActive] = useState(false);
+  // In its place until shown otherwise: the server renders it there.
+  const [dockedState, setDocked] = useState(true);
+  const dockedStateRef = useRef(true);
   const [typing, setTyping] = useState(false);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [slots, setSlots] = useState<Record<SlotKind, HTMLElement | null>>({
@@ -173,7 +201,13 @@ export function useFloatingDetail(storageKey: string): FloatingDetail {
   const stateRef = useRef(state);
   stateRef.current = state;
   const beforeChange = useRef<(() => void) | null>(null);
+  const beforeDock = useRef<(() => void) | null>(null);
+  const docked = active && dockedState && !slots.full;
+  const dockedRef = useRef(docked);
+  dockedRef.current = docked;
   const reveal = useCallback((pressed?: Element | null, size?: "large") => {
+    // In its place in the page, it is on screen already.
+    if (dockedRef.current) return;
     const s = stateRef.current;
     if (!s.tucked && (!size || s.size === size)) return;
     // Back as the small window, on the half of the screen the reader is not
@@ -190,7 +224,60 @@ export function useFloatingDetail(storageKey: string): FloatingDetail {
     update({ ...s, tucked: false, size: size ?? "small", edge });
   }, [update]);
 
-  const floating = active && !slots.full;
+  // Docked or not, from where its place in the page is. Observed on the
+  // place, which keeps its height while the detail is away, so leaving
+  // cannot move what is observed and the two cannot chase each other.
+  useEffect(() => {
+    const place = slots.flow;
+    if (!active || slots.full || !place) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    // The screen starts under the page bar (taller with a second layer, as
+    // on the waypoints page).
+    const bar = document.querySelector("main header")?.getBoundingClientRect().bottom;
+    const barPx = Math.round(bar != null && bar > 0 ? bar : BAR_PX);
+    const io = new IntersectionObserver(
+      (entries) => {
+        const e = entries[entries.length - 1];
+        if (!e) return;
+        const next = e.intersectionRatio >= DOCK_RATIO;
+        if (dockedStateRef.current === next) return;
+        dockedStateRef.current = next;
+        if (!next) {
+          // The window appears at the edge its place went off by: near
+          // where the reader last saw it.
+          const top = e.rootBounds?.top ?? barPx;
+          const edge: FloatEdge = e.boundingClientRect.top < top ? "top" : "bottom";
+          const s = stateRef.current;
+          if (s.edge !== edge) update({ ...s, edge });
+        }
+        if (!next && host) {
+          // Away: the place keeps the detail's height, and shows that it
+          // is a place.
+          place.style.minHeight = `${place.offsetHeight}px`;
+          place.dataset.away = "";
+        } else {
+          place.style.minHeight = "";
+          delete place.dataset.away;
+        }
+        beforeDock.current?.();
+        setDocked(next);
+      },
+      {
+        rootMargin: `-${barPx}px 0px 0px 0px`,
+        threshold: [0, 0.1, 0.25, DOCK_RATIO, 0.75, 1],
+      }
+    );
+    io.observe(place);
+    return () => {
+      io.disconnect();
+      place.style.minHeight = "";
+      delete place.dataset.away;
+      dockedStateRef.current = true;
+      setDocked(true);
+    };
+  }, [active, slots.flow, slots.full, host, update]);
+
+  const floating = active && !slots.full && !docked;
 
   // Out of the keyboard's way. Only where a keyboard takes screen: with a
   // mouse and real keys, a map that left whenever a field was focused would
@@ -222,7 +309,7 @@ export function useFloatingDetail(storageKey: string): FloatingDetail {
 
   const mode: FloatMode | null = slots.full
     ? "full"
-    : !active
+    : !active || docked
       ? null
       : state.tucked || typing
         ? "tucked"
@@ -231,10 +318,23 @@ export function useFloatingDetail(storageKey: string): FloatingDetail {
   return useMemo(
     () => ({
       mode,
+      docked,
       reveal,
-      internal: { state, active, typing, host, slots, slotRef, setActive, update, beforeChange },
+      internal: {
+        state,
+        active,
+        typing,
+        docked,
+        host,
+        slots,
+        slotRef,
+        setActive,
+        update,
+        beforeChange,
+        beforeDock,
+      },
     }),
-    [mode, reveal, state, active, typing, host, slots, slotRef, update]
+    [mode, docked, reveal, state, active, typing, host, slots, slotRef, update]
   );
 }
 
@@ -248,10 +348,8 @@ export function useFloatingDetail(storageKey: string): FloatingDetail {
  * width where a wide page's content reaches MasterDetail's 64rem: 64rem and
  * the page's 1rem gutter each side. So the map floats on the same screens as
  * the report card's and the waypoints map, and is in the page on the others.
- *
- * Put the detail's `flow` slot in a box with {@link FLOW_WHEN_WIDE}: hidden
- * by the same width in CSS, so a phone never paints the block and then
- * takes it away.
+ * On a phone it is in the page too, under the list, until that place is off
+ * the screen: give the `flow` slot a box (`block`) to be watched.
  */
 export function useFloatOnNarrowScreen(float: FloatingDetail): void {
   const { setActive } = float.internal;
@@ -266,9 +364,6 @@ export function useFloatOnNarrowScreen(float: FloatingDetail): void {
 
 /** {@link useFloatOnNarrowScreen}'s width, as a media query. */
 const WIDE_SCREEN = "(min-width: 66rem)";
-/** The `flow` slot's box for {@link useFloatOnNarrowScreen}: the same width,
- * in CSS. A whole class string: Tailwind reads the source. */
-export const FLOW_WHEN_WIDE = "hidden min-[66rem]:block print:block";
 
 /**
  * A place the detail can be shown: `flow` is the pane's place in the page,
@@ -406,10 +501,11 @@ export function FloatingContent({
    */
   children: ReactNode | ((mode: FloatMode | null) => ReactNode);
 }) {
-  const { state, active, typing, update, beforeChange, host: el, slots } = float.internal;
-  const { mode } = float;
+  const { state, active, typing, update, beforeChange, beforeDock, host: el, slots } =
+    float.internal;
+  const { mode, docked } = float;
   const full = mode === "full";
-  const floating = active && !full;
+  const floating = active && !full && !docked;
   const hidden = mode === "tucked";
   const edgeClass = tallBar ? EDGE_TALL_BAR : EDGE;
 
@@ -460,6 +556,17 @@ export function FloatingContent({
     };
   }, [beforeChange, captureFlip]);
 
+  // Between its place in the page and the window, it is seen to go: from
+  // wherever it is drawn now.
+  useEffect(() => {
+    beforeDock.current = () => {
+      if (el?.isConnected) flipFrom.current = el.getBoundingClientRect();
+    };
+    return () => {
+      beforeDock.current = null;
+    };
+  }, [beforeDock, el]);
+
   /** A change the reader made by a control: animate it, and follow it. */
   const act = useCallback(
     (next: FloatState, focus: "window" | "tab" | null = "window") => {
@@ -497,7 +604,12 @@ export function FloatingContent({
       // Nowhere to show it yet (the page is still loading its slot).
       el.remove();
     }
-    const animate = want === "window" && placed.current === "window";
+    const animate =
+      (want === "window" && placed.current === "window") ||
+      // Into the window from its place in the page, or back.
+      (want !== placed.current &&
+        (want === "window" || want === "flow") &&
+        (placed.current === "window" || placed.current === "flow"));
     placed.current = want;
 
     el.className =

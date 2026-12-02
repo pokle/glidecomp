@@ -12,7 +12,19 @@ import type { FloatMode } from "../components/FloatingWindow";
 const BELOW_SIZE_BUTTON =
   "[&_.mapboxgl-ctrl-top-right]:top-11! pointer-coarse:[&_.mapboxgl-ctrl-top-right]:top-12!";
 
-export function floatMapClass(mode: FloatMode | null): string {
+/**
+ * `docked`: in its place in the page on a phone (`float.docked`). There it
+ * is a "picture" (owner's decision, 2 December 2026: a live map in the page
+ * caught the thumb that meant to scroll past it), with the small window's
+ * controls, which is to say none. A page that ARMS the map to place a point
+ * makes it "live" while armed, with the large window's controls: it is
+ * about that size. Put {@link inertWhenPicture} on the same box.
+ */
+export function floatMapClass(
+  mode: FloatMode | null,
+  docked: "picture" | "live" | null = null
+): string {
+  if (docked) return floatMapClass(docked === "picture" ? "small" : "large");
   switch (mode) {
     case "small":
     case "tucked":
@@ -28,4 +40,10 @@ export function floatMapClass(mode: FloatMode | null): string {
       // The column, and the full-size page: everything.
       return BELOW_SIZE_BUTTON;
   }
+}
+
+/** The map's box, docked as a picture: it takes no touch, so a finger on it
+ * scrolls the page. Spread on the box {@link floatMapClass} dresses. */
+export function inertWhenPicture(docked: "picture" | "live" | null): { inert?: boolean } {
+  return docked === "picture" ? { inert: true } : {};
 }

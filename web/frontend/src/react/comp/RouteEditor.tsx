@@ -95,7 +95,6 @@ import {
 } from "@/react/rac/form";
 import { Page, PageBar, commitClass, type BarAction, type BarAdd } from "@/react/rac/page-bar";
 import {
-  FLOW_WHEN_WIDE,
   FloatSlot,
   FloatingContent,
   useFloatOnNarrowScreen,
@@ -229,6 +228,10 @@ export function RouteEditor({
   const float = useFloatingDetail(MAP_KEY);
   useFloatOnNarrowScreen(float);
   const { mode, reveal } = float;
+  // In its place under the list on a phone, the map is a picture: a finger
+  // on it scrolls the page (FloatingWindow.tsx). Armed to place a point, it
+  // is live there: the reader has asked for a tap on it.
+  const docked = float.docked ? (addMode ? "live" : "picture") : null;
   const mapSection = useRef<HTMLElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -608,6 +611,7 @@ export function RouteEditor({
         setAddMode={setAddMode}
         onNote={setMapNote}
         mode={mode}
+        docked={docked}
         footer={
           // The full-size page's last row, in its flow: nothing is fixed to
           // the bottom. What it shows is the route's draft, so Save is on the
@@ -842,11 +846,11 @@ export function RouteEditor({
             map" in ⋯) tap empty space to make a new one, added to the
             competition when the route is saved. On a wide screen it is a
             block here, with the way to the full-size page in its corner
-            (FloatingContent draws it). On a phone it is a window over the
-            page instead, which the reader moves, sizes and puts away: a block
-            here held a phone's screen, and a finger on it panned the map
-            rather than scrolling the page. Its place here is then hidden by
-            CSS (FLOW_WHEN_WIDE), and only the line under it stays.
+            (FloatingContent draws it). On a phone it is a picture here, and
+            while this place is off the screen (editing the list above it) a
+            window over the page, which the reader moves, sizes and puts
+            away. A live map here caught the finger that meant to scroll the
+            page; armed to place a point, it is live.
             `scroll-mt` is the bar's height, for the scroll that ⋯ row makes. */}
         <section
           ref={mapSection}
@@ -854,7 +858,13 @@ export function RouteEditor({
           aria-label={mode == null ? "Map" : undefined}
           className="flex scroll-mt-20 flex-col gap-2"
         >
-          <FloatSlot float={float} kind="flow" className={FLOW_WHEN_WIDE} />
+          <FloatSlot
+            float={float}
+            kind="flow"
+            // A box, so its place can be watched, holding the map's height
+            // while it is away, when it is drawn as an empty place.
+            className="block min-h-72 rounded-xl data-away:border data-away:border-dashed data-away:bg-muted/40 min-[66rem]:min-h-96"
+          />
           <p role="status" className="text-sm text-muted-foreground">
             {mapNote ||
               (pendingCount > 0
