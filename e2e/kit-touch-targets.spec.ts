@@ -154,9 +154,16 @@ test("the report card's map button, time slider and flight steps", { tag: PHONE_
   await page.goto(`/comp/${compId}/task/${taskId}/pilot/${pilotId}`, {
     waitUntil: "domcontentloaded",
   });
-  // On a phone the map is a floating window. Its button and its grabber
+  // On a phone the map starts in the page (docs/interaction-guide.md 2.8),
+  // where the way to its full-size page is in its corner.
+  const inPage = page.getByRole("link", { name: "Expand map" });
+  await inPage.waitFor({ timeout: 60_000 });
+  await expectTarget(inPage, "the map's expand button, in the page");
+  // Scrolled past, it is a floating window. Its button and its grabber
   // are a finger wide at both sizes; the slider and the way to the
   // full-size page are on the large one.
+  await page.evaluate(() => window.scrollTo(0, 900));
+  await page.locator("[data-away]").waitFor({ state: "attached" });
   const enlarge = page.getByRole("button", { name: "Enlarge map" });
   await enlarge.waitFor({ timeout: 60_000 });
   await expectTarget(enlarge, "the small window's button");

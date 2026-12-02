@@ -78,9 +78,13 @@ the S7F, S7A and IGC entries are `research`:
   CIVL plenary decisions.
 - Sporting Code editions take effect on **1 May**. Expect a new S7F/S7A
   between January and May, and errata ("V1.1") at any time.
-- A PDF link under `www.fai.org/sites/default/files/civl/documents/` downloads
-  fine with `curl`, even though the pages don't. When you find one, download
-  it and compare it against `docs/reference/fai-s7f-xc-scoring-*/`.
+- Since November 2026, PDF links under
+  `www.fai.org/sites/default/files/civl/documents/` also answer 403 to `curl`
+  (a Cloudflare challenge, `cf-mitigated: challenge`), even for files that
+  exist. So a 403 says nothing about whether an edition exists. Probe a file
+  you know exists first. If that also answers 403, rely on the searches and
+  mirrors (national federations often re-host the PDFs). When you can get a
+  new PDF, compare it against `docs/reference/fai-s7f-xc-scoring-*/`.
 - If you can't confirm a new edition from a primary source, say so in the log
   rather than guess.
 

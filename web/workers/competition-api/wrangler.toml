@@ -10,6 +10,25 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = false
 preview_urls = false
 
+# Workers Logs, traces and Issues — the same block in every deployed worker,
+# held identical by web/scripts/observability-config.test.ts. What is recorded,
+# and why a hidden comp's share key can appear in it: docs/observability.md.
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[observability.issues]
+enabled = true
+
 # Run this worker near its storage (D1 primary / R2 bucket) instead of near
 # the client. Requests here make many sequential D1/R2/KV round trips (4 D1
 # queries even on a cache hit; up to ~35 R2 GETs on a cold 3dvis build), so

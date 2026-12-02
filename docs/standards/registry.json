@@ -135,8 +135,8 @@
       },
       "onChange": "Safe to PR if the card still validates: replace the vendored schema with upstream, run `bun test web/workers/mcp-api`, and adjust cardFor() only for a new optional field. A new required field, a removed field the card uses, or a changed $schema URL (a v2 schema) is a major change: owner.",
       "seen": {
-        "value": "b2828f16874e89f3",
-        "checkedAt": "2026-10-25"
+        "value": "f2588b3239a084d4",
+        "checkedAt": "2026-11-30"
       }
     },
     {
@@ -180,8 +180,8 @@
       },
       "onChange": "Safe to PR if ard.json still validates: replace the vendored schema and run `bun test web/workers/mcp-api`. If it no longer validates, the fix to ard.json is safe only when it is mechanical (a renamed or newly required field we can fill from what the file already says); otherwise owner.",
       "seen": {
-        "value": "5489174e83abb921",
-        "checkedAt": "2026-10-25"
+        "value": "705aeb5e09bf42f9",
+        "checkedAt": "2026-11-30"
       }
     },
     {
@@ -202,8 +202,8 @@
       },
       "onChange": "Read the snapshot diff. Safe to PR for editorial changes and new optional members. A new specVersion, a renamed or required member, or a changed well-known path or media type: update ai-catalog.json and the discovery test if mechanical, otherwise owner.",
       "seen": {
-        "value": "7e73801d137ca4d6",
-        "checkedAt": "2026-10-31"
+        "value": "0004eaf7c4e4aa2b",
+        "checkedAt": "2026-11-30"
       }
     },
     {
@@ -224,8 +224,8 @@
       },
       "onChange": "Read the snapshot diff. Card location, required headers (CORS, cache, ETag), media types and the catalog's path are what we implement. A mechanical change to headers or media types is safe to PR with its test; a moved card location or catalog path is the owner's call.",
       "seen": {
-        "value": "b058f6587630cb90",
-        "checkedAt": "2026-10-25"
+        "value": "e9e5b9aee603cca9",
+        "checkedAt": "2026-11-30"
       }
     },
     {
@@ -245,8 +245,8 @@
       },
       "onChange": "Read the snapshot diff. A format rule change (sections, link lists, the Optional section) is safe to PR: reshape llms.txt and the llms.txt test together, keeping its words. New wording addressed to people is the owner's.",
       "seen": {
-        "value": "59279b2eccb6c032",
-        "checkedAt": "2026-10-25"
+        "value": "163723af5ae3bc26",
+        "checkedAt": "2026-11-30"
       }
     },
     {

@@ -267,6 +267,12 @@ These are the standing imperatives. Each links to the reference that explains it
     keyed URLs, so "Reset link" cannot be undone by a browser's cache. Never
     write a key into the audit log (key holders read it) or a log line
     (`redactShareKeys()`).
+  - **The platform logs DO hold keys.** Invocation logs and traces
+    ([docs/observability.md](docs/observability.md)) record each request's
+    path, and the key is in the path. They stay in the Cloudflare account,
+    whose members can read `comp.share_key` anyway. So never copy a URL from
+    them into an issue, PR or chat unredacted, and never send them to a
+    destination outside the account that does not redact keys.
 - **The search index maintains itself — do NOT add a call site for it.**
   `GET /api/comp/search` answers over an FTS5 index of competitions, tasks
   (including their routes' turnpoints) and pilots
@@ -670,4 +676,5 @@ These are the standing imperatives. Each links to the reference that explains it
 | Information architecture | [docs/2026-07-08-information-architecture-v2.md](docs/2026-07-08-information-architecture-v2.md) |
 | 3D replay | [docs/3d-flight-replay-notes.md](docs/3d-flight-replay-notes.md) |
 | Database | [docs/database.md](docs/database.md) |
+| Worker logs, traces and Issues (`[observability]`) | [docs/observability.md](docs/observability.md) |
 | MCP endpoint for organisers' own assistants | [docs/mcp.md](docs/mcp.md) |
