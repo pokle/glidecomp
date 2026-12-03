@@ -1,4 +1,4 @@
-# Starting the next competition from one that exists
+# Starting the next competition, or the next task, from one that exists
 
 Most of a competition is the same as last year's: the same wing, classes and
 scoring, the same waypoint file, and most of the same pilots. Three pages let
@@ -9,8 +9,10 @@ an organiser start from what is already there.
 | `/comp/:id/copy` | Settings → **Copy to a new competition** | `POST /api/comp/:id/clone` |
 | `/comp/:id/pilots/copy` | Pilots ⋯ → **Copy from another competition…** | `GET /api/comp/:id/pilot/copy-sources`, `GET` / `POST /api/comp/:id/pilot/copy` |
 | `/comp/:id/task/:t/route/copy` | Route editor → **Copy from another competition** | `GET /api/comp/:id/task/:t/route-sources` |
+| (no page: the task opens) | Task ⋯ → **Clone task** | `POST /api/comp/:id/task/:t/clone` |
 
-All three pages are admin-only and are served as noindex shells by
+Clone task is admin-only and has no page of its own (see "Cloning a task",
+below). All three pages are admin-only and are served as noindex shells by
 `functions/comp/[[path]].ts`. Each one keeps its state in the URL, so Back and
 a reload work as they do on any other page.
 
@@ -120,3 +122,39 @@ Start gates, the goal deadline and the take-off window keep their **local**
 time (`rebaseRouteTimes()` in `comp/comp-copy.ts`). An `.xctsk` stores these
 as UTC times of day. Thus a 12:30 start copied from January to April would
 otherwise move to 11:30 when daylight saving ends.
+
+## Cloning a task
+
+Code: `web/workers/competition-api/src/task-clone.ts` and the clone route in
+`routes/task.ts`; the ⋯ row is in `web/frontend/src/react/pages/TaskDetail.tsx`.
+
+Most days of a competition fly from the same hill under the same settings, so
+an organiser can set up the next day from the last one. **Clone task**, in the
+task page's ⋯, adds a new task to the same competition and opens it. The copy
+is a new task. The task it was cloned from does not change.
+
+**The name and the date move on together.** The last number in the name goes
+up by one until no task in the competition has that name (case and spacing
+ignored). The date moves on by the same number of days. Thus "Day 1" on
+20 January becomes "Day 2" on 21 January; if "Day 2" already exists, it becomes
+"Day 3" on 22 January. A leading zero keeps its width ("Task 09" → "Task 10").
+A name with no number is the first of a series: "Practice" becomes
+"Practice 2", one day later. The organiser can change either in Task settings.
+
+**Copied:** the route (`xctsk`), the pilot classes, and the task's own scoring
+parameters (`task.gap_params`, which imported comps carry).
+
+**Not copied**, because each belongs to the day that was flown: tracks,
+manual flights, statuses and penalties, the stop announcement time, the
+weather notes, the official results, and a closed submissions switch (the copy
+is open for submissions).
+
+Start gates, the goal deadline and the take-off window keep their **local**
+time, as when a route is copied (`rebaseXctskTimes()`, the server's copy of
+`rebaseRouteTimes()`). This matters only when the new date is across a
+daylight-saving change.
+
+The audit log records one line for the new task: its name, date and classes,
+the task it was cloned from, and what came with it. A copy with a route gets
+its scores row at once, as a new task does. A clone counts towards the 50 tasks
+a competition can hold.

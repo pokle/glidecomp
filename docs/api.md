@@ -129,6 +129,7 @@ endpoints return an `ETag`; send it back as `If-None-Match` to get a cheap
 | `GET` | `/api/comp/:comp_id/task/:task_id` | Task metadata and its `xctsk` definition |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes or route — **admin** |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id` | Delete the task — **admin** |
+| `POST` | `/api/comp/:comp_id/task/:task_id/clone` | Add a copy of the task — its route, classes and scoring parameters — under the next free number in its name, dated that many days later ("Day 1" on 20 Jan → "Day 2" on 21 Jan) — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/route-sources` | Other tasks' saved routes to copy into this one, nearest first; `?q=` narrows by comp or task name — **admin** |
 | `GET` | `/api/comp/:comp_id/audit` | The comp's transparency log: every change, who made it, when |
 

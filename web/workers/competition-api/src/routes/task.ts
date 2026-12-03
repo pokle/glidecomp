@@ -19,6 +19,7 @@ import { summarizeXctskChange, describeTaskSummary } from "../xctsk-summary";
 import { timezoneForXctsk } from "@glidecomp/engine/timezone";
 import { deleteTrackFiles, trackFileKeys } from "../track-files";
 import { taskClassRefusal } from "../pilot-classes";
+import { addDays, cloneTaskName, rebaseXctskTimes } from "../task-clone";
 
 const MAX_TASKS_PER_COMP = 50;
 
@@ -535,6 +536,145 @@ export const taskRoutes = new Hono<AuthedEnv>()
         submissions_closed: !!updated.submissions_closed,
         pilot_classes: tc.results.map((r) => r.pilot_class),
       });
+    }
+  )
+
+  // ── POST /api/comp/:comp_id/task/:task_id/clone ── Clone task
+  //
+  // A new task in the same competition with this one's details: its route,
+  // its pilot classes and its scoring parameters. The name's last number
+  // moves on to the first one no task holds, and the date moves on by the
+  // same number of days ("Day 1" on 20 Jan → "Day 2" on 21 Jan). What
+  // belongs to the day that was flown stays behind: tracks, statuses,
+  // penalties, the stop, the weather notes, the official results, and a
+  // closed submissions switch. See docs/comp-copy.md.
+  .post(
+    "/api/comp/:comp_id/task/:task_id/clone",
+    requireAuth,
+    sqidsMiddleware,
+    requireCompAdmin,
+    async (c) => {
+      const compId = c.var.ids.comp_id!;
+      const taskId = c.var.ids.task_id!;
+      const alphabet = c.env.SQIDS_ALPHABET;
+
+      const source = await c.env.DB.prepare(
+        `SELECT task_id, name, task_date, xctsk, gap_params
+         FROM task WHERE task_id = ? AND comp_id = ?`
+      )
+        .bind(taskId, compId)
+        .first<{
+          task_id: number;
+          name: string;
+          task_date: string;
+          xctsk: string | null;
+          gap_params: string | null;
+        }>();
+      if (!source) {
+        return c.json({ error: "Task not found" }, 404);
+      }
+
+      const comp = await c.env.DB.prepare(
+        "SELECT timezone FROM comp WHERE comp_id = ?"
+      )
+        .bind(compId)
+        .first<{ timezone: string | null }>();
+
+      const names = await c.env.DB.prepare(
+        "SELECT name FROM task WHERE comp_id = ?"
+      )
+        .bind(compId)
+        .all<{ name: string }>();
+      if (names.results.length >= MAX_TASKS_PER_COMP) {
+        return c.json(
+          { error: `Maximum ${MAX_TASKS_PER_COMP} tasks per competition` },
+          400
+        );
+      }
+
+      const { name, steps } = cloneTaskName(
+        source.name,
+        names.results.map((r) => r.name)
+      );
+      const taskDate = addDays(source.task_date, steps);
+      // The route's start gates and deadlines are UTC times of day; keep
+      // them at the same time on the hill if the new date is across a
+      // daylight-saving change.
+      const xctsk = source.xctsk
+        ? rebaseXctskTimes(
+            JSON.parse(source.xctsk) as Record<string, unknown>,
+            source.task_date,
+            taskDate,
+            comp?.timezone ?? null
+          )
+        : null;
+
+      const classes = await c.env.DB.prepare(
+        "SELECT pilot_class FROM task_class WHERE task_id = ?"
+      )
+        .bind(taskId)
+        .all<{ pilot_class: string }>();
+      const pilotClasses = classes.results.map((r) => r.pilot_class);
+
+      const now = new Date().toISOString();
+      const inserted = await c.env.DB.prepare(
+        `INSERT INTO task (comp_id, name, task_date, creation_date, xctsk, gap_params)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+        .bind(
+          compId,
+          name,
+          taskDate,
+          now,
+          xctsk ? JSON.stringify(xctsk) : null,
+          source.gap_params
+        )
+        .run();
+      const newTaskId = inserted.meta.last_row_id;
+
+      if (pilotClasses.length > 0) {
+        await c.env.DB.batch(
+          pilotClasses.map((cls) =>
+            c.env.DB.prepare(
+              "INSERT INTO task_class (task_id, pilot_class) VALUES (?, ?)"
+            ).bind(newTaskId, cls)
+          )
+        );
+      }
+
+      const copied = [
+        xctsk ? `its route (${describeTaskSummary(xctsk)})` : null,
+        source.gap_params ? "its scoring parameters" : null,
+      ].filter((s): s is string => s !== null);
+      await audit(c.env.DB, c.var.user, compId, {
+        subject_type: "task",
+        subject_id: newTaskId,
+        subject_name: name,
+        description:
+          `Created task "${name}" (${taskDate}, classes: ${pilotClasses.join(", ")}) ` +
+          `as a clone of "${source.name}"` +
+          (copied.length > 0 ? `, with ${copied.join(" and ")}` : ""),
+      });
+
+      if (xctsk) {
+        // As on create: a scores row from the start, so the public's first
+        // visit reads one instead of computing.
+        await bumpAndRevalidateScores(c, [newTaskId]);
+      }
+
+      return c.json(
+        {
+          task_id: encodeId(alphabet, newTaskId),
+          comp_id: encodeId(alphabet, compId),
+          name,
+          task_date: taskDate,
+          creation_date: now,
+          xctsk,
+          has_xctsk: !!xctsk,
+          pilot_classes: pilotClasses,
+        },
+        201
+      );
     }
   )
 

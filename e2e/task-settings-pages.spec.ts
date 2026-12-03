@@ -258,6 +258,45 @@ test("weather notes are their own page, which the task page links to", async ({
   await expect(page.getByText(notes)).toBeVisible();
 });
 
+test("Clone task adds the next day's task, without the day's notes, and opens it", async ({
+  page,
+}) => {
+  await devLogin(page, ADMIN_USER);
+  const original = (await (
+    await page.request.get(`/api/comp/${compId}/task/${taskId}`)
+  ).json()) as { task_date: string };
+  await page.goto(`/comp/${compId}/task/${taskId}`);
+
+  // An organiser's row of ⋯, beside the task's other tools.
+  await expect(organiserRow(page, /^(Add|Edit) notes$/)).toHaveCount(1, { timeout: 20_000 });
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith(`/task/${taskId}/clone`)
+    ),
+    barAction(page, "Clone task"),
+  ]);
+  expect(response.status()).toBe(201);
+  const made = (await response.json()) as { task_id: string; name: string; task_date: string };
+
+  // "Day 1 Ridge Run" → "Day 2 Ridge Run", one day later.
+  expect(made.name).toBe("Day 2 Ridge Run");
+  const next = new Date(`${original.task_date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  expect(made.task_date).toBe(next.toISOString().slice(0, 10));
+
+  // The clone opens, and the weather notes stayed with the day they are about.
+  await expect(page.getByRole("heading", { name: made.name })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/task/[^/?#]*${made.task_id}`));
+  await expect(page.getByText("Inversion broke about 12:30.")).toHaveCount(0);
+
+  // Pushed, not replaced: Back is the task it was cloned from.
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: TASK_NAME })).toBeVisible();
+
+  const removed = await page.request.delete(`/api/comp/${compId}/task/${made.task_id}`);
+  expect(removed.ok()).toBe(true);
+});
+
 test("the route editor is a route, and guards unsaved work", async ({ page }) => {
   await devLogin(page, ADMIN_USER);
   await page.goto(`/comp/${compId}/task/${taskId}`);

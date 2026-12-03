@@ -654,3 +654,164 @@ describe("Comp timezone derivation from task location", () => {
     expect(await getCompTimezone(compId)).toBeNull();
   });
 });
+
+// ── POST /api/comp/:comp_id/task/:task_id/clone ───────────────────────────
+
+describe("POST /api/comp/:comp_id/task/:task_id/clone", () => {
+  const route = {
+    taskType: "CLASSIC",
+    version: 1,
+    earthModel: "WGS84",
+    turnpoints: [
+      { type: "TAKEOFF", radius: 400, waypoint: { name: "Launch", lat: -36.2, lon: 147.9 } },
+      { type: "SSS", radius: 3000, waypoint: { name: "Start", lat: -36.25, lon: 147.95 } },
+      { radius: 400, waypoint: { name: "Goal", lat: -36.4, lon: 148.1 } },
+    ],
+    sss: { type: "RACE", direction: "EXIT", timeGates: ["02:00:00Z"] },
+    goal: { type: "CYLINDER", deadline: "08:00:00Z" },
+  };
+
+  test("copies the route and classes under the next name and date", async () => {
+    const compId = await createComp({
+      pilot_classes: ["open", "sport"],
+      default_pilot_class: "open",
+    });
+    const taskId = await createTask(compId, {
+      name: "Day 1",
+      task_date: "2026-01-20",
+      pilot_classes: ["open", "sport"],
+      xctsk: route,
+    });
+
+    const res = await authRequest("POST", `/api/comp/${compId}/task/${taskId}/clone`);
+    expect(res.status).toBe(201);
+    const data = (await res.json()) as {
+      task_id: string;
+      name: string;
+      task_date: string;
+      xctsk: unknown;
+      pilot_classes: string[];
+    };
+    expect(data.name).toBe("Day 2");
+    expect(data.task_date).toBe("2026-01-21");
+    expect(data.task_id).not.toBe(taskId);
+
+    const got = await authRequest("GET", `/api/comp/${compId}/task/${data.task_id}`);
+    const clone = (await got.json()) as {
+      name: string;
+      task_date: string;
+      xctsk: unknown;
+      pilot_classes: string[];
+      track_count: number;
+    };
+    expect(clone.name).toBe("Day 2");
+    expect(clone.xctsk).toEqual(route);
+    expect([...clone.pilot_classes].sort()).toEqual(["open", "sport"]);
+    expect(clone.track_count).toBe(0);
+
+    // A scores row from the start, as on create.
+    const scores = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM task_scores WHERE task_id = ?"
+    )
+      .bind(decodeId(ALPHABET, data.task_id))
+      .first<{ n: number }>();
+    expect(scores!.n).toBe(1);
+
+    const log = await env.DB.prepare(
+      "SELECT description FROM audit_log ORDER BY audit_id DESC LIMIT 1"
+    ).first<{ description: string }>();
+    expect(log!.description).toBe(
+      'Created task "Day 2" (2026-01-21, classes: open, sport) as a clone of "Day 1", with its route (3 turnpoints, race, goal cylinder)'
+    );
+  });
+
+  test("skips a name already taken and moves the date by as many days", async () => {
+    const compId = await createComp();
+    const day1 = await createTask(compId, { name: "Day 1", task_date: "2026-01-20" });
+    await createTask(compId, { name: "Day 2", task_date: "2026-01-21" });
+
+    const res = await authRequest("POST", `/api/comp/${compId}/task/${day1}/clone`);
+    expect(res.status).toBe(201);
+    const data = (await res.json()) as { name: string; task_date: string; xctsk: unknown };
+    expect(data.name).toBe("Day 3");
+    expect(data.task_date).toBe("2026-01-22");
+    expect(data.xctsk).toBeNull();
+  });
+
+  test("leaves the day's own record behind", async () => {
+    const compId = await createComp();
+    const taskId = await createTask(compId, { name: "Day 1", xctsk: route });
+    await authRequest("PATCH", `/api/comp/${compId}/task/${taskId}`, {
+      weather_notes: "Blown out by 2pm",
+      submissions_closed: true,
+      stop_announcement_time: "2026-01-05T04:00:00Z",
+    });
+
+    const res = await authRequest("POST", `/api/comp/${compId}/task/${taskId}/clone`);
+    const { task_id } = (await res.json()) as { task_id: string };
+    const got = await authRequest("GET", `/api/comp/${compId}/task/${task_id}`);
+    const clone = (await got.json()) as {
+      weather_notes: string;
+      submissions_closed: boolean;
+      stop_announcement_time: string | null;
+    };
+    expect(clone.weather_notes).toBe("");
+    expect(clone.submissions_closed).toBe(false);
+    expect(clone.stop_announcement_time).toBeNull();
+  });
+
+  test("copies the task's own scoring parameters", async () => {
+    const compId = await createComp();
+    const taskId = await createTask(compId, { name: "Day 1" });
+    await env.DB.prepare("UPDATE task SET gap_params = ? WHERE task_id = ?")
+      .bind('{"nominalDistance":35000}', decodeId(ALPHABET, taskId))
+      .run();
+
+    const res = await authRequest("POST", `/api/comp/${compId}/task/${taskId}/clone`);
+    const { task_id } = (await res.json()) as { task_id: string };
+    const row = await env.DB.prepare("SELECT gap_params FROM task WHERE task_id = ?")
+      .bind(decodeId(ALPHABET, task_id))
+      .first<{ gap_params: string | null }>();
+    expect(row!.gap_params).toBe('{"nominalDistance":35000}');
+  });
+
+  test("refuses anyone but the competition's organisers", async () => {
+    const compId = await createComp();
+    const taskId = await createTask(compId);
+
+    const anon = await request("POST", `/api/comp/${compId}/task/${taskId}/clone`);
+    expect(anon.status).toBe(401);
+    const other = await request("POST", `/api/comp/${compId}/task/${taskId}/clone`, {
+      user: "user-2",
+    });
+    expect(other.status).toBe(403);
+    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM task").first<{ n: number }>();
+    expect(count!.n).toBe(1);
+  });
+
+  test("answers not found for a task of another competition", async () => {
+    const compA = await createComp();
+    const compB = await createComp();
+    const taskB = await createTask(compB);
+
+    const res = await authRequest("POST", `/api/comp/${compA}/task/${taskB}/clone`);
+    expect(res.status).toBe(404);
+  });
+
+  test("enforces the tasks-per-comp limit", async () => {
+    const compId = await createComp();
+    const taskId = await createTask(compId, { name: "Day 1" });
+    const numericCompId = decodeId(ALPHABET, compId);
+    for (let i = 0; i < 49; i++) {
+      await env.DB.prepare(
+        "INSERT INTO task (comp_id, name, task_date, creation_date) VALUES (?, ?, ?, ?)"
+      )
+        .bind(numericCompId, `Extra ${i}`, "2026-01-15", new Date().toISOString())
+        .run();
+    }
+
+    const res = await authRequest("POST", `/api/comp/${compId}/task/${taskId}/clone`);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toContain("50");
+  });
+});

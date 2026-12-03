@@ -26,6 +26,7 @@ import { type XCTask } from "@glidecomp/engine";
 import { Badge } from "@/react/rac/badge";
 import { Loading } from "@/react/rac/progress";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
+import { ActionErrorBanner, useAction } from "@/react/rac/form";
 import {
   Dialog,
   DialogFooter,
@@ -71,6 +72,7 @@ import { useMounted } from "../lib/use-mounted";
 import type { TaskDetailLoaderData } from "../loaders";
 import {
   ChartColumnIcon,
+  CopyPlusIcon,
   FlaskConicalIcon,
   MapIcon,
   NotebookPenIcon,
@@ -197,6 +199,33 @@ export function TaskDetail() {
 
   const [shareOpen, setShareOpen] = useState(false);
 
+  // "Clone task" in ⋯: a new task in this competition with this one's route,
+  // classes and scoring parameters. The server picks the name ("Day 1" →
+  // "Day 2", or the next number free) and moves the date by as many days.
+  // Its refusal shows under the bar, never as a toast (rac/form.tsx).
+  const cloning = useAction();
+  async function cloneTask() {
+    if (!comp) return;
+    const res = await cloning.run(
+      () =>
+        api.api.comp[":comp_id"].task[":task_id"].clone.$post({
+          param: { comp_id: compId, task_id: taskId },
+        }),
+      { fallback: "Failed to clone the task." }
+    );
+    if (!res) return;
+    const made = (await res.json()) as unknown as {
+      task_id: string;
+      name: string;
+      task_date: string;
+    };
+    toast.success(`Cloned as ${made.name}, ${formatTaskDate(made.task_date)}`);
+    // The comp's task list (the title's menu) has to hold the clone too.
+    setRefresh((n) => n + 1);
+    // Pushed, so Back returns to the task it was cloned from.
+    navigate(taskPath(compUrlId(comp, compId), comp.name, made.task_id, made.name));
+  }
+
   if (notFound || !compId || !taskId) {
     return <NotFound title="Task not found" />;
   }
@@ -294,6 +323,13 @@ export function TaskDetail() {
           icon: NotebookPenIcon,
           label: task.weather_notes.trim().length > 0 ? "Edit notes" : "Add notes",
           to: taskWeatherPath(compId, comp.name, taskId, task.name),
+        },
+        {
+          id: "clone",
+          icon: CopyPlusIcon,
+          label: "Clone task",
+          disabled: cloning.pending,
+          onAction: () => void cloneTask(),
         }
       );
       // A file to test submission and scoring with. Nothing here reaches the
@@ -336,6 +372,7 @@ export function TaskDetail() {
 
   return (
     <Page width="wide" bar={bar}>
+      <ActionErrorBanner action={cloning} className="mb-3" />
       {/* What the task is: its day, its state, its classes. The name is the
           bar's title. */}
       <div>
