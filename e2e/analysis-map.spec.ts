@@ -252,6 +252,133 @@ test("place search reaches the Mapbox geocoder", async ({ page, context }) => {
   mapbox.assertComplete();
 });
 
+// ── Copying a point's coordinates ─────────────────────────────────────────
+// A long press (touch) or right-click (mouse) anywhere on the map, the
+// track-point HUD and each event marker's popup all show the point as
+// "lat, lon" with a Copy button (analysis/coordinate-copy.ts).
+
+/** "-36.123456, 147.123456": the route editor's own format. */
+const COORDS = /^-?\d{1,2}\.\d{6}, -?\d{1,3}\.\d{6}$/;
+
+/** Where on the page a fraction of the map canvas sits. */
+async function canvasPoint(
+  page: import("@playwright/test").Page,
+  fx = 0.5,
+  fy = 0.5,
+): Promise<{ x: number; y: number }> {
+  const box = await page.locator(".mapboxgl-canvas").boundingBox();
+  if (!box) throw new Error("the map canvas has no box");
+  return { x: box.x + box.width * fx, y: box.y + box.height * fy };
+}
+
+test("a right-click on the map opens that point's coordinates, and Copy copies them", async ({
+  page,
+  context,
+}) => {
+  const mapbox = await installMapbox(context);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(page);
+  await openAnalysis(page, `track=${SAMPLE_TRACK}`);
+  await expect(scaleBar(page)).toHaveText(TASK_SCALE, { timeout: 30_000 });
+
+  const { x, y } = await canvasPoint(page, 0.5, 0.35);
+  await page.mouse.click(x, y, { button: "right" });
+
+  const popup = page.locator(".mapboxgl-popup");
+  const text = popup.locator(".coord-copy-text");
+  await expect(text).toHaveText(COORDS);
+  // The Corryong flight: the point is near it, not at 0, 0.
+  const [lat, lon] = (await text.textContent())!.split(", ").map(Number);
+  expect(lat).toBeGreaterThan(-37.5);
+  expect(lat).toBeLessThan(-35);
+  expect(lon).toBeGreaterThan(146.5);
+  expect(lon).toBeLessThan(149);
+
+  const copy = popup.getByRole("button", { name: /^Copy coordinates/ });
+  await copy.click();
+  await expect(copy).toHaveText("Copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await text.textContent());
+  // Copying is not a tap on the map: the popup stays open.
+  await expect(popup).toBeVisible();
+
+  mapbox.assertComplete();
+});
+
+test("an event marker's popup carries the event's coordinates", async ({ page, context }) => {
+  const mapbox = await installMapbox(context);
+  await signIn(page);
+  await openAnalysis(page, `track=${SAMPLE_TRACK}`);
+  await expect(scaleBar(page)).toHaveText(TASK_SCALE, { timeout: 30_000 });
+
+  await page.locator(".event-marker").first().click();
+  const popup = page.locator(".mapboxgl-popup");
+  await expect(popup.locator(".coord-copy-text")).toHaveText(COORDS);
+  await expect(popup.getByRole("button", { name: /^Copy coordinates/ })).toBeVisible();
+
+  mapbox.assertComplete();
+});
+
+test("the track-point HUD carries the fix's coordinates", async ({ page, context }) => {
+  const mapbox = await installMapbox(context);
+  await signIn(page);
+  await openAnalysis(page, `track=${SAMPLE_TRACK}`);
+  await expect(scaleBar(page)).toHaveText(TASK_SCALE, { timeout: 30_000 });
+
+  // The take-off marker sits on the first fixes of the track. Let a click
+  // fall through the DOM markers to the track line drawn under it.
+  const takeoff = page.locator(".event-marker").first();
+  await expect(takeoff).toBeVisible({ timeout: 30_000 });
+  const box = (await takeoff.boundingBox())!;
+  await page.addStyleTag({ content: ".mapboxgl-marker { pointer-events: none !important; }" });
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+  const hud = page.locator("#track-point-hud");
+  await expect(hud).toBeVisible();
+  await expect(hud.locator(".coord-copy-text")).toHaveText(COORDS);
+  await expect(hud.getByRole("button", { name: /^Copy coordinates/ })).toBeVisible();
+
+  mapbox.assertComplete();
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  /** Hold one finger on the page for `ms`, then lift it (CDP: Playwright has no long press). */
+  async function longPress(
+    page: import("@playwright/test").Page,
+    at: { x: number; y: number },
+    ms: number,
+  ): Promise<void> {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await page.waitForTimeout(ms);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
+  test("a long press opens that point's coordinates, and lifting does not close them", async ({
+    page,
+    context,
+  }) => {
+    const mapbox = await installMapbox(context);
+    await signIn(page);
+    await openAnalysis(page, `track=${SAMPLE_TRACK}`);
+    await expect(scaleBar(page)).toHaveText(TASK_SCALE, { timeout: 30_000 });
+    const popup = page.locator(".mapboxgl-popup");
+
+    // Held well past the press, as a person reading the popup does: the
+    // click the browser sends on lifting must still be swallowed. (A press
+    // too short to count is LongPressTracker's unit test — under software
+    // GL a frame can delay the lift past the timer, so it is no e2e.)
+    await longPress(page, await canvasPoint(page, 0.5, 0.35), 1500);
+    await expect(popup.locator(".coord-copy-text")).toHaveText(COORDS);
+    await page.waitForTimeout(400);
+    await expect(popup).toBeVisible();
+    await expect(page.locator("#track-point-hud")).toBeHidden();
+
+    mapbox.assertComplete();
+  });
+});
+
 /**
  * The one test that talks to Mapbox for real. Skipped by default: it needs a
  * token, it needs egress, and it spends quota — but without it, nothing would

@@ -765,6 +765,39 @@
   #track-point-hud .hud-wind {
     @apply text-white/75 text-sm leading-tight pl-3;
   }
+
+  #track-point-hud .hud-coords {
+    @apply pl-3;
+  }
+
+  /* A point's coordinates and their Copy button (analysis/coordinate-copy.ts):
+     in the track-point HUD, an event marker's popup and the popup a long press
+     or right-click opens. Colours come from whatever it sits in — white on the
+     dark HUD, ink on a white popup. The text is selectable even inside the
+     HUD, which turns selection off for its drag. */
+  .coord-copy {
+    @apply flex items-center gap-2 mt-1;
+  }
+
+  .coord-copy-text {
+    @apply text-sm leading-tight tabular-nums whitespace-nowrap;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .coord-copy-btn {
+    @apply touch-target rounded border border-current px-2 py-0.5 text-xs font-semibold cursor-pointer;
+    background: none;
+    color: inherit;
+  }
+}
+
+/* A long press is how a phone asks for a point's coordinates, so the map must
+   not answer it with the system's own callout or a text selection. */
+#map .mapboxgl-canvas {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* The map's own controls sit under the page bar, not behind it. Unlayered on

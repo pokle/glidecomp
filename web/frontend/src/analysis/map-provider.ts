@@ -297,6 +297,13 @@ export interface MapProviderOptions {
     appControls?: boolean;
 
     /**
+     * A long press or right-click on the map opens a popup with that point's
+     * coordinates and a Copy button. Defaults to `appControls`, so it is on
+     * for the analysis page and off for the maps embedded in the app.
+     */
+    pointCoordinates?: boolean;
+
+    /**
      * Open on this exact view instead of the one the last map left behind.
      * For handing the camera from one instance to another (see
      * {@link MapCamera}) — the persisted location is debounced by seconds and

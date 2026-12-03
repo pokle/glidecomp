@@ -25,7 +25,8 @@ import {
 } from './map-provider-shared';
 import { formatAltitude, formatDistance } from './units-browser';
 import { createMapAnnotationLayer, type MapAnnotationLayer } from './map-annotations';
-import { html, renderInto, type TemplateResult } from '../render-html';
+import { html, nothing, renderInto, type TemplateResult } from '../render-html';
+import { createCoordinateCopyRow, LongPressTracker } from './coordinate-copy';
 
 const MAPBOX_ACCESS_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
 
@@ -204,6 +205,7 @@ export function createMapBoxProvider(
   options: import('./map-provider').MapProviderOptions = {},
 ): Promise<MapProvider> {
   const appControls = options.appControls ?? true;
+  const pointCoordinates = options.pointCoordinates ?? appControls;
   return new Promise((resolve, reject) => {
     try {
       // Get saved or default style
@@ -1450,6 +1452,92 @@ export function createMapBoxProvider(
       // Keep glide labels hidden while zoomed out.
       map.on('zoom', updateGlideLabelVisibility);
 
+      /**
+       * A long press (touch) or a right-click (mouse) anywhere on the map
+       * opens a popup with that point's coordinates, a Copy button and, when
+       * the terrain tile is loaded, the ground elevation. Only in view mode
+       * and while annotation drawing is off, so it never competes with
+       * placing a waypoint or drawing a stroke.
+       */
+      function addPointCoordinatesPopup(): void {
+        let pointPopup: mapboxgl.Popup | null = null;
+        const canPick = () => interactionMode === 'view' && !annotationLayer?.isEnabled();
+
+        const open = (lngLat: mapboxgl.LngLat) => {
+          pointPopup?.remove();
+          // Metres AMSL from the DEM, un-exaggerated; null when the tile
+          // isn't loaded — then say nothing rather than 0.
+          const elevation = map.queryTerrainElevation(lngLat, { exaggerated: false });
+          const body = popupContent(html`${elevation != null
+            ? html`<strong>Ground ${formatAltitude(elevation).withUnit}</strong>`
+            : nothing}`);
+          body.appendChild(createCoordinateCopyRow(lngLat.lat, lngLat.lng));
+          pointPopup = new mapboxgl.Popup({ offset: 6, maxWidth: 'none' })
+            .setLngLat(lngLat)
+            .setDOMContent(body)
+            .addTo(map);
+        };
+
+        // When the finger that long-pressed lifts, the browser may send a
+        // click (which Mapbox reads as a tap: it would close the popup just
+        // opened, or pick a track fix) and Android sends a contextmenu of its
+        // own during the hold. Both belong to the long press, not to the map.
+        // The finger can stay down for as long as it likes, so the window to
+        // swallow the click opens when it lifts, not when the press fired.
+        let pressedLong = false;
+        let swallowClickUntil = 0;
+        const SWALLOW_CLICK_MS = 600;
+
+        const longPress = new LongPressTracker((x, y) => {
+          if (!canPick()) return;
+          pressedLong = true;
+          open(map.unproject([x, y]));
+        });
+        map.on('touchstart', (e) => {
+          pressedLong = false;
+          longPress.start(e.point.x, e.point.y, e.originalEvent.touches.length);
+        });
+        map.on('touchmove', (e) => longPress.move(e.point.x, e.point.y, e.originalEvent.touches.length));
+        const lift = () => {
+          longPress.cancel();
+          if (pressedLong) swallowClickUntil = Date.now() + SWALLOW_CLICK_MS;
+          pressedLong = false;
+        };
+        map.on('touchend', lift);
+        map.on('touchcancel', lift);
+        map.on('movestart', () => longPress.cancel());
+
+        // Right-click. A right-DRAG rotates the map and ends in a contextmenu
+        // too, so only a press that stayed put opens the popup.
+        let rightDownAt: mapboxgl.Point | null = null;
+        map.on('mousedown', (e) => {
+          rightDownAt = e.originalEvent.button === 2 ? e.point : null;
+        });
+        map.on('contextmenu', (e) => {
+          e.originalEvent.preventDefault();
+          if (!canPick() || pressedLong) return;
+          if (rightDownAt && rightDownAt.dist(e.point) > 4) return;
+          // Android's own long press can beat the tracker to it.
+          if (longPress.pending()) {
+            longPress.cancel();
+            pressedLong = true;
+          }
+          open(e.lngLat);
+        });
+
+        // Capture phase on the container runs before Mapbox's listener on
+        // the canvas container. Only a click on the map surface is swallowed
+        // (the canvas, or Threebox's label layer over it); the popup and its
+        // Copy button live outside the canvas container and pass.
+        container.addEventListener('click', (ev) => {
+          if (Date.now() >= swallowClickUntil) return;
+          if (!map.getCanvasContainer().contains(ev.target as Node)) return;
+          swallowClickUntil = 0;
+          ev.stopPropagation();
+          ev.preventDefault();
+        }, true);
+      }
+
       function findNearestFixIndex(clickLat: number, clickLon: number): number {
         return sharedFindNearestFixIndex(currentFixes, clickLat, clickLon);
       }
@@ -1630,6 +1718,8 @@ export function createMapBoxProvider(
 
         // Create annotation overlay
         annotationLayer = createMapAnnotationLayer(map, container);
+
+        if (pointCoordinates) addPointCoordinatesPopup();
 
         // The provider object is declared ~900 lines below this handler. Do
         // NOT resolve with it here: this line used to read `resolve(renderer)`
@@ -2796,14 +2886,14 @@ export function createMapBoxProvider(
             el.style.boxShadow = '0 2px 4px rgba(0,0,0,0.3)';
             el.style.cursor = 'pointer';
 
+            const popupBody = popupContent(html`
+              <strong>${event.description}</strong><br>
+              ${event.time.toLocaleTimeString()}
+            `);
+            popupBody.appendChild(createCoordinateCopyRow(event.latitude, event.longitude));
             const marker = new mapboxgl.Marker({ element: el })
               .setLngLat([event.longitude, event.latitude])
-              .setPopup(
-                new mapboxgl.Popup({ offset: 25 }).setDOMContent(popupContent(html`
-                  <strong>${event.description}</strong><br>
-                  ${event.time.toLocaleTimeString()}
-                `))
-              )
+              .setPopup(new mapboxgl.Popup({ offset: 25 }).setDOMContent(popupBody))
               .addTo(map);
 
             eventMarkers.push(marker);
