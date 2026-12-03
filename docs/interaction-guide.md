@@ -231,6 +231,8 @@ On a direct arrival a real Back would leave the site, so the control goes up.
   longer exists.
 - **A create goes to the thing it made, by a replace**, so Back does not
   return to an empty form.
+  A create that is a ⋯ row of a page that stays, with no form, pushes
+  instead: Back returns to that page. "Clone task" is the one today.
 - **The last step of a page with steps goes to the list, by a replace.** "Copy
   pilots" has a choice and then a review at one path. Back from the review
   goes to the choice, so finishing cannot be a Back.
@@ -812,6 +814,7 @@ thing everywhere.
 | `ShareIcon`, `QrCodeIcon` | Sharing |
 | `CloudUploadIcon` | Submit your track: the bar's button, not a ⋯ row |
 | `CopyIcon` | Copy between competitions |
+| `CopyPlusIcon` | A copy inside this competition (Clone task) |
 | `SettingsIcon` | Settings |
 | `ImportIcon` | Bring a file in |
 | `DownloadIcon` | Take a file out. Or the file's own kind where that is the point: `FileSpreadsheetIcon` for any CSV, `FileTextIcon` for the results record, `FileArchiveIcon`, `SheetIcon` |

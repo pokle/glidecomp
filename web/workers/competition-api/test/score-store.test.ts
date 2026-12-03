@@ -160,13 +160,20 @@ function conditionalGet(path: string, etag: string): Promise<Response> {
 
 describe("task score read path", () => {
   test("a materialized row serves as a HIT with ETag and anonymous cache headers", async () => {
+    const seededAt = Date.now();
     const t = await seedScoredTask();
     const res = await request("GET", t.scorePath);
     expect(res.status).toBe(200);
     expect(res.headers.get("X-Cache")).toBe("HIT");
     expect(res.headers.get("ETag")).toMatch(/^".+"$/);
-    expect(res.headers.get("Cache-Control")).toBe(
-      "public, max-age=0, must-revalidate"
+    // max-age is the whole seconds the scores have been stable
+    // (publicMaxAgeSeconds), so a fresh row is near 0. Exactly 0 only held
+    // when seeding took under a second, and a slow CI runner read 1.
+    const cacheControl = res.headers.get("Cache-Control") ?? "";
+    const maxAge = /^public, max-age=(\d+), must-revalidate$/.exec(cacheControl);
+    expect(maxAge, cacheControl).not.toBeNull();
+    expect(Number(maxAge![1])).toBeLessThanOrEqual(
+      Math.ceil((Date.now() - seededAt) / 1000)
     );
     const data = (await res.json()) as ServedScore;
     expect(data.stale).toBe(false);

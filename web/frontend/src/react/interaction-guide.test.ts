@@ -164,6 +164,7 @@ Object.assign(ICON_MEANINGS, {
     means: "Copy between competitions",
     labels: ["Copy from another competition…", "Copy to a new competition…"],
   },
+  CopyPlusIcon: { means: "A copy inside this competition", labels: ["Clone task"] },
   SettingsIcon: { means: "Settings", labels: ["Settings", "Task settings"] },
   ImportIcon: {
     means: "Bring a file in",
