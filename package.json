@@ -107,7 +107,7 @@
     "svgo": "^4.1.0",
     "undici": "^7.30.2",
     "vite": "^8.4.0",
-    "ws": "^8.21.0"
+    "ws": "^8.23.1"
   },
   "patchedDependencies": {
     "kysely-d1@0.4.0": "patches/kysely-d1@0.4.0.patch",

@@ -184,7 +184,7 @@ A landed-out pilot's routed remaining distance, drawn on the report card's map (
 - Shown only for key event types: takeoff, landing, start_reaching, turnpoint_reaching, ess_reaching, goal_reaching, max_altitude
 - Circle: 20x20px, 50% border-radius
 - Fill: event-type color (see below), border: 2px solid white, box-shadow: `0 2px 4px rgba(0,0,0,0.3)`, cursor: pointer
-- Click → popup with event description (bold) + time, offset 25px, and the event's coordinates with a Copy button ([Copying a point's coordinates](#copying-a-points-coordinates))
+- Click → popup with event description (bold) + time, offset 25px, and the event's coordinates with a Copy button and maps links ([Copying a point's coordinates](#copying-a-points-coordinates))
 
 ### Event Colors
 | Event | Color |
@@ -255,7 +255,7 @@ Displayed when user clicks on a non-glide track point. Combines a map marker wit
 - **HUD overlay** — positioned in the map container, created lazily on first use
   - Minimizable via toggle button (`−`/`+`)
   - Three collapsible `<details>` groups:
-    1. **Point** — altitude + time (e.g., `1234m at 14:32:05`), then the fix's coordinates with a Copy button ([Copying a point's coordinates](#copying-a-points-coordinates))
+    1. **Point** — altitude + time (e.g., `1234m at 14:32:05`), then the fix's coordinates with a Copy button and maps links ([Copying a point's coordinates](#copying-a-points-coordinates))
     2. **1 km avg** — speed + altitude change (e.g., `45km/h  −120m`), optional required glide ratio line (`↘28:1 to TP3`)
     3. **Last Thermal** — max altitude + time from most recent climbing circles, wind arrow + speed if wind data available
 
@@ -277,23 +277,24 @@ Displayed when user clicks on a non-glide track point. Combines a map marker wit
 
 ## Copying a point's coordinates
 
-Three places show a point as `lat, lon` with a **Copy** button beside it: the track-point HUD's Point group, each event marker's popup, and the point popup below. All three are one row, `createCoordinateCopyRow()` in `analysis/coordinate-copy.ts`.
+Three places show a point as `lat, lon` with a **Copy** button beside it and, under it, links that open the point in **Google Maps** and **Apple Maps**: the analysis page's track-point HUD (Point group), its event markers' popups, and the point popup below. All three are one row, `createCoordinateCopyRow()` in `analysis/coordinate-copy.ts`, styled in `react/globals.css` so the analysis page and the app's own pages share it.
 
 - **Format**: decimal degrees, latitude first, six places (`-36.185667, 147.974867`). It is the route editor's own `formatCoords()`, reused, so a copied point pastes straight into a waypoint's Coordinates field, and into Google Maps or Apple Maps.
 - **Copy** writes to the clipboard (`navigator.clipboard`, with a selection + `execCommand('copy')` fallback). The button reads "Copied" for 1.5 s. A polite live region announces the result. If both ways fail, the coordinates are left selected so the reader can copy them by hand. The text itself is always selectable, also inside the HUD, which otherwise turns selection off for its drag.
-- A tap on Copy stops there: it never reaches the map as a tap.
+- **The maps links** open in a new tab (`target="_blank"`, `rel="noopener noreferrer"`), so the map here keeps its place, and their accessible names say so: "Open in Google Maps (new tab)". Google Maps gets the documented Maps URLs search, `https://www.google.com/maps/search/?api=1&query=<lat>,<lon>`; Apple Maps gets `https://maps.apple.com/?ll=<lat>,<lon>&q=<lat>,<lon>`. On a phone each opens its own app where it is installed. Both are always offered: guessing the reader's platform would hide the one they wanted.
+- A tap on Copy or a link stops there: it never reaches the map as a tap.
 
 ### Point popup (long press / right-click)
 
-**On the analysis page only.** It is the `pointCoordinates` provider option, which defaults to `appControls`, so the maps embedded in the app do not have it.
+**On every map in the app.** `attachPointCoordinates()` in `analysis/point-coordinates.ts` adds it. The shared provider attaches it to every map it draws (the analysis page, the route and waypoints maps, the report card's map), unless a caller passes `pointCoordinates: false`. The thermal rose's backdrop (`ThermalRoseMap.tsx`), which is raw mapbox-gl, attaches it too. A map that takes no input takes none of this either: the waypoints map in its place on a phone, or floating small, is `inert`.
 
 - **Touch**: one finger held still for **500 ms** (`LONG_PRESS_MS`). A move of more than **10 px** (`LONG_PRESS_SLOP_PX`), a second finger, an early lift or any camera move cancels it (`LongPressTracker`).
 - **Mouse**: a right-click. A right-drag rotates the map and also ends in a `contextmenu`, so the popup opens only if the pointer moved 4 px or less since the right button went down. The browser's own context menu is suppressed on the map.
-- **Only in `view` interaction mode, and only while annotation drawing is off**, so it never competes with placing a waypoint or drawing a stroke.
-- **Content**: `Ground <altitude>` (bold) when the terrain DEM tile is loaded, read with `queryTerrainElevation(…, { exaggerated: false })`. When the DEM is absent the line is left out, never shown as 0. Below it, the coordinates row. Popup offset 6 px, `maxWidth: 'none'` so the row stays on one line. Opening a new one closes the last one.
-- **The lift is not a tap.** When the long-pressing finger lifts, browsers may send a `click`, which Mapbox reads as a tap: it would close the popup just opened, or pick a track fix. A click on the map surface within **600 ms of the lift** is swallowed, in the capture phase on the map container. The map surface is anything inside the canvas container, so Threebox's `labelCanvas` over the canvas counts. The window opens at the lift, not when the press fired, because a finger can stay down for as long as it likes. Android also sends its own `contextmenu` during the hold: whichever of the two comes first opens the popup, and the other is ignored.
-- `-webkit-touch-callout` and text selection are off on `#map .mapboxgl-canvas` (`analysis.css`), so iOS answers the long press with the popup and not with its own callout.
-- Coverage: `analysis/coordinate-copy.test.ts`, and the coordinate tests in `e2e/analysis-map.spec.ts` (right-click and Copy, event popup, HUD, touch long press).
+- **On the provider's maps, only in `view` interaction mode, and only while annotation drawing is off**, so it never competes with placing a waypoint or drawing a stroke.
+- **Content**: `Ground <altitude>` (bold) when the map has terrain and the DEM tile is loaded, read with `queryTerrainElevation(…, { exaggerated: false })`. Otherwise the line is left out, never shown as 0. Below it, the coordinates row. Popup offset 6 px, `maxWidth: 'none'` so the row stays on one line. Opening a new one closes the last one.
+- **The lift is not a tap.** When the long-pressing finger lifts, browsers may send a `click`, which Mapbox reads as a tap: it would close the popup just opened, pick a track fix, or open the waypoint under the finger. A click on the map surface within **600 ms of the lift** is swallowed, in the capture phase on the map container. The map surface is anything inside the canvas container, so Threebox's `labelCanvas` over the canvas counts. The window opens at the lift, not when the press fired, because a finger can stay down for as long as it likes. Android also sends its own `contextmenu` during the hold: whichever of the two comes first opens the popup, and the other is ignored.
+- `-webkit-touch-callout` and text selection are off on `.mapboxgl-canvas` (`react/globals.css`), so iOS answers the long press with the popup and not with its own callout.
+- Coverage: `analysis/coordinate-copy.test.ts`; the coordinate tests in `e2e/analysis-map.spec.ts` (right-click, Copy and the maps links, the event popup, the HUD, a touch long press); and the waypoints map's own page in `e2e/comp-waypoints.spec.ts` (a long press on a phone, a right-click on a desktop).
 
 ## Speed Overlay (Track Metrics)
 
