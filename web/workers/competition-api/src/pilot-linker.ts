@@ -58,7 +58,8 @@ interface PilotIdentity {
   email: string | null;
 }
 
-const ID_FIELDS = [
+/** The national and federation IDs a pilot and a roster entry both carry. */
+export const ID_FIELDS = [
   "civl_id",
   "safa_id",
   "ushpa_id",

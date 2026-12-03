@@ -12,10 +12,14 @@ import {
 import { audit } from "../audit";
 import { bumpAndRevalidateScores } from "../score-store";
 import {
+  ID_FIELDS as ROSTER_ID_KINDS,
+  PILOT_IDENTIFIER_LABELS,
   findUnclaimedRegistrations,
   linkExistingRegistrations,
   orderByLikelihood,
 } from "../pilot-linker";
+
+type RosterIdKind = (typeof ROSTER_ID_KINDS)[number];
 import {
   supersedeActiveManualFlights,
   markLandedFromEvidence,
@@ -108,7 +112,13 @@ export type EnsureResult =
   | { outcome: "claimed"; compPilotId: number; preRegName: string }
   /** The pilot pointed at the row themselves. */
   | { outcome: "claimed-by-choice"; compPilotId: number; preRegName: string }
-  | { outcome: "registered"; compPilotId: number; declined: number }
+  | {
+      outcome: "registered";
+      compPilotId: number;
+      declined: number;
+      /** The profile's IDs the new roster entry took, worded for the audit log. */
+      ids: string[];
+    }
   | { outcome: "ambiguous"; candidates: IdentityCandidate[] }
   | { outcome: "registration-closed" }
   | {
@@ -239,18 +249,34 @@ async function ensureCompPilot(
   // 5. Nothing to be, and the comp does not accept self-registration.
   if (!mayRegister) return { outcome: "registration-closed" };
 
-  // 6. Genuinely new.
+  // 6. Genuinely new. The roster entry takes the IDs the pilot's own profile
+  //    holds: the roster is what an organiser reads and exports, and an entry
+  //    with a name and nothing else left them to ask each self-registered
+  //    pilot for a CIVL ID by hand. The IDs are the pilot's own claim, as
+  //    they are on the profile; the audit entry names the ones that came.
+  const profile = await db
+    .prepare(
+      `SELECT civl_id, safa_id, ushpa_id, bhpa_id, dhv_id, ffvl_id, fai_id
+       FROM pilot WHERE pilot_id = ?`
+    )
+    .bind(pilotId)
+    .first<Record<RosterIdKind, string | null>>();
+  const ids = ROSTER_ID_KINDS.map((kind) => profile?.[kind]?.trim() || null);
   const res = await db
     .prepare(
-      `INSERT INTO comp_pilot (comp_id, pilot_id, registered_pilot_name, pilot_class)
-       VALUES (?, ?, ?, ?)`
+      `INSERT INTO comp_pilot (comp_id, pilot_id, registered_pilot_name, pilot_class,
+         ${ROSTER_ID_KINDS.map((kind) => `registered_pilot_${kind}`).join(", ")})
+       VALUES (?, ?, ?, ?, ${ROSTER_ID_KINDS.map(() => "?").join(", ")})`
     )
-    .bind(compId, pilotId, pilotName, defaultPilotClass)
+    .bind(compId, pilotId, pilotName, defaultPilotClass, ...ids)
     .run();
   return {
     outcome: "registered",
     compPilotId: res.meta.last_row_id,
     declined: unclaimed.length,
+    ids: ROSTER_ID_KINDS.flatMap((kind, i) =>
+      ids[i] ? [`${PILOT_IDENTIFIER_LABELS[kind]} ${ids[i]}`] : []
+    ),
   };
 }
 
@@ -400,7 +426,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
           subject_type: "pilot",
           subject_id: compPilotId,
           subject_name: user.name,
-          description: `Registered pilot "${user.name}" (class: ${comp.default_pilot_class}) on first upload${declined}`,
+          description: `Registered pilot "${user.name}" (class: ${comp.default_pilot_class}${ensured.ids.length ? `, ${ensured.ids.join(", ")}` : ""}) on first upload${declined}`,
         });
       }
 

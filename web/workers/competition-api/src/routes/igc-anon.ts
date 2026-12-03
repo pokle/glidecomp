@@ -271,6 +271,12 @@ export const igcAnonRoutes = new Hono<AnonEnv>().post(
             comp: { comp_id: encodeId(alphabet, compId), name: comp.name },
             identifier_kind: identifier.kind,
             identifier_label: label,
+            // The way out for a pilot who is on nobody's roster: this route
+            // never registers anyone, but a signed-in upload does while the
+            // comp has open registration on. The form offers a sign-in in
+            // place when this is true. Nothing is given away: the pilots
+            // list says "Open registration" to anyone who reads it.
+            may_register: !!comp.open_registration,
             organisers: await organisersOf(db, compId),
           },
           404
