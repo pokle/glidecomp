@@ -520,6 +520,57 @@ export interface SubmitError {
   close_date?: string | null;
   match_count?: number;
   retry_after_seconds?: number;
+  /** On `no_pilot_match`: the comp has open registration on. */
+  may_register?: boolean;
+}
+
+/**
+ * True when a pilot nobody found on the roster can put themselves on it: the
+ * comp has open registration on, so a signed-in upload registers them. The
+ * form then offers the sign-in where they stand, with everything they chose
+ * kept (SubmitTrackRegister.tsx), rather than an error with nowhere to go.
+ */
+export function offersRegistration(failure: SubmitError): boolean {
+  return failure.code === "no_pilot_match" && failure.may_register === true;
+}
+
+/** An ID a roster entry carries: every identifier kind but the email. */
+export type RosterIdKind = Exclude<IdentifierKind, "email">;
+
+export const ROSTER_ID_KINDS = IDENTIFIER_KINDS.filter(
+  (k): k is { value: RosterIdKind; label: string } => k.value !== "email"
+);
+
+export interface RegistrationId {
+  kind: RosterIdKind;
+  value: string;
+}
+
+/**
+ * What a pilot who registers from the submit form writes to their profile
+ * (`PATCH /api/comp/pilot`), or null when there is nothing to write.
+ *
+ * The name is written only to an account that has none. The form asks for it
+ * before anyone knows whether the address already has an account, and a
+ * returning pilot's name is theirs to change in Settings, not something a
+ * registration should overwrite in passing. An ID is written when typed; an
+ * empty row writes nothing, so an ID the profile already holds is never
+ * cleared. The first of two rows of one kind wins.
+ */
+export function registrationProfilePatch(
+  accountName: string,
+  typedName: string,
+  ids: readonly RegistrationId[]
+): Record<string, string> | null {
+  const patch: Record<string, string> = {};
+  if (accountName.trim() === "" && typedName.trim() !== "") {
+    patch.name = typedName.trim();
+  }
+  for (const id of ids) {
+    const value = id.value.trim();
+    if (value !== "" && !(id.kind in patch)) patch[id.kind] = value;
+  }
+  return Object.keys(patch).length > 0 ? patch : null;
 }
 
 /**

@@ -9,7 +9,12 @@
  */
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getCurrentUserOnce, patchCurrentUser, type AuthUser } from "../../auth/client";
+import {
+  getCurrentUserOnce,
+  patchCurrentUser,
+  refetchCurrentUser,
+  type AuthUser,
+} from "../../auth/client";
 import { safeNext } from "./safe-next";
 
 /**
@@ -62,6 +67,13 @@ interface UserState {
    * issue #539. Pass what the server said it stored, never what was typed.
    */
   patchUser: (patch: Partial<AuthUser>) => void;
+  /**
+   * Ask who is signed in again, and hand back the answer. For a sign-in made
+   * without a page load — the submit page's registration, where a reload
+   * would drop the chosen file. Null is "signed out" or "could not tell":
+   * the caller, which has just signed in, knows which.
+   */
+  refreshUser: () => Promise<AuthUser | null>;
 }
 
 const UserContext = createContext<UserState>({
@@ -72,6 +84,7 @@ const UserContext = createContext<UserState>({
   isSuperAdmin: false,
   setPreviewRole: () => {},
   patchUser: () => {},
+  refreshUser: async () => null,
 });
 
 /** One whoami round trip per page load, only made once a user is known. */
@@ -250,6 +263,14 @@ export function UserProvider({
     setMe((m) => (m.user ? { ...m, user: { ...m.user, ...patch } } : m));
   }
 
+  async function refreshUser() {
+    const user = await refetchCurrentUser();
+    // A failure to ask is not an answer: only a real account replaces what
+    // the page holds. Signing out is a page load, so it never comes here.
+    if (user) setMe({ user, loading: false });
+    return user;
+  }
+
   // The preview only ever *reduces* what a real superadmin sees; for
   // everyone else it is inert (and the pill that sets it never renders).
   const previewing = isSuperAdmin && previewRole !== "actual";
@@ -261,6 +282,7 @@ export function UserProvider({
     isSuperAdmin,
     setPreviewRole,
     patchUser,
+    refreshUser,
   };
 
   return <UserContext.Provider value={state}>{children}</UserContext.Provider>;

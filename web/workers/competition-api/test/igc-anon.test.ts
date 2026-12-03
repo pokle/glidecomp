@@ -233,6 +233,17 @@ describe("POST .../igc/open-submit — repairable failures", () => {
     // The pilot cannot fix a roster; the organiser can, so the answer has to
     // be able to reach them.
     expect(data.organisers[0].email).toBe("pilot@test.com");
+    // Open registration is on by default: the form offers a sign-in in place.
+    expect(data.may_register).toBe(true);
+  });
+
+  test("an unknown identifier offers no registration once the organiser closes it", async () => {
+    const { compId, taskId } = await openCompWithPilot();
+    await authRequest("PATCH", `/api/comp/${compId}`, { open_registration: false });
+    const res = await submit(compId, taskId, { kind: "civl_id", value: "99999" });
+
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { may_register: boolean }).may_register).toBe(false);
   });
 
   test("two roster rows on one identifier refuse to guess", async () => {

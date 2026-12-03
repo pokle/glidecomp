@@ -130,6 +130,17 @@ export function getCurrentUserOnce(): Promise<AuthUser | null> {
 }
 
 /**
+ * Ask again, for the one case where the answer changed without a page load:
+ * the submit page signs a pilot in where they stand, because a reload would
+ * drop the file they chose (comp/SubmitTrackRegister.tsx). Every later reader
+ * of `getCurrentUserOnce()` gets the new answer.
+ */
+export function refetchCurrentUser(): Promise<AuthUser | null> {
+  mePromise = getCurrentUser();
+  return mePromise;
+}
+
+/**
  * Answer `getCurrentUserOnce()` from a value the server already resolved,
  * with no round trip at all. The server-rendered comp pages forward the
  * visitor's cookie while loading the page, so they know the answer before the

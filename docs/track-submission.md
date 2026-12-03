@@ -256,7 +256,58 @@ Two things that are deliberately NOT this setting:
   sit adjacent in the settings dialog, worded to contrast: "register themselves"
   against "for each other".
 - The **anonymous** route never creates anything whatever `open_registration`
-  says — the identifier must already match the roster.
+  says — the identifier must already match the roster. What it does do is
+  say so: its `no_pilot_match` answer carries `may_register`, and the form
+  offers the sign-in in place (see
+  [Registering from the submit form](#registering-from-the-submit-form)).
+
+The new roster entry takes the IDs on the pilot's own profile (CIVL, SAFA and
+the rest), and the audit entry names the ones that came. Until 2026-12 a
+self-registered entry held a name and a class and nothing else, so the
+organiser had to ask each such pilot for a CIVL ID by hand. The IDs are the
+pilot's own claim, as they are on the profile: only the email is proven.
+
+### Registering from the submit form
+
+A signed-out pilot who is on nobody's roster used to meet "No pilot with that
+email address is registered" and nothing else, in a competition that would
+have taken them. Open registration applies to a signed-in upload, and the way
+to one was the sign-in page: a page load, which drops the chosen file.
+
+So when the anonymous lookup finds nobody and the comp has open registration
+on, step 2 opens a registration block under the refusal
+(`comp/SubmitTrackRegister.tsx`):
+
+1. The pilot gives a name and, if they like, any of their IDs. An identifier
+   they already typed is carried over, so nothing is asked twice.
+2. A 6-digit code is emailed to them, and typing it signs them in on the
+   page. The task and the file are kept.
+3. The name and IDs are saved to their profile (`PATCH /api/comp/pilot`), and
+   the form sends the track by the signed-in route, which registers them.
+
+Rules it keeps:
+
+- **Nobody is registered without a proven address.** The anonymous route
+  still creates no one. A competition grows by one verified account at a
+  time, so the pilot count that feeds launch validity (S7F §10.1) cannot be
+  raised by somebody typing names.
+- **A roster with unclaimed entries still asks.** After the sign-in the page
+  is the signed-in form, and "which registration are you?" is asked as it
+  always is. The track is sent without a second press only when there is
+  nothing to ask.
+- **A returning pilot's name is not overwritten.** The block asks for a name
+  before anyone knows whether the address has an account, so the name is
+  written only to an account that has none. An ID is written only when
+  typed, so an ID the profile holds is never cleared.
+- **Email code only.** Google's sign-in leaves the page, and a browser cannot
+  hold a chosen file across that. An account made here signs in with Google
+  later all the same, because accounts are joined by verified email.
+- **The emailed link works too.** It signs the pilot in on another tab; that
+  session is this tab's as well, so coming back finishes the registration
+  without the code being typed.
+
+Coverage: "a pilot on nobody's roster registers where they stand" in
+`e2e/track-submission.spec.ts`.
 
 **Where it is visible.** The pilots list carries an "Open registration" /
 "Registration closed" badge and one sentence, because the roster is the list
@@ -290,7 +341,7 @@ endpoint**, which is why the columns behave so differently.
 |---|---|---|---|
 | **My own track — I am already on the roster** (account linked) | ✅ if I can name an identifier the organiser recorded. Needs `open_igc_upload` | ✅ straight through | ✅ straight through |
 | **My own track — registered, but nothing matches me** (mistyped email, no CIVL on my profile) | ✅ if I type the identifier they *did* record | ⚠️ **asked which registration I am**; picking it claims and links it | ⚠️ the same — admin does **not** bypass this |
-| **My own track — genuinely not on the roster** | ❌ `no_pilot_match`, and it names the organiser to email | ✅ self-registers **if `open_registration`**, else ❌ `registration_closed`. If the roster holds unclaimed rows I must decline them explicitly first | as pilot |
+| **My own track — genuinely not on the roster** | ⚠️ `no_pilot_match`. **If `open_registration`**, the form offers an emailed sign-in code in place, and the track then goes by the signed-in route; else it names the organiser to email | ✅ self-registers **if `open_registration`**, else ❌ `registration_closed`. If the roster holds unclaimed rows I must decline them explicitly first | as pilot |
 | **Another pilot's track** | ⚠️ possible — name their identifier. The deliberate trade-off (see below), contained by the audit log and the email | ✅ only if `open_igc_upload` **and** I am myself on that roster | ✅ always |
 | **Replace a track already on file** | ✅ same rules as above; the pilot is emailed | ✅ | ✅ |
 | **Task closed for submissions** | ❌ hard stop | ❌ | ✅ bypasses |

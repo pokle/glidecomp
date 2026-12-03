@@ -17,6 +17,8 @@ import {
   inferIdentifierKind,
   looksLikeIgc,
   needsSignIn,
+  offersRegistration,
+  registrationProfilePatch,
   pickDefaultTask,
   readLastSubmission,
   refusalField,
@@ -244,6 +246,41 @@ describe("repairStepFor", () => {
   test("knows which failure a sign-in answers", () => {
     expect(needsSignIn("anonymous_not_permitted")).toBe(true);
     expect(needsSignIn("no_pilot_match")).toBe(false);
+  });
+});
+
+describe("registering from the submit form", () => {
+  test("is offered only when nobody matched and the comp has open registration", () => {
+    expect(offersRegistration({ error: "x", code: "no_pilot_match", may_register: true })).toBe(true);
+    expect(offersRegistration({ error: "x", code: "no_pilot_match", may_register: false })).toBe(false);
+    // A server from before the field says nothing, which is not a yes.
+    expect(offersRegistration({ error: "x", code: "no_pilot_match" })).toBe(false);
+    expect(offersRegistration({ error: "x", code: "comp_closed", may_register: true })).toBe(false);
+  });
+
+  test("a new account takes the typed name and IDs", () => {
+    expect(
+      registrationProfilePatch("", " Brett Example ", [{ kind: "safa_id", value: " 12345 " }])
+    ).toEqual({ name: "Brett Example", safa_id: "12345" });
+  });
+
+  test("a returning pilot's name is never overwritten", () => {
+    expect(
+      registrationProfilePatch("Brett Example", "Bretto", [{ kind: "civl_id", value: "777" }])
+    ).toEqual({ civl_id: "777" });
+  });
+
+  test("an empty row writes nothing, so it cannot clear an ID already held", () => {
+    expect(registrationProfilePatch("Brett", "Brett", [{ kind: "safa_id", value: "  " }])).toBeNull();
+  });
+
+  test("the first of two rows of one kind wins", () => {
+    expect(
+      registrationProfilePatch("Brett", "", [
+        { kind: "safa_id", value: "1" },
+        { kind: "safa_id", value: "2" },
+      ])
+    ).toEqual({ safa_id: "1" });
   });
 });
 

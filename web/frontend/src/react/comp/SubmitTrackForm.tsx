@@ -53,6 +53,7 @@ import {
   UNREADABLE_FILE_MESSAGE,
   igcPilotNameFromText,
   inferIdentifierKind,
+  offersRegistration,
   pickDefaultTask,
   readLastSubmission,
   refusalField,
@@ -79,6 +80,7 @@ import {
   TaskPicker,
   TrackAccepted,
 } from "./SubmitTrackSteps";
+import { RegisterInline } from "./SubmitTrackRegister";
 
 const SELF = "self";
 
@@ -165,6 +167,15 @@ export function SubmitTrackForm({
     kind: IdentifierKind;
     value: string;
   } | null>(null);
+
+  // Nobody on the roster answered to what a signed-out pilot typed, and the
+  // comp has open registration on: the comp it was said of, so the offer to
+  // register in place goes away when another task is chosen.
+  const [registerFor, setRegisterFor] = useState<string | null>(null);
+  // The pilot has just signed in through that offer. The track is sent as
+  // soon as the page knows which registration they are.
+  const submitOnceResolved = useRef(false);
+  const formAnchor = useRef<HTMLSpanElement>(null);
 
   // ── The file
   const [file, setFile] = useState<File | null>(null);
@@ -374,6 +385,17 @@ export function SubmitTrackForm({
     };
   }, [compId, user, identifierOverride]);
 
+  // Signed in through the form's own registration: send the track, which is
+  // what they pressed Submit for. Only once the resolve above has answered,
+  // and not when it asks which registration they are — that is a question
+  // only they can answer, and the picker is now on screen to ask it.
+  useEffect(() => {
+    if (!user || !submitOnceResolved.current || !registration) return;
+    submitOnceResolved.current = false;
+    if (registration.state === "choose") return;
+    formAnchor.current?.closest("form")?.requestSubmit();
+  }, [user, registration]);
+
   // Remember the last identifier so day two of a comp costs no typing. Only
   // ever a convenience — the worker re-checks it against the roster.
   useEffect(() => {
@@ -535,6 +557,11 @@ export function SubmitTrackForm({
     // A collapsed task step has no field to show it under. Open it first, so
     // the list is there when the form looks for the field.
     if (field === SUBMIT_FIELD.task) flushSync(() => setEditingTask(true));
+    // Opened by the lookup that found nobody, and closed only by one that
+    // says registering is not on offer: a refusal about the file must not
+    // take away a code the pilot is halfway through typing.
+    if (!user && offersRegistration(failure)) setRegisterFor(compId);
+    else if (failure.code === "no_pilot_match") setRegisterFor(null);
     return {
       message: failure.error,
       field: field ?? undefined,
@@ -600,6 +627,7 @@ export function SubmitTrackForm({
       {/* First in the column, under the bar Submit is in: the kit form focuses
           it and scrolls it into view when a refusal lands here. */}
       <FormErrorBanner title="We could not accept that track" />
+      <span ref={formAnchor} hidden />
 
       <StepBox
         n={1}
@@ -710,6 +738,15 @@ export function SubmitTrackForm({
                 }}
               />
             </div>
+            {registerFor === compId ? (
+              <RegisterInline
+                compName={selectedComp?.name ?? prefill?.compName ?? linkedNames?.compName ?? null}
+                identifier={{ kind: identifierKind, value: identifierValue }}
+                onRegistered={() => {
+                  submitOnceResolved.current = true;
+                }}
+              />
+            ) : null}
           </div>
         )}
         {/* Said BEFORE a file is chosen, not after the fact. Both halves are
