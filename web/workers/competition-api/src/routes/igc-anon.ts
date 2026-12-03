@@ -93,7 +93,8 @@ export type AnonSubmitCode =
   | "invalid_file"
   | "task_pilot_limit"
   | "rate_limited"
-  | "submissions_closed";
+  | "submissions_closed"
+  | "task_not_started";
 
 /** Read and validate the two identifier headers. */
 function readIdentifier(
@@ -229,8 +230,9 @@ export const igcAnonRoutes = new Hono<AnonEnv>().post(
     }
     const { comp } = gate;
 
-    // A hard stop on a closed task: this route has no admin concept to bypass
-    // with, and an anonymous caller is exactly who the organiser meant to stop.
+    // A hard stop on a closed task, and on one whose day has not come: this
+    // route has no admin concept to bypass with, and an anonymous caller is
+    // exactly who the organiser meant to stop.
     const opened = await submissionTask(db, alphabet, comp, taskId, async () => false);
     if ("refusal" in opened) {
       return futile(c.json(opened.refusal.body, opened.refusal.status));

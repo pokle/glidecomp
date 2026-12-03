@@ -49,7 +49,7 @@ import {
 import { toast } from "../lib/toast";
 import { useConfirm } from "../lib/confirm";
 import { useAdminView, useUser } from "../lib/user";
-import { formatTaskDate } from "../lib/format";
+import { formatTaskDate, todayInZone } from "../lib/format";
 import { SectionHeader } from "../components/SectionHeader";
 import { MasterDetail } from "../components/MasterDetail";
 import { WeatherSection } from "../weather/WeatherSection";
@@ -244,10 +244,18 @@ export function TaskDetail() {
   // A hidden comp's share link is for READING a draft: every write route
   // refuses anyone but its admins, so no visitor is offered a button that
   // can only fail.
+  //
+  // Nor is a pilot offered it on a task whose day has not come: the upload
+  // routes refuse that too (`taskNotStarted` in competition-api's
+  // submission-gate.ts, which reads the comp's zone, or UTC without one).
+  // Read after mount only, so the server's day never reaches the markup.
+  const notStarted =
+    !!task && mounted && task.task_date > todayInZone(comp?.timezone ?? "UTC");
   const canSubmit =
     !!task &&
     mounted &&
     !isClosed &&
+    (!notStarted || isAdmin) &&
     (!task.submissions_closed || isAdmin) &&
     (!comp?.test || isAdmin);
 

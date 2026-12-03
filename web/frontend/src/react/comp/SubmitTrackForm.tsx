@@ -230,7 +230,7 @@ export function SubmitTrackForm({
   // which task it was.
   //
   // Asked directly rather than read out of the open-comps list, because a
-  // linked task need not be in it: the list is a ±2-day window over comps
+  // linked task need not be in it: the list is a two-day window over comps
   // still accepting uploads, and a poster outlives both.
   useEffect(() => {
     const wantComp = prefill?.compId;

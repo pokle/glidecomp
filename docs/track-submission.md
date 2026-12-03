@@ -294,6 +294,7 @@ endpoint**, which is why the columns behave so differently.
 | **Another pilot's track** | ⚠️ possible — name their identifier. The deliberate trade-off (see below), contained by the audit log and the email | ✅ only if `open_igc_upload` **and** I am myself on that roster | ✅ always |
 | **Replace a track already on file** | ✅ same rules as above; the pilot is emailed | ✅ | ✅ |
 | **Task closed for submissions** | ❌ hard stop | ❌ | ✅ bypasses |
+| **Task dated after today** | ❌ hard stop | ❌ | ✅ bypasses |
 | **Competition past its close date** | ❌ | ❌ | ❌ — nobody bypasses |
 | **A hidden `test` competition** | ❌ 404, as if it did not exist | ❌ the same 404 | ✅ — the flag hides a rehearsal, it does not stop the organiser rehearsing |
 
@@ -305,6 +306,7 @@ endpoint**, which is why the columns behave so differently.
 | `comp.open_registration` (0027) | **on** | Whether a signed-in pilot who is on nobody's roster may add themselves by uploading |
 | `comp.close_date` | none | Closes the whole competition, for everyone including admins |
 | `task.submissions_closed` (0028) | **off** | Closes one task. Admins bypass it on both signed-in routes; a hard stop anonymously |
+| `task.task_date` | — | A task takes no tracks until its day begins in the competition's zone. Admins bypass it; a hard stop anonymously |
 | `comp.test` (hidden comp) | **off** | Hides the competition from everyone but its admins. Every submission route — including `registration/resolve` — answers a non-admin with its own not-found body, never a 403 |
 
 ### Four things that surprise people
@@ -467,6 +469,29 @@ exists. It IS audit-logged — that is what makes a later organiser upload
 legible rather than mysterious. `GET /api/comp/open-now` excludes closed tasks
 entirely, so the picker never steers a pilot into a 403.
 
+## A task whose day has not come
+
+A task takes no tracks until its own day (`taskNotStarted` in
+`submission-gate.ts`). Organisers make the week's tasks ahead, and the submit
+page offered them all: a pilot could file today's flight against Friday's
+task, which sat above today's in a list that puts the most recent first.
+
+- `GET /api/comp/open-now` does not list a task dated after today, and a comp
+  whose tasks are all still to come is not listed until its first day.
+- The same four places that refuse a closed task refuse this one, with
+  `403 task_not_started`: the self upload, the on-behalf upload, the anonymous
+  submit and the manual flight. So a link or a QR code made ahead of the day
+  cannot file a track either.
+- The task page does not offer **Submit your track** to a pilot before the
+  task's day.
+
+"Today" is a day in the **competition's zone**. A competition with no zone yet
+(no task has a located route) is judged in UTC.
+
+**Comp admins bypass it**, as they bypass a closed task: an organiser
+rehearses a competition with test tracks (IGC Forge, below) before it starts.
+Their upload is audit-logged like any other.
+
 ## Anonymous submission
 
 `web/workers/competition-api/src/routes/igc-anon.ts`.
@@ -595,6 +620,7 @@ refusals, so they land by the same rule.
 | `task_pilot_limit` | 400 | — | The organiser |
 | `rate_limited` | 429 | — | Waiting (`Retry-After`, exposed via CORS) |
 | `submissions_closed` | 403 | `task` | Re-picking the task — yesterday's is probably still open — or asking the organiser |
+| `task_not_started` | 403 | `task` | Re-picking the task: this one's day has not come |
 | `identity_ambiguous` | 409 | `registration` | Saying which registration is theirs |
 | `claim_rejected` | 409 | `registration` | Picking another, or the organiser |
 
@@ -663,9 +689,10 @@ as "your track did not go in", which is the worst answer available.
 `Cache-Control: public, max-age=60`.
 
 Competitions that are not closed, have `open_igc_upload` on, are not `test`, and
-whose task window contains today ±2 days, each with its tasks and a
-`suggested_task_id` (the task dated today, else the most recent already flown —
-a pilot uploads after landing, so the past beats the future).
+have a task dated today or in the two days before, each with its tasks and a
+`suggested_task_id` (the task dated today, else the most recent already
+flown). A task dated after today is never listed: see
+[A task whose day has not come](#a-task-whose-day-has-not-come).
 
 The answer does not vary by caller, which is what makes one shared cached body
 correct. It **does** vary by what day it is, so the body carries `generated_at`
@@ -764,11 +791,11 @@ everyone else's bundle.
 | Budgets | `web/workers/competition-api/src/rate-limit.ts` |
 | Submission notice email | `web/workers/competition-api/src/track-notice-email.ts` |
 | Registration resolve | `web/workers/competition-api/src/routes/registration.ts` |
-| Closed-task gate | `web/workers/competition-api/src/submission-gate.ts` |
+| Closed-task and not-started gate | `web/workers/competition-api/src/submission-gate.ts` |
 | Hidden-comp gate | `web/workers/competition-api/src/comp-visibility.ts` (`hiddenFromCaller`) |
 | Open competitions | `web/workers/competition-api/src/routes/open-comps.ts` |
 | Flight summary | `web/engine/src/flight-summary.ts` |
 | Forging a test tracklog | `web/engine/src/forge-igc.ts` |
 | IGC Forge page | `src/react/pages/TaskTestIgcPage.tsx`, `src/react/comp/ForgeIgcForm.tsx` |
 | IGC Forge CLI | `web/scripts/forge-igc.ts` |
-| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `e2e/track-submission.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts` |
+| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `test/task-not-started.test.ts`, `e2e/track-submission.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts` |

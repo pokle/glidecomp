@@ -355,6 +355,8 @@ export type SubmitErrorCode =
   | "rate_limited"
   /** The organiser closed this one task (migration 0028). */
   | "submissions_closed"
+  /** The task's day has not come: nobody has flown it yet. */
+  | "task_not_started"
   /** The server will not guess which registration a signed-in pilot is. The
    *  form normally settles this before a file is chosen, so this arrives only
    *  from a stale bundle — but it must still be repairable in place. */
@@ -540,6 +542,9 @@ export function repairStepFor(code: SubmitErrorCode | undefined): SubmitStep | n
     // Picking a different task is a real repair here: the pilot may well have
     // meant yesterday's, which is probably still open.
     case "submissions_closed":
+    // The same repair: the pilot meant an earlier task than the one still to
+    // come.
+    case "task_not_started":
       return "task";
     // An ambiguous roster, a closed comp, a comp that wants a sign-in, a full
     // task, a spent budget: none of these are repairable by trying again.
