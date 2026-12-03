@@ -47,6 +47,20 @@ describe("parseCoords", () => {
     expect(parseCoords("-38.2,144.4")).toEqual({ lat: -38.2, lon: 144.4 });
   });
 
+  it("accepts the pair in parentheses, as Google Maps now copies it", () => {
+    expect(parseCoords("(-38.232923,144.399782)")).toEqual({ lat: -38.232923, lon: 144.399782 });
+    expect(parseCoords(" ( -38.2, 144.4 ) ")).toEqual({ lat: -38.2, lon: 144.4 });
+  });
+
+  it("removes only parentheses that wrap the whole pair", () => {
+    expect(parseCoords("(-38.2, 144.4")).toBeNull();
+    expect(parseCoords("-38.2, 144.4)")).toBeNull();
+    expect(parseCoords("((-38.2, 144.4))")).toBeNull();
+    expect(parseCoords("(-38.2), (144.4)")).toBeNull();
+    // Still range-checked: latitude first, as Google writes it.
+    expect(parseCoords("(144.4,-38.2)")).toBeNull();
+  });
+
   it("rejects out-of-range, non-numeric, and wrong-arity input", () => {
     expect(parseCoords("91, 0")).toBeNull();
     expect(parseCoords("0, 181")).toBeNull();
