@@ -31,8 +31,21 @@ describe("leaving a page", () => {
 
   const path = () => window.location.pathname;
   const go = (to: string) => act(() => void navigate(to));
-  /** jsdom traverses history in a task, so wait for the popstate. */
+  /** Time for a navigation that is NOT a traversal (a replace) to land. */
   const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+  /**
+   * jsdom traverses history in a task of its own, so wait for the popstate
+   * itself. A fixed wait was shorter than that task on a loaded CI runner,
+   * and the test then read the path before Back had happened. Call it in the
+   * same tick as the leave(), before anything is awaited.
+   */
+  const traversed = () =>
+    act(
+      () =>
+        new Promise<void>((resolve) => {
+          window.addEventListener("popstate", () => setTimeout(resolve, 0), { once: true });
+        })
+    );
 
   beforeEach(() => {
     // A document loaded on this entry: react-router numbers it 0.
@@ -66,7 +79,7 @@ describe("leaving a page", () => {
     go("/comp/c/task/t/analysis");
     expect(cameFromThisApp()).toBe(true);
     act(() => leave("/comp/c/task/t"));
-    await settle();
+    await traversed();
     expect(path()).toBe("/comp/c/analysis");
   });
 
@@ -80,10 +93,10 @@ describe("leaving a page", () => {
     go("/comp/c/task/t/analysis");
     go("/comp/c/task/t/analysis/thermals");
     act(() => leave("/comp/c/task/t/analysis"));
-    await settle();
+    await traversed();
     expect(path()).toBe("/comp/c/task/t/analysis");
     act(() => leave("/comp/c/task/t"));
-    await settle();
+    await traversed();
     expect(path()).toBe("/comp/c/analysis");
     // Back on the entry the document loaded on: nothing behind it again.
     expect(cameFromThisApp()).toBe(false);
