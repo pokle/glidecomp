@@ -170,7 +170,9 @@ test("the + is in the bar and the search under it, thumb-sized, and both stay at
   });
   const searchGroup = page.getByRole("group").filter({ has: search }).first();
   const title = page.getByRole("heading", { level: 1, name: "Competitions" });
-  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(40);
+  // The competitions, and not the bar's own hidden list of its ⋯ links (the
+  // development-only import row is one, in this build).
+  await expect(page.getByRole("main").locator("li:not(nav li)")).toHaveCount(40);
 
   await expectNoSidewaysScroll(page);
 
