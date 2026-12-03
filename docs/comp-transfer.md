@@ -15,7 +15,9 @@ competition from an old one inside one instance.
 ## How to use it
 
 1. Run `bun run dev` and sign in to the local instance.
-2. Open `http://localhost:3000/dev/import-comp`.
+2. On the competitions list, open ⋯ and choose **Import from another
+   instance…** (`http://localhost:3000/dev/import-comp`). The row is in
+   development builds only.
 3. Paste the address of any page of the competition, for example
    `https://glidecomp.com/comp/big-k-2026-kxue`, and press **Load**.
 4. The browser goes to the source instance. Sign in there if asked. Its

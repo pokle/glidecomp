@@ -24,8 +24,8 @@ the e2e suite's server for the built output read.
 
 ## A production competition on your machine
 
-To troubleshoot a real competition, copy it in: open
-`http://localhost:3000/dev/import-comp`, paste the address of one of its
+To troubleshoot a real competition, copy it in: on the competitions list,
+choose ⋯ → **Import from another instance…** (`/dev/import-comp`), paste the address of one of its
 pages, and allow the copy on the source's consent page. You must be one of its
 organisers there. The copy keeps the competition's id and replaces a local
 competition that has it. See [comp-transfer.md](comp-transfer.md).

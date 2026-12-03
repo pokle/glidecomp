@@ -207,7 +207,10 @@ Object.assign(ICON_MEANINGS, {
     means: "Swap two fields of a waypoint file",
     labels: ['`Swap code & name: ${swap ? "on" : "off"}`'],
   },
-  GlobeIcon: { means: "Load from another site", labels: ["Load from XContest"] },
+  GlobeIcon: {
+    means: "Load from another site",
+    labels: ["Load from XContest", "Import from another instance…"],
+  },
   IdCardIcon: { means: "Fill pilots' details from the CIVL rankings", labels: ["Fill from CIVL…"] },
   ListFilterIcon: { means: "Show all rows, or only the ones that need a look", labels: ["showAll"] },
 });

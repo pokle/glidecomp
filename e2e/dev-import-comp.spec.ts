@@ -65,7 +65,11 @@ test("an organiser copies their competition in, and it replaces the one that is 
   }
 
   // An address without the share key, as an organiser's bookmark might be.
-  await page.goto("/dev/import-comp");
+  // The way in: a row on the competitions list, in builds that have the page.
+  await page.goto("/comp");
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Import from another instance…" }).click();
+  await expect(page).toHaveURL(/\/dev\/import-comp$/);
   await page.getByLabel("Competition address").fill(`${FRONTEND_URL}/comp/some-old-name-${fixture.compId}`);
   await page.getByRole("button", { name: "Load" }).click();
 
