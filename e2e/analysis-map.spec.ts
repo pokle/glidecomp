@@ -19,7 +19,7 @@ import { execSync } from "node:child_process";
 import { test, expect } from "./fixtures/test";
 import { SUPER_ADMIN } from "./fixtures/stack";
 import { installMapbox, mapboxMode } from "./fixtures/mapbox";
-import { COORDS, canvasPoint as canvasPointOf, longPress } from "./fixtures/long-press";
+import { COORDS, canvasPoint as canvasPointOf, holdFinger, longPress } from "./fixtures/long-press";
 
 /** A bundled sample flight — public/data/tracks, no comp or upload needed. */
 const SAMPLE_TRACK = "2025-01-05-Tushar-Corryong.igc";
@@ -353,6 +353,20 @@ test.describe("on a touch screen", () => {
     await openAnalysis(page, `track=${SAMPLE_TRACK}`);
     await expect(scaleBar(page)).toHaveText(TASK_SCALE, { timeout: 30_000 });
     const popup = page.locator(".mapboxgl-popup");
+
+    // A slow pan is not a press, however long the finger stays down: once
+    // it has travelled past the 10 px slop (here 14 px, before the 500 ms
+    // are up) it is the map moving.
+    const start = await canvasPoint(page, 0.5, 0.35);
+    await holdFinger(page, start, 1500, [
+      [0, 0],
+      [12, 7],
+      [18, 11],
+      [24, 15],
+      [36, 22],
+    ]);
+    await page.waitForTimeout(400);
+    await expect(popup).toHaveCount(0);
 
     // Held well past the press, as a person reading the popup does: the
     // click the browser sends on lifting must still be swallowed. (A press

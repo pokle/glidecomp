@@ -77,23 +77,47 @@ export function attachPointCoordinates(
   let pressedLong = false;
   let swallowClickUntil = 0;
 
-  const longPress = new LongPressTracker((x, y) => {
-    if (!canPick()) return;
-    pressedLong = true;
-    open(map.unproject([x, y]));
-  });
-  const onTouchStart = (e: mapboxgl.MapTouchEvent) => {
-    pressedLong = false;
-    longPress.start(e.point.x, e.point.y, e.originalEvent.touches.length);
+  // The finger is followed through the DOM's own touch events on the map
+  // surface, not Mapbox's: once Mapbox starts a pan it stops passing
+  // `touchmove` on. And a real finger is never still. It wobbles a few
+  // pixels, Mapbox pans after 3, and so a press must survive a pan: only the
+  // finger's own travel past LONG_PRESS_SLOP_PX (or a second finger) ends
+  // it. An earlier version cancelled on `movestart`, which failed for an
+  // unsteady finger. The point is the ground the finger first landed on,
+  // which a small pan carries along under it.
+  const surface = map.getCanvasContainer();
+  let pressAt: mapboxgl.LngLat | null = null;
+  const pointOf = (t: Touch): mapboxgl.Point => {
+    const r = surface.getBoundingClientRect();
+    return new mapboxgl.Point(t.clientX - r.left, t.clientY - r.top);
   };
-  const onTouchMove = (e: mapboxgl.MapTouchEvent) =>
-    longPress.move(e.point.x, e.point.y, e.originalEvent.touches.length);
+
+  const longPress = new LongPressTracker(() => {
+    if (!canPick() || !pressAt) return;
+    pressedLong = true;
+    open(pressAt);
+  });
+  const onTouchStart = (e: TouchEvent) => {
+    pressedLong = false;
+    pressAt = null;
+    if (e.touches.length !== 1) {
+      longPress.cancel();
+      return;
+    }
+    const p = pointOf(e.touches[0]);
+    pressAt = map.unproject(p);
+    longPress.start(p.x, p.y, 1);
+  };
+  const onTouchMove = (e: TouchEvent) => {
+    if (e.touches.length === 0) return;
+    const p = pointOf(e.touches[0]);
+    longPress.move(p.x, p.y, e.touches.length);
+  };
   const lift = () => {
     longPress.cancel();
     if (pressedLong) swallowClickUntil = Date.now() + SWALLOW_CLICK_MS;
     pressedLong = false;
   };
-  const onMoveStart = () => longPress.cancel();
 
   // Right-click. A right-DRAG rotates the map and ends in a contextmenu too,
   // so only a press that stayed put opens the popup.
@@ -126,11 +150,10 @@ export function attachPointCoordinates(
     ev.preventDefault();
   };
 
-  map.on('touchstart', onTouchStart);
-  map.on('touchmove', onTouchMove);
-  map.on('touchend', lift);
-  map.on('touchcancel', lift);
-  map.on('movestart', onMoveStart);
+  surface.addEventListener('touchstart', onTouchStart, { passive: true });
+  surface.addEventListener('touchmove', onTouchMove, { passive: true });
+  surface.addEventListener('touchend', lift, { passive: true });
+  surface.addEventListener('touchcancel', lift, { passive: true });
   map.on('mousedown', onMouseDown);
   map.on('contextmenu', onContextMenu);
   container.addEventListener('click', onClickCapture, true);
@@ -138,11 +161,10 @@ export function attachPointCoordinates(
   return () => {
     longPress.cancel();
     pointPopup?.remove();
-    map.off('touchstart', onTouchStart);
-    map.off('touchmove', onTouchMove);
-    map.off('touchend', lift);
-    map.off('touchcancel', lift);
-    map.off('movestart', onMoveStart);
+    surface.removeEventListener('touchstart', onTouchStart);
+    surface.removeEventListener('touchmove', onTouchMove);
+    surface.removeEventListener('touchend', lift);
+    surface.removeEventListener('touchcancel', lift);
     map.off('mousedown', onMouseDown);
     map.off('contextmenu', onContextMenu);
     container.removeEventListener('click', onClickCapture, true);
