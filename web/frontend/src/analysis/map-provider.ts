@@ -298,8 +298,8 @@ export interface MapProviderOptions {
 
     /**
      * A long press or right-click on the map opens a popup with that point's
-     * coordinates and a Copy button. Defaults to `appControls`, so it is on
-     * for the analysis page and off for the maps embedded in the app.
+     * coordinates, a Copy button and links to Google Maps and Apple Maps
+     * (`point-coordinates.ts`). On by default, on every map.
      */
     pointCoordinates?: boolean;
 
