@@ -765,6 +765,10 @@
   #track-point-hud .hud-wind {
     @apply text-white/75 text-sm leading-tight pl-3;
   }
+
+  #track-point-hud .hud-coords {
+    @apply pl-3;
+  }
 }
 
 /* The map's own controls sit under the page bar, not behind it. Unlayered on

@@ -26,6 +26,8 @@ import {
 import { formatAltitude, formatDistance } from './units-browser';
 import { createMapAnnotationLayer, type MapAnnotationLayer } from './map-annotations';
 import { html, renderInto, type TemplateResult } from '../render-html';
+import { createCoordinateCopyRow } from './coordinate-copy';
+import { attachPointCoordinates } from './point-coordinates';
 
 const MAPBOX_ACCESS_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
 
@@ -204,6 +206,7 @@ export function createMapBoxProvider(
   options: import('./map-provider').MapProviderOptions = {},
 ): Promise<MapProvider> {
   const appControls = options.appControls ?? true;
+  const pointCoordinates = options.pointCoordinates ?? true;
   return new Promise((resolve, reject) => {
     try {
       // Get saved or default style
@@ -1631,6 +1634,14 @@ export function createMapBoxProvider(
         // Create annotation overlay
         annotationLayer = createMapAnnotationLayer(map, container);
 
+        // Long press / right-click → the point's coordinates. Not while
+        // placing a waypoint or drawing a stroke.
+        if (pointCoordinates) {
+          attachPointCoordinates(map, {
+            canPick: () => interactionMode === 'view' && !annotationLayer?.isEnabled(),
+          });
+        }
+
         // The provider object is declared ~900 lines below this handler. Do
         // NOT resolve with it here: this line used to read `resolve(renderer)`
         // and only worked because Mapbox fires 'load' asynchronously, so the
@@ -2796,14 +2807,14 @@ export function createMapBoxProvider(
             el.style.boxShadow = '0 2px 4px rgba(0,0,0,0.3)';
             el.style.cursor = 'pointer';
 
+            const popupBody = popupContent(html`
+              <strong>${event.description}</strong><br>
+              ${event.time.toLocaleTimeString()}
+            `);
+            popupBody.appendChild(createCoordinateCopyRow(event.latitude, event.longitude));
             const marker = new mapboxgl.Marker({ element: el })
               .setLngLat([event.longitude, event.latitude])
-              .setPopup(
-                new mapboxgl.Popup({ offset: 25 }).setDOMContent(popupContent(html`
-                  <strong>${event.description}</strong><br>
-                  ${event.time.toLocaleTimeString()}
-                `))
-              )
+              .setPopup(new mapboxgl.Popup({ offset: 25 }).setDOMContent(popupBody))
               .addTo(map);
 
             eventMarkers.push(marker);

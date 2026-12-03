@@ -712,9 +712,14 @@ test("a turnpoint's coordinates are two fields, and a pasted pair fills both", a
   await expect(lat).toHaveValue("-36.550979");
   await expect(lon).toHaveValue("147.890395");
 
+  // Google Maps now copies a point in parentheses: still both halves.
+  await pasteInto(lat, "(-36.551234,147.891234)");
+  await expect(lat).toHaveValue("-36.551234");
+  await expect(lon).toHaveValue("147.891234");
+
   // One half on its own, and the other is untouched.
   await lon.fill("147.95");
-  await expect(lat).toHaveValue("-36.550979");
+  await expect(lat).toHaveValue("-36.551234");
 
   // A pair TYPED into one field stays there while it is typed — splitting
   // at "-36.7, 148" would send the rest of 148.05 into the latitude — and
