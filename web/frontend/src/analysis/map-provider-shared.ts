@@ -105,6 +105,7 @@ export {
   type TrackSegment,
   type SegmentLabelData,
 } from './map-geometry';
+import { createCoordinateCopyRow } from './coordinate-copy';
 
 /** Build the display label for a turnpoint: "NAME, R Xkm, A Ym, ROLE" */
 export function formatTurnpointLabel(tp: Turnpoint, index: number): string {
@@ -396,6 +397,7 @@ export function createTrackPointHUD(container: HTMLElement): HTMLElement {
       <details open class="hud-group">
         <summary class="hud-summary">${CROSSHAIR_HUD_SVG}Point</summary>
         <div class="hud-alt"></div>
+        <div class="hud-coords"></div>
       </details>
       <div class="hud-divider"></div>
       <details open class="hud-group">
@@ -522,9 +524,12 @@ export function updateTrackPointHUD(
     altChange: string;
     req?: string;
     thermal?: { maxAlt: string; maxAltTime: string; wind?: { direction: number; speedText: string } };
+    /** The fix the HUD describes; its coordinates get a Copy button. */
+    fix?: Pick<IGCFix, 'latitude' | 'longitude'>;
   },
 ): void {
   const altEl = el.querySelector('.hud-alt') as HTMLElement;
+  const coordsEl = el.querySelector('.hud-coords') as HTMLElement;
   const speedEl = el.querySelector('.hud-speed') as HTMLElement;
   const reqEl = el.querySelector('.hud-req') as HTMLElement;
   const thermalDivider = el.querySelector('.hud-thermal-divider') as HTMLElement;
@@ -533,6 +538,13 @@ export function updateTrackPointHUD(
   const windEl = el.querySelector('.hud-wind') as HTMLElement;
 
   altEl.textContent = `${opts.pointAlt} at ${opts.pointTime}`;
+  if (opts.fix) {
+    coordsEl.replaceChildren(createCoordinateCopyRow(opts.fix.latitude, opts.fix.longitude));
+    coordsEl.style.display = '';
+  } else {
+    coordsEl.replaceChildren();
+    coordsEl.style.display = 'none';
+  }
   speedEl.textContent = `${opts.speed}  ${opts.altChange}`;
 
   // The averaging window is a fixed 1000 m of track; only its label converts.

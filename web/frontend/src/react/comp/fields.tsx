@@ -5,7 +5,7 @@
  * last Base UI pieces (the two selects) converted with the CompDetail page.
  */
 import { PILOT_CLASS_EXAMPLES } from "./comp-fields";
-import { parseCoords } from "./route-editor";
+import { parseCoords, unwrapCoords } from "./route-editor";
 import { useId, useState } from "react";
 import {
   Button as AriaButton,
@@ -78,13 +78,14 @@ export function joinCoords(lat: string, lon: string): string {
 }
 
 /**
- * The two numbers in a pasted or typed pair ("-36.55, 147.89", or with only
- * a space between them), as written — not reformatted, so a pasted
- * coordinate keeps every digit it came with. Null when it is not a pair.
+ * The two numbers in a pasted or typed pair ("-36.55, 147.89", with only a
+ * space between them, or in parentheses as Google Maps copies it:
+ * "(-36.55,147.89)"), as written — not reformatted, so a pasted coordinate
+ * keeps every digit it came with. Null when it is not a pair.
  */
 function pairIn(text: string): { lat: string; lon: string } | null {
   if (!parseCoords(text)) return null;
-  const [lat, lon] = text.trim().split(/[,\s]+/);
+  const [lat, lon] = unwrapCoords(text).split(/[,\s]+/);
   return { lat, lon };
 }
 
