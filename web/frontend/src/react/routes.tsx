@@ -81,6 +81,12 @@ const SignIn = lazy(() =>
 const KitFormFixture = import.meta.env.DEV || import.meta.env.MODE === "e2e"
   ? lazy(() => import("./pages/KitFormFixture").then((m) => ({ default: m.KitFormFixture })))
   : null;
+// Bringing a competition in from another GlideComp instance
+// (docs/comp-transfer.md). Development and e2e builds only, as above: the API
+// it calls exists only in the dev-router, which is never deployed.
+const DevImportCompPage = import.meta.env.DEV || import.meta.env.MODE === "e2e"
+  ? lazy(() => import("./pages/DevImportCompPage").then((m) => ({ default: m.DevImportCompPage })))
+  : null;
 // Starting a competition — signed-in only, a noindex shell in the SSR Function.
 const NewCompPage = lazy(() =>
   import("./pages/NewCompPage").then((m) => ({ default: m.NewCompPage }))
@@ -292,6 +298,9 @@ export function AppRoutes() {
             <Route path="/submit" element={<SubmitTrack />} />
             {KitFormFixture ? (
               <Route path="/__kit/form" element={<KitFormFixture />} />
+            ) : null}
+            {DevImportCompPage ? (
+              <Route path="/dev/import-comp" element={<DevImportCompPage />} />
             ) : null}
             <Route path="/comp" element={<Competitions />} />
             {/* A page rather than a dialog over the list (the overlays rule in

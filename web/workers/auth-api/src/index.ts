@@ -14,6 +14,7 @@ import {
   getDevOtp,
   isLocalDev,
   runWithExecutionCtx,
+  TRANSFER_SCOPES,
   type AuthEnv,
 } from "./auth";
 import { bearerJwt } from "@glidecomp/worker-kit/access-token";
@@ -716,13 +717,35 @@ app.on(["GET", "HEAD"], "/.well-known/*", async (c) => {
   if (!isDiscoveryPath(c.req.method, c.req.path)) return c.notFound();
   const url = new URL(c.req.url);
   url.pathname = issuerDiscoveryPath(url.pathname);
-  return createAuth(c.env).handler(new Request(url, c.req.raw));
+  const res = await createAuth(c.env).handler(new Request(url, c.req.raw));
+  return c.req.method === "GET" ? withoutTransferScopes(res) : res;
 });
+
+/**
+ * A discovery document without TRANSFER_SCOPES. The documents advertise what
+ * an ASSISTANT may ask for. `comp:export` is granted by the same provider but
+ * is not one of those, and some clients request every scope they are shown.
+ */
+async function withoutTransferScopes(res: Response): Promise<Response> {
+  if (!res.ok) return res;
+  const doc = (await res.clone().json().catch(() => null)) as { scopes_supported?: unknown } | null;
+  if (!doc || !Array.isArray(doc.scopes_supported)) return res;
+  const hidden: readonly string[] = TRANSFER_SCOPES;
+  const headers = new Headers(res.headers);
+  headers.delete("content-length");
+  return new Response(
+    JSON.stringify({ ...doc, scopes_supported: doc.scopes_supported.filter((s) => !hidden.includes(String(s))) }),
+    { status: res.status, headers }
+  );
+}
 
 app.all("/api/auth/*", async (c) => {
   if (!isServedAuthEndpoint(c.req.method, c.req.path)) return c.notFound();
   const auth = createAuth(c.env);
-  return runWithExecutionCtx(c.executionCtx, () => auth.handler(c.req.raw));
+  const res = await runWithExecutionCtx(c.executionCtx, () => auth.handler(c.req.raw));
+  // The provider serves its discovery documents under its own path too.
+  const discovery = c.req.method === "GET" && c.req.path.startsWith("/api/auth/.well-known/");
+  return discovery ? withoutTransferScopes(res) : res;
 });
 
 export default app;

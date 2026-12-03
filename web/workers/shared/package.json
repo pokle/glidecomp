@@ -24,6 +24,10 @@
     "./access-token": {
       "types": "./src/access-token.ts",
       "default": "./src/access-token.ts"
+    },
+    "./comp-transfer": {
+      "types": "./src/comp-transfer.ts",
+      "default": "./src/comp-transfer.ts"
     }
   },
   "devDependencies": {

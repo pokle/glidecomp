@@ -594,6 +594,8 @@ stack.
 | `GET` | `/api/admin/cache/stats` | Cache occupancy |
 | `DELETE` | `/api/admin/cache` | Drop cached scores and analyses |
 | `POST` | `/api/admin/search/reindex` | Drain the search-index queue by hand |
+| `GET` | `/api/comp/:comp_id/export` | **Organisers.** Every stored row of one competition, for another GlideComp instance to copy ([comp-transfer.md](comp-transfer.md)). An OAuth grant needs `comp:export`. No fixed format: rows follow the database on the day |
+| `GET` | `/api/comp/:comp_id/export/tracks/:task_id` | **Organisers.** One task's tracklog files as one stream, for the same copy |
 | `GET` | `/internal/cache/stats` | **Internal.** Worker-to-worker cache stats |
 | `POST` | `/internal/cache/clear` | **Internal.** Worker-to-worker cache clear |
 | `GET` | `/api/airscore` | AirScore import worker: service description |

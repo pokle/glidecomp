@@ -27,6 +27,9 @@ export function isSpaRoute(path: string): boolean {
     // development build and the e2e build (src/react/routes.tsx), and
     // production's _redirects does not name it.
     path === "/__kit/form" ||
+    // Importing a competition from another instance (docs/comp-transfer.md):
+    // development and e2e builds only, like the bench above.
+    path === "/dev/import-comp" ||
     /^\/(submit|profile|settings|onboarding|signin|oauth\/consent)\/?$/.test(path) ||
     // Account settings: a page per group (/settings/profile), and the form
     // that makes an API key (/settings/api-keys/new).

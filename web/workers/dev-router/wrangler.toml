@@ -35,6 +35,24 @@ service = "airscore-api"
 binding = "MCP_API"
 service = "mcp-api"
 
+# The database, bucket and id alphabet competition-api declares, repeated here
+# for /api/dev/comp-import (src/comp-import-routes.ts): copying a competition
+# in from another GlideComp instance. In the shared Miniflare session the same
+# ids are the same local files. Keep all three in step with
+# ../competition-api/wrangler.toml; test/routes.test.ts compares them.
+[[d1_databases]]
+binding = "DB"
+database_name = "taskscore-auth"
+database_id = "aa8b644f-368e-493a-8b49-1af0d756aff4"
+migrations_dir = "../../db/migrations"
+
+[[r2_buckets]]
+binding = "R2"
+bucket_name = "glidecomp"
+
+[vars]
+SQIDS_ALPHABET = "abcdefghijklmnopqrstuvwxyz"
+
 [dev]
 port = 8790
 inspector_port = 9232

@@ -7,6 +7,10 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@glidecomp/worker-kit": "workspace:*",
+    "sqids": "^0.3.0"
+  },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260702.1",
     "typescript": "^7.0.2",

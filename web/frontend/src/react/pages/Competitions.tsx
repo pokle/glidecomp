@@ -23,9 +23,9 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, GlobeIcon } from "lucide-react";
 import { Link as AriaLink, useFilter } from "react-aria-components";
-import { Page, PageBar } from "@/react/rac/page-bar";
+import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { cardSurface } from "@/react/rac/card";
 import { cn } from "@/react/lib/utils";
@@ -53,6 +53,16 @@ export function Competitions() {
   const initial = useInitialData<CompetitionsLoaderData>();
   const [comps, setComps] = useState<Comp[] | null>(initial?.comps ?? null);
   const [loadError, setLoadError] = useState(false);
+  // The way in to /dev/import-comp (docs/comp-transfer.md). The page is in
+  // development and e2e builds only (routes.tsx), so the row is too. It is
+  // added after mount because the server-rendered list is always a
+  // production build, and the two must draw the same bar first.
+  const [devActions, setDevActions] = useState<BarAction[]>([]);
+  useEffect(() => {
+    if (import.meta.env.DEV || import.meta.env.MODE === "e2e") {
+      setDevActions([{ id: "dev-import", label: "Import from another instance…", to: "/dev/import-comp", icon: GlobeIcon }]);
+    }
+  }, []);
   // Seeded from the URL during render, not in an effect: the server renders
   // this same location, so both sides start with the same query and the same
   // decision about which of the two views to show.
@@ -133,6 +143,7 @@ export function Competitions() {
         <PageBar
           title="Competitions"
           add={{ label: "Start a new competition", to: newCompPath() }}
+          actions={devActions}
           below={
             <SearchField
               variant="floating"

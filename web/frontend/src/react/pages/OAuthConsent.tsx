@@ -29,6 +29,9 @@ interface PublicClient {
 export const SCOPE_LINES: Record<string, string> = {
   "comp:read": "See competitions and tasks, including hidden ones you organise",
   "task:write": "Create tasks and change their routes in competitions you organise",
+  // Asked for by another GlideComp instance, never by an assistant
+  // (docs/comp-transfer.md).
+  "comp:export": "Copy everything in a competition you organise, including pilots' contact details and tracklogs",
 };
 
 /** The host the client's redirect URI returns to — validated by the provider before it sent us here. */

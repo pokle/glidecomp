@@ -658,6 +658,7 @@ These are the standing imperatives. Each links to the reference that explains it
 | The results record (`scores.pdf`) | [docs/results-record.md](docs/results-record.md) |
 | Track submission (incl. anonymous) | [docs/track-submission.md](docs/track-submission.md) |
 | Copying a comp, a roster or a route (next year's event), cloning a task | [docs/comp-copy.md](docs/comp-copy.md) |
+| Bringing a comp from production into local dev (`/dev/import-comp`) | [docs/comp-transfer.md](docs/comp-transfer.md) |
 | Bundled comps, seeding, synthetic fixtures | [docs/sample-data.md](docs/sample-data.md) |
 | Task weather + weather notes | [docs/weather.md](docs/weather.md) |
 | Site search (comps/tasks/routes/pilots) | [docs/2026-08-01-site-search.md](docs/2026-08-01-site-search.md) |

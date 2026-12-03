@@ -63,6 +63,11 @@ competitions you organise — and nothing more.
 | `comp:read` | See competitions and tasks, including hidden ones you organise | The reading tools below |
 | `task:write` | Create tasks and change their routes in competitions you organise | The task and route tools below — a task's name, date, classes and route, and nothing else about it |
 
+A third permission, `comp:export`, comes from the same sign-in and is not an
+assistant's. A GlideComp dev instance asks for it to copy a whole competition
+you organise ([comp-transfer.md](comp-transfer.md)). The discovery documents
+do not list it, and no tool here uses it.
+
 ### Reading
 
 | Tool | What it answers |

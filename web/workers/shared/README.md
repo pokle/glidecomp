@@ -6,7 +6,7 @@ Not a dumping ground for shared utilities — a worker's own helpers belong in
 that worker. What lands here is narrower: a rule where two workers **silently
 diverging would be a bug**, and where nothing would fail to tell you.
 
-Today that is three things, the first two previously copied byte-for-byte
+Today that is four things, the first two previously copied byte-for-byte
 between `auth-api` and `competition-api`:
 
 - **`cors`** — the allowed-origin allowlist. It is a security boundary with
@@ -23,5 +23,11 @@ between `auth-api` and `competition-api`:
   exactly the same cookies; one quietly accepting what the other refuses is a
   security difference nothing would catch. See `docs/auth.md`.
 
-The bar for adding a fourth: would a divergence be a bug, and would anything
+- **`comp-transfer`** — which tables belong to a competition and which of
+  their columns hold another row's id, plus the tracklog stream's framing.
+  competition-api's export and dev-router's import must read one list: a
+  table one side sends and the other does not expect is a copy that silently
+  lacks it. See `docs/comp-transfer.md`.
+
+The bar for adding a fifth: would a divergence be a bug, and would anything
 catch it? If not, keep it in the worker that owns it.
