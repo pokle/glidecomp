@@ -398,6 +398,52 @@
 
 }
 
+/* A point's coordinates on a map (analysis/coordinate-copy.ts): the text, a
+   Copy button, and links that open the point in Google Maps and Apple Maps.
+   In the analysis page's track-point HUD, its event markers' popups, and the
+   popup a long press or right-click opens on any map
+   (analysis/point-coordinates.ts). Colours come from whatever it sits in:
+   white on the dark HUD, ink on a white popup (the rule above). The text is
+   selectable even inside the HUD, which turns selection off for its drag. */
+@layer components {
+  .coord-copy {
+    @apply mt-1 flex flex-col gap-1;
+  }
+
+  .coord-copy-line {
+    @apply flex items-center gap-2;
+  }
+
+  .coord-copy-text {
+    @apply text-sm leading-tight tabular-nums whitespace-nowrap;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .coord-copy-btn {
+    @apply touch-target rounded border border-current px-2 py-0.5 text-xs font-semibold cursor-pointer;
+    background: none;
+    color: inherit;
+  }
+
+  .coord-copy-open {
+    @apply flex gap-4 text-xs;
+  }
+
+  .coord-copy-open a {
+    @apply touch-target underline underline-offset-2;
+    color: inherit;
+  }
+
+  /* A long press is how a phone asks for a point's coordinates, so the map
+     must not answer it with the system's own callout or a text selection. */
+  .mapboxgl-canvas {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
 /* The app's own maps (the report card, the route, the waypoints) on a touch
    screen: Mapbox's buttons and the map style select at the 44 px floor
    (accessibility standard §4.5, issue #860), and the select's text at 16 px,

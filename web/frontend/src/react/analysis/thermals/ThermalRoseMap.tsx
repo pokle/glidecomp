@@ -29,6 +29,7 @@
 import { useEffect, useRef } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
+import { attachPointCoordinates } from "../../../analysis/point-coordinates";
 
 /** WGS84 equatorial circumference, metres — Mapbox's own tiling constant. */
 const EARTH_CIRCUMFERENCE = 40075016.686;
@@ -110,8 +111,13 @@ export default function ThermalRoseMap({
     map.on("movestart", onUserMove);
     map.on("zoomstart", (e) => onUserMove(e as { originalEvent?: unknown }));
 
+    // Long press / right-click → the point's coordinates, as on every map
+    // in the app: "where IS this thermal?" is the question this map answers.
+    const detachPointCoordinates = attachPointCoordinates(map);
+
     mapRef.current = map;
     return () => {
+      detachPointCoordinates();
       mapRef.current = null;
       markerRef.current = null;
       map.remove();

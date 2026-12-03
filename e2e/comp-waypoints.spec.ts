@@ -45,6 +45,7 @@
 import { test, expect, DESKTOP_ONLY, PHONE_ONLY, type Page, type Locator } from "./fixtures/test";
 import { expectNoSidewaysScroll } from "./fixtures/layout";
 import { installMapbox } from "./fixtures/mapbox";
+import { COORDS, canvasPoint, longPress } from "./fixtures/long-press";
 import { FRONTEND_URL } from "./fixtures/stack";
 import { coordsFields, fillCoords } from "./fixtures/coords";
 import {
@@ -909,6 +910,38 @@ test("waypoints that fail to load are said to, not shown as none, and offer no S
   });
   await expect(saveButton(page)).toHaveCount(0);
   await expect(page.getByText("No waypoints")).toHaveCount(0);
+});
+
+test("the map's own page gives a point's coordinates: a long press on a phone, a right-click on a desktop", async ({
+  page,
+  context,
+  isMobile,
+}) => {
+  await installMapbox(context);
+  await page.goto(`/comp/${compId}/waypoints/map`);
+  await expect(h1(page, "Waypoint map")).toBeVisible({ timeout: 20_000 });
+  const map = page.getByRole("region", { name: "Waypoint map" });
+  const canvas = map.locator(".mapboxgl-canvas");
+  await expect(canvas).toBeVisible({ timeout: 30_000 });
+  const popup = map.locator(".mapboxgl-popup");
+
+  // The map answers once its style is in; until then a press finds nothing
+  // listening, so press until it does.
+  await expect(async () => {
+    const at = await canvasPoint(canvas, 0.5, 0.45);
+    if (isMobile) await longPress(page, at, 900);
+    else await page.mouse.click(at.x, at.y, { button: "right" });
+    await expect(popup.locator(".coord-copy-text")).toHaveText(COORDS, { timeout: 2_000 });
+  }).toPass({ timeout: 40_000 });
+
+  // Lifting the finger is not a tap: it neither closes the popup nor picks
+  // the waypoint under it (which would open that waypoint's page).
+  await page.waitForTimeout(400);
+  await expect(popup).toBeVisible();
+  await expect(page).toHaveURL(/\/waypoints\/map$/);
+  await expect(popup.getByRole("button", { name: /^Copy coordinates/ })).toBeVisible();
+  await expect(popup.getByRole("link", { name: "Open in Google Maps (new tab)" })).toBeVisible();
+  await expect(popup.getByRole("link", { name: "Open in Apple Maps (new tab)" })).toBeVisible();
 });
 
 test("anonymous visitors get the same list, read-only, and no editor pages", async ({

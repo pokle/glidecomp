@@ -19,6 +19,7 @@ import { execSync } from "node:child_process";
 import { test, expect } from "./fixtures/test";
 import { SUPER_ADMIN } from "./fixtures/stack";
 import { installMapbox, mapboxMode } from "./fixtures/mapbox";
+import { COORDS, canvasPoint as canvasPointOf, longPress } from "./fixtures/long-press";
 
 /** A bundled sample flight — public/data/tracks, no comp or upload needed. */
 const SAMPLE_TRACK = "2025-01-05-Tushar-Corryong.igc";
@@ -257,19 +258,9 @@ test("place search reaches the Mapbox geocoder", async ({ page, context }) => {
 // track-point HUD and each event marker's popup all show the point as
 // "lat, lon" with a Copy button (analysis/coordinate-copy.ts).
 
-/** "-36.123456, 147.123456": the route editor's own format. */
-const COORDS = /^-?\d{1,2}\.\d{6}, -?\d{1,3}\.\d{6}$/;
-
 /** Where on the page a fraction of the map canvas sits. */
-async function canvasPoint(
-  page: import("@playwright/test").Page,
-  fx = 0.5,
-  fy = 0.5,
-): Promise<{ x: number; y: number }> {
-  const box = await page.locator(".mapboxgl-canvas").boundingBox();
-  if (!box) throw new Error("the map canvas has no box");
-  return { x: box.x + box.width * fx, y: box.y + box.height * fy };
-}
+const canvasPoint = (page: import("@playwright/test").Page, fx = 0.5, fy = 0.5) =>
+  canvasPointOf(page.locator(".mapboxgl-canvas"), fx, fy);
 
 test("a right-click on the map opens that point's coordinates, and Copy copies them", async ({
   page,
@@ -293,6 +284,16 @@ test("a right-click on the map opens that point's coordinates, and Copy copies t
   expect(lat).toBeLessThan(-35);
   expect(lon).toBeGreaterThan(146.5);
   expect(lon).toBeLessThan(149);
+
+  // And the same point in Google Maps and Apple Maps, in a new tab.
+  const pair = `${lat.toFixed(6)},${lon.toFixed(6)}`;
+  const google = popup.getByRole("link", { name: "Open in Google Maps (new tab)" });
+  await expect(google).toHaveAttribute("href", `https://www.google.com/maps/search/?api=1&query=${pair}`);
+  await expect(google).toHaveAttribute("target", "_blank");
+  await expect(popup.getByRole("link", { name: "Open in Apple Maps (new tab)" })).toHaveAttribute(
+    "href",
+    `https://maps.apple.com/?ll=${pair}&q=${pair}`,
+  );
 
   const copy = popup.getByRole("button", { name: /^Copy coordinates/ });
   await copy.click();
@@ -342,18 +343,6 @@ test("the track-point HUD carries the fix's coordinates", async ({ page, context
 
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true });
-
-  /** Hold one finger on the page for `ms`, then lift it (CDP: Playwright has no long press). */
-  async function longPress(
-    page: import("@playwright/test").Page,
-    at: { x: number; y: number },
-    ms: number,
-  ): Promise<void> {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
-    await page.waitForTimeout(ms);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  }
 
   test("a long press opens that point's coordinates, and lifting does not close them", async ({
     page,

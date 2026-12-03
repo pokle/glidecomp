@@ -1,12 +1,13 @@
 // Copyright (c) 2026, Tushar Pokle.  All rights reserved.
 
 /**
- * Coordinates a reader can copy off the analysis map.
+ * Coordinates a reader can copy off a map, or open in a maps app.
  *
- * Three places show a point's coordinates with a Copy button beside them: the
- * track-point HUD, an event marker's popup, and the popup a long press (or a
- * right-click) opens anywhere on the map. All three use the one row built
- * here, so the format and the copy behaviour cannot drift apart.
+ * Three places show a point's coordinates with a Copy button and links to
+ * Google Maps and Apple Maps: the analysis page's track-point HUD, its event
+ * markers' popups, and the popup a long press (or a right-click) opens on any
+ * of the app's maps (`point-coordinates.ts`). All three use the one row built
+ * here, so the format and the behaviour cannot drift apart.
  *
  * The format is the route editor's own (`formatCoords` in
  * `react/comp/route-editor.ts`, reused rather than copied): decimal degrees,
@@ -19,6 +20,24 @@ import { formatCoords } from '../react/comp/route-editor';
 
 /** "-36.123456, 147.123456" — latitude first, six decimal places. */
 export const formatCoordinates = formatCoords;
+
+/**
+ * The point in Google Maps: the documented Maps URLs search, which drops a
+ * pin on a coordinate pair. On a phone it opens the Google Maps app if it is
+ * installed.
+ */
+export function googleMapsUrl(lat: number, lon: number): string {
+  return `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lon.toFixed(6)}`;
+}
+
+/**
+ * The point in Apple Maps: `ll` centres on it and `q` labels the pin. On an
+ * Apple device it opens the Maps app; elsewhere, Apple Maps on the web.
+ */
+export function appleMapsUrl(lat: number, lon: number): string {
+  const ll = `${lat.toFixed(6)},${lon.toFixed(6)}`;
+  return `https://maps.apple.com/?ll=${ll}&q=${ll}`;
+}
 
 /** How long "Copied" stays on the button before it says "Copy" again. */
 const COPIED_FOR_MS = 1500;
@@ -55,26 +74,36 @@ function selectContents(el: HTMLElement): void {
 }
 
 /**
- * A row holding the coordinates as selectable text and a Copy button. The
- * button's result is announced through a polite live region (interaction
- * guide 3.12); if the copy fails the text is left selected so the reader can
- * copy it by hand.
+ * The coordinates as selectable text with a Copy button, and under them links
+ * that open the point in Google Maps and Apple Maps (in a new tab, so the map
+ * here keeps its place). The Copy result is announced through a polite live
+ * region (interaction guide 3.12); if the copy fails the text is left
+ * selected so the reader can copy it by hand.
  */
 export function createCoordinateCopyRow(lat: number, lon: number): HTMLElement {
   const text = formatCoordinates(lat, lon);
   let resetTimer: ReturnType<typeof setTimeout> | null = null;
   const row = renderElement(html`
     <div class="coord-copy">
-      <span class="coord-copy-text">${text}</span>
-      <button type="button" class="coord-copy-btn" aria-label=${`Copy coordinates ${text}`}>Copy</button>
-      <span class="coord-copy-status sr-only" aria-live="polite"></span>
+      <div class="coord-copy-line">
+        <span class="coord-copy-text">${text}</span>
+        <button type="button" class="coord-copy-btn" aria-label=${`Copy coordinates ${text}`}>Copy</button>
+        <span class="coord-copy-status sr-only" aria-live="polite"></span>
+      </div>
+      <div class="coord-copy-open">
+        <a href=${googleMapsUrl(lat, lon)} target="_blank" rel="noopener noreferrer"
+          aria-label="Open in Google Maps (new tab)">Google Maps</a>
+        <a href=${appleMapsUrl(lat, lon)} target="_blank" rel="noopener noreferrer"
+          aria-label="Open in Apple Maps (new tab)">Apple Maps</a>
+      </div>
     </div>
   `);
   const textEl = row.querySelector('.coord-copy-text') as HTMLElement;
   const button = row.querySelector('.coord-copy-btn') as HTMLButtonElement;
   const status = row.querySelector('.coord-copy-status') as HTMLElement;
+  // The HUD and the popups sit over the map: a tap here is not a map tap.
+  for (const a of row.querySelectorAll('a')) a.addEventListener('click', (e) => e.stopPropagation());
   button.addEventListener('click', async (e) => {
-    // The HUD and the popups sit over the map: a tap here is not a map tap.
     e.stopPropagation();
     const ok = await writeClipboard(text, textEl);
     if (resetTimer) clearTimeout(resetTimer);

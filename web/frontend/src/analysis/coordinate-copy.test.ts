@@ -2,7 +2,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  appleMapsUrl,
   createCoordinateCopyRow,
+  googleMapsUrl,
   formatCoordinates,
   LONG_PRESS_MS,
   LONG_PRESS_SLOP_PX,
@@ -21,6 +23,20 @@ describe('formatCoordinates', () => {
   });
 });
 
+describe('maps links', () => {
+  it('drops a pin at the point in Google Maps', () => {
+    expect(googleMapsUrl(-36.5, 147.25)).toBe(
+      'https://www.google.com/maps/search/?api=1&query=-36.500000,147.250000',
+    );
+  });
+
+  it('centres on and labels the point in Apple Maps', () => {
+    expect(appleMapsUrl(-36.5, 147.25)).toBe(
+      'https://maps.apple.com/?ll=-36.500000,147.250000&q=-36.500000,147.250000',
+    );
+  });
+});
+
 describe('createCoordinateCopyRow', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -33,6 +49,20 @@ describe('createCoordinateCopyRow', () => {
     const button = row.querySelector('button')!;
     expect(button.textContent).toBe('Copy');
     expect(button.getAttribute('aria-label')).toBe('Copy coordinates -36.500000, 147.250000');
+  });
+
+  it('links to the point in Google Maps and Apple Maps, in a new tab', () => {
+    const row = createCoordinateCopyRow(-36.5, 147.25);
+    const google = row.querySelector('a[aria-label="Open in Google Maps (new tab)"]')!;
+    const apple = row.querySelector('a[aria-label="Open in Apple Maps (new tab)"]')!;
+    expect(google.getAttribute('href')).toBe(googleMapsUrl(-36.5, 147.25));
+    expect(apple.getAttribute('href')).toBe(appleMapsUrl(-36.5, 147.25));
+    for (const a of [google, apple]) {
+      expect(a.getAttribute('target')).toBe('_blank');
+      expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+    expect(google.textContent).toBe('Google Maps');
+    expect(apple.textContent).toBe('Apple Maps');
   });
 
   it('copies them, says so, and goes back to Copy', async () => {
