@@ -19,20 +19,26 @@
  * endpoint's contract is literally "what could somebody submit to right now",
  * and `suggested_task_id` is derived from dates — left in, it would cheerfully
  * steer every pilot into a 403.
+ *
+ * A task dated AFTER today is excluded for the same reason: nobody has flown
+ * it, so the upload routes refuse it (`taskNotStarted`), and a comp whose
+ * tasks are all still to come is not listed until its first day. Tasks made
+ * ahead for the rest of the week used to sit at the top of the picker, above
+ * the one the pilot had just landed from.
  */
 
 import { Hono } from "hono";
 import type { BareEnv, Env } from "../env";
 import { encodeId } from "../sqids";
 import { bindList, chunkForBinds } from "../lib/bind-chunks";
-import { isCompClosed, todayInZone } from "../submission-gate";
+import { isCompClosed, taskNotStarted, todayInZone } from "../submission-gate";
 
 /**
- * How far either side of today a competition still counts as "on".
+ * How far back from today a competition still counts as "on".
  *
- * Two days back covers the pilot who forgets until Monday; two days forward
- * covers the comp that starts tomorrow and whose pilots are already checking
- * they can submit. Wider than that and the list stops being a shortlist.
+ * Two days back covers the pilot who forgets until Monday. Wider than that
+ * and the list stops being a shortlist. There is no window forward: a task
+ * that has not started takes no tracks.
  */
 const WINDOW_DAYS = 2;
 
@@ -79,7 +85,10 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
     const now = new Date();
     const today = isoDate(now);
     const from = shiftDays(today, -WINDOW_DAYS);
-    const to = shiftDays(today, WINDOW_DAYS);
+    // A task's date is a calendar day in the comp's own zone, which can be a
+    // day ahead of UTC. SQL cannot ask the zone, so the query keeps a day's
+    // margin and `taskNotStarted` applies the exact rule to each row below.
+    const sqlTo = shiftDays(today, 1);
 
     // `substr(close_date, 1, 10)` because close_date is stored both as a bare
     // date and as a timestamp; the "date-only means end of day" convention the
@@ -97,6 +106,7 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
        WHERE c.test = 0
          AND c.open_igc_upload = 1
          AND t.submissions_closed = 0
+         AND t.task_date <= ?3
          AND (c.close_date IS NULL OR c.close_date = ''
               OR substr(c.close_date, 1, 10) >= ?1)
          AND EXISTS (SELECT 1 FROM task t2
@@ -105,7 +115,7 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
                        AND t2.task_date BETWEEN ?2 AND ?3)
        ORDER BY c.comp_id, t.task_date ASC`
     )
-      .bind(shiftDays(today, -1), from, to)
+      .bind(shiftDays(today, -1), from, sqlTo)
       .all<{
         comp_id: number;
         name: string;
@@ -134,6 +144,8 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
       // The same answer the upload routes give, so nothing listed here is a
       // comp that would refuse the file.
       if (isCompClosed(row.close_date, row.timezone, now)) continue;
+      // And nothing listed here is a task that has not started.
+      if (taskNotStarted(row.task_date, row.timezone, now)) continue;
       let comp = byComp.get(row.comp_id);
       if (!comp) {
         comp = {
@@ -159,6 +171,10 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
     // Most likely first: a comp flying today beats one flying tomorrow, and
     // the tie-breaks are stable so a cached body and an e2e assertion agree.
     const comps = [...byComp.values()]
+      // The SQL's window had a day's margin forward, so a comp can arrive
+      // here on the strength of a task that was then dropped as not started.
+      // What is left must still hold a task inside the window.
+      .filter((comp) => comp.tasks.some((t) => t.task_date >= from))
       .map((comp) => {
         const nearest = comp.tasks.reduce((best, t) =>
           dayGap(t.task_date, today) < dayGap(best.task_date, today) ? t : best
@@ -202,7 +218,9 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
       // The answer depends on what day it is, so a reader who gets a cached
       // copy can tell how old it is rather than being quietly misled.
       generated_at: new Date().toISOString(),
-      window: { from, to, today },
+      // `to` is today: tasks after it are not listed. (It is UTC's today; a
+      // comp east of Greenwich is judged by its own, which can be a day on.)
+      window: { from, to: today, today },
       comps: comps.map((comp) => {
         // MOST RECENT FIRST. A pilot submits after landing, so the task they
         // mean is at the recent end — and a comp on day six should not make
@@ -220,23 +238,16 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
             pilot_classes: classes[t.task_id] ?? [],
             has_xctsk: t.has_xctsk,
           }));
-        // The task dated today, else the nearest one already flown — a pilot
-        // uploads after landing, so the past beats the future on a tie.
+        // The most recent task: today's when there is one, else the last
+        // one flown. Every listed task has started (see above), and "started"
+        // is judged by the COMP'S day — in the Americas the evening a pilot
+        // lands is already tomorrow in UTC, where a task created ahead for
+        // the next day was once suggested in place of the one just flown.
         // Derived from the dates, never from array order: the wire order is a
         // presentation decision and has already been changed once.
-        //
-        // "Today" is the COMP'S day. A task's date is a local calendar day,
-        // and in the Americas the evening a pilot lands is already tomorrow
-        // in UTC — where a task created ahead for the next day was suggested
-        // in place of the one just flown.
-        const localToday = todayInZone(comp.timezone, now);
-        const today_task = comp.tasks.find((t) => t.task_date === localToday);
-        const past = comp.tasks.filter((t) => t.task_date < localToday);
-        const suggested =
-          today_task ??
-          (past.length > 0
-            ? past.reduce((a, b) => (a.task_date >= b.task_date ? a : b))
-            : comp.tasks.reduce((a, b) => (a.task_date <= b.task_date ? a : b)));
+        const suggested = comp.tasks.reduce((a, b) =>
+          a.task_date >= b.task_date ? a : b
+        );
         return {
           comp_id: encodeId(alphabet, comp.comp_id),
           name: comp.name,

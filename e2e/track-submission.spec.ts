@@ -79,6 +79,10 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function tomorrow(): string {
+  return new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+}
+
 function yesterday(): string {
   return new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 }
@@ -149,6 +153,13 @@ async function createFixture(admin: APIRequestContext): Promise<Fixture> {
   });
   expect(taskRes.ok()).toBeTruthy();
   const { task_id: taskId } = (await taskRes.json()) as { task_id: string };
+
+  // Made ahead, as an organiser makes the week's tasks. Nobody has flown it,
+  // so the picker must not offer it.
+  const aheadRes = await admin.post(`/api/comp/${compId}/task`, {
+    data: { name: "Tomorrow's Task", task_date: tomorrow(), pilot_classes: ["open"] },
+  });
+  expect(aheadRes.ok()).toBeTruthy();
 
   const pilotRes = await admin.post(`/api/comp/${compId}/pilot`, {
     data: {
@@ -310,6 +321,8 @@ test.describe("submitting a track without an account", () => {
     );
     // Both are there — this is an order assertion, not a filter one.
     await expect(group.getByRole("radio", { name: /Yesterday's Task/ })).toBeVisible();
+    // A task whose day has not come is the one filter: it takes no tracks.
+    await expect(group.getByRole("radio", { name: /Tomorrow's Task/ })).toHaveCount(0);
   });
 
   test("choosing a task does not take the other choices away", async ({ page }) => {

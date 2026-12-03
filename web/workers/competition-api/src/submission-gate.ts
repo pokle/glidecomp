@@ -79,6 +79,27 @@ export function isCompClosed(
 }
 
 /**
+ * Is this task still to come?
+ *
+ * A task's date is a calendar day in the competition's own zone, and until
+ * that day begins there nobody has flown it: a track filed against it is a
+ * mistake, almost always today's flight put on tomorrow's task because the
+ * organiser made the week's tasks ahead. So the task takes no evidence until
+ * its day, and `GET /api/comp/open-now` does not list it.
+ *
+ * With no zone yet (`todayInZone` falls back to UTC) a comp east of Greenwich
+ * opens its task some hours into the local morning, which is before anyone
+ * has landed.
+ */
+export function taskNotStarted(
+  taskDate: string,
+  timeZone: string | null | undefined,
+  now: Date = new Date()
+): boolean {
+  return taskDate.slice(0, 10) > todayInZone(timeZone, now);
+}
+
+/**
  * Enough of an address to recognise, not enough to learn.
  *
  * Used wherever a pilot is shown an address that is not provably theirs: the
@@ -345,6 +366,47 @@ export async function uploadRejection(
   };
 }
 
+/**
+ * A task whose day has not come (`taskNotStarted`). Names the task field: the
+ * pilot meant an earlier task, and picking it is the repair.
+ */
+export function taskNotStartedRefusal(task: { name: string; task_date: string }): GateRefusal {
+  return {
+    status: 403,
+    body: {
+      error: `"${task.name}" is not until ${task.task_date.slice(0, 10)}. It takes tracks from that day.`,
+      code: "task_not_started",
+      field: SUBMIT_FIELD.task,
+      task: { name: task.name },
+    },
+  };
+}
+
+/**
+ * The not-started refusal for a route that does not go through
+ * `submissionTask` — the manual flight — or null when the task has started
+ * or the caller is one of the comp's organisers, who pass it as they pass a
+ * closed task.
+ */
+export async function taskNotStartedFor(
+  db: D1Database,
+  compId: number,
+  taskId: number,
+  user: Pick<AuthUser, "id" | "email"> | null | undefined
+): Promise<GateRefusal | null> {
+  const row = await db
+    .prepare(
+      `SELECT t.name, t.task_date, c.timezone
+       FROM task t JOIN comp c ON c.comp_id = t.comp_id
+       WHERE t.task_id = ? AND t.comp_id = ?`
+    )
+    .bind(taskId, compId)
+    .first<{ name: string; task_date: string; timezone: string | null }>();
+  if (!row || !taskNotStarted(row.task_date, row.timezone)) return null;
+  if (await isCompAdmin(db, compId, user)) return null;
+  return taskNotStartedRefusal(row);
+}
+
 // ── Resolving what a submission is for ──────────────────────────────────────
 
 /**
@@ -368,6 +430,7 @@ export interface SubmissionComp {
 export interface SubmissionTask {
   task_id: number;
   name: string;
+  task_date: string;
   submissions_closed: number;
 }
 
@@ -418,10 +481,12 @@ export async function submissionComp(
 
 /**
  * The task a submission is for, or why it cannot take one: it must belong to
- * the comp, and it must not be closed for the day.
+ * the comp, its day must have come, and it must not be closed for the day.
  *
- * `isOrganiser` is asked only when the task IS closed, because organisers
- * pass a closed task (see `submissionsBlockedFor` for why). The self route
+ * `isOrganiser` is asked only when the task is closed or still to come,
+ * because organisers pass both (see `submissionsBlockedFor` for why a closed
+ * one; a task still to come they pass so that they can rehearse a comp with
+ * test tracks before it starts). The self route
  * looks it up then; the on-behalf route has already resolved it; the
  * anonymous route answers false — a hard stop, since an anonymous caller is
  * exactly who the organiser meant to stop.
@@ -435,12 +500,15 @@ export async function submissionTask(
 ): Promise<{ task: SubmissionTask } | { refusal: GateRefusal }> {
   const task = await db
     .prepare(
-      "SELECT task_id, name, submissions_closed FROM task WHERE task_id = ? AND comp_id = ?"
+      "SELECT task_id, name, task_date, submissions_closed FROM task WHERE task_id = ? AND comp_id = ?"
     )
     .bind(taskId, comp.comp_id)
     .first<SubmissionTask>();
   if (!task) return { refusal: taskNotFoundRefusal(alphabet, comp) };
-  if (task.submissions_closed && !(await isOrganiser())) {
+  const notStarted = taskNotStarted(task.task_date, comp.timezone);
+  if ((notStarted || task.submissions_closed) && !(await isOrganiser())) {
+    // Not started first: it is the one the pilot can do something about.
+    if (notStarted) return { refusal: taskNotStartedRefusal(task) };
     return { refusal: await taskClosedRefusal(db, comp.comp_id, taskId) };
   }
   return { task };

@@ -105,14 +105,44 @@ describe("GET /api/comp/open-now", () => {
     expect(res.headers.get("Cache-Control")).toBe("public, max-age=60");
   });
 
-  test("keeps a comp inside the two-day window either side of today", async () => {
+  test("keeps a comp whose last task was two days ago", async () => {
     await compWithTaskOn(-2, { name: "Just Finished" });
+    const { body } = await openNow();
+    expect(body.comps.map((c) => c.name)).toEqual(["Just Finished"]);
+  });
+
+  // Nobody has flown a task whose day has not come, and the upload routes
+  // refuse it — so the picker must not offer it.
+  test("drops a comp whose tasks are all still to come", async () => {
     await compWithTaskOn(2, { name: "Starts Soon" });
     const { body } = await openNow();
-    expect(body.comps.map((c) => c.name).sort()).toEqual([
-      "Just Finished",
-      "Starts Soon",
-    ]);
+    expect(body.comps).toHaveLength(0);
+  });
+
+  test("never lists a task dated after today", async () => {
+    const compId = await createComp({ name: "Week Made Ahead" });
+    await createTask(compId, { name: "Day 1", task_date: isoDaysFromToday(-1) });
+    const today = await createTask(compId, {
+      name: "Day 2",
+      task_date: isoDaysFromToday(0),
+    });
+    await createTask(compId, { name: "Day 3", task_date: isoDaysFromToday(1) });
+    await createTask(compId, { name: "Day 4", task_date: isoDaysFromToday(2) });
+
+    const { body } = await openNow();
+    expect(body.comps[0].tasks.map((t) => t.name)).toEqual(["Day 2", "Day 1"]);
+    expect(body.comps[0].suggested_task_id).toBe(today);
+  });
+
+  // The SQL's window runs a day past today so that a comp east of Greenwich
+  // keeps its own today. A task inside that margin must not carry in a comp
+  // whose flown tasks are all outside the window.
+  test("a task dated tomorrow does not keep an old comp on the list", async () => {
+    const compId = await createComp({ name: "Long Ago, And Tomorrow" });
+    await createTask(compId, { name: "Old", task_date: isoDaysFromToday(-10) });
+    await createTask(compId, { name: "Next", task_date: isoDaysFromToday(1) });
+    const { body } = await openNow();
+    expect(body.comps).toHaveLength(0);
   });
 
   test("drops a comp whose only task is well outside the window", async () => {
@@ -143,11 +173,11 @@ describe("GET /api/comp/open-now", () => {
     expect(body.comps).toHaveLength(0);
   });
 
-  test("puts the comp flying today ahead of the one flying in two days", async () => {
-    await compWithTaskOn(2, { name: "Later" });
+  test("puts the comp flying today ahead of the one that flew two days ago", async () => {
+    await compWithTaskOn(-2, { name: "Earlier" });
     await compWithTaskOn(0, { name: "Today" });
     const { body } = await openNow();
-    expect(body.comps.map((c) => c.name)).toEqual(["Today", "Later"]);
+    expect(body.comps.map((c) => c.name)).toEqual(["Today", "Earlier"]);
   });
 
   test("suggests the most recent task already flown when none is today", async () => {
@@ -186,6 +216,9 @@ describe("GET /api/comp/open-now", () => {
 
     const { body } = await openNow();
     expect(body.comps[0].suggested_task_id).toBe(flownToday);
+    // And the task made ahead is not offered at all, even though its date
+    // may already be UTC's today.
+    expect(body.comps[0].tasks.map((t) => t.task_id)).toEqual([flownToday]);
   });
 
   test("lists a comp's tasks most recent first", async () => {
@@ -241,7 +274,7 @@ describe("GET /api/comp/open-now", () => {
     const { body } = await openNow();
     expect(body.window.today).toBe(isoDaysFromToday(0));
     expect(body.window.from).toBe(isoDaysFromToday(-2));
-    expect(body.window.to).toBe(isoDaysFromToday(2));
+    expect(body.window.to).toBe(isoDaysFromToday(0));
     expect(typeof body.generated_at).toBe("string");
   });
 });
