@@ -51,8 +51,8 @@ export async function longPress(
 }
 
 /**
- * One finger down at `at`, through each offset of `path` in turn over `ms`,
- * then lifted where it ended: the same iPhone-like stream as
+ * One finger down at `at` + `path[0]`, moved at once to `path[1]`, then
+ * through the rest of `path` in turn over `ms`, and lifted where it ended: the same iPhone-like stream as
  * {@link longPress}, for a press that wanders further (a slow pan).
  */
 export async function holdFinger(
@@ -61,37 +61,46 @@ export async function holdFinger(
   ms: number,
   path: number[][]
 ): Promise<void> {
-  const send = (type: string, dx: number, dy: number) =>
+  /** Dispatch these touch events in order, in one go in the page. */
+  const send = (events: Array<[type: string, dx: number, dy: number]>) =>
     page.evaluate(
-      ({ type, x, y }) => {
+      (events) => {
         const w = window as unknown as { __pressTarget?: Element };
-        if (type === "touchstart") w.__pressTarget = document.elementFromPoint(x, y) ?? document.body;
-        const target = w.__pressTarget!;
-        const touch = new Touch({ identifier: 1, target, clientX: x, clientY: y, pageX: x, pageY: y });
-        const down = type !== "touchend";
-        target.dispatchEvent(
-          new TouchEvent(type, {
-            bubbles: true,
-            cancelable: true,
-            touches: down ? [touch] : [],
-            targetTouches: down ? [touch] : [],
-            changedTouches: [touch],
-          })
-        );
-        if (type === "touchend") {
-          target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+        for (const [type, x, y] of events) {
+          if (type === "touchstart") w.__pressTarget = document.elementFromPoint(x, y) ?? document.body;
+          const target = w.__pressTarget!;
+          const touch = new Touch({ identifier: 1, target, clientX: x, clientY: y, pageX: x, pageY: y });
+          const down = type !== "touchend";
+          target.dispatchEvent(
+            new TouchEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              touches: down ? [touch] : [],
+              targetTouches: down ? [touch] : [],
+              changedTouches: [touch],
+            })
+          );
+          if (type === "touchend") {
+            target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+          }
         }
       },
-      { type, x: at.x + dx, y: at.y + dy }
+      events.map(([type, dx, dy]) => [type, at.x + dx, at.y + dy] as [string, number, number])
     );
+  // The first move goes in the same call as the touch itself, so it lands
+  // before any timer in the page can run. Sent a step later, it raced the
+  // 500 ms press: on a slow CI runner a frame of software GL could hold it
+  // back past the timer, and a pan that had already begun read as a press.
   const step = Math.floor(ms / path.length);
   const [x0, y0] = path[0];
-  await send("touchstart", x0, y0);
-  for (const [dx, dy] of path.slice(1)) {
+  const first: Array<[string, number, number]> = [["touchstart", x0, y0]];
+  if (path.length > 1) first.push(["touchmove", path[1][0], path[1][1]]);
+  await send(first);
+  for (const [dx, dy] of path.slice(2)) {
     await page.waitForTimeout(step);
-    await send("touchmove", dx, dy);
+    await send([["touchmove", dx, dy]]);
   }
   await page.waitForTimeout(step);
   const [xn, yn] = path[path.length - 1];
-  await send("touchend", xn, yn);
+  await send([["touchend", xn, yn]]);
 }

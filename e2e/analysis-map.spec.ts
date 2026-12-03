@@ -355,8 +355,8 @@ test.describe("on a touch screen", () => {
     const popup = page.locator(".mapboxgl-popup");
 
     // A slow pan is not a press, however long the finger stays down: once
-    // it has travelled past the 10 px slop (here 14 px, before the 500 ms
-    // are up) it is the map moving.
+    // it has travelled past the 10 px slop (here 14 px, at once) it is the
+    // map moving.
     const start = await canvasPoint(page, 0.5, 0.35);
     await holdFinger(page, start, 1500, [
       [0, 0],
