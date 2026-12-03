@@ -207,6 +207,33 @@ describe("POST .../igc — open registration is on the record", () => {
     expect(lines.some((d) => d.includes("on first upload"))).toBe(true);
   });
 
+  test("the new roster entry takes the IDs on the pilot's own profile", async () => {
+    // The roster is what an organiser reads and exports. A self-registered
+    // entry used to carry a name and nothing else.
+    const compId = await createComp();
+    const taskId = await createTask(compId);
+    const saved = await request("PATCH", "/api/comp/pilot", {
+      body: { safa_id: "54321", civl_id: " 777 " },
+      user: "user-2",
+    });
+    expect(saved.status).toBe(200);
+    expect((await uploadIgc(compId, taskId, "user-2")).status).toBe(201);
+
+    const row = await env.DB.prepare(
+      `SELECT registered_pilot_safa_id AS safa, registered_pilot_civl_id AS civl,
+              registered_pilot_fai_id AS fai
+       FROM comp_pilot`
+    ).first<{ safa: string | null; civl: string | null; fai: string | null }>();
+    // An ID the profile does not hold stays absent, not an empty string.
+    expect(row).toEqual({ safa: "54321", civl: "777", fai: null });
+
+    // They are the pilot's own claim, so the public record says which came.
+    const audited = await env.DB.prepare(
+      "SELECT description FROM audit_log WHERE description LIKE 'Registered pilot%'"
+    ).first<{ description: string }>();
+    expect(audited?.description).toContain("CIVL ID 777, SAFA ID 54321");
+  });
+
   test("is on by default, so every existing comp behaves as it always did", async () => {
     const compId = await createComp();
     const res = await authRequest("GET", `/api/comp/${compId}`);

@@ -256,7 +256,58 @@ Two things that are deliberately NOT this setting:
   sit adjacent in the settings dialog, worded to contrast: "register themselves"
   against "for each other".
 - The **anonymous** route never creates anything whatever `open_registration`
-  says — the identifier must already match the roster.
+  says — the identifier must already match the roster. What it does do is
+  say so: its `no_pilot_match` answer carries `may_register`, and the form
+  offers the sign-in in place (see
+  [Registering from the submit form](#registering-from-the-submit-form)).
+
+The new roster entry takes the IDs on the pilot's own profile (CIVL, SAFA and
+the rest), and the audit entry names the ones that came. Until 2026-12 a
+self-registered entry held a name and a class and nothing else, so the
+organiser had to ask each such pilot for a CIVL ID by hand. The IDs are the
+pilot's own claim, as they are on the profile: only the email is proven.
+
+### Registering from the submit form
+
+A signed-out pilot who is on nobody's roster used to meet "No pilot with that
+email address is registered" and nothing else, in a competition that would
+have taken them. Open registration applies to a signed-in upload, and the way
+to one was the sign-in page: a page load, which drops the chosen file.
+
+So when the anonymous lookup finds nobody and the comp has open registration
+on, step 2 opens a registration block under the refusal
+(`comp/SubmitTrackRegister.tsx`):
+
+1. The pilot gives a name and, if they like, any of their IDs. An identifier
+   they already typed is carried over, so nothing is asked twice.
+2. A 6-digit code is emailed to them, and typing it signs them in on the
+   page. The task and the file are kept.
+3. The name and IDs are saved to their profile (`PATCH /api/comp/pilot`), and
+   the form sends the track by the signed-in route, which registers them.
+
+Rules it keeps:
+
+- **Nobody is registered without a proven address.** The anonymous route
+  still creates no one. A competition grows by one verified account at a
+  time, so the pilot count that feeds launch validity (S7F §10.1) cannot be
+  raised by somebody typing names.
+- **A roster with unclaimed entries still asks.** After the sign-in the page
+  is the signed-in form, and "which registration are you?" is asked as it
+  always is. The track is sent without a second press only when there is
+  nothing to ask.
+- **A returning pilot's name is not overwritten.** The block asks for a name
+  before anyone knows whether the address has an account, so the name is
+  written only to an account that has none. An ID is written only when
+  typed, so an ID the profile holds is never cleared.
+- **Email code only.** Google's sign-in leaves the page, and a browser cannot
+  hold a chosen file across that. An account made here signs in with Google
+  later all the same, because accounts are joined by verified email.
+- **The emailed link works too.** It signs the pilot in on another tab; that
+  session is this tab's as well, so coming back finishes the registration
+  without the code being typed.
+
+Coverage: "a pilot on nobody's roster registers where they stand" in
+`e2e/track-submission.spec.ts`.
 
 **Where it is visible.** The pilots list carries an "Open registration" /
 "Registration closed" badge and one sentence, because the roster is the list
@@ -290,10 +341,11 @@ endpoint**, which is why the columns behave so differently.
 |---|---|---|---|
 | **My own track — I am already on the roster** (account linked) | ✅ if I can name an identifier the organiser recorded. Needs `open_igc_upload` | ✅ straight through | ✅ straight through |
 | **My own track — registered, but nothing matches me** (mistyped email, no CIVL on my profile) | ✅ if I type the identifier they *did* record | ⚠️ **asked which registration I am**; picking it claims and links it | ⚠️ the same — admin does **not** bypass this |
-| **My own track — genuinely not on the roster** | ❌ `no_pilot_match`, and it names the organiser to email | ✅ self-registers **if `open_registration`**, else ❌ `registration_closed`. If the roster holds unclaimed rows I must decline them explicitly first | as pilot |
+| **My own track — genuinely not on the roster** | ⚠️ `no_pilot_match`. **If `open_registration`**, the form offers an emailed sign-in code in place, and the track then goes by the signed-in route; else it names the organiser to email | ✅ self-registers **if `open_registration`**, else ❌ `registration_closed`. If the roster holds unclaimed rows I must decline them explicitly first | as pilot |
 | **Another pilot's track** | ⚠️ possible — name their identifier. The deliberate trade-off (see below), contained by the audit log and the email | ✅ only if `open_igc_upload` **and** I am myself on that roster | ✅ always |
 | **Replace a track already on file** | ✅ same rules as above; the pilot is emailed | ✅ | ✅ |
 | **Task closed for submissions** | ❌ hard stop | ❌ | ✅ bypasses |
+| **Task dated after today** | ❌ hard stop | ❌ | ✅ bypasses |
 | **Competition past its close date** | ❌ | ❌ | ❌ — nobody bypasses |
 | **A hidden `test` competition** | ❌ 404, as if it did not exist | ❌ the same 404 | ✅ — the flag hides a rehearsal, it does not stop the organiser rehearsing |
 
@@ -305,6 +357,7 @@ endpoint**, which is why the columns behave so differently.
 | `comp.open_registration` (0027) | **on** | Whether a signed-in pilot who is on nobody's roster may add themselves by uploading |
 | `comp.close_date` | none | Closes the whole competition, for everyone including admins |
 | `task.submissions_closed` (0028) | **off** | Closes one task. Admins bypass it on both signed-in routes; a hard stop anonymously |
+| `task.task_date` | — | A task takes no tracks until its day begins in the competition's zone. Admins bypass it; a hard stop anonymously |
 | `comp.test` (hidden comp) | **off** | Hides the competition from everyone but its admins. Every submission route — including `registration/resolve` — answers a non-admin with its own not-found body, never a 403 |
 
 ### Four things that surprise people
@@ -467,6 +520,29 @@ exists. It IS audit-logged — that is what makes a later organiser upload
 legible rather than mysterious. `GET /api/comp/open-now` excludes closed tasks
 entirely, so the picker never steers a pilot into a 403.
 
+## A task whose day has not come
+
+A task takes no tracks until its own day (`taskNotStarted` in
+`submission-gate.ts`). Organisers make the week's tasks ahead, and the submit
+page offered them all: a pilot could file today's flight against Friday's
+task, which sat above today's in a list that puts the most recent first.
+
+- `GET /api/comp/open-now` does not list a task dated after today, and a comp
+  whose tasks are all still to come is not listed until its first day.
+- The same four places that refuse a closed task refuse this one, with
+  `403 task_not_started`: the self upload, the on-behalf upload, the anonymous
+  submit and the manual flight. So a link or a QR code made ahead of the day
+  cannot file a track either.
+- The task page does not offer **Submit your track** to a pilot before the
+  task's day.
+
+"Today" is a day in the **competition's zone**. A competition with no zone yet
+(no task has a located route) is judged in UTC.
+
+**Comp admins bypass it**, as they bypass a closed task: an organiser
+rehearses a competition with test tracks (IGC Forge, below) before it starts.
+Their upload is audit-logged like any other.
+
 ## Anonymous submission
 
 `web/workers/competition-api/src/routes/igc-anon.ts`.
@@ -595,6 +671,7 @@ refusals, so they land by the same rule.
 | `task_pilot_limit` | 400 | — | The organiser |
 | `rate_limited` | 429 | — | Waiting (`Retry-After`, exposed via CORS) |
 | `submissions_closed` | 403 | `task` | Re-picking the task — yesterday's is probably still open — or asking the organiser |
+| `task_not_started` | 403 | `task` | Re-picking the task: this one's day has not come |
 | `identity_ambiguous` | 409 | `registration` | Saying which registration is theirs |
 | `claim_rejected` | 409 | `registration` | Picking another, or the organiser |
 
@@ -663,9 +740,10 @@ as "your track did not go in", which is the worst answer available.
 `Cache-Control: public, max-age=60`.
 
 Competitions that are not closed, have `open_igc_upload` on, are not `test`, and
-whose task window contains today ±2 days, each with its tasks and a
-`suggested_task_id` (the task dated today, else the most recent already flown —
-a pilot uploads after landing, so the past beats the future).
+have a task dated today or in the two days before, each with its tasks and a
+`suggested_task_id` (the task dated today, else the most recent already
+flown). A task dated after today is never listed: see
+[A task whose day has not come](#a-task-whose-day-has-not-come).
 
 The answer does not vary by caller, which is what makes one shared cached body
 correct. It **does** vary by what day it is, so the body carries `generated_at`
@@ -764,11 +842,11 @@ everyone else's bundle.
 | Budgets | `web/workers/competition-api/src/rate-limit.ts` |
 | Submission notice email | `web/workers/competition-api/src/track-notice-email.ts` |
 | Registration resolve | `web/workers/competition-api/src/routes/registration.ts` |
-| Closed-task gate | `web/workers/competition-api/src/submission-gate.ts` |
+| Closed-task and not-started gate | `web/workers/competition-api/src/submission-gate.ts` |
 | Hidden-comp gate | `web/workers/competition-api/src/comp-visibility.ts` (`hiddenFromCaller`) |
 | Open competitions | `web/workers/competition-api/src/routes/open-comps.ts` |
 | Flight summary | `web/engine/src/flight-summary.ts` |
 | Forging a test tracklog | `web/engine/src/forge-igc.ts` |
 | IGC Forge page | `src/react/pages/TaskTestIgcPage.tsx`, `src/react/comp/ForgeIgcForm.tsx` |
 | IGC Forge CLI | `web/scripts/forge-igc.ts` |
-| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `e2e/track-submission.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts` |
+| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `test/task-not-started.test.ts`, `e2e/track-submission.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts` |

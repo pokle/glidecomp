@@ -19,6 +19,7 @@ import {
 import { mergeStoredGapParamsJson } from "../scoring";
 import {
   submissionsBlockedFor,
+  taskNotStartedFor,
   submissionsClosedBody,
 } from "../submission-gate";
 import { hiddenFromCaller, hiddenFromViewer } from "../comp-visibility";
@@ -267,6 +268,10 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
       if (await submissionsBlockedFor(c.env.DB, compId, taskId, user)) {
         return c.json(await submissionsClosedBody(c.env.DB, compId, taskId), 403);
       }
+
+      // And so does a task whose day has not come: nobody has flown it yet.
+      const notStarted = await taskNotStartedFor(c.env.DB, compId, taskId, user);
+      if (notStarted) return c.json(notStarted.body, notStarted.status);
 
       // Compute made-good against the task geometry, by scoring format. Open
       // distance ignores turnpoints (measured from the take-off exit); GAP

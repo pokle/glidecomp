@@ -79,6 +79,10 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function tomorrow(): string {
+  return new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+}
+
 function yesterday(): string {
   return new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 }
@@ -149,6 +153,13 @@ async function createFixture(admin: APIRequestContext): Promise<Fixture> {
   });
   expect(taskRes.ok()).toBeTruthy();
   const { task_id: taskId } = (await taskRes.json()) as { task_id: string };
+
+  // Made ahead, as an organiser makes the week's tasks. Nobody has flown it,
+  // so the picker must not offer it.
+  const aheadRes = await admin.post(`/api/comp/${compId}/task`, {
+    data: { name: "Tomorrow's Task", task_date: tomorrow(), pilot_classes: ["open"] },
+  });
+  expect(aheadRes.ok()).toBeTruthy();
 
   const pilotRes = await admin.post(`/api/comp/${compId}/pilot`, {
     data: {
@@ -310,6 +321,8 @@ test.describe("submitting a track without an account", () => {
     );
     // Both are there — this is an order assertion, not a filter one.
     await expect(group.getByRole("radio", { name: /Yesterday's Task/ })).toBeVisible();
+    // A task whose day has not come is the one filter: it takes no tracks.
+    await expect(group.getByRole("radio", { name: /Tomorrow's Task/ })).toHaveCount(0);
   });
 
   test("choosing a task does not take the other choices away", async ({ page }) => {
@@ -461,6 +474,108 @@ test.describe("submitting a track without an account", () => {
     await identifier.fill(PILOT_EMAIL);
     await expect(identifier).not.toHaveAttribute("aria-invalid", "true");
     await expect(identifier).toHaveValue(PILOT_EMAIL);
+  });
+
+  test("a pilot on nobody's roster registers where they stand, and the track goes in", async ({
+    page,
+  }) => {
+    // The dead end this replaces: open registration only ever applied to a
+    // signed-in upload, and the signed-out form said "No pilot with that
+    // email address is registered" and stopped. Now the sign-in comes to the
+    // pilot, and the task and the file they chose are kept through it.
+    //
+    // Its own comp, with nobody on the roster: the shared fixture holds an
+    // unclaimed entry, and a roster like that asks "which registration are
+    // you?" before it adds anyone (the test after this one).
+    const compRes = await admin.post("/api/comp", {
+      data: { name: e2eCompName("register"), category: "hg", pilot_classes: ["open"], test: false },
+    });
+    expect(compRes.ok()).toBeTruthy();
+    const { comp_id: compId } = (await compRes.json()) as { comp_id: string };
+    try {
+      const taskRes = await admin.post(`/api/comp/${compId}/task`, {
+        data: { name: "Register Task", task_date: today(), pilot_classes: ["open"] },
+      });
+      const { task_id: taskId } = (await taskRes.json()) as { task_id: string };
+
+      // A first-contact address per run, as email-otp-signin.spec.ts keeps
+      // them, and an address bucket of this test's own for the OTP limits.
+      const stamp = String(Date.now()).slice(-8);
+      const email = `register-${stamp}@test.local`;
+      await page.setExtraHTTPHeaders({ "x-test-client-ip": `10.77.${stamp.slice(-4, -2)}.${stamp.slice(-2)}` });
+
+      await page.goto(`${BASE_URL}/submit?comp=${compId}&task=${taskId}`);
+      await page.getByRole("textbox", { name: "Email address" }).fill(email);
+      await page.locator('input[type="file"]').setInputFiles({
+        name: "forged.igc",
+        mimeType: "application/octet-stream",
+        buffer: Buffer.from(PLAIN_IGC),
+      });
+      await page.getByRole("button", { name: "Submit", exact: true }).click();
+
+      // The refusal still says what happened, and the way on is under it.
+      const block = page.getByTestId("register-inline");
+      await expect(block).toBeVisible({ timeout: 15_000 });
+      await expect(block.getByText("has open registration")).toBeVisible();
+      // Nothing is asked twice: the address typed above is where the code goes.
+      await expect(block.getByText(`Your code goes to ${email}`)).toBeVisible();
+      await expect(block.getByRole("textbox", { name: "Email address" })).toHaveCount(0);
+
+      await block.getByRole("textbox", { name: "Your name" }).fill("Reggie E2E");
+      await block.getByRole("textbox", { name: "CIVL ID" }).fill(`reg-${stamp}`);
+      await block.getByRole("button", { name: "Email me a code" }).click();
+      // Said twice in the markup: once for a screen reader, once on screen.
+      await expect(block.getByText(`Code sent to ${email}`).last()).toBeVisible({ timeout: 15_000 });
+
+      const otpRes = await page.request.get(
+        `/api/auth/dev-last-otp?email=${encodeURIComponent(email)}`
+      );
+      const { otp } = (await otpRes.json()) as { otp: string };
+      await block.getByRole("textbox", { name: "6-digit code" }).pressSequentially(otp);
+
+      // Signed in, registered and submitted, with no page load between: the
+      // file chosen before any of it is the one that went.
+      await expect(page.getByText("Track submitted for Reggie E2E")).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(page.getByText("2026-01-01")).toBeVisible();
+
+      // The roster entry carries the ID as well as the name, and the public
+      // record says both how the pilot joined and what they claimed.
+      const roster = (await (await admin.get(`/api/comp/${compId}/pilot`)).json()) as {
+        pilots: { name: string; civl_id: string | null; linked: boolean }[];
+      };
+      expect(roster.pilots).toHaveLength(1);
+      expect(roster.pilots[0]).toMatchObject({
+        name: "Reggie E2E",
+        civl_id: `reg-${stamp}`,
+        linked: true,
+      });
+    } finally {
+      await admin.delete(`/api/comp/${compId}`);
+    }
+  });
+
+  test("registering is not offered once the organiser closes registration", async ({
+    page,
+  }) => {
+    await admin.patch(`/api/comp/${fixture.compId}`, { data: { open_registration: false } });
+    try {
+      await page.goto(`${BASE_URL}/submit`);
+      await pickTask(page, "Today's Task");
+      const identifier = page.getByRole("textbox", { name: "Email address" });
+      await identifier.fill("nobody@nowhere.test");
+      await page.locator('input[type="file"]').setInputFiles({
+        name: "forged.igc",
+        mimeType: "application/octet-stream",
+        buffer: Buffer.from(PLAIN_IGC),
+      });
+      await page.getByRole("button", { name: "Submit", exact: true }).click();
+      await expect(identifier).toHaveAttribute("aria-invalid", "true", { timeout: 15_000 });
+      await expect(page.getByTestId("register-inline")).toHaveCount(0);
+    } finally {
+      await admin.patch(`/api/comp/${fixture.compId}`, { data: { open_registration: true } });
+    }
   });
 
   test("a file that is not a tracklog is shown under the file, which is focused", async ({
