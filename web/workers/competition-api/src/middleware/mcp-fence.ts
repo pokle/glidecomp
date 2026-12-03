@@ -69,6 +69,11 @@ export const MCP_ROUTES: readonly FencedRoute[] = [
   { method: "GET", path: new RegExp(`^/api/comp/${COMP}/task/${SEG}$`), scope: "comp:read" },
   { method: "POST", path: new RegExp(`^/api/comp/${COMP}/task$`), scope: "task:write", fields: TASK_FIELDS },
   { method: "PATCH", path: new RegExp(`^/api/comp/${COMP}/task/${SEG}$`), scope: "task:write", fields: TASK_FIELDS },
+  // Copying a whole competition to another GlideComp instance
+  // (routes/comp-export.ts). A scope of its own: it carries the roster's
+  // contact details, which `comp:read` deliberately does not.
+  { method: "GET", path: new RegExp(`^/api/comp/${COMP}/export$`), scope: "comp:export" },
+  { method: "GET", path: new RegExp(`^/api/comp/${COMP}/export/tracks/${SEG}$`), scope: "comp:export" },
 ];
 
 /** The route a token may use for this request, if any. */

@@ -132,6 +132,7 @@ export const E2E_SHARDS = {
     "results-record.spec.ts", // 2.9s
     "comp-creation.spec.ts", // 2.5s
     "mcp.spec.ts", // 2.3s
+    "dev-import-comp.spec.ts", // new — measure on its first CI run
     "popover-position.spec.ts", // 1.3s
   ],
 

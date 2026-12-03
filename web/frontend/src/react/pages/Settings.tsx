@@ -975,7 +975,11 @@ function ConnectedAssistantsPage() {
             {assistants.map((a) => {
               const name = a.name || "Unnamed assistant";
               const on = connectedOn(a.connected_at);
-              const can = a.scopes.includes("task:write") ? "can change tasks" : "can see competitions";
+              const can = a.scopes.includes("comp:export")
+                ? "can copy competitions"
+                : a.scopes.includes("task:write")
+                  ? "can change tasks"
+                  : "can see competitions";
               return (
                 <li key={a.client_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <p>

@@ -55,9 +55,9 @@ const COMMIT_WORDS = ["Save", "Create", "Add", "Done"];
  */
 const OTHER_COMMIT_WORDS: Record<string, string> = {
   Submit: "Submit track: the track goes to the organiser; nothing of the reader's is saved",
-  Import: "Roster import: brings in the rows read from a CSV",
+  Import: "Roster import: brings in the rows read from a CSV. The dev-only competition import: brings in what Load fetched",
   Fill: "Roster: fills pilots' details from the CIVL rankings, as the row that opens it says",
-  Load: "Fetches a route from XContest into the draft, and can fail; its page saves it later",
+  Load: "Fetches a route from XContest into the draft, and can fail; its page saves it later. The dev-only competition import: fetches a competition from another instance to review before Import",
 };
 
 /** Every commit button's label, as the source spells it. */
@@ -309,6 +309,7 @@ Object.assign(PAGE_BUTTONS, {
   "pages/CompWaypointPage.tsx": { count: 2, why: "The radius chips, and the destructive action at the foot of the form" },
   "pages/CompWaypoints.tsx": { count: 1, why: "Stop, beside the map, while placing a waypoint on it (the list and the full-size map are this one page)" },
   "pages/Dashboard.tsx": { count: 4, why: "Download and Remove on each stored flight and task: actions on a row" },
+  "pages/DevImportCompPage.tsx": { count: 1, why: "Sign in to import a competition, for a signed-out reader (a development-only page)" },
   "pages/NewCompPage.tsx": { count: 1, why: "Sign in to start a competition, for a signed-out reader" },
   "pages/OAuthConsent.tsx": { count: 2, why: "No bar: Allow and Deny" },
   "pages/Onboarding.tsx": { count: 1, why: "No bar: Continue" },

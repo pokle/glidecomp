@@ -9,7 +9,10 @@
  * run to notice.
  */
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import router from "../src/index";
+import { compRefFromUrl } from "../src/comp-import-routes";
 
 /** Stand-in bindings: each records the request and reports which one it was. */
 function stubEnv() {
@@ -227,5 +230,97 @@ describe("dev-router arrival lines", () => {
     await router.fetch(new Request("http://localhost:8790/api/comp"), env as never);
     expect(logged).toEqual([]);
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Copying a competition in (docs/comp-transfer.md) is the one thing this
+ * Worker does itself, with its own database and bucket bindings.
+ */
+describe("dev-router comp import", () => {
+  const post = (path: string, env: unknown, init: RequestInit = {}) =>
+    router.fetch(
+      new Request(`http://localhost:8790${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+        ...init,
+      }),
+      env as never
+    );
+
+  /** Bindings where auth-api says who is signed in. */
+  function envSignedInAs(user: { id: string } | null) {
+    const { env, seen } = stubEnv();
+    return {
+      seen,
+      env: { ...env, AUTH_API: { fetch: () => Promise.resolve(Response.json({ user })) } },
+    };
+  }
+
+  it("answers its own steps and passes none of them to a Worker", async () => {
+    const { env, seen } = envSignedInAs(null);
+    const res = await post("/api/dev/comp-import/connect", env);
+    expect(res.status).toBe(401);
+    expect(seen).toEqual([]);
+  });
+
+  it("404s a step it does not have", async () => {
+    const { env } = envSignedInAs({ id: "u1" });
+    expect((await post("/api/dev/comp-import/nope", env)).status).toBe(404);
+    expect((await post("/api/dev/comp-import/constructor", env)).status).toBe(404);
+  });
+
+  it("takes only a JSON POST, so no other site's form can start a copy", async () => {
+    const { env } = envSignedInAs({ id: "u1" });
+    const get = await router.fetch(
+      new Request("http://localhost:8790/api/dev/comp-import/connect"),
+      env as never
+    );
+    expect(get.status).toBe(405);
+    const form = await post("/api/dev/comp-import/connect", env, {
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "source_url=x",
+    });
+    expect(form.status).toBe(415);
+  });
+
+  it("refuses an address that is not a competition page, and names the field", async () => {
+    const { env } = envSignedInAs({ id: "u1" });
+    for (const source_url of ["not a url", "http://example.com/comp/a-kxue", "https://example.com/about"]) {
+      const res = await post("/api/dev/comp-import/connect", env, {
+        body: JSON.stringify({ source_url, redirect_uri: "http://localhost:3000/dev/import-comp" }),
+      });
+      expect(res.status, source_url).toBe(400);
+      expect(((await res.json()) as { field?: string }).field, source_url).toBe("source_url");
+    }
+  });
+
+  it("reads the competition out of a page address", () => {
+    const ref = (url: string) => compRefFromUrl(new URL(url));
+    expect(ref("https://glidecomp.com/comp/big-k-2026-kxue")).toBe("kxue");
+    expect(ref("https://glidecomp.com/comp/kxue")).toBe("kxue");
+    expect(ref("https://glidecomp.com/comp/big-k-2026-kxue/task/day-1-abcd")).toBe("kxue");
+    expect(ref("https://glidecomp.com/comp/draft-vzuq_7hq2m9xk4rwd/scores")).toBe("vzuq_7hq2m9xk4rwd");
+    expect(ref("https://glidecomp.com/comp/")).toBeNull();
+    expect(ref("https://glidecomp.com/scoring/gap")).toBeNull();
+    expect(ref("https://glidecomp.com/comp/Big-K-2026")).toBeNull();
+  });
+
+  it("declares the database, bucket and id alphabet competition-api declares", () => {
+    const toml = (worker: string) =>
+      readFileSync(join(import.meta.dir, "..", "..", worker, "wrangler.toml"), "utf8");
+    const pick = (source: string, pattern: RegExp) => source.match(pattern)?.[1];
+    const mine = toml("dev-router");
+    const theirs = toml("competition-api");
+    for (const pattern of [
+      /^database_id = "(.+)"$/m,
+      /^database_name = "(.+)"$/m,
+      /^bucket_name = "(.+)"$/m,
+      /^SQIDS_ALPHABET = "(.+)"$/m,
+    ]) {
+      expect(pick(theirs, pattern), String(pattern)).toBeDefined();
+      expect(pick(mine, pattern), String(pattern)).toBe(pick(theirs, pattern));
+    }
   });
 });

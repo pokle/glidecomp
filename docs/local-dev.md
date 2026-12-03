@@ -22,6 +22,14 @@ more, so **a routing change belongs in three places at once**: `functions/api/`,
 `web/frontend/src/dev-routing.ts` — the one table both the Vite dev server and
 the e2e suite's server for the built output read.
 
+## A production competition on your machine
+
+To troubleshoot a real competition, copy it in: open
+`http://localhost:3000/dev/import-comp`, paste the address of one of its
+pages, and allow the copy on the source's consent page. You must be one of its
+organisers there. The copy keeps the competition's id and replaces a local
+competition that has it. See [comp-transfer.md](comp-transfer.md).
+
 ## Local state and Miniflare 5
 
 wrangler runs the Workers locally on Miniflare. From wrangler 4.117.0 that is

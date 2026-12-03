@@ -117,6 +117,16 @@ export const API_KEY_LIFETIME_DAYS = 90;
  */
 export const MCP_SCOPES = ["comp:read", "task:write"] as const;
 
+/**
+ * Scopes the same provider grants that are NOT an assistant's. `comp:export`
+ * lets another GlideComp instance copy a whole competition the account
+ * administers, roster contact details and tracklogs included
+ * (docs/comp-transfer.md). No /mcp tool uses it, and the discovery documents
+ * leave it out (index.ts), so a client that asks for every scope it is shown
+ * never asks an organiser for this one.
+ */
+export const TRANSFER_SCOPES = ["comp:export"] as const;
+
 /** OpenID's own scopes, which every MCP client asks for beside ours. */
 const OIDC_SCOPES = ["openid", "profile", "offline_access"] as const;
 
@@ -336,9 +346,9 @@ function buildAuth(env: AuthEnv) {
         resource: mcpResource(env),
         loginPage: "/signin",
         consentPage: "/oauth/consent",
-        scopes: [...OIDC_SCOPES, ...MCP_SCOPES],
+        scopes: [...OIDC_SCOPES, ...MCP_SCOPES, ...TRANSFER_SCOPES],
         clientRegistrationDefaultScopes: [...OIDC_SCOPES, "comp:read"],
-        clientRegistrationAllowedScopes: [...OIDC_SCOPES, ...MCP_SCOPES],
+        clientRegistrationAllowedScopes: [...OIDC_SCOPES, ...MCP_SCOPES, ...TRANSFER_SCOPES],
         // No client_credentials: every token has a person behind it, who
         // consented and can disconnect it.
         grantTypes: ["authorization_code", "refresh_token"],

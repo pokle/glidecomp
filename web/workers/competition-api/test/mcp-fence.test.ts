@@ -41,6 +41,11 @@ describe("which routes a token may reach", () => {
     // Task writes, under their own scope.
     expect(fencedRoute("POST", "/api/comp/abcde/task")?.scope).toBe("task:write");
     expect(fencedRoute("PATCH", "/api/comp/abcde/task/fghij")?.scope).toBe("task:write");
+    // The whole competition, for another GlideComp instance to copy
+    // (docs/comp-transfer.md): its own scope, which no assistant is offered.
+    expect(fencedRoute("GET", "/api/comp/abcde/export")?.scope).toBe("comp:export");
+    expect(fencedRoute("GET", "/api/comp/abcde/export/tracks/fghij")?.scope).toBe("comp:export");
+    expect(fencedRoute("POST", "/api/comp/abcde/export")).toBeUndefined();
     // Not listed: deeper reads, every other write, the account's own data.
     expect(fencedRoute("GET", "/api/comp/abcde/task/fghij/score")).toBeUndefined();
     expect(fencedRoute("GET", "/api/comp/abcde/audit")).toBeUndefined();

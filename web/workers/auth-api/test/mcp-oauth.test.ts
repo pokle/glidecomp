@@ -5,7 +5,7 @@
 
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, test } from "vitest";
-import { MCP_SCOPES } from "../src/auth";
+import { MCP_SCOPES, TRANSFER_SCOPES } from "../src/auth";
 import { OAUTH_REGISTRATION_LIMITS } from "../src/rate-limit";
 import { loginAs, request } from "./helpers";
 
@@ -166,6 +166,27 @@ describe("discovery", () => {
 });
 
 describe("registration", () => {
+  test("comp:export may be asked for, and is not offered to an assistant", async () => {
+    // A GlideComp dev instance copying a competition in asks for it by name
+    // (docs/comp-transfer.md). Discovery leaves it out, because a client
+    // that asks for every scope it is told about would otherwise ask an
+    // organiser for a full copy of their competitions.
+    expect(TRANSFER_SCOPES).toEqual(["comp:export"]);
+    expect((await register("comp:export")).status).toBe(201);
+    expect(MCP_SCOPES as readonly string[]).not.toContain("comp:export");
+    for (const path of [
+      "/.well-known/oauth-protected-resource/mcp",
+      "/.well-known/oauth-authorization-server/api/auth",
+      "/api/auth/.well-known/openid-configuration",
+    ]) {
+      const res = await request("GET", path);
+      expect(res.status, path).toBe(200);
+      const body = (await res.json()) as { scopes_supported?: string[] };
+      expect(body.scopes_supported, path).toContain("comp:read");
+      expect(body.scopes_supported, path).not.toContain("comp:export");
+    }
+  });
+
   test("a native client may register a loopback callback without naming its application type", async () => {
     expect((await register()).status).toBe(201);
   });

@@ -8,6 +8,7 @@ import { MAX_BODY_BYTES } from "./igc-validation";
 import type { AuthedEnv, Env } from "./env";
 import { compRoutes } from "./routes/comp";
 import { compCopyRoutes } from "./routes/comp-copy";
+import { compExportRoutes } from "./routes/comp-export";
 import { routeCopyRoutes } from "./routes/route-copy";
 import { lookupRoutes } from "./routes/lookup";
 import { searchRoutes } from "./routes/search";
@@ -156,6 +157,7 @@ const routes = app
   // otherwise be shadowed by comp's own :comp_id routes.
   .route("/", registrationRoutes)
   .route("/", compRoutes)
+  .route("/", compExportRoutes)
   .route("/", taskRoutes)
   .route("/", routeCopyRoutes)
   .route("/", waypointsRoutes)

@@ -23,6 +23,8 @@
  * proxies all of `/api` straight here.) `test/routes.test.ts` pins every path.
  */
 
+import { COMP_IMPORT_PREFIX, handleCompImport } from "./comp-import-routes";
+
 /** The siblings this Worker dispatches to, over service bindings. */
 interface Bindings {
   AUTH_API: Fetcher;
@@ -32,6 +34,16 @@ interface Bindings {
 }
 
 interface Env extends Bindings {
+  /**
+   * The same database, bucket and id alphabet competition-api has, for the
+   * one thing this Worker does itself: copying a competition in from another
+   * instance (comp-import-routes.ts). It is here, in the Worker that is never
+   * deployed, so that no production Worker holds code that writes rows it
+   * was handed.
+   */
+  DB: D1Database;
+  R2: R2Bucket;
+  SQIDS_ALPHABET: string;
   /**
    * Set (to anything) by web/scripts/dev-workers.sh when it is keeping its
    * session log — see ARRIVAL_MARK.
@@ -154,6 +166,8 @@ export default {
     }
 
     if (pathname === READINESS_PATH) return readiness(env);
+
+    if (pathname.startsWith(COMP_IMPORT_PREFIX + "/")) return handleCompImport(request, env);
 
     for (const [prefix, binding] of ROUTES) {
       if (pathname === prefix || pathname.startsWith(prefix + "/")) {
