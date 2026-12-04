@@ -154,6 +154,10 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     const { compId, compName, taskId, pilotId, pilotName } = await discover(request);
     const res = await request.get(`/comp/${compId}/scores`);
     expect(res.ok()).toBeTruthy();
+    // The HTML carries the scores, so a stored copy is stored scores: it may
+    // be kept, but is asked for again on every load (since 2026-12; it used to
+    // live for as long as the scores had been stable, up to three months).
+    expect(res.headers()["cache-control"]).toBe("public, max-age=0, must-revalidate");
     const html = await res.text();
     expect(html).toContain(pilotName);
     // A standings row is a link to the pilot's own scores, canonical

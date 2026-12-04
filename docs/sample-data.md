@@ -146,14 +146,13 @@ Consequences worth knowing:
 
 Best-effort purge of that comp's public URLs from Cloudflare's edge: comp hub /
 scores / waypoints HTML, the comp-level scores API, and each task page, task
-score API and pilot score page — those URLs are stable across reseeds too, and
-would otherwise serve pre-reseed content for up to their max-age (three months
-for a settled comp).
+score API and pilot score page. Those URLs are stable across reseeds too. They
+are sent with `max-age=0, must-revalidate`, so the purge is a precaution for
+anything that caches them anyway. Browsers revalidate them on every load.
 
 Chunked at 30 URLs per call (the API's limit). A no-op unless both
 `CLOUDFLARE_API_TOKEN` (with Cache Purge permission) and `CLOUDFLARE_ZONE_ID` are
-set. The edge purge can't touch an already-cached *browser* copy, so hard-refresh
-after reseeding a comp you are viewing.
+set.
 
 ## Synthetic fixture: Big Chip (open distance)
 

@@ -415,34 +415,20 @@ export async function computeAndStoreTaskScore(
 // ETag helpers
 // ---------------------------------------------------------------------------
 
-/** Three months — the ceiling on how long a stable report may be cached. */
-export const MAX_PUBLIC_MAX_AGE_S = 90 * 24 * 60 * 60;
-
 /**
- * Age-based cache lifetime (seconds) for a materialized, publicly-cacheable
- * body. A stale-first row that has sat unchanged for a while is unlikely to
- * change soon — a finished comp's scores don't move — so we let shared caches
- * hold a FRESH row for roughly as long as it has ALREADY been stable
- * (now − computed_at), capped at three months. A row known to be stale (inputs
- * changed, recompute scheduled) or with no compute yet gets 0: it is about to
- * change, so clients must revalidate every time.
+ * Cache-Control for a stale-first body (task scores, comp scores, task
+ * analysis). Signed-in viewers never see another session's cached body.
+ * Anonymous readers and crawlers may store it, but revalidate on every use:
+ * the ETag (see {@link bodyIdentity}) makes an unchanged body a 304.
  *
- * The trade-off is deliberate (per product intent): a late correction to a
- * long-stable report is not seen by caches already holding it until their
- * lifetime — bounded by that prior stability age and the 3-month cap — expires.
- *
- * A mirror of this pure helper lives in the frontend for the SSR page headers
- * (web/frontend/src/react/loaders.ts:publicMaxAgeSeconds); keep them in step.
+ * Until 2026-12 the max-age grew with how long the body had already been
+ * stable, up to three months, on the reasoning that a settled comp does not
+ * change. Cloudflare does not cache these responses, so the lifetime lived
+ * only in browsers, where it meant hours-old standings during a running comp
+ * and a late correction unseen until the browser's copy lapsed.
  */
-export function publicMaxAgeSeconds(
-  computedAt: string | null,
-  stale: boolean,
-  nowMs: number
-): number {
-  if (stale || !computedAt) return 0;
-  const ageMs = nowMs - Date.parse(computedAt);
-  if (!Number.isFinite(ageMs) || ageMs <= 0) return 0;
-  return Math.min(Math.floor(ageMs / 1000), MAX_PUBLIC_MAX_AGE_S);
+export function storedBodyCacheControl(signedIn: boolean): string {
+  return signedIn ? "private, no-store" : "public, max-age=0, must-revalidate";
 }
 
 /**

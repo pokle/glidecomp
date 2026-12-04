@@ -406,15 +406,13 @@ describe("task analysis visibility (public; test comps admin-only)", () => {
 });
 
 describe("task analysis cache headers", () => {
-  test("an anonymous reader gets a public, age-based Cache-Control", async () => {
+  test("an anonymous reader may store it but revalidates every time", async () => {
     const t = await seedTask();
     await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
 
     const res = await request("GET", t.path);
     expect(res.status).toBe(200);
-    expect(res.headers.get("Cache-Control")).toMatch(
-      /^public, max-age=\d+, must-revalidate$/
-    );
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
 
     // A signed-in viewer is never shared-cached (names every pilot).
     expect((await adminGet(t.path)).headers.get("Cache-Control")).toBe(
@@ -422,11 +420,11 @@ describe("task analysis cache headers", () => {
     );
   });
 
-  test("a long-stable report gets a long max-age, capped at three months", async () => {
+  test("a long-stable report still revalidates every time", async () => {
+    // Until 2026-12 a report stable for 40 days was cacheable for about as
+    // long, so a late correction went unseen in browsers holding it.
     const t = await seedTask();
     await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
-    // Backdate the compute 40 days: a stable report should be cacheable for
-    // roughly that long (well under the 90-day cap).
     const old = new Date(Date.now() - 40 * 24 * 3600 * 1000).toISOString();
     await env.DB.prepare(
       `UPDATE task_analysis SET computed_at = ? WHERE task_id = ?`
@@ -435,11 +433,7 @@ describe("task analysis cache headers", () => {
       .run();
 
     const res = await request("GET", t.path);
-    const maxAge = Number(
-      res.headers.get("Cache-Control")!.match(/max-age=(\d+)/)![1]
-    );
-    expect(maxAge).toBeGreaterThan(30 * 24 * 3600);
-    expect(maxAge).toBeLessThan(90 * 24 * 3600);
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
   });
 });
 
