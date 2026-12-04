@@ -610,6 +610,7 @@ export function FloatingContent({
       (want !== placed.current &&
         (want === "window" || want === "flow") &&
         (placed.current === "window" || placed.current === "flow"));
+    const moved = want !== placed.current;
     placed.current = want;
 
     el.className =
@@ -644,6 +645,14 @@ export function FloatingContent({
 
     const first = flipFrom.current;
     flipFrom.current = null;
+    // A move still running when the next one starts must end first, or its
+    // transform goes on applying to the host in its new place. Called back
+    // into the page part-way out to the window, the host was drawn about
+    // twice the column's width, so a phone zoomed the whole page out to fit
+    // it and stayed zoomed out; and that inflated box was read as `last`
+    // below. `first` was read while the move ran, which is where the reader
+    // last saw the window, so the next move starts from there.
+    if (moved || (animate && first)) for (const a of el.getAnimations?.() ?? []) a.cancel();
     if (animate && first && !reducedMotion() && typeof el.animate === "function") {
       const last = el.getBoundingClientRect();
       if (last.width > 0 && last.height > 0) {
