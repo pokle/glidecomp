@@ -31,7 +31,6 @@ import {
   loadPilotScoreDetail,
   loadCompAnalysis,
   loadTaskAnalysis,
-  publicMaxAgeSeconds,
   NotFoundError,
   type FetchFn,
 } from "../../web/frontend/src/react/loaders";
@@ -132,19 +131,10 @@ async function fetchVisitor(env: Env, cookie: string): Promise<Visitor> {
   }
 }
 
-/** When present, the page's stale-first freshness — drives an age-based
- * Cache-Control on the SSR HTML (see the response builder). */
-interface CacheHint {
-  computedAt: string | null;
-  stale: boolean;
-}
-
 interface Rendered {
   /** The SSR loader result, embedded as the __SSR_DATA__ block's `data`. */
   data: unknown;
   head: HeadTags;
-  /** Freshness of the materialized content, if any (scores / task analysis). */
-  cache?: CacheHint;
   /** The canonical `${slug}-${id}` pathname for this page, once the names are
    * known. When it differs from the request path, onRequest 301s to it. Absent
    * for routes with no id (the comp list) or when a name was unavailable. */
@@ -227,9 +217,6 @@ const ROUTE_RUNS: { [K in CompSsrRouteName]: { run: RouteRun } } = {
       return {
         data,
         canonicalPath: canonical,
-        cache: data.scores
-          ? { computedAt: data.scores.computed_at, stale: data.scores.stale }
-          : undefined,
         head: {
           title: `${c.name} — GlideComp`,
           description: `${c.name}: ${summary}. Tasks, scores and per-pilot score explanations on GlideComp.`,
@@ -257,9 +244,6 @@ const ROUTE_RUNS: { [K in CompSsrRouteName]: { run: RouteRun } } = {
       return {
         data,
         canonicalPath: canonical,
-        cache: data.scores
-          ? { computedAt: data.scores.computed_at, stale: data.scores.stale }
-          : undefined,
         head: {
           title: `Scores — ${c.name} — GlideComp`,
           description: `${c.name} scores: overall totals per class, top 3 per task, and per-pilot score explanations on GlideComp.`,
@@ -293,9 +277,6 @@ const ROUTE_RUNS: { [K in CompSsrRouteName]: { run: RouteRun } } = {
       return {
         data,
         canonicalPath: canonical,
-        cache: data.scores
-          ? { computedAt: data.scores.computed_at, stale: data.scores.stale }
-          : undefined,
         head: {
           title: `${pilotName ?? "Pilot"} — Scores — ${c.name} — GlideComp`,
           description: `${pilotName ?? "A pilot"}'s scores at ${c.name}: their place, their total and every task, with a step-by-step explanation of each task's score on GlideComp.`,
@@ -352,9 +333,6 @@ const ROUTE_RUNS: { [K in CompSsrRouteName]: { run: RouteRun } } = {
       return {
         data,
         canonicalPath: canonical,
-        cache: data.score
-          ? { computedAt: data.score.computed_at, stale: data.score.stale }
-          : undefined,
         head: {
           title: `${data.task.name} — ${compName}`,
           description: `${data.task.name} (${compName}): route, turnpoints and per-class scores on GlideComp.`,
@@ -389,7 +367,6 @@ const ROUTE_RUNS: { [K in CompSsrRouteName]: { run: RouteRun } } = {
       return {
         data,
         canonicalPath: canonical,
-        cache: { computedAt: data.score.computed_at, stale: data.score.stale },
         head: {
           title: `${pilotName} — ${data.task.name}, ${data.comp.name}: score explanation`,
           description: `How ${pilotName}'s score for ${data.task.name} (${data.comp.name}) was calculated — a step-by-step GlideComp scoring breakdown.`,
@@ -420,10 +397,6 @@ const ROUTE_RUNS: { [K in CompSsrRouteName]: { run: RouteRun } } = {
       return {
         data,
         canonicalPath: canonical,
-        cache: {
-          computedAt: a.computed_at,
-          stale: a.stale || a.pending_task_count > 0,
-        },
         head: {
           title: `Comp analysis — ${name} — GlideComp`,
           description: `Which flying behaviours separated the field at ${name} — climbing, gliding, decision-making and race craft, ranked by how strongly each tracks finishing position.`,
@@ -469,10 +442,6 @@ const ROUTE_RUNS: { [K in CompSsrRouteName]: { run: RouteRun } } = {
       return {
         data,
         canonicalPath: canonical,
-        cache: {
-          computedAt: a.computed_at,
-          stale: a.stale || a.pending_task_count > 0,
-        },
         head: {
           title: `${label} — ${name} — GlideComp`,
           description: `${label}, task by task: how strongly it went with doing well on each task of ${name}.`,
@@ -513,7 +482,6 @@ const ROUTE_RUNS: { [K in CompSsrRouteName]: { run: RouteRun } } = {
       return {
         data,
         canonicalPath: canonical,
-        cache: { computedAt: a.computed_at, stale: a.stale || a.pending },
         head: {
           title: `Task analysis — ${taskName}, ${compName}`,
           description: `How the field flew ${taskName} at ${compName}, and which behaviours separated the leaderboard — a per-pilot behavioural breakdown on GlideComp.`,
@@ -563,7 +531,6 @@ const ROUTE_RUNS: { [K in CompSsrRouteName]: { run: RouteRun } } = {
       return {
         data,
         canonicalPath: canonical,
-        cache: { computedAt: a.computed_at, stale: a.stale || a.pending },
         head: {
           title: `${section.label} — ${taskName}, ${compName}`,
           description: `${section.lede} ${taskName} at ${compName} — a per-pilot behavioural breakdown on GlideComp.`,
@@ -624,7 +591,6 @@ const ROUTE_RUNS: { [K in CompSsrRouteName]: { run: RouteRun } } = {
       return {
         data,
         canonicalPath: canonical,
-        cache: { computedAt: a.computed_at, stale: a.stale || a.pending },
         head: {
           title: `${label} — ${taskName}, ${compName}`,
           description: `${label}, plotted against rank: ${taskName} at ${compName} on GlideComp.`,
@@ -801,7 +767,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     "Content-Type": "text/html; charset=utf-8",
     // A hidden comp's page is for whoever holds its link: never a shared
     // cache's to keep, even for an anonymous visitor.
-    "Cache-Control": hidden ? "private, no-store" : pageCacheControl(cookie, rendered.cache),
+    "Cache-Control": hidden ? "private, no-store" : pageCacheControl(cookie),
   });
   // Only ever present on a cookie-forwarded (so `private, no-store`) render.
   for (const setCookie of visitor.setCookies) headers.append("Set-Cookie", setCookie);
@@ -863,12 +829,7 @@ async function scoresCsv(
       "X-Robots-Tag": "noindex",
       "Cache-Control": data.comp.test
         ? "private, no-store"
-        : pageCacheControl(
-            cookie,
-            data.scores
-              ? { computedAt: data.scores.computed_at, stale: data.scores.stale }
-              : undefined
-          ),
+        : pageCacheControl(cookie),
     },
   });
 }
@@ -913,17 +874,19 @@ function compFetcher(env: Env, cookie: string | null): FetchFn {
 
 /**
  * Cache-Control for a rendered SSR page. Cookie-forwarded renders are
- * visitor-specific and never shared-cached. For anonymous renders of
- * stale-first content (scores / task analysis) the max-age grows with how
- * long the content has already been stable (publicMaxAgeSeconds) — a finished
- * comp's pages stop being re-fetched, a live one stays near-realtime — while
- * pages with no freshness signal keep the always-revalidate default.
+ * visitor-specific and never shared-cached. An anonymous render may be stored
+ * but is revalidated on every load: the HTML carries the page's data (the
+ * scores, the analysis), and the browser does not ask the API again, so a
+ * stored page is stored scores.
+ *
+ * Until 2026-12 a page of scores or analysis was kept for as long as it had
+ * already been stable, up to three months. Cloudflare does not cache these
+ * responses (`cf-cache-status: DYNAMIC`), so that lifetime lived only in
+ * visitors' browsers: hours-old standings during a running comp, and a page
+ * built by the previous deploy after a release.
  */
-function pageCacheControl(cookie: string | null, cache?: CacheHint): string {
-  if (cookie) return "private, no-store";
-  if (!cache) return "public, max-age=0, must-revalidate";
-  const maxAge = publicMaxAgeSeconds(cache.computedAt, cache.stale, Date.now());
-  return `public, max-age=${maxAge}, must-revalidate`;
+function pageCacheControl(cookie: string | null): string {
+  return cookie ? "private, no-store" : "public, max-age=0, must-revalidate";
 }
 
 /**
