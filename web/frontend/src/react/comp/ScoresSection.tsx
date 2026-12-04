@@ -264,7 +264,7 @@ function ScoreClassList({
                   ) : null}
                 </>
               }
-              figure={<Points value={p.total_score} />}
+              figure={<Points value={p.total_score} format={format} />}
             />
           );
         })}

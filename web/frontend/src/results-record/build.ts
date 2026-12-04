@@ -499,7 +499,7 @@ function drawStandings(
       ...band.map((t): CellInput => {
         const entry = p.tasks.find((e) => e.task_id === t.task_id);
         if (!entry) return { text: "—", muted: true };
-        const score = formatRankedScore(entry.score);
+        const score = formatRankedScore(entry.score, comp.scoring_format);
         return {
           text:
             entry.ftv_status === "discarded"
@@ -513,7 +513,7 @@ function drawStandings(
             pilotPath(comp.comp_id, comp.name, t.task_id, t.task_name, p.comp_pilot_id, p.pilot_name),
         };
       }),
-      ...(last ? [{ text: formatRankedScore(p.total_score), bold: true }] : []),
+      ...(last ? [{ text: formatRankedScore(p.total_score, comp.scoring_format), bold: true }] : []),
     ]);
     w.table(columns, rows);
   });
@@ -542,6 +542,7 @@ function drawTeams(
   taskLabels: Map<string, TaskLabel>
 ): void {
   const tasks = data.scores!.tasks;
+  const format = data.comp.scoring_format;
   w.text("Each team scores the sum of its pilots' scores, task by task.", { muted: true, after: 6 });
   const taskBands = bands(tasks, RANK_COL + TOTAL_COL + 120, 150);
   taskBands.forEach((band, b) => {
@@ -564,9 +565,11 @@ function drawTeams(
         { text: team.team_name, bold: true },
         team.pilots.join(", "),
         ...band.map((t): CellInput =>
-          team.task_scores[t.task_id] != null ? formatRankedScore(team.task_scores[t.task_id]) : { text: "—", muted: true }
+          team.task_scores[t.task_id] != null
+            ? formatRankedScore(team.task_scores[t.task_id], format)
+            : { text: "—", muted: true }
         ),
-        ...(last ? [{ text: formatRankedScore(team.total_score), bold: true }] : []),
+        ...(last ? [{ text: formatRankedScore(team.total_score, format), bold: true }] : []),
       ])
     );
   });
@@ -742,8 +745,9 @@ function drawTaskClass(
     }
     rows.push([
       "Available points",
-      `${formatRankedScore(ap.total)} = distance ${formatRankedScore(ap.distance)} + time ${formatRankedScore(ap.time)}` +
-        ` + leading ${formatRankedScore(ap.leading)} + arrival ${formatRankedScore(ap.arrival)}`,
+      `${formatRankedScore(ap.total, format)} = distance ${formatRankedScore(ap.distance, format)}` +
+        ` + time ${formatRankedScore(ap.time, format)} + leading ${formatRankedScore(ap.leading, format)}` +
+        ` + arrival ${formatRankedScore(ap.arrival, format)}`,
     ]);
     const g = cls.gap_params;
     if (g) {
@@ -808,7 +812,7 @@ function drawTaskClass(
     ...(hasLead ? [pts(p.leading_points)] : []),
     ...(hasArr ? [pts(p.arrival_points)] : []),
     ...(hasPen ? [penaltyText(p)] : []),
-    { text: formatRankedScore(p.total_score), bold: true },
+    { text: formatRankedScore(p.total_score, format), bold: true },
   ]);
   w.table(columns, rows);
 

@@ -80,6 +80,8 @@ export function CompScoresPage() {
   const hasScores = !!comp && state.kind === "ready" && state.scores.class_scores.length > 0;
   const views = useScoresViews({
     scores: hasScores ? state.scores : null,
+    // Never read before the comp is in: `hasScores` waits for it.
+    scoringFormat: comp?.scoring_format ?? "gap",
     compId: urlId,
     compName: comp?.name ?? null,
     timezone: comp?.timezone ?? null,
