@@ -608,6 +608,40 @@ test("on a phone the map starts in the page and floats once scrolled past; Add f
   expect(mutated()).toBe(false);
 });
 
+/**
+ * The map can be called back into the page while it is still on its way out
+ * to the window: a Playwright click does it, scrolling the page to clear the
+ * window, and so does a finger that flicks down and straight back up. The
+ * move out was left running, and its transform went on applying to the map
+ * back in the page: about twice the column's width, which a phone zoomed the
+ * whole page out to fit, and stayed zoomed out ("device export" above failed
+ * on it by 80 to 281 px, depending on how far the move had got).
+ *
+ * Every animation runs at a tenth of its speed here, so the map is always
+ * still moving when it is called back.
+ */
+test("on a phone the map can come back into the page while it is still floating away, and the page does not widen", { tag: PHONE_ONLY }, async ({ page }) => {
+  const mutated = trackMutations(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Animation.enable");
+  await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+
+  const floating = page.locator("[data-floating]");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(floating).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 1200));
+  await expect(floating).toHaveCount(1);
+  expect(
+    await floating.evaluate((el) => el.getAnimations().length),
+    "the window is still on its way out"
+  ).toBeGreaterThan(0);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(floating).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+  expect(mutated()).toBe(false);
+});
+
 test("nothing sticks to the bottom, and Enter in the filter is not Save", async ({ page }) => {
   const mutated = trackMutations(page);
   await editWaypoint(page, await firstWaypointRow(page), waypoints[0].code, "Name", "E2E Filter");
