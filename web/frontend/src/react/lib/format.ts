@@ -2,15 +2,33 @@
  * Formatting helpers. Pure and SSR-safe, except `downloadFile`, which touches
  * the DOM only when called.
  */
+import { MONTHS_LONG, MONTHS_SHORT, WEEKDAYS_LONG } from "./date-names";
+
+/** Which parts of a date to print. The order and punctuation are en-GB's. */
+export interface DateParts {
+  weekday?: "short" | "long";
+  day?: "numeric";
+  month?: "short" | "long";
+  year?: "numeric";
+}
 
 /**
- * Fixed locale for date formatting. These helpers render on both the SSR
- * server (workerd) and the browser; a `undefined` locale resolves differently
- * in each runtime and would cause hydration mismatches. Pinning en-GB keeps
- * the "12 Jan 2026" day-month-year style the UI already used and makes the
- * output deterministic across server and client.
+ * A calendar date as en-GB writes it: "Sun, 6 Sept 2026", "6 Sept 2026",
+ * "6 Sept", "Sun 6 Sept", "Sunday, 6 September 2026". The weekday takes a
+ * comma only when a year follows, as en-GB's own patterns have it.
+ * `month` is 1-12.
  */
-const DATE_LOCALE = "en-GB";
+function calendarDate(year: number, month: number, day: number, parts: DateParts): string {
+  const words: string[] = [];
+  if (parts.weekday) {
+    const name = WEEKDAYS_LONG[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+    words.push((parts.weekday === "short" ? name.slice(0, 3) : name) + (parts.year ? "," : ""));
+  }
+  if (parts.day) words.push(String(day));
+  if (parts.month) words.push((parts.month === "short" ? MONTHS_SHORT : MONTHS_LONG)[month - 1]);
+  if (parts.year) words.push(String(year));
+  return words.join(" ");
+}
 
 export function relativeTime(timestamp: number): string {
   const seconds = Math.floor((Date.now() - timestamp) / 1000);
@@ -27,23 +45,35 @@ export function relativeTime(timestamp: number): string {
 }
 
 export function formatDate(iso: string): string {
-  // Pin the zone too: this formats an instant (with a time component), so a
-  // runtime-local zone would render a different calendar day server vs client
-  // for timestamps near midnight UTC — a hydration mismatch. UTC is fine for
-  // the "created …" fallback this drives.
-  return new Date(iso).toLocaleDateString(DATE_LOCALE, {
-    year: "numeric",
-    month: "short",
+  // The UTC calendar day: this formats an instant (with a time component), so
+  // the runtime's own zone would give a different day on the server and in
+  // the browser for a timestamp near midnight UTC. UTC is fine for the
+  // "created …" fallback this drives.
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return calendarDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), {
     day: "numeric",
-    timeZone: "UTC",
+    month: "short",
+    year: "numeric",
   });
 }
 
-/** Task dates are bare YYYY-MM-DD; anchor to local midnight before formatting. */
-export function formatTaskDate(date: string, opts?: Intl.DateTimeFormatOptions): string {
-  return new Date(date + "T00:00:00").toLocaleDateString(
-    DATE_LOCALE,
-    opts ?? { weekday: "short", year: "numeric", month: "short", day: "numeric" }
+/**
+ * A bare YYYY-MM-DD task date as text, "Sun, 6 Sept 2026" by default. Read
+ * straight from the string: no zone and no runtime locale take part, so the
+ * server and every browser print the same thing. Returns the input unchanged
+ * when it is not a date.
+ */
+export function formatTaskDate(date: string, parts?: DateParts): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
+  if (!m) return date;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (month < 1 || month > 12 || day < 1 || day > 31) return date;
+  return calendarDate(
+    year,
+    month,
+    day,
+    parts ?? { weekday: "short", year: "numeric", month: "short", day: "numeric" }
   );
 }
 
@@ -72,7 +102,7 @@ export function todayInZone(timezone: string | null, now: Date = new Date()): st
  * "28 Jan – 2 Feb 2026", or a single date when first === last.
  */
 export function formatTaskDateRange(first: string, last: string): string {
-  const short: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric" };
+  const short: DateParts = { year: "numeric", month: "short", day: "numeric" };
   if (first === last) return formatTaskDate(first, short);
   return `${formatTaskDate(first, { month: "short", day: "numeric" })} – ${formatTaskDate(last, short)}`;
 }

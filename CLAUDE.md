@@ -502,7 +502,13 @@ These are the standing imperatives. Each links to the reference that explains it
   - No `window`/`document`/`localStorage` at **module scope** — it runs in
     workerd; guard with `typeof window`.
   - Render dates/times **deterministically** (fixed locale, injected "today"/zone
-    — never the runtime's) or hydration mismatches appear.
+    — never the runtime's) or hydration mismatches appear. A fixed locale is
+    not enough: Safari and workerd print different WORDS for the same `en-GB`
+    options ("Sep"/"Sept", " at "/", "), so `Intl` may supply numbers and
+    never words or punctuation. Use `formatTaskDate`, `formatDate`
+    (`lib/format.ts`) and `formatInstant` (`lib/time.ts`), and see
+    [docs/ssr.md](docs/ssr.md#text-the-server-and-the-browser-must-agree-on)
+    for the rules and for how to check a page in Safari.
   - Keep the `entry-server`/`entry-client` React trees identical (e.g. the toaster
     lives in its own root).
   - Heavy browser-only libs (mapbox/three/tabulator) stay behind `lazy()` so they
