@@ -9,7 +9,7 @@
  *
  * Kept DOM-free so it's unit-testable (see time.test.ts).
  */
-import { MONTHS_SHORT } from "./format";
+import { MONTHS_SHORT } from "./date-names";
 
 /**
  * Minutes the zone is ahead of UTC at `utc` (AEDT → +660). Computed from

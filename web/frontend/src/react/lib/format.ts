@@ -2,19 +2,7 @@
  * Formatting helpers. Pure and SSR-safe, except `downloadFile`, which touches
  * the DOM only when called.
  */
-
-/**
- * en-GB's month and weekday names, as workerd and Chrome print them ("Sept"
- * included). Fixed here and never read from the runtime: the runtimes do not
- * agree on the words. Safari writes "Sep" where the SSR server writes "Sept",
- * so every server-rendered page that showed a September date failed to
- * hydrate in Safari (React error #418). `Intl` may supply numbers; it must
- * not supply words or punctuation to anything the server renders. See
- * docs/ssr.md, "Text the server and the browser must agree on".
- */
-export const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
-const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const WEEKDAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+import { MONTHS_LONG, MONTHS_SHORT, WEEKDAYS_LONG } from "./date-names";
 
 /** Which parts of a date to print. The order and punctuation are en-GB's. */
 export interface DateParts {

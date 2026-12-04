@@ -230,8 +230,7 @@ a year). Only the words and the punctuation differed. So the rules are:
    Read the numeric parts with `formatToParts`, with the locale, the time zone
    and the hour cycle all given. Build the text from our own names.
    `formatInstant` (`lib/time.ts`) and `formatTaskDate` / `formatDate`
-   (`lib/format.ts`) do this. The names are `MONTHS_SHORT` and its neighbours
-   in `lib/format.ts`.
+   (`lib/format.ts`) do this. The names are in `lib/date-names.ts`.
 2. **A bare `YYYY-MM-DD` date needs no `Intl` at all.** `formatTaskDate` reads
    the string.
 3. **Text that depends on the runtime waits for mount.** That is the viewer's
