@@ -63,3 +63,34 @@ describe("buildCompStandings", () => {
     expect(a.total_score).toBe(1000);
   });
 });
+
+describe("buildCompStandings class order", () => {
+  // Big K 2026: every task lists Floater first, and all five pilots fly Open.
+  // The scores page opens on the first class, so in the tasks' order it
+  // opened on an empty Floater table.
+  function twoClassTask(id: string, open: Pilot[]): StandingsTask {
+    const cls = (pilot_class: string, pilots: Pilot[]) =>
+      ({
+        pilot_class,
+        pilots,
+        task_validity: { launch: 1, distance: 1, time: 1, task: 1 },
+      }) as unknown as StandingsTask["classes"][number];
+    return { task_id: id, task_date: "2026-11-30", classes: [cls("floater", []), cls("open", open)] };
+  }
+  const tasks = [twoClassTask("t1", [pilot("a", 100, 1, {})])];
+
+  it("follows the comp's own class order", () => {
+    const { classScores } = buildCompStandings(comp, tasks, new Map(), ["open", "floater"]);
+    expect(classScores.map((c) => c.pilot_class)).toEqual(["open", "floater"]);
+  });
+
+  it("keeps the tasks' order without one, and puts unlisted classes last", () => {
+    expect(buildCompStandings(comp, tasks).classScores.map((c) => c.pilot_class)).toEqual([
+      "floater",
+      "open",
+    ]);
+    expect(
+      buildCompStandings(comp, tasks, new Map(), ["open"]).classScores.map((c) => c.pilot_class)
+    ).toEqual(["open", "floater"]);
+  });
+});

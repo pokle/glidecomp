@@ -62,7 +62,15 @@ type PilotTotals = {
 export function buildCompStandings(
   comp: StandingsComp,
   taskScores: StandingsTask[],
-  teamByPilot: Map<string, string | null> = new Map()
+  teamByPilot: Map<string, string | null> = new Map(),
+  /**
+   * The comp's own class order (`comp.pilot_classes`). The standings follow
+   * it, because a page opens on their first class: in the order the tasks
+   * list their classes, an empty Floater came before an Open of five
+   * pilots, and the scores page opened on an empty table. A class the comp
+   * no longer lists keeps its place after the listed ones.
+   */
+  classOrder: readonly string[] = []
 ) {
   const classTotals: Record<string, Record<string, PilotTotals>> = {};
   // Per class, per task: the day-winner's score (max in the class).
@@ -159,7 +167,14 @@ export function buildCompStandings(
   // Build the ranked scores per class. rankByTotalScore applies S7A
   // §5.2.5.4 ties (equal published totals share a rank; no tie-break) to
   // whatever total_score holds — the sum, or the FTV total set above.
-  const classScores = Object.entries(classTotals).map(
+  const place = (cls: string) => {
+    const i = classOrder.indexOf(cls);
+    return i === -1 ? classOrder.length : i;
+  };
+  // A stable sort, so classes the comp does not list keep the tasks' order.
+  const classScores = Object.entries(classTotals)
+    .sort(([a], [b]) => place(a) - place(b))
+    .map(
     ([pilotClass, pilots]) => ({
       pilot_class: pilotClass,
       pilots: rankByTotalScore(Object.values(pilots)).map((p) => ({

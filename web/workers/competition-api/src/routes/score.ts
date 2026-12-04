@@ -85,6 +85,20 @@ function toTaskScoreWire(
  * results record prints this, and a record that named the current engine
  * for numbers an older one produced would misdescribe itself.
  */
+/**
+ * The comp's classes, in its own order, for ordering the standings. Ordering
+ * is presentation, so a value that does not parse orders nothing rather than
+ * failing the scores.
+ */
+function parseClassOrder(json: string | null): string[] {
+  try {
+    const parsed: unknown = JSON.parse(json ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((c): c is string => typeof c === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 function engineGeneration(version: number): string {
   return version.toString(16).padStart(12, "0");
 }
@@ -380,6 +394,8 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         null
       );
 
+      const compClassOrder = parseClassOrder(comp.pilot_classes);
+
       // Comp-level ETag: the identity of everything the response is built
       // from — each task's body identity plus the team assignments, with
       // the staleness label folded in (as on the task endpoint) so a
@@ -392,6 +408,9 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         ...teamRows.results.map((r) => `${r.comp_pilot_id}=${r.team_name ?? ""}`),
         `series=${comp.series_scoring}`,
         `ftvf=${comp.ftv_factor ?? "auto"}`,
+        // The standings follow the comp's class order, which no task's
+        // state_key carries.
+        `classes=${compClassOrder.join(",")}`,
       ].join("|");
       const compEtagKey =
         `compscores:${compId}:${await shortHash(compStateString)}` +
@@ -408,7 +427,8 @@ export const scoreRoutes = new Hono<AuthedEnv>()
       const { classScores, ftvActive, ftvFactor } = buildCompStandings(
         comp,
         taskScores,
-        teamByPilot
+        teamByPilot,
+        compClassOrder
       );
 
       const result = {

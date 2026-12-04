@@ -26,7 +26,12 @@ import { ordinal } from "../lib/format";
 import { compPilotScoresPath, compScoresPath } from "../lib/slug";
 import { Points, ScoreLinkRow, ScoreList } from "./score-rows";
 import { ScoreFreshness } from "./ScoreFreshness";
-import { ScoresEmptyState, useCompScores } from "./CompScoresSection";
+import {
+  defaultStandingsClass,
+  EmptyClassScores,
+  ScoresEmptyState,
+  useCompScores,
+} from "./CompScoresSection";
 import type { CompScores } from "../loaders";
 
 export function CompScoresSummary({
@@ -50,6 +55,8 @@ export function CompScoresSummary({
 }) {
   const { state } = useCompScores(compId, initialScores, initialScoresEtag);
   const scoresHref = compScoresPath(compId, compName);
+  const defaultClass =
+    state.kind === "ready" ? defaultStandingsClass(state.scores.class_scores) : "";
 
   return (
     <Card id="scores" className="scroll-mt-24">
@@ -77,43 +84,50 @@ export function CompScoresSummary({
             pollUrl={`/api/comp/${encodeURIComponent(compId)}/scores`}
           />
           <div className="mt-2 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-            {state.scores.class_scores.map((cls, i) => {
+            {state.scores.class_scores.map((cls) => {
               const top = cls.pilots.slice(0, 3);
               const more = cls.pilots.length - top.length;
-              // The first class is the standings' default; another is named.
-              const classHref = i === 0 ? scoresHref : `${scoresHref}?class=${encodeURIComponent(cls.pilot_class)}`;
+              // The standings open on their default class; another is named.
+              const classHref =
+                cls.pilot_class === defaultClass
+                  ? scoresHref
+                  : `${scoresHref}?class=${encodeURIComponent(cls.pilot_class)}`;
               return (
                 <div key={cls.pilot_class} className="min-w-0">
                   {state.scores.class_scores.length > 1 ? (
                     <h3 className="mb-1.5 font-semibold">{cls.pilot_class}</h3>
                   ) : null}
-                  <ScoreList label={`Top 3 — ${cls.pilot_class}`}>
-                    {top.map((p) => (
-                      <ScoreLinkRow
-                        key={p.comp_pilot_id}
-                        href={compPilotScoresPath(compId, compName, p.comp_pilot_id, p.pilot_name)}
-                        rank={ordinal(p.rank)}
-                        title={p.pilot_name}
-                        figure={<Points value={p.total_score} />}
-                      />
-                    ))}
-                    {more > 0 ? (
-                      <li>
-                        <AriaLink
-                          href={classHref}
-                          className={navRowClass}
-                        >
-                          <span className="min-w-0 flex-1 pl-13 text-muted-foreground">
-                            + {more} more pilot{more === 1 ? "" : "s"}
-                          </span>
-                          <ChevronRightIcon
-                            aria-hidden="true"
-                            className="size-4 shrink-0 text-muted-foreground"
-                          />
-                        </AriaLink>
-                      </li>
-                    ) : null}
-                  </ScoreList>
+                  {top.length === 0 ? (
+                    <EmptyClassScores pilotClass={cls.pilot_class} />
+                  ) : (
+                    <ScoreList label={`Top 3 — ${cls.pilot_class}`}>
+                      {top.map((p) => (
+                        <ScoreLinkRow
+                          key={p.comp_pilot_id}
+                          href={compPilotScoresPath(compId, compName, p.comp_pilot_id, p.pilot_name)}
+                          rank={ordinal(p.rank)}
+                          title={p.pilot_name}
+                          figure={<Points value={p.total_score} />}
+                        />
+                      ))}
+                      {more > 0 ? (
+                        <li>
+                          <AriaLink
+                            href={classHref}
+                            className={navRowClass}
+                          >
+                            <span className="min-w-0 flex-1 pl-13 text-muted-foreground">
+                              + {more} more pilot{more === 1 ? "" : "s"}
+                            </span>
+                            <ChevronRightIcon
+                              aria-hidden="true"
+                              className="size-4 shrink-0 text-muted-foreground"
+                            />
+                          </AriaLink>
+                        </li>
+                      ) : null}
+                    </ScoreList>
+                  )}
                 </div>
               );
             })}
