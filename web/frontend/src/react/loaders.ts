@@ -26,28 +26,6 @@ import { fetchWithRetry, retry } from "./lib/retry";
 
 export type FetchFn = (path: string, init?: RequestInit) => Promise<Response>;
 
-/** Three months — the ceiling on how long a stable page may be cached. */
-export const MAX_PUBLIC_MAX_AGE_S = 90 * 24 * 60 * 60;
-
-/**
- * Age-based cache lifetime (seconds) for a materialized, stale-first SSR page.
- * Mirror of the worker's score-store.ts:publicMaxAgeSeconds — keep them in
- * step. A page whose scores/analysis have sat unchanged for a while is
- * unlikely to change soon, so shared caches may hold it for roughly as long as
- * it has already been stable (now − computedAt), capped at three months. A
- * stale or not-yet-computed page gets 0: it must be revalidated every time.
- */
-export function publicMaxAgeSeconds(
-  computedAt: string | null,
-  stale: boolean,
-  nowMs: number
-): number {
-  if (stale || !computedAt) return 0;
-  const ageMs = nowMs - Date.parse(computedAt);
-  if (!Number.isFinite(ageMs) || ageMs <= 0) return 0;
-  return Math.min(Math.floor(ageMs / 1000), MAX_PUBLIC_MAX_AGE_S);
-}
-
 /** Thrown when an upstream API returns 404 so the SSR layer can emit a real 404. */
 export class NotFoundError extends Error {
   constructor(path: string) {

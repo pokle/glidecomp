@@ -1285,10 +1285,10 @@ async function seed(store: SeedStore, where: string, ref: CompRef): Promise<void
 }
 
 // ── Cloudflare edge cache purge (remote seeds only) ─────────────────────────
-// A reseed rebuilds a comp's scores from scratch, but Cloudflare's edge — and
-// visitors' browsers — may still hold the pre-reseed pages until their max-age
-// lapses, which for a settled comp is up to three months (publicMaxAgeSeconds
-// grows with how long the content has been stable). Tag/prefix/hostname purges
+// A reseed rebuilds a comp's scores from scratch. The scores pages and APIs
+// revalidate on every load (max-age=0, since 2026-12), so this is a precaution
+// for anything that caches them anyway; until then a settled comp's pages
+// could be held for up to three months. Tag/prefix/hostname purges
 // are Enterprise-only (and we emit no Cache-Tag), so we purge by URL.
 //
 // That used to mean comp-level URLs ONLY: the comp sqid was stable but task and
@@ -1364,9 +1364,8 @@ function chunk<T>(items: T[], size: number): T[][] {
  * Purge one comp's stable public URLs from Cloudflare's edge cache. Best-effort:
  * a failure only warns, never fails the seed. No-ops (with a one-line note)
  * unless BOTH CLOUDFLARE_API_TOKEN (needs the "Cache Purge" permission) and
- * CLOUDFLARE_ZONE_ID are set, so the credential stays optional. Edge only — the
- * machine that ran the reseed still holds its own browser copy until max-age
- * lapses (hard-refresh), but every other visitor gets fresh pages at once.
+ * CLOUDFLARE_ZONE_ID are set, so the credential stays optional. Edge only:
+ * browsers revalidate these pages on every load anyway.
  */
 async function purgeCompCache(
   compId: number,

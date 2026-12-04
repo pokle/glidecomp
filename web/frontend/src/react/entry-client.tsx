@@ -23,6 +23,9 @@ import { InitialDataProvider, type InitialData } from "./lib/initial-data";
 import { AppProviders, AppRoutes } from "./routes";
 import { readSsrData } from "../ssr-data";
 import { registerServiceWorker } from "../register-sw";
+import { reportRecoverableError } from "./lib/recoverable-errors";
+
+declare const __GIT_SHA__: string;
 
 // A tab that outlived a deploy asks for chunks that no longer exist: reload it
 // onto the new deploy, once (./lib/stale-deploy).
@@ -58,7 +61,13 @@ const app = (
 
 const root = document.getElementById("root")!;
 if (initialData) {
-  hydrateRoot(root, app);
+  // A failed hydration still recovers (React draws the page again in the
+  // browser), but it is a bug to fix: report it rather than lose it in the
+  // visitor's console (./lib/recoverable-errors).
+  hydrateRoot(root, app, {
+    onRecoverableError: (error, info) =>
+      reportRecoverableError(error, info, __GIT_SHA__.slice(0, 7)),
+  });
 } else {
   createRoot(root).render(app);
 }

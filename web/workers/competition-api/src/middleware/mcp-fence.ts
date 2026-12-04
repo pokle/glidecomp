@@ -52,7 +52,14 @@ const SEG = "[^/]+";
  * route of its own. web/scripts/mcp-fence-routes.test.ts fails if a route adds
  * a word that isn't listed here.
  */
-export const STATIC_COMP_SEGMENTS = ["lookup", "open-now", "pilot", "sample-3dvis", "search"] as const;
+export const STATIC_COMP_SEGMENTS = [
+  "lookup",
+  "open-now",
+  "pilot",
+  "recoverable-error",
+  "sample-3dvis",
+  "search",
+] as const;
 
 /** A comp id segment: any segment except the fixed words above. */
 const COMP = `(?!(?:${STATIC_COMP_SEGMENTS.join("|")})(?:/|$))${SEG}`;

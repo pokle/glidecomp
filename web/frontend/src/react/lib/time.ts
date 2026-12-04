@@ -282,11 +282,24 @@ export function zoneLabel(
 }
 
 /**
+ * en-GB's short month names, "Sept" included. Fixed here rather than read
+ * from the runtime, like the rest of {@link formatInstant}'s shape.
+ */
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
+
+/**
  * Absolute timestamp for `date` in `timeZone` (viewer-local when undefined)
  * with a fixed en-GB, 24-hour date/time and a {@link zoneLabel} — e.g.
  * "8 Jul 2026, 00:32 AEST (GMT+10)". Always absolute (never a relative
  * "2 min ago"); the en-GB date shape keeps the look consistent for every
  * viewer while the zone adapts.
+ *
+ * The shape is assembled here from the numbers alone, never from the
+ * runtime's own pattern: the runtimes do not agree on it. Safari on an iPhone
+ * formats this en-GB date and time as "4 Dec 2026 at 08:30" where workerd
+ * and Chrome write "4 Dec 2026, 08:30", so every server-rendered comp page
+ * that showed a time failed to hydrate on an iPhone (React error #418) and
+ * was rendered again from scratch.
  *
  * `enriched` flows straight to {@link zoneLabel}: pass `false` on the SSR /
  * first-render path so the zone shows as its offset alone (hydration-safe),
@@ -297,15 +310,19 @@ export function formatInstant(
   timeZone: string | undefined,
   enriched = true
 ): string {
-  const dateTime = new Intl.DateTimeFormat("en-GB", {
+  const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone,
     day: "numeric",
-    month: "short",
+    month: "numeric",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).format(date);
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  const month = MONTHS_SHORT[Number(part("month")) - 1] ?? part("month");
+  const dateTime = `${Number(part("day"))} ${month} ${part("year")}, ${part("hour")}:${part("minute")}`;
   return `${dateTime} ${zoneLabel(date, timeZone, enriched)}`;
 }
 

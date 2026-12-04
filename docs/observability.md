@@ -59,6 +59,30 @@ Two rules keep it that way:
 Log lines our own code writes still go through `redactShareKeys()` /
 `redactedError()`, as before.
 
+## Errors that React recovers from in a browser
+
+A server-rendered page whose first render in the browser differs from the
+server's HTML fails to hydrate (React error #418 and others). React then draws
+the page again in the browser, so the visitor sees a working page and nothing
+else reports it. In 2026-12 every scores page failed this way on an iPhone,
+because Safari formats a date differently from workerd.
+
+The SPA now reports each such error. `hydrateRoot`'s `onRecoverableError`
+(`web/frontend/src/react/lib/recoverable-errors.ts`) posts it to
+`POST /api/comp/recoverable-error` on `competition-api`, at most three per page
+load. The worker stores nothing. It writes one `console.error` line that starts
+with `[recoverable-error]`, so Issues groups the reports. The line holds:
+
+- the React error message (the minified message names the error number),
+- the page path, without its query,
+- React's component stack,
+- the build (the commit in the page footer), which shows a tab left open from
+  an older deploy,
+- the browser's user agent.
+
+Every string goes through `redactShareKeys()`. The route is public, so the body
+is capped at 8 KiB and each field is cut to length.
+
 ## What this does not cover
 
 - **Pages Functions** (`functions/`). Cloudflare documents Workers Logs,

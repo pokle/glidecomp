@@ -42,6 +42,16 @@ export const SHARE_KEY_RE = /^[a-z0-9]{12}$/;
 /** Separates the comp's sqid from its key in a comp-id path segment. */
 export const SHARE_KEY_SEPARATOR = "_";
 
+/**
+ * Text with every share key in it masked: `vzuq_7hq2m9xk4rwd` → `vzuq_[key]`.
+ * For a log line that quotes a URL, so the logs never hold a working link to
+ * a hidden comp. The same rule as the frontend's `redactShareKeys`
+ * (web/frontend/src/react/lib/slug.ts).
+ */
+export function redactShareKeys(text: string): string {
+  return text.replace(/([a-z]+)_[a-z0-9]{12}(?![a-z0-9])/g, "$1_[key]");
+}
+
 /** A fresh key: 12 characters of [a-z0-9], about 62 bits. */
 export function newShareKey(): string {
   // Rejection sampling: 252 is the largest multiple of 36 below 256, so every

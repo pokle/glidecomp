@@ -594,6 +594,7 @@ stack.
 | `GET` | `/api/admin/cache/stats` | Cache occupancy |
 | `DELETE` | `/api/admin/cache` | Drop cached scores and analyses |
 | `POST` | `/api/admin/search/reindex` | Drain the search-index queue by hand |
+| `POST` | `/api/comp/recoverable-error` | **Browser.** The SPA's report of an error React recovered from, such as a page that failed to hydrate. Public. Logged with share keys masked, never stored, and always answered `204` (or `400`/`413` for a body it cannot read) — see [observability.md](observability.md) |
 | `GET` | `/api/comp/:comp_id/export` | **Organisers.** Every stored row of one competition, for another GlideComp instance to copy ([comp-transfer.md](comp-transfer.md)). An OAuth grant needs `comp:export`. No fixed format: rows follow the database on the day |
 | `GET` | `/api/comp/:comp_id/export/tracks/:task_id` | **Organisers.** One task's tracklog files as one stream, for the same copy |
 | `GET` | `/internal/cache/stats` | **Internal.** Worker-to-worker cache stats |

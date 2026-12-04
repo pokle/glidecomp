@@ -30,7 +30,7 @@ import { shortHash } from "../scoring";
 import {
   bodyIdentity,
   ifNoneMatchMatches,
-  publicMaxAgeSeconds,
+  storedBodyCacheControl,
   readTaskScoreRowsForComp,
   rowHasResult,
   toEtag,
@@ -78,21 +78,9 @@ async function canViewAnalysis(
   ));
 }
 
-/**
- * Cache-Control for task-analysis responses — matches the score route.
- * Signed-in viewers must never see another session's cached body. Anonymous
- * readers may cache but must revalidate; the max-age grows with how long the
- * report has already been stable (publicMaxAgeSeconds), so a finished comp's
- * analysis stops being re-fetched while a live one stays near-realtime.
- */
-function cacheControl(
-  c: Context<AuthedEnv>,
-  computedAt: string | null,
-  stale: boolean
-): string {
-  if (c.var.user) return "private, no-store";
-  const maxAge = publicMaxAgeSeconds(computedAt, stale, Date.now());
-  return `public, max-age=${maxAge}, must-revalidate`;
+/** Cache-Control for this route's stale-first bodies (see score-store). */
+function cacheControl(c: Context<AuthedEnv>): string {
+  return storedBodyCacheControl(!!c.var.user);
 }
 
 /** Short per-task label used as a column header in the comp aggregate —
@@ -183,7 +171,7 @@ export const analysisRoutes = new Hono<AuthedEnv>()
         const headers = {
           ETag: toEtag(etagKey),
           "X-Cache": stale ? "HIT-STALE" : "HIT",
-          "Cache-Control": cacheControl(c, row.computed_at, stale),
+          "Cache-Control": cacheControl(c),
         };
         if (ifNoneMatchMatches(c.req.header("If-None-Match"), etagKey)) {
           return c.body(null, 304, headers);
@@ -218,7 +206,7 @@ export const analysisRoutes = new Hono<AuthedEnv>()
             error: row.error,
           },
           200,
-          { "Cache-Control": cacheControl(c, row.computed_at, false) }
+          { "Cache-Control": cacheControl(c) }
         );
       }
 
@@ -236,7 +224,7 @@ export const analysisRoutes = new Hono<AuthedEnv>()
           error: null,
         },
         200,
-        { "X-Cache": "MISS", "Cache-Control": cacheControl(c, null, true) }
+        { "X-Cache": "MISS", "Cache-Control": cacheControl(c) }
       );
     }
   )
@@ -364,11 +352,7 @@ export const analysisRoutes = new Hono<AuthedEnv>()
       // must not be long-cached — treat it as stale for freshness purposes.
       const headers = {
         ETag: toEtag(etagKey),
-        "Cache-Control": cacheControl(
-          c,
-          oldestComputedAt,
-          anyStale || pendingCount > 0
-        ),
+        "Cache-Control": cacheControl(c),
       };
       if (ifNoneMatchMatches(c.req.header("If-None-Match"), etagKey)) {
         return c.body(null, 304, headers);
