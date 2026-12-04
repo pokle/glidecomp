@@ -168,6 +168,32 @@ export function ScoresEmptyState({
   );
 }
 
+/**
+ * The class the standings open on when the URL names none: the first, in the
+ * comp's own order (the server orders `class_scores` by it), that has a pilot
+ * in it. A comp whose first class nobody has flown in yet — Big K 2026's
+ * Floater, with all five pilots in Open — otherwise opened on an empty list.
+ * The comp page's summary links to the standings with the same rule, so its
+ * "more pilots" link and this page agree on which class needs no `?class=`.
+ */
+export function defaultStandingsClass(classScores: CompClassScore[]): string {
+  return (classScores.find((c) => c.pilots.length > 0) ?? classScores[0])?.pilot_class ?? "";
+}
+
+/** In place of a class's list when nobody in it has a score yet. */
+export function EmptyClassScores({ pilotClass }: { pilotClass: string }) {
+  return (
+    <div className="text-sm text-muted-foreground">
+      <p>
+        <strong className="font-medium text-foreground">
+          No {pilotClass} pilots have scores yet.
+        </strong>
+      </p>
+      <p className="mt-1">Scores appear here once a pilot in this class has a scored track.</p>
+    </div>
+  );
+}
+
 
 /**
  * The tab strip in the bar's second layer is 51 px tall with body-size labels
@@ -296,8 +322,10 @@ export function useScoresViews({
   const classNames = classScores.map((c) => c.pilot_class);
   const groupNames = groups.map((g) => g.label);
   const pickerOptions = view === "overall" ? classNames : view === "top3" ? groupNames : [];
-  const pickedName =
-    query.cls && pickerOptions.includes(query.cls) ? query.cls : (pickerOptions[0] ?? "");
+  // What the page shows with no `?class=`, so picking it clears the query.
+  const defaultName =
+    view === "overall" ? defaultStandingsClass(classScores) : (pickerOptions[0] ?? "");
+  const pickedName = query.cls && pickerOptions.includes(query.cls) ? query.cls : defaultName;
 
   const tabList = (
     <div className="flex flex-col gap-2">
@@ -323,7 +351,7 @@ export function useScoresViews({
         <ClassPicker
           classes={pickerOptions}
           value={pickedName}
-          onChange={(name) => query.set({ class: name === pickerOptions[0] ? null : name })}
+          onChange={(name) => query.set({ class: name === defaultName ? null : name })}
         />
       ) : null}
     </div>
@@ -411,6 +439,10 @@ function StandingsList({
   const classTasks = scores.tasks.filter((t) => t.classes.includes(cls.pilot_class));
   const isFtv = scores.series_scoring === "ftv";
   const at = taskColumnsAt(classTasks.length);
+
+  // A class with nobody in it would draw only the column headings, which
+  // reads as scores that failed to load.
+  if (cls.pilots.length === 0) return <EmptyClassScores pilotClass={cls.pilot_class} />;
 
   return (
     <>
