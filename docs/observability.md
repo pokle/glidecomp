@@ -83,6 +83,9 @@ with `[recoverable-error]`, so Issues groups the reports. The line holds:
 Every string goes through `redactShareKeys()`. The route is public, so the body
 is capped at 8 KiB and each field is cut to length.
 
+To find the text that differs, and to check a page in Safari before a visitor
+does, see [ssr.md](ssr.md#text-the-server-and-the-browser-must-agree-on).
+
 ## What this does not cover
 
 - **Pages Functions** (`functions/`). Cloudflare documents Workers Logs,
