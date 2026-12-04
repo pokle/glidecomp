@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import {
   buildZoneCycle,
   formatInstant,
@@ -150,6 +150,31 @@ describe("formatInstant", () => {
     // Date/time is deterministic already; only the zone suffix defers to the
     // offset so the server markup and first client render match exactly.
     expect(formatInstant(d, MEL, false)).toBe("8 Jul 2026, 00:32 GMT+10");
+  });
+
+  test("spells September the en-GB way, and midnight as 00", () => {
+    expect(formatInstant(new Date("2026-09-03T00:05:00Z"), "UTC")).toBe("3 Sept 2026, 00:05 UTC");
+  });
+
+  describe("a runtime with its own date pattern", () => {
+    const proto = Intl.DateTimeFormat.prototype;
+    const original = Object.getOwnPropertyDescriptor(proto, "format")!;
+    afterEach(() => Object.defineProperty(proto, "format", original));
+
+    test("does not change the text (Safari on an iPhone writes 'at')", () => {
+      // What Safari's en-GB pattern gives where workerd writes ", ". The
+      // server-rendered text must not depend on it, or hydration fails.
+      Object.defineProperty(proto, "format", {
+        configurable: true,
+        get(this: Intl.DateTimeFormat) {
+          const format = original.get!.call(this) as (date?: Date | number) => string;
+          return (date?: Date | number) =>
+            format(date).replace(/(\d{4}), (\d{2}:\d{2})/, "$1 at $2");
+        },
+      });
+      expect(new Intl.DateTimeFormat("en-GB", { year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d)).toContain(" at ");
+      expect(formatInstant(d, MEL, false)).toBe("8 Jul 2026, 00:32 GMT+10");
+    });
   });
 });
 
