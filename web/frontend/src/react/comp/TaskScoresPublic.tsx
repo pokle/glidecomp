@@ -370,7 +370,7 @@ function ClassPodium({
                   {distance(p.flown_distance)}
                 </span>
               ) : (
-                <Points value={p.total_score} />
+                <Points value={p.total_score} format="gap" />
               )
             }
           />

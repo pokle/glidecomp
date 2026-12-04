@@ -90,6 +90,7 @@ export function TaskPilotsPage() {
   }
 
   const several = (score?.class_scores.length ?? 0) > 1;
+  const format = score?.scoring_format ?? comp.scoring_format;
   return (
     <Page bar={bar}>
       {!score || score.class_scores.every((c) => c.pilots.length === 0) ? (
@@ -109,7 +110,7 @@ export function TaskPilotsPage() {
                       rank={p.rank}
                       title={<span className="font-semibold">{p.pilot_name}</span>}
                       detail="The report card you came from"
-                      figure={<Points value={p.total_score} />}
+                      figure={<Points value={p.total_score} format={format} />}
                     />
                   ) : (
                     <ScoreLinkRow
@@ -117,7 +118,7 @@ export function TaskPilotsPage() {
                       href={pilotPath(urlId, comp.name, taskId, task.name, p.comp_pilot_id, p.pilot_name)}
                       rank={p.rank}
                       title={p.pilot_name}
-                      figure={<Points value={p.total_score} />}
+                      figure={<Points value={p.total_score} format={format} />}
                     />
                   )
                 )}

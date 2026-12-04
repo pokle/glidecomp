@@ -150,14 +150,24 @@ export function formatScore(score: number): string {
 }
 
 /**
- * A score printed beside a rank: one decimal, thousands separators —
- * 812.44 → "812.4", 1000 → "1,000.0". Ranks tie on the one-decimal total
- * (S7F 2026 §15), so a whole-point figure would show 700.4 and 699.6 as
- * "700" in two different places with nothing to say why. Use it wherever
- * the reader can see a rank; prose ("your 700-point total") keeps
+ * A score printed beside a rank, in the competition's scoring format. Use it
+ * wherever the reader can see a rank; prose ("your 700-point total") keeps
  * formatScore.
+ *
+ * GAP: one decimal, thousands separators — 812.44 → "812.4", 1000 →
+ * "1,000.0". Ranks tie on the one-decimal total (S7F 2026 §15), so a
+ * whole-point figure would show 700.4 and 699.6 as "700" in two different
+ * places with nothing to say why.
+ *
+ * Open distance: whole numbers — 12345 → "12,345", never "12,345.0". The
+ * score is the metres flown, which the scorer already rounds to the metre,
+ * so a decimal place could only ever print ".0".
+ *
+ * The format is required, not defaulted, so that no call site can print an
+ * open-distance score with GAP's decimal place by forgetting to pass it.
  */
-export function formatRankedScore(score: number): string {
+export function formatRankedScore(score: number, format: string | null | undefined): string {
+  if (format === "open_distance") return formatScore(score);
   return (Math.round(score * 10) / 10).toLocaleString("en-US", {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,

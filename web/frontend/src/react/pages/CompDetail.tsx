@@ -274,6 +274,7 @@ function CompDetailView({
     <CompScoresSummary
       compId={compUrlId(comp, compId)}
       compName={comp.name}
+      scoringFormat={comp.scoring_format}
       timezone={comp.timezone}
       initialScores={initialScores}
       initialScoresEtag={initialScoresEtag}

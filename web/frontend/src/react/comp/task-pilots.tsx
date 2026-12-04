@@ -340,7 +340,7 @@ export function PilotFacts({
         {!isOpenDistance && row.score ? (
           <span className={cn(figure, "shrink-0 font-medium")} aria-busy={greyed || undefined}>
             <span className="sr-only">Points </span>
-            {formatRankedScore(row.score.total_score)}
+            {formatRankedScore(row.score.total_score, "gap")}
           </span>
         ) : null}
       </div>
