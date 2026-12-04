@@ -9,6 +9,7 @@
  *
  * Kept DOM-free so it's unit-testable (see time.test.ts).
  */
+import { MONTHS_SHORT } from "./format";
 
 /**
  * Minutes the zone is ahead of UTC at `utc` (AEDT → +660). Computed from
@@ -280,12 +281,6 @@ export function zoneLabel(
   // rendering a bare zero as the familiar "UTC".
   return zero ? "UTC" : (offset as string);
 }
-
-/**
- * en-GB's short month names, "Sept" included. Fixed here rather than read
- * from the runtime, like the rest of {@link formatInstant}'s shape.
- */
-const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
 
 /**
  * Absolute timestamp for `date` in `timeZone` (viewer-local when undefined)

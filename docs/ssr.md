@@ -206,3 +206,112 @@ Dev serves the SPA shell, with no SSR. To actually exercise it:
 bun run build && wrangler pages dev web/frontend/dist
 bun run test:e2e:ssr          # asserts clean hydration
 ```
+
+## Text the server and the browser must agree on
+
+The server (workerd) renders a page. The browser renders it again to hydrate
+it. If one text node differs, React throws error #418 and draws the whole page
+again in the browser. The visitor sees a working page, so nothing looks wrong.
+
+`Intl` is the usual cause. Each engine carries its own locale data, and the
+data does not agree. These differences were all found in production, for the
+same `en-GB` locale and the same options:
+
+| Text | workerd, Chrome (V8) | Safari |
+|---|---|---|
+| Date with a time | `4 Dec 2026, 08:30` | `4 Dec 2026 at 08:30` |
+| Short month | `17 Sept 2026` | `17 Sep 2026` |
+| Zone name, Europe/London in winter | `GMT` | `UTC` |
+
+The numbers agreed in every case tested (47,000 outputs, 36 zones, each day of
+a year). Only the words and the punctuation differed. So the rules are:
+
+1. **`Intl` may supply numbers. It must not supply words or punctuation.**
+   Read the numeric parts with `formatToParts`, with the locale, the time zone
+   and the hour cycle all given. Build the text from our own names.
+   `formatInstant` (`lib/time.ts`) and `formatTaskDate` / `formatDate`
+   (`lib/format.ts`) do this. The names are `MONTHS_SHORT` and its neighbours
+   in `lib/format.ts`.
+2. **A bare `YYYY-MM-DD` date needs no `Intl` at all.** `formatTaskDate` reads
+   the string.
+3. **Text that depends on the runtime waits for mount.** That is the viewer's
+   zone, the viewer's locale (`undefined` as the locale) and a zone's
+   abbreviation ("AEDT"). Pass `mounted` as `formatInstant` and `zoneLabel`
+   do: the server and the first render print the numeric offset, and the
+   abbreviation replaces it after mount.
+
+Known exceptions, not yet fixed:
+
+- `zoneAbbrev`, `formatTimeOfDay` and `formatTimeRange` print a zone
+  abbreviation on the server. Of 400 zones only Europe/London, Jersey,
+  Guernsey and Isle of Man differ, and only in winter.
+- `formatTimeInZone` uses the viewer's locale, and the viewer's zone when the
+  competition has none. A competition with no `timezone` and scored ESS times
+  will not hydrate for a viewer outside UTC.
+
+### Checking hydration in Safari
+
+`bun run test:e2e:ssr` asserts clean hydration in Chromium only. Chromium has
+the server's engine, so it cannot see a difference between V8 and Safari. Two
+checks can.
+
+**1. Run the formatters in Safari's engine.** macOS ships JavaScriptCore's
+shell, with the locale data Safari uses. Bundle the code and run it in both
+engines:
+
+```
+JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc
+bun build entry.ts --target=browser --format=esm --outfile=bundle.mjs
+$JSC -m bundle.mjs > safari.txt
+TZ=UTC LANG=en_US.UTF-8 node bundle.mjs > server.txt
+diff server.txt safari.txt
+```
+
+`entry.ts` imports the formatters, calls each one over many dates and zones,
+and prints one line per call (`print` in `jsc`, `console.log` in node).
+`TZ=UTC` and `en_US` make node stand in for workerd. This check is fast and
+needs no browser. It finds a difference before a competition has the date
+that shows it: the "Sept" difference was live for months and no page showed
+it until a competition ran in September. Do not use `bun` as the Safari side:
+it has JavaScriptCore but its own locale data.
+
+**2. Drive Safari itself.**
+
+```
+safaridriver -p 4724
+node web/scripts/safari-hydration-sweep.mjs /comp/<slug>-<id>
+```
+
+The script opens each page of the competition and lists the pages that
+reported a hydration error, with the text that differs. Set `ORIGIN` to test
+a local build or a branch preview. Safari's WebDriver cannot read the console,
+so the script looks for the page's own report (see
+[observability.md](observability.md), "Errors that React recovers from in a
+browser").
+
+Safari must allow it first: Safari, Settings, Developer, "Allow remote
+automation and external agents". That is a security setting, so the owner
+turns it on, and turns it off afterwards. Two failures are usual:
+
+- `You must enable 'Allow remote automation'`: the setting is off.
+- `The session timed out while connecting to a Safari instance`: the setting
+  is on, but Safari was open when it changed. Quit Safari and open it again.
+
+An agent's sandboxed shell cannot hold `safaridriver` open or reach Safari.
+Start `safaridriver` as a background task outside the sandbox.
+
+### A stored page keeps its bug
+
+Until 2026-12 a public comp page was sent with a browser `max-age` of up to 25
+hours. Cloudflare did not cache these pages (`cf-cache-status: DYNAMIC`), so
+the lifetime was in browsers only, and a deploy cannot purge a browser. A fix
+then took up to a day to reach a visitor who had the page stored.
+
+HTML is now `max-age=0, must-revalidate`. Hashed assets under `/assets/` stay
+`immutable` for a year, because a new build gives them new names. Do not give
+HTML a browser lifetime again. If a page needs caching for load, cache it at
+Cloudflare only (`s-maxage` or `Cloudflare-CDN-Cache-Control`) and purge on
+deploy.
+
+When a production page shows a bug that a deploy fixed, read the build in the
+page footer first. It names the commit that rendered the page.
