@@ -22,6 +22,7 @@ import { cardSurface } from "@/react/rac/card";
 import { navRowClass } from "@/react/rac/nav-list";
 import { RowContent } from "@/react/rac/grid-list";
 import { formatRankedScore, ordinal } from "../lib/format";
+import type { ScoringFormat } from "./types";
 
 /** The list surface: one card, rows divided by hairlines. */
 export function ScoreList({
@@ -53,11 +54,23 @@ function Rank({ children }: { children: ReactNode }) {
   );
 }
 
-/** The figure at the right of a row: the points that rank the list. */
-export function Points({ value, className }: { value: number; className?: string }) {
+/**
+ * The figure at the right of a row: the points that rank the list. `format`
+ * is the comp's scoring format: an open-distance score prints as whole
+ * metres, a GAP score with its decimal (`formatRankedScore`).
+ */
+export function Points({
+  value,
+  format,
+  className,
+}: {
+  value: number;
+  format: ScoringFormat;
+  className?: string;
+}) {
   return (
     <span className={cn("w-20 shrink-0 text-right font-semibold tabular-nums", className)}>
-      {formatRankedScore(value)}
+      {formatRankedScore(value, format)}
       <span className="sr-only"> points</span>
     </span>
   );
@@ -139,10 +152,13 @@ export function detailHiddenClass(at: "lg" | "xl" | null): string | undefined {
 /** One task's cell inside a row: the score, and the place in brackets. */
 export function TaskColumn({
   score,
+  format,
   rank,
   struck = false,
 }: {
   score: number | null;
+  /** The comp's scoring format, as for `Points`. */
+  format: ScoringFormat;
   rank?: number;
   /** Dropped under FTV. */
   struck?: boolean;
@@ -159,7 +175,7 @@ export function TaskColumn({
         "—"
       ) : (
         <>
-          {formatRankedScore(score)}
+          {formatRankedScore(score, format)}
           {rank !== undefined ? (
             <span className="text-muted-foreground"> ({ordinal(rank)})</span>
           ) : null}

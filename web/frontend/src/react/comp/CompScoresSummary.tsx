@@ -26,6 +26,7 @@ import { ordinal } from "../lib/format";
 import { compPilotScoresPath, compScoresPath } from "../lib/slug";
 import { Points, ScoreLinkRow, ScoreList } from "./score-rows";
 import { ScoreFreshness } from "./ScoreFreshness";
+import type { ScoringFormat } from "./types";
 import {
   defaultStandingsClass,
   EmptyClassScores,
@@ -37,6 +38,7 @@ import type { CompScores } from "../loaders";
 export function CompScoresSummary({
   compId,
   compName = null,
+  scoringFormat,
   timezone,
   initialScores,
   initialScoresEtag,
@@ -46,6 +48,8 @@ export function CompScoresSummary({
   compId: string;
   /** For canonical links; they work from the id alone while it loads. */
   compName?: string | null;
+  /** The comp's scoring format, which decides how a score prints. */
+  scoringFormat: ScoringFormat;
   timezone: string | null;
   /** SSR-seeded scores so the summary is in the first paint (server HTML). */
   initialScores?: CompScores;
@@ -107,7 +111,7 @@ export function CompScoresSummary({
                           href={compPilotScoresPath(compId, compName, p.comp_pilot_id, p.pilot_name)}
                           rank={ordinal(p.rank)}
                           title={p.pilot_name}
-                          figure={<Points value={p.total_score} />}
+                          figure={<Points value={p.total_score} format={scoringFormat} />}
                         />
                       ))}
                       {more > 0 ? (

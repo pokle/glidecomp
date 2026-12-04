@@ -43,7 +43,7 @@ import {
   detailHiddenClass,
   taskColumnsAt,
 } from "./score-rows";
-import type { TaskSummary } from "./types";
+import type { ScoringFormat, TaskSummary } from "./types";
 // Single source of truth for the /scores response shape, shared with the loader.
 import type { CompScores } from "../loaders";
 
@@ -264,6 +264,7 @@ function useScoresQuery() {
  */
 export function useScoresViews({
   scores,
+  scoringFormat,
   compId,
   compName,
   timezone,
@@ -272,6 +273,8 @@ export function useScoresViews({
 }: {
   /** Null until the scores are ready, and when no class has any. */
   scores: CompScores | null;
+  /** The comp's scoring format, which decides how a score prints. */
+  scoringFormat: ScoringFormat;
   /** As it goes in URLs: a hidden comp's share key rides along. */
   compId: string;
   /** Comp name, so the lists can build canonical pilot links. */
@@ -363,7 +366,13 @@ export function useScoresViews({
   const panels = (
     <CompNameProvider value={compName}>
       <TabPanel id="overall" className="flex flex-col gap-4">
-        <StandingsList scores={scores} cls={cls} compId={compId} compName={compName} />
+        <StandingsList
+          scores={scores}
+          format={scoringFormat}
+          cls={cls}
+          compId={compId}
+          compName={compName}
+        />
       </TabPanel>
 
       {hasScorableTasks && pickedTaskId ? (
@@ -399,13 +408,19 @@ export function useScoresViews({
 
       <TabPanel id="top3" className="flex flex-col gap-4">
         {group ? (
-          <Top3Lists scores={scores} group={group} compId={compId} compName={compName} />
+          <Top3Lists
+            scores={scores}
+            format={scoringFormat}
+            group={group}
+            compId={compId}
+            compName={compName}
+          />
         ) : null}
       </TabPanel>
 
       {teams.length > 0 ? (
         <TabPanel id="teams" className="flex flex-col gap-4">
-          <TeamsList tasks={scores.tasks} teams={teams} />
+          <TeamsList tasks={scores.tasks} teams={teams} format={scoringFormat} />
         </TabPanel>
       ) : null}
     </CompNameProvider>
@@ -425,11 +440,13 @@ export function useScoresViews({
  */
 function StandingsList({
   scores,
+  format,
   cls,
   compId,
   compName,
 }: {
   scores: CompScores;
+  format: ScoringFormat;
   cls: CompClassScore;
   compId: string;
   compName: string | null;
@@ -514,12 +531,13 @@ function StandingsList({
                         <TaskColumn
                           key={classTasks[i].task_id}
                           score={e ? e.score : null}
+                          format={format}
                           rank={e?.rank}
                           struck={e?.ftv_status === "discarded"}
                         />
                       ))}
                     </span>
-                    <Points value={p.total_score} />
+                    <Points value={p.total_score} format={format} />
                   </span>
                 }
               />
@@ -540,11 +558,13 @@ function StandingsList({
  */
 function Top3Lists({
   scores,
+  format,
   group,
   compId,
   compName,
 }: {
   scores: CompScores;
+  format: ScoringFormat;
   group: ReturnType<typeof buildClassGroups>[number];
   compId: string;
   compName: string | null;
@@ -577,7 +597,7 @@ function Top3Lists({
                       }
                       rank={ordinal(i + 1)}
                       title={entry.pilot_name}
-                      figure={<Points value={entry.score} />}
+                      figure={<Points value={entry.score} format={format} />}
                     />
                   ))}
                 </ScoreList>
@@ -596,7 +616,15 @@ function Top3Lists({
  * The teams, best first: a row per team with its pilots on the second line.
  * A team has no page, so its row opens nothing and shows no chevron.
  */
-function TeamsList({ tasks, teams }: { tasks: TaskInfo[]; teams: CompTeamScore[] }) {
+function TeamsList({
+  tasks,
+  teams,
+  format,
+}: {
+  tasks: TaskInfo[];
+  teams: CompTeamScore[];
+  format: ScoringFormat;
+}) {
   const at = taskColumnsAt(tasks.length);
   return (
     <div>
@@ -612,10 +640,14 @@ function TeamsList({ tasks, teams }: { tasks: TaskInfo[]; teams: CompTeamScore[]
               <span className="flex items-center gap-3">
                 <span className={cn(columnsShownClass(at), "items-center gap-3")}>
                   {tasks.map((t) => (
-                    <TaskColumn key={t.task_id} score={team.task_scores[t.task_id] ?? null} />
+                    <TaskColumn
+                      key={t.task_id}
+                      score={team.task_scores[t.task_id] ?? null}
+                      format={format}
+                    />
                   ))}
                 </span>
-                <Points value={team.total_score} />
+                <Points value={team.total_score} format={format} />
               </span>
             }
           />

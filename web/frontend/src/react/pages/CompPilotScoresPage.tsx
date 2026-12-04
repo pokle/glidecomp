@@ -36,7 +36,7 @@ import { formatDistance, useUnits } from "../lib/units";
 import { useCompScores } from "../comp/CompScoresSection";
 import { Points, ScoreLinkRow, ScoreList, ScoreStaticRow } from "../comp/score-rows";
 import { ScoreFreshness } from "../comp/ScoreFreshness";
-import type { CompDetailData } from "../comp/types";
+import type { CompDetailData, ScoringFormat } from "../comp/types";
 import type { CompScoresLoaderData } from "../loaders";
 import type { CompPilotScore, PilotTaskEntry, TaskInfo } from "../../scores-views";
 
@@ -165,7 +165,7 @@ export function CompPilotScoresPage() {
               points, {flown} task{flown === 1 ? "" : "s"}
             </dt>
             <dd className="text-2xl font-semibold tabular-nums">
-              {formatRankedScore(pilot.total_score)}
+              {formatRankedScore(pilot.total_score, comp.scoring_format)}
             </dd>
           </div>
         </dl>
@@ -195,6 +195,7 @@ export function CompPilotScoresPage() {
                 task={task}
                 entry={pilot.tasks.find((t) => t.task_id === task.task_id) ?? null}
                 href={pilotPath(urlId, comp.name, task.task_id, task.task_name, pilotId, pilot.pilot_name)}
+                format={comp.scoring_format}
                 distance={(m) => formatDistance(m, { decimals: 1, prefs: units }).withUnit}
               />
             ))}
@@ -204,7 +205,9 @@ export function CompPilotScoresPage() {
         {isFtv ? (
           <p className="flex justify-between gap-3 px-4 font-medium">
             <span>FTV total</span>
-            <span className="pr-7 tabular-nums">{formatRankedScore(pilot.total_score)}</span>
+            <span className="pr-7 tabular-nums">
+              {formatRankedScore(pilot.total_score, comp.scoring_format)}
+            </span>
           </p>
         ) : null}
       </div>
@@ -221,11 +224,14 @@ function TaskRow({
   task,
   entry,
   href,
+  format,
   distance,
 }: {
   task: TaskInfo;
   entry: PilotTaskEntry | null;
   href: string;
+  /** The comp's scoring format, which decides how a score prints. */
+  format: ScoringFormat;
   distance: (metres: number) => string;
 }) {
   if (!entry) {
@@ -264,7 +270,7 @@ function TaskRow({
           {discarded ? " · discarded" : ""}
           {partial ? (
             <span className="text-caution">
-              {` · counted in part: ${formatRankedScore(entry.ftv_counted_score ?? entry.score)}`}
+              {` · counted in part: ${formatRankedScore(entry.ftv_counted_score ?? entry.score, format)}`}
             </span>
           ) : null}
         </>
@@ -272,6 +278,7 @@ function TaskRow({
       figure={
         <Points
           value={entry.score}
+          format={format}
           className={discarded ? "font-normal text-muted-foreground line-through" : undefined}
         />
       }
