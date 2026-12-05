@@ -227,7 +227,7 @@ Conventions: **post-SSS** = at/after `sssMs` (never started → null unless stat
 ## Eval (metric separation ranking) — `evaluate.ts` (Stage 0)
 
 - Spearman = Pearson over `rankWithTies` ranks; NaN for n < 3 / constant series.
-- Per metric: pilots with `value !== null` and a GAP rank; correlate value vs rank (rank 1 = best → a 'higher' metric should show **negative** ρ). Report signed ρ, |ρ|, n, direction, verdict ('strong' |ρ| ≥ 0.5, 'moderate' ≥ 0.3, 'weak' < 0.3, 'n too small' n < 8 — still shown, flagged).
+- Per metric: pilots with `value !== null` and a GAP rank; correlate value vs rank (rank 1 = best → a 'higher' metric should show **negative** ρ). Report signed ρ, |ρ|, n, direction, verdict ('strong' |ρ| ≥ 0.5, 'moderate' ≥ 0.3, 'weak' < 0.3, 'n too small' n < 5 — still shown, flagged; it was n < 8 until analysis v33, see [The noise floor and the smallest field](#the-noise-floor-and-the-smallest-field-2026-12-analysis-v33)).
 - 'neutral' metrics ranked purely by |ρ|; the sign tells the user which way the behaviour pays.
 - Cross-task (`aggregate.ts`): per metric, n-weighted mean |ρ| across tasks with per-task signed ρ listed; comp-level ρ on per-pilot metric means (matched by `pilotKeyFor`) vs comp rank (Σ totalScore desc). Classes never mix (open and floater are separate fields).
 - Types: `MetricCorrelation {metricId, rho, absRho, n, verdict}`, `TaskAnalysisReport {basis, families, correlations}`, `CompAnalysisReport`.
@@ -572,3 +572,64 @@ manual-flight exclusions unchanged.
 
 Tests: `web/engine/tests/field-open-distance.test.ts`, and "an open-distance
 task is analysed" in `web/workers/competition-api/test/analysis.test.ts`.
+
+## The noise floor and the smallest field (2026-12, analysis v33)
+
+A correlation gets a verdict when two conditions are true: the field has
+`MIN_CORRELATION_N` pilots or more with a value, and |ρ| is at or above the
+noise floor for that number of pilots (`spearmanNoiseFloor(n)` in
+`analysis/stats.ts`). The noise floor is the two-tailed α = 0.05 critical
+value: shuffled ranks give a |ρ| that large no more than 5% of the time.
+
+Until v33 the limit was 8 pilots and the floor was a t-approximation at every
+n. The approximation is too low for small fields. With 5 pilots it gave 0.877,
+so ρ = 0.9 passed, but shuffled ranks give |ρ| ≥ 0.9 in 10 of 120 orderings
+(8.3%). The limit of 8 hid that error. Since v33:
+
+- **The limit is 5 pilots.** Five is the smallest field in which an order can
+  pass at all. With 4 pilots a perfect order occurs in 2 of 24 orderings
+  (8.3%).
+- **The floor is exact for 5 to 18 pilots.** Each value is the smallest |ρ|
+  that a field of that size can produce and that shuffled ranks reach no more
+  than 5% of the time. The values come from a count of every ordering, not
+  from a published table. `web/engine/tests/field-stats.test.ts` does the
+  count again for 5 to 14 pilots.
+- **From 19 pilots the approximation stays.** It is 0.4555 at 19 pilots, where
+  the exact value is 0.4596.
+- **Below 5 pilots the floor is a number above 1** (`UNREACHABLE_NOISE_FLOOR`),
+  so the test `absRho >= noiseFloor` is false for every ρ. It is a number
+  because a report is stored as JSON, where `Infinity` and `NaN` become
+  `null`, and `absRho >= null` is true. Do not print it as a critical value.
+- **`aggregateComp` takes each task's floor from n**, not from the stored
+  report. A report stored before v33 holds the old floor, and a task of 3 or
+  4 pilots with a perfect order cleared it. Such a task can no longer vote on
+  the sign in the comp analysis.
+
+| Pilots | Exact floor | Chance that shuffled ranks reach it | Approximation before v33 |
+|---|---|---|---|
+| 3, 4 | none can pass | | 0.997, 0.950 |
+| 5 | 1.000 | 1.67% | 0.877 |
+| 6 | 0.886 | 3.33% | 0.811 |
+| 7 | 0.786 | 4.80% | 0.754 |
+| 8 | 0.738 | 4.58% | 0.707 |
+| 9 | 0.700 | 4.33% | 0.666 |
+| 10 | 0.648 | 4.90% | 0.632 |
+| 11 | 0.618 | 4.78% | 0.602 |
+| 12 | 0.587 | 4.89% | 0.576 |
+| 13 | 0.560 | 4.99% | 0.553 |
+| 14 | 0.538 | 4.996% | 0.532 |
+| 15 | 0.521 | 4.88% | 0.514 |
+| 16 | 0.503 | 4.93% | 0.497 |
+| 17 | 0.488 | 4.90% | 0.482 |
+| 18 | 0.472 | 4.99% | 0.468 |
+
+Two limits follow from this:
+
+- With 5 to 14 pilots, every correlation that passes is 'strong', because the
+  floor is above 0.5. A small field can show a clear pattern or no pattern.
+- The exact values assume no ties. A sample with tied values has a different
+  null distribution, and the analysis makes no correction for it. With 5
+  pilots, a sample with a tie cannot reach |ρ| = 1, so it cannot pass.
+
+`MIN_CLUSTER_PILOTS` (style clusters) and the pilot-similarity noise floor are
+different limits. They did not change.
