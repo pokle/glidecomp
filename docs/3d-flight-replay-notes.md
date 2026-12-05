@@ -97,7 +97,8 @@ Engine (pure, no DOM — runs in both the Worker and the CLI):
 - `web/engine/src/track-packer.ts` — pure `packTracks()`: project, time-align,
   pack the binary + manifest, palette, task geometry. Exported from `index.ts`.
 - `web/engine/src/track-pack-pipeline.ts` — `packTracksFromIgc()`: parse IGC →
-  GAP score → `packTracks`. Shared by the Worker and the CLI.
+  turnpoint reach times → `packTracks`. Shared by the Worker and the CLI.
+  It ranks and scores nothing (see "Ranks and results" in §4).
 - `web/engine/cli/build-3dvis.ts` — offline: reads IGC + task, resolves
   the timezone (engine `src/timezone.ts` / tz-lookup), gzips, writes the
   asset to `web/engine/out/3dvis/`.
@@ -142,7 +143,9 @@ Frontend (`web/frontend/src/replay.html` + `web/frontend/src/replay/`):
 
 `manifest.json` (tiny): origin (`lat0/lon0/alt0`), `mPerDegLat/Lon`, `t0/t1`,
 `altMin/altMax`, `colors` palette, `timezone`, and `pilots[]` with
-`{id, name, colorIdx, vertexOffset, vertexCount, rank, score, reached}` plus
+`{id, name, colorIdx, vertexOffset, vertexCount, reached}` (`id` is the
+pilot's public comp_pilot id, the one the score API carries; the viewer adds
+`rank` and `score` from the published scores) plus
 optional `task.turnpoints[]` (projected `x/z`, radius, type, name, `alt` from
 the waypoint's altSmoothed), `task.sssIndex` and `task.goalLine` (the goal
 LINE's two endpoints, projected `{x1,z1,x2,z2}`). `reached` is the pilot's
@@ -173,10 +176,23 @@ transparently gunzip.)
 - **Altitude source:** GPS (the airScore-generated IGC files have pressure alt =
   0). `alt0` = min altitude, so the scene floor sits at y=0.
 - **Origin:** mean of pilots' first fixes (takeoffs).
-- **Scoring ranks** are computed at build time via the engine's `scoreTask()` and
-  baked into the manifest; the legend sorts by rank, showing each pilot's rank
-  chip (same badge as their cone in the scene) + score. Matches the published
-  AirScore order at the top.
+- **Ranks and results come from the published scores, never the bundle.**
+  The viewer fetches `GET /api/comp/:id/task/:id/score`, the endpoint the
+  scores page reads, and pairs each result to its track by the pilot's public
+  id (`replay/published-scores.ts`). So the replay cannot disagree with the
+  scores page, for a GAP task or an open-distance one. The legend sorts by
+  rank and shows each pilot's rank chip (the same badge as their cone) and
+  result: whole points for GAP, a distance in the reader's unit for open
+  distance.
+  - A rank is the pilot's rank in their class, as published. A task with two
+    classes has two pilots ranked 1.
+  - A pilot with no published result has no chip. A failed score fetch leaves
+    every pilot without one; the replay still plays.
+  - The sample route's URL holds no ids, so its response names its task in an
+    `X-Replay-Task` header (`<comp id>/<task id>`).
+  - Until 2026-12 the pack ranked the field itself with one GAP run, whatever
+    the competition's format. An open-distance task scored 0 for every pilot,
+    and every pilot wore rank 1.
 - **Pilot colours hash the name** (`colorForName` in `track-packer.ts`), not the
   roster index, so a pilot keeps the same colour across rebuilds even if the
   field changes. FNV-1a → hue, with the saturation/lightness bands the old
@@ -743,7 +759,7 @@ file, so any user can view it and the same path serves any comp task.
   `web/workers/competition-api/src/sample.ts`); reruns wipe that comp's tasks /
   pilots / tracks (D1) and IGC objects (R2) and rebuild under the **same
   comp_id**, so a messed-with sample is fixed back up. It's a public comp
-  (`test = 0`), single class `open`, scored together for legend order. Because
+  (`test = 0`), single class `open`. Because
   the lookup is by name, renaming `SAMPLE_COMP_NAME` needs a matching `UPDATE
   comp SET name=…` on any already-seeded database, or the seeder inserts a
   duplicate under a new comp_id and `sample-3dvis` 404s.

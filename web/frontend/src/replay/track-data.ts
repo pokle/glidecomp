@@ -29,6 +29,12 @@ export interface LoadedTracks {
    * same ±3-fix window (for the speed and glide-ratio colour modes).
    */
   speed: Float32Array;
+  /**
+   * The task these tracks belong to, when the response named it: the sample
+   * route resolves its competition by name, so its URL holds no ids and the
+   * `X-Replay-Task` header (`<comp id>/<task id>`) supplies them.
+   */
+  taskRef?: { comp: string; task: string };
 }
 
 /** Result of sampling one pilot's interpolated position at a given time. */
@@ -87,7 +93,10 @@ export async function loadTracksBundle(url: string): Promise<LoadedTracks> {
     new TextDecoder().decode(new Uint8Array(buf, 4, manifestLen)),
   ) as TrackManifest;
   const data = new Float32Array(await gunzip(buf.slice(4 + manifestLen)));
-  return assembleTracks(manifest, data);
+  const tracks = assembleTracks(manifest, data);
+  const [comp, task] = (res.headers.get('X-Replay-Task') ?? '').split('/');
+  if (comp && task) tracks.taskRef = { comp, task };
+  return tracks;
 }
 
 /** De-interleave the packed `[x,y,z,tRel]` floats into the viewer's buffers. */

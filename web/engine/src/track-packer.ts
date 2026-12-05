@@ -49,9 +49,9 @@ export interface PilotTrackInput {
   /** Human-readable pilot name. */
   name: string;
   fixes: TrackFix[];
-  /** GAP total score, if computed (drives legend ordering). */
+  /** A score to pass through to the manifest. The Worker's pack sets none. */
   score?: number;
-  /** 1-based finishing rank, if computed. */
+  /** A 1-based rank to pass through to the manifest. The Worker's pack sets none. */
   rank?: number;
   /**
    * Turnpoints this pilot reached, in task order: taskIndex + absolute UTC
@@ -77,6 +77,10 @@ export interface PackInput {
 
 /** Per-pilot metadata: where this pilot's vertices live in the buffer. */
 export interface TrackPilotMeta {
+  /**
+   * In a Worker bundle: the pilot's public comp_pilot id, as the score API
+   * spells it. The viewer pairs published results to tracks by it.
+   */
   id: string;
   name: string;
   /** Index into `manifest.colors`. */
@@ -85,9 +89,13 @@ export interface TrackPilotMeta {
   vertexOffset: number;
   /** Number of vertices (fixes) for this pilot. */
   vertexCount: number;
-  /** GAP total score, if computed. */
+  /**
+   * The pilot's published result: total points for a GAP task, metres for an
+   * open-distance task. A Worker bundle carries none; the viewer fills it in
+   * from the task's published scores.
+   */
   score?: number;
-  /** 1-based finishing rank, if computed. */
+  /** 1-based published rank within the pilot's class. Filled in like `score`. */
   rank?: number;
   /**
    * Turnpoints this pilot reached, in task order: index into
