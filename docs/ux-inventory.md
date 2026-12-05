@@ -66,7 +66,10 @@ separate Vite entry, so links to it are plain anchors, never client-side routes.
 - **Score tab** — turnpoint sequence results
 - Shows: start crossing, each TP reached (with checkmarks), ESS/Goal status, total task distance, points, L/D
 - **Competition Score tab** — in multi-track mode only, the field's scores for
-  the loaded task (GAP or open distance)
+  the loaded task (GAP or open distance). On a competition task these are the
+  task's published scores, the ones the scores page shows; a pilot's name opens
+  their report card. A sample or the reader's own files are scored in the
+  browser.
 
 ### 5. Configure Display
 
@@ -94,10 +97,10 @@ collapsible sections, each with its own "Reset to defaults":
 - **Takeoff / Landing** — min ground speed, min altitude gain, min climb rate, takeoff/landing time windows, landing speed factor
 - **Circle Detection** — max bearing rate, max wind speed, min ground speed variation, lookback window, cruise-to-climb and climb-to-cruise delays, min turn rate, min fixes per circle
 
-GAP scoring parameters are a separate **Competition Settings** dialog (command
-menu → "Competition Settings..."). While a competition task is loaded, that
-dialog edits a session-only what-if layer that is never persisted or synced, so
-a comp link always opens on the competition's own configuration.
+The page has no control that changes GAP scoring parameters. The
+**Competition Settings** dialog, and the what-if re-score it gave a competition
+task, went in 2026-12: a competition task shows its published scores, and a
+sample is scored with its own bundled parameters.
 
 ### 7. Annotate/Draw on Map
 
@@ -157,7 +160,7 @@ Single-key shortcuts do not fire while typing in an input.
    AirScore task; Download task (.xctsk) (hidden until a task is loaded);
    Unload all (task & track)
 3. **Display Options** — the six items above
-4. **Settings** — Competition Settings...; Settings...
+4. **Settings** — Settings...
 5. **Sample Flights** — 2 built-in demos
 6. **Sample Competitions** — Corryong Cup 2026 Task 1 (33 pilots)
 7. **Stored Tasks** — up to 10 recent (dynamic; the group is hidden when empty)
@@ -278,7 +281,6 @@ the scored "reaching" events supersede them.
 |--------|---------|----------|
 | Command Menu | `Cmd/Ctrl+K` or the map's Menu button | Searchable combobox with all commands |
 | Settings | `Cmd/Ctrl+,` or command menu | Units + detection thresholds (6 sections) |
-| Competition Settings | Command menu → Competition Settings | GAP scoring parameters for the loaded task |
 | Load XContest task | Command menu → Load XContest task | Task code input field |
 | Load AirScore task | Command menu → Load AirScore task | URL paste field with format example |
 | Remove track / task | My Flights → Remove | Warning text, cancel, destructive confirm |
@@ -302,8 +304,7 @@ the scored "reaching" events supersede them.
 
 - `glidecomp:preferences` — one JSON blob (`analysis/config.ts`): `units`,
   `thresholds`, `theme`, `mapLocation` (centre, zoom, pitch, bearing),
-  `mapStyle`, `gapParameters`, `nominalDistancePct`. There is no map-provider
-  field, and no feature flags.
+  `mapStyle`. There is no map-provider field, and no feature flags.
 - `glidecomp-sidebar-width` — last sidebar width in pixels
 - `glidecomp-seen-analysis-hint` — set once the first-visit tooltip is dismissed
 - `glidecomp-active-tab` — the analysis panel's selected tab

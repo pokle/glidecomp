@@ -4,8 +4,14 @@
  * Pure IGC → packed-tracks pipeline, shared by the offline build CLI
  * (web/engine/cli/build-3dvis.ts) and the competition-api Worker so they stay in
  * lockstep. Given each pilot's raw IGC text (+ optional task xctsk + timezone),
- * it parses fixes, runs GAP scoring to order the legend, and packs everything
+ * it parses fixes, finds each pilot's turnpoint crossings, and packs everything
  * into the binary manifest+Float32Array the 3D viewer consumes.
+ *
+ * The pack carries NO rank and NO score. The viewer reads those from the
+ * task's published scores (frontend `replay/published-scores.ts`), so the
+ * replay cannot disagree with the scores page. Until 2026-12 this module
+ * ranked the field with its own GAP run, whatever the competition's format:
+ * an open-distance task scored 0 for everyone, and every pilot wore rank 1.
  *
  * No fs / gzip / DOM here — the caller does I/O (writeFileSync + zlib in the
  * CLI; R2 + CompressionStream in the Worker), keeping this Worker-portable.
@@ -19,7 +25,11 @@ import { packTracks, type PackedTracks, type PilotTrackInput } from './track-pac
 
 /** One pilot's raw IGC for the task, with the name/id to display. */
 export interface PilotIgc {
-  /** Stable id (CIVL id or comp_pilot id) — passed through to the manifest. */
+  /**
+   * Stable id, passed through to the manifest. The Worker gives the pilot's
+   * public comp_pilot id — the one the score API carries — so the viewer can
+   * pair a track with its published result. The CLI gives a filename stem.
+   */
   id: string;
   /** Display name (the competition's registered pilot name). */
   name: string;
@@ -38,9 +48,7 @@ export interface PackFromIgcInput {
 }
 
 /**
- * Parse + score + pack a task's IGC tracks into the 3D-replay binary. Pilots are
- * scored together in a single GAP run (one combined ranking for the legend, not
- * per-class) — this is for visualisation, not official results. Unparseable or
+ * Parse + pack a task's IGC tracks into the 3D-replay binary. Unparseable or
  * empty tracks are skipped. Throws only if no pilot has usable fixes.
  */
 export function packTracksFromIgc(input: PackFromIgcInput): PackedTracks {
@@ -76,8 +84,10 @@ export function packTracksFromIgc(input: PackFromIgcInput): PackedTracks {
     flights.push({ pilotName: p.name, trackFile: p.id, fixes: igc.fixes });
   }
 
-  // Score with CIVL GAP to order the legend by result. Best-effort: if scoring
-  // throws (odd data / no task), the legend falls back to roster order.
+  // Run the turnpoint detection (through the GAP scorer, which owns it) for
+  // each pilot's reach times. Only the reach times are kept: rank and score
+  // are the published scores' to state, not this pack's. Best-effort: if it
+  // throws (odd data / no task), the viewer has no required-glide readout.
   if (task) {
     try {
       const params: Partial<GAPParameters> = { ...DEFAULT_GAP_PARAMETERS, ...(input.gapParams ?? {}) };
@@ -95,8 +105,6 @@ export function packTracksFromIgc(input: PackFromIgcInput): PackedTracks {
       for (const p of pilots) {
         const ps = byId.get(p.id);
         if (ps) {
-          p.rank = ps.rank;
-          p.score = ps.totalScore;
           // Turnpoint reach times (UTC seconds) so the viewer can resolve each
           // pilot's "next turnpoint" at any replay time — feeds the required-
           // glide readout in the metrics callout.
@@ -107,7 +115,7 @@ export function packTracksFromIgc(input: PackFromIgcInput): PackedTracks {
         }
       }
     } catch {
-      /* leave pilots unranked */
+      /* leave pilots without reach times */
     }
   }
 

@@ -6,7 +6,15 @@ import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth } from "../middleware/auth";
 import { hiddenFromViewer } from "../comp-visibility";
 import { SAMPLE_COMP_NAME } from "../sample";
+import { encodeId } from "../sqids";
 import { buildTask3dvisBundle, compute3dvisCacheKey } from "../visualization";
+
+/**
+ * Response header on the sample route: `<comp id>/<task id>`, the public ids
+ * of the task the sample resolved to. The viewer reads the published scores
+ * with it (frontend `replay/published-scores.ts`).
+ */
+export const REPLAY_TASK_HEADER = "X-Replay-Task";
 
 /**
  * These bundles are multi-megabyte (the bundled sample is ~3 MB), so the
@@ -64,7 +72,7 @@ async function serve3dvis(
   }
   console.log(`[3dvis] task ${taskId}: cache MISS (${cacheKey}) — building bundle`);
 
-  const bundle = await buildTask3dvisBundle(taskId, env.DB, env.R2);
+  const bundle = await buildTask3dvisBundle(taskId, env.DB, env.R2, env.SQIDS_ALPHABET);
   const body = bundle.buffer.slice(
     bundle.byteOffset,
     bundle.byteOffset + bundle.byteLength
@@ -117,7 +125,15 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
     );
     // No auth middleware on this route: the sample comp is public by
     // definition (test = 0 enforced in the lookup), so shared-cacheable.
-    const headers = { ...bundleHeaders(cacheKey, false), "X-Cache": cache };
+    //
+    // The bundle holds no ranks: the viewer reads the task's published
+    // scores. A viewer on this route has no ids in its URL to ask with, so
+    // the response names the task the sample resolved to.
+    const headers = {
+      ...bundleHeaders(cacheKey, false),
+      "X-Cache": cache,
+      [REPLAY_TASK_HEADER]: `${encodeId(c.env.SQIDS_ALPHABET, comp.comp_id)}/${encodeId(c.env.SQIDS_ALPHABET, task.task_id)}`,
+    };
     if (!body) return c.body(null, 304, headers);
     return c.body(body, 200, headers);
   })

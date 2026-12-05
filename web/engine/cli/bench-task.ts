@@ -9,7 +9,7 @@
  *     → scoreOpenDistanceFlights)
  *
  *   3D replay (competition-api visualization.ts buildTask3dvisBundle):
- *     gunzip → packTracksFromIgc (parse + GAP score + pack) → gzip bundle
+ *     gunzip → packTracksFromIgc (parse + turnpoint reach times + pack) → gzip bundle
  *
  * IGC files are gzipped in memory first to mirror what R2 stores, so the
  * gunzip cost the Worker pays is included.

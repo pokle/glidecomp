@@ -9,7 +9,8 @@
 import * as mapboxgl from 'mapbox-gl';
 import { Threebox } from 'threebox-plugin';
 import { taskMapFeatures, trackLineFeatures } from './map-geometry';
-import { getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, calculateBearing, ellipsoidDistance, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult, type PilotScore } from '@glidecomp/engine';
+import { getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, calculateBearing, ellipsoidDistance, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult } from '@glidecomp/engine';
+import type { TrackStanding } from './field-scores';
 import type { MapProvider, MapBounds, MapCamera, MapPickDetails, LoadedTrack, OpenDistanceLine, BestProgressRoute } from './map-provider';
 import { config } from './config';
 import {
@@ -359,7 +360,7 @@ export function createMapBoxProvider(
 
       // Multi-track state
       let multiTrackData: LoadedTrack[] = [];
-      let multiTrackScores: PilotScore[] = [];
+      let multiTrackStandings: TrackStanding[] = [];
       // Open-distance scored lines (take-off exit → furthest fix, per pilot)
       let openDistanceLineData: OpenDistanceLine[] = [];
       // Landed-out routed distance-to-goal line (best-progress → TPs → goal)
@@ -2199,7 +2200,7 @@ export function createMapBoxProvider(
         clearMultiTrackMarkers();
       }
 
-      function renderMulti3DTracks(tracks: LoadedTrack[], pilotScores: PilotScore[]): void {
+      function renderMulti3DTracks(tracks: LoadedTrack[]): void {
         if (!tb) return;
         clearMulti3DTracks();
 
@@ -2231,7 +2232,7 @@ export function createMapBoxProvider(
       }
 
       /** Create a multi-track scrubber that aligns tracks by SSS crossing time */
-      function createMultiTrackScrubber(tracks: LoadedTrack[], pilotScores: PilotScore[]): void {
+      function createMultiTrackScrubber(tracks: LoadedTrack[], standings: TrackStanding[]): void {
         removeAltitudeScrubber();
 
         const Y_AXIS_WIDTH = 40;
@@ -2245,12 +2246,12 @@ export function createMapBoxProvider(
 
         // Find SSS crossing times for alignment (fallback to first fix)
         const trackAlignments = tracks.map((track, ti) => {
-          const score = pilotScores.find(ps => ps.pilotName === track.pilotName);
-          // Try to find SSS reaching from the turnpoint result
-          let sssTime: number | null = null;
-          if (score?.turnpointResult?.sssReaching) {
-            sssTime = score.turnpointResult.sssReaching.time.getTime();
-          }
+          // The scorer's start time when the standings carry one (a score
+          // computed in the browser); else the track's own start event.
+          const standing = standings.find(s => s.trackKey === track.filename);
+          const sssTime: number | null = standing?.sssTime
+            ?? track.events.find(e => e.type === 'start_reaching')?.time.getTime()
+            ?? null;
           const startTime = sssTime ?? track.fixes[0]?.time.getTime() ?? 0;
           const endTime = track.fixes[track.fixes.length - 1]?.time.getTime() ?? 0;
           return { track, startTime, endTime, duration: endTime - startTime, trackIndex: ti };
@@ -2327,7 +2328,7 @@ export function createMapBoxProvider(
           indicator.style.left = `${fraction * 100}%`;
 
           // Update top-3 markers on the map
-          updateMultiTrackMarkers(fraction, trackAlignments, pilotScores, labelsContainer);
+          updateMultiTrackMarkers(fraction, trackAlignments, standings, labelsContainer);
         }
 
         chartArea.addEventListener('pointerdown', (e) => {
@@ -2353,7 +2354,7 @@ export function createMapBoxProvider(
       function updateMultiTrackMarkers(
         fraction: number,
         trackAlignments: Array<{ track: LoadedTrack; startTime: number; duration: number; trackIndex: number }>,
-        pilotScores: PilotScore[],
+        standings: TrackStanding[],
         labelsContainer: HTMLElement,
       ): void {
         // Clear what the last scrub position drew — the screen-space labels and,
@@ -2362,14 +2363,14 @@ export function createMapBoxProvider(
         labelsContainer.replaceChildren();
         clearMultiTrackMarkers();
 
-        // Get top 3 ranked pilots
-        const top3 = pilotScores.slice(0, 3);
+        // The top 3 ranked pilots. A track with no rank is never one of them.
+        const top3 = standings.filter(s => s.rank !== null).slice(0, 3);
         const maxDuration = Math.max(...trackAlignments.map(a => a.duration), 1);
         const currentElapsed = fraction * maxDuration;
 
         for (let mi = 0; mi < top3.length; mi++) {
           const ps = top3[mi];
-          const alignment = trackAlignments.find(a => a.track.pilotName === ps.pilotName);
+          const alignment = trackAlignments.find(a => a.track.filename === ps.trackKey);
           if (!alignment) continue;
 
           const targetTime = alignment.startTime + currentElapsed;
@@ -3207,9 +3208,9 @@ export function createMapBoxProvider(
 
         // ── Multi-track methods ──
 
-        setMultiTrack(tracks: LoadedTrack[], pilotScores: PilotScore[]) {
+        setMultiTrack(tracks: LoadedTrack[], standings: TrackStanding[]) {
           multiTrackData = tracks;
-          multiTrackScores = pilotScores;
+          multiTrackStandings = standings;
           isMultiTrackMode = true;
 
           // Hide single-track layers
@@ -3223,8 +3224,7 @@ export function createMapBoxProvider(
 
           for (let ti = 0; ti < tracks.length; ti++) {
             const track = tracks[ti];
-            const score = pilotScores.find(ps => ps.pilotName === track.pilotName);
-            const rank = score?.rank ?? ti + 1;
+            const rank = standings.find(s => s.trackKey === track.filename)?.rank ?? null;
             // Color by position in the visible set, not original rank
             const color = getRankColor(ti + 1, tracks.length);
 
@@ -3278,16 +3278,16 @@ export function createMapBoxProvider(
           // In 3D mode, render all tracks
           if (is3DMode && tb) {
             clearMulti3DTracks();
-            renderMulti3DTracks(tracks, pilotScores);
+            renderMulti3DTracks(tracks);
             removeAltitudeScrubber();
-            createMultiTrackScrubber(tracks, pilotScores);
+            createMultiTrackScrubber(tracks, standings);
           }
         },
 
         clearMultiTrack() {
           isMultiTrackMode = false;
           multiTrackData = [];
-          multiTrackScores = [];
+          multiTrackStandings = [];
           updateGeoJSONSource(map, 'multi-track', []);
           updateGeoJSONSource(map, 'multi-track-names', []);
           if (map.getLayer('multi-track-line')) map.setLayoutProperty('multi-track-line', 'visibility', 'none');

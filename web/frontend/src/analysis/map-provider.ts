@@ -4,7 +4,8 @@
  * Abstraction layer for map visualization, backed by MapBox GL JS.
  */
 
-import type { IGCFix, XCTask, FlightEvent, FlightSegments, PilotScore } from '@glidecomp/engine';
+import type { IGCFix, XCTask, FlightEvent, FlightSegments } from '@glidecomp/engine';
+import type { TrackStanding } from './field-scores';
 import type { MapAnnotationLayer } from './map-annotations';
 
 /** A loaded track with metadata for multi-track display */
@@ -20,6 +21,9 @@ export interface LoadedTrack {
     events: FlightEvent[];
     /** Typed glide/climb data built by detectFlight alongside the events */
     segments: FlightSegments;
+    /** The pilot's public id, on a track loaded from a competition task. It
+     *  is what a published result is paired to the track by. */
+    compPilotId?: string;
 }
 
 
@@ -254,8 +258,13 @@ export interface MapProvider {
 
     // ── Multi-track support ──
 
-    /** Render multiple tracks on the map, colored by rank (orange=leader, grey=last) */
-    setMultiTrack(tracks: LoadedTrack[], pilotScores: PilotScore[]): void;
+    /**
+     * Render multiple tracks on the map. A track's colour is its place in
+     * `tracks` (orange = first, grey = last), so pass them in standing order.
+     * `standings` gives each track its rank, paired by `LoadedTrack.filename`,
+     * best first; a track with no rank is drawn and never numbered.
+     */
+    setMultiTrack(tracks: LoadedTrack[], standings: TrackStanding[]): void;
 
     /** Clear all multi-track rendering */
     clearMultiTrack(): void;

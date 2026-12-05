@@ -20,6 +20,7 @@ import { config } from '../analysis/config';
 import {
   formatAltitude,
   formatClimbRate,
+  formatDistance,
   formatSpeed,
   onUnitsChanged,
   type UnitPreferences,
@@ -28,6 +29,14 @@ import { MAP_STYLES, DEFAULT_MAP_STYLE } from './map-styles';
 import { GLIDE_HI, GLIDE_LO, SPEED_MAX, SPEED_MIN, VARIO_MAX } from './flight-scene';
 import { GaggleUI } from './gaggle-ui';
 import { parseThermalParam } from './thermal-link';
+import {
+  applyPublishedScores,
+  fetchPublishedScores,
+  legendOrder,
+  resultLabel,
+  type PublishedScores,
+  type ScoringFormat,
+} from './published-scores';
 import type { GaggleResult } from './gaggles';
 import { requiredGlideToTarget, type TrackManifest, type ThermalShapeSummary } from '@glidecomp/engine';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
@@ -50,12 +59,18 @@ installStaleDeployReload();
  * points the same viewer at any competition task the user may view.
  */
 function bundleUrl(): string {
+  const ref = taskRefFromUrl();
+  return ref
+    ? `/api/comp/${encodeURIComponent(ref.comp)}/task/${encodeURIComponent(ref.task)}/3dvis`
+    : '/api/comp/sample-3dvis';
+}
+
+/** The task the URL names (`?comp=&task=`), or null for the sample. */
+function taskRefFromUrl(): { comp: string; task: string } | null {
   const q = new URLSearchParams(location.search);
   const comp = q.get('comp');
   const task = q.get('task');
-  return comp && task
-    ? `/api/comp/${encodeURIComponent(comp)}/task/${encodeURIComponent(task)}/3dvis`
-    : '/api/comp/sample-3dvis';
+  return comp && task ? { comp, task } : null;
 }
 
 /**
@@ -371,14 +386,42 @@ async function main(): Promise<void> {
     document.fonts.load('400 44px "Atkinson Hyperlegible Next"'),
   ]).catch(() => undefined);
 
+  // Ranks and results are the published scores', never the bundle's (see
+  // published-scores.ts). A real task asks while the bundle downloads; the
+  // sample learns which task it is from the bundle's response.
+  const urlTask = taskRefFromUrl();
+  let scoresPromise: Promise<PublishedScores | null> | null = urlTask
+    ? fetchPublishedScores(urlTask.comp, urlTask.task)
+    : null;
+  let scoringFormat: ScoringFormat = 'gap';
   try {
-    const tracks = await viewer.loadBundle(bundleUrl());
+    // The scores are awaited INSIDE loadBundle, before the viewer starts its
+    // frame loop. Nothing below this block may await: once loadBundle
+    // resolves, onFrame fires every frame, and it reads `const`s declared
+    // further down this function. Awaiting the scores here instead let a
+    // frame run first whenever the scores were slower than the bundle.
+    const tracks = await viewer.loadBundle(bundleUrl(), async (loaded) => {
+      if (!scoresPromise && loaded.taskRef) {
+        scoresPromise = fetchPublishedScores(loaded.taskRef.comp, loaded.taskRef.task);
+      }
+      const published = scoresPromise ? await scoresPromise : null;
+      applyPublishedScores(loaded.manifest.pilots, published);
+      if (published) scoringFormat = published.format;
+    });
     manifest = tracks.manifest;
   } catch (err) {
     overlayText.textContent = `Could not load tracks: ${(err as Error).message}`;
     console.error(err);
     return;
   }
+  /** A pilot's published result as text; a distance follows the unit setting. */
+  const pilotResult = (i: number, withUnit: boolean): string =>
+    resultLabel(
+      manifest.pilots[i].score,
+      scoringFormat,
+      (m) => formatDistance(m).withUnit,
+      withUnit,
+    );
 
   overlay.classList.add('hidden');
 
@@ -640,29 +683,20 @@ async function main(): Promise<void> {
   bdAbstract.addEventListener('click', () => switchBackdrop('abstract'));
   bdTerrain.addEventListener('click', () => switchBackdrop('terrain'));
 
-  // --- pilot legend (ordered by GAP result) ---
+  // --- pilot legend (ordered by published result) ---
   function pilotRgb(i: number): string {
     const c = manifest.colors[i] ?? [0.8, 0.8, 0.8];
     return `rgb(${(c[0] * 255) | 0}, ${(c[1] * 255) | 0}, ${(c[2] * 255) | 0})`;
   }
   const rows: HTMLLIElement[] = new Array(manifest.pilots.length);
   const legend = $('legend');
-  // rank ascending; pilots without a rank fall to the bottom, name-sorted
-  const order = manifest.pilots
-    .map((_, i) => i)
-    .sort((a, b) => {
-      const ra = manifest.pilots[a].rank;
-      const rb = manifest.pilots[b].rank;
-      if (ra != null && rb != null) return ra - rb;
-      if (ra != null) return -1;
-      if (rb != null) return 1;
-      return manifest.pilots[a].name.localeCompare(manifest.pilots[b].name);
-    });
+  const order = legendOrder(manifest.pilots);
+  /** Each row's result text, kept so a unit change can rewrite a distance. */
+  const resultCells: HTMLElement[] = new Array(manifest.pilots.length);
 
   for (const i of order) {
     const p = manifest.pilots[i];
     const rgb = pilotRgb(i);
-    const scoreLabel = p.score != null ? String(Math.round(p.score)) : '';
     // Ranked pilots get the same rank chip as their cone in the 3D scene (it
     // doubles as the visibility toggle); unranked pilots keep a plain swatch.
     const swatch =
@@ -673,8 +707,9 @@ async function main(): Promise<void> {
       <li class="flex items-center gap-2 px-3 py-1 pointer-coarse:min-h-11 pointer-coarse:py-0 hover:bg-slate-700/40 cursor-pointer select-none" title="Click to follow">
         <button class="swatch shrink-0 grid place-items-center min-h-6 min-w-6 pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="Toggle visibility">${swatch}</button>
         <span class="name flex-1 truncate">${p.name}</span>
-        <span class="shrink-0 text-xs text-slate-500 tabular-nums">${scoreLabel}</span>
+        <span class="result shrink-0 text-xs text-slate-500 tabular-nums">${pilotResult(i, false)}</span>
       </li>`);
+    resultCells[i] = li.querySelector<HTMLElement>('.result')!;
     li.dataset.search = `${p.rank != null ? `${p.rank}. ` : ''}${p.name}`.toLowerCase();
     legend.appendChild(li);
     rows[i] = li;
@@ -1247,9 +1282,8 @@ async function main(): Promise<void> {
     coSpeed.textContent = flying ? formatSpeed(s.speed).withUnit : '—';
     coGlide.textContent = flying ? fmtGlide(s.speed, s.climb) : '—';
     if (reqGlideAvailable) coReq.textContent = flying ? fmtReqGlide(display, s) : '—';
-    const p = manifest.pilots[display];
     const status = [
-      p.score != null ? `${Math.round(p.score)} pts` : '',
+      pilotResult(display, true),
       !s.active ? 'not launched yet' : s.landed ? 'landed' : '',
     ]
       .filter(Boolean)
@@ -1313,6 +1347,10 @@ async function main(): Promise<void> {
     syncUnitSelects();
     gauge.redrawScale();
     updateLegend($<HTMLSelectElement>('colorMode').value as ColorMode);
+    // an open-distance result is a distance, so it follows the distance unit
+    resultCells.forEach((cell, i) => {
+      cell.textContent = pilotResult(i, false);
+    });
     viewer.refreshMapLabels(); // turnpoint altitude text is baked in the current unit
     digitsPilot = -1; // repaint the callout digits immediately, skip the 1 s throttle
   });
