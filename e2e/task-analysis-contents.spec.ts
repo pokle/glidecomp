@@ -10,7 +10,9 @@
  *   heading one level under the page's title, and a box's name is one level
  *   under that;
  * - the boxes are in the approved order on a race AND on an open-distance
- *   task, which differ by one box (the furthest flight);
+ *   task. An open-distance task has the furthest flight, and a task whose
+ *   field shared no thermal has no Thermals box (the seeded open-distance
+ *   sample is one), so the rule for a page with nothing in it is held too;
  * - the box that was "Metric details" is "How each pilot flew", it still
  *   opens `/analysis/metrics`, and the page it opens wears the new name;
  * - the bar's title menu lists the pages in the same order;
@@ -36,24 +38,30 @@ const GROUPS = ["Behaviours", "The day", "Pilots compared"] as const;
 const METHOD = "How this was measured";
 const RENAMED = "How each pilot flew";
 
-/** The boxes of each group, in order. A race has no furthest flight. */
-const boxes = (openDistance: boolean): Record<(typeof GROUPS)[number], string[]> => ({
+type Kind = "race" | "openDistance";
+
+/**
+ * The boxes of each group, in order. A race has no furthest flight, and a
+ * report with no shared thermal has no Thermals box.
+ */
+const boxes = (kind: Kind): Record<(typeof GROUPS)[number], string[]> => ({
   Behaviours: ["Winning strategies", RENAMED],
-  "The day": ["Weather", "Thermals"],
+  "The day": ["Weather", ...(found[kind]!.thermals ? ["Thermals"] : [])],
   "Pilots compared": [
-    ...(openDistance ? ["Against the furthest flight"] : []),
+    ...(kind === "openDistance" ? ["Against the furthest flight"] : []),
     "Similar pilots",
     "Flying style",
   ],
 });
 
-const paths: { race?: string; openDistance?: string } = {};
+/** Each sample's contents page, and whether its report holds a thermal. */
+const found: Partial<Record<Kind, { path: string; thermals: boolean }>> = {};
 
 /** Find a seeded comp's first task with a stored report, seeding if cold. */
-async function analysisPathOf(
+async function analysisOf(
   api: APIRequestContext,
   comp: { name: string; seed: string },
-): Promise<string> {
+): Promise<{ path: string; thermals: boolean }> {
   const find = async () => {
     const res = await api.get("/api/comp");
     const comps = res.ok()
@@ -75,19 +83,28 @@ async function analysisPathOf(
 
   // A cold report is computed in the background and the first read answers
   // `pending`. Wait it out here, so no test below races the compute.
+  type Body = {
+    pending: boolean;
+    error: string | null;
+    classes: Array<{ report: { thermals?: { shapes: unknown[] } } }>;
+  };
+  let body: Body | undefined;
   await expect
     .poll(
       async () => {
         const res = await api.get(`/api/comp/${compId}/task/${taskId}/analysis`);
         if (!res.ok()) return `status ${res.status()}`;
-        const body = (await res.json()) as { pending: boolean; error: string | null; classes: unknown[] };
+        body = (await res.json()) as Body;
         if (body.error) return `error: ${body.error}`;
         return body.pending || body.classes.length === 0 ? "pending" : "ready";
       },
       { timeout: 180_000, intervals: [1_000] },
     )
     .toBe("ready");
-  return `/comp/${compId}/task/${taskId}/analysis`;
+  return {
+    path: `/comp/${compId}/task/${taskId}/analysis`,
+    thermals: (body!.classes[0].report.thermals?.shapes.length ?? 0) > 0,
+  };
 }
 
 test.beforeAll(async ({ playwright }) => {
@@ -95,9 +112,11 @@ test.beforeAll(async ({ playwright }) => {
   const api = await playwright.request.newContext({ baseURL: FRONTEND_URL });
   const login = await api.post("/api/auth/dev-login", { data: SUPER_ADMIN });
   expect(login.ok(), `dev-login failed: ${login.status()}`).toBeTruthy();
-  paths.race = await analysisPathOf(api, RACE);
-  paths.openDistance = await analysisPathOf(api, OPEN_DISTANCE);
+  found.race = await analysisOf(api, RACE);
+  found.openDistance = await analysisOf(api, OPEN_DISTANCE);
   await api.dispose();
+  // The race sample is the one that shows every box a race can have.
+  expect(found.race.thermals, `"${RACE.name}" has thermals the field shared`).toBe(true);
 });
 
 async function open(page: Page, path: string): Promise<void> {
@@ -111,24 +130,24 @@ async function open(page: Page, path: string): Promise<void> {
 }
 
 for (const kind of ["race", "openDistance"] as const) {
-  const openDistance = kind === "openDistance";
-  const what = openDistance ? "an open-distance task" : "a race";
+  const what = kind === "openDistance" ? "an open-distance task" : "a race";
 
   test(`${what}: the boxes sit under three headings, in the approved order`, async ({ page }) => {
-    await open(page, paths[kind]!);
+    await open(page, found[kind]!.path);
     const main = page.locator("main");
 
     // The page's own outline: the three groups, then the method note, which
     // is a peer of the groups and not one of the pilots compared.
+    // Asserted with a locator, which waits: the page draws again when its
+    // freshness poll answers, and a list read once can be read mid-draw.
     const outline = [...GROUPS, METHOD];
-    const level2 = (await main.getByRole("heading", { level: 2 }).allTextContents())
-      .map((t) => t.trim())
-      .filter((t) => (outline as string[]).includes(t));
-    expect(level2).toEqual(outline);
+    await expect(
+      main.getByRole("heading", { level: 2 }).filter({ hasText: new RegExp(`^(${outline.join("|")})$`) }),
+    ).toHaveText(outline);
 
     // Each group is a region named by its heading, and holds its boxes in
     // order: a box is a link, and its name is a heading under the group's.
-    const expected = boxes(openDistance);
+    const expected = boxes(kind);
     for (const group of GROUPS) {
       const region = page.getByRole("region", { name: group, exact: true });
       await expect(region.getByRole("heading", { level: 2, name: group, exact: true })).toBeVisible();
@@ -138,8 +157,7 @@ for (const kind of ["race", "openDistance"] as const) {
 
     // Every box on the page, top to bottom, and nothing listed twice.
     const allBoxes = [...GROUPS.flatMap((group) => expected[group]), METHOD];
-    const names = (await main.locator("a h2, a h3").allTextContents()).map((t) => t.trim());
-    expect(names).toEqual(allBoxes);
+    await expect(main.locator("a h2, a h3")).toHaveText(allBoxes);
 
     // The method note is in no group.
     for (const group of GROUPS) {
@@ -163,17 +181,18 @@ for (const kind of ["race", "openDistance"] as const) {
   test(`${what}: "How each pilot flew" keeps its page, and the title menu keeps the order`, async ({
     page,
   }) => {
-    await open(page, paths[kind]!);
+    await open(page, found[kind]!.path);
     const main = page.locator("main");
     await expect(main.getByText("Metric details")).toHaveCount(0);
 
     // The title's menu lists the same pages in the same order, under the
     // contents page.
     await page.getByRole("button", { name: /go to another page$/ }).click();
-    const expected = boxes(openDistance);
+    const expected = boxes(kind);
     const allBoxes = [...GROUPS.flatMap((group) => expected[group]), METHOD];
-    const rows = (await page.getByRole("menuitem").allTextContents()).map((t) => t.trim());
-    expect(rows.filter((t) => allBoxes.includes(t))).toEqual(allBoxes);
+    await expect(
+      page.getByRole("menuitem").filter({ hasText: new RegExp(`^(${allBoxes.join("|")})$`) }),
+    ).toHaveText(allBoxes);
     await page.keyboard.press("Escape");
 
     const box = page
