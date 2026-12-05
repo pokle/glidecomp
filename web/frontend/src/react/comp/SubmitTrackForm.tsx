@@ -644,7 +644,17 @@ export function SubmitTrackForm({
     // A file with no task, or no pilot, says so on its own card.
     const unanswered: Record<string, FileRefusal> = {};
     for (const f of sending.files) {
-      if (!f.taskId) unanswered[f.row.id] = { message: S.chooseTask, about: "task" };
+      if (!f.taskId) {
+        // A file whose day has no open task has nothing to choose: the card
+        // already says so, and Submit says it again as the refusal.
+        unanswered[f.row.id] = {
+          message:
+            f.note?.kind === "no-task-that-day"
+              ? S.noTaskThatDay(f.note.day, compName)
+              : S.chooseTask,
+          about: "task",
+        };
+      }
       else if (f.pilot === "") unanswered[f.row.id] = { message: S.choosePilotFirst, about: "pilot" };
     }
     if (Object.keys(unanswered).length > 0) {

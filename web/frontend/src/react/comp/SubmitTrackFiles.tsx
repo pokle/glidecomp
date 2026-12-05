@@ -162,27 +162,20 @@ export function IgcFilesField({
 }
 
 /**
- * Why a file's task is a question, or why the task shown may be wrong.
- *
- * A task the form chose from the file gets no sentence: the card shows the
- * day the file was flown and the task's date, one over the other, and that is
- * the reason. A task a person named that the file disagrees with is said as a
- * caution, with the switch one press away. Offered, never made: the link may
- * be yesterday's poster or the file yesterday's flight, and only the pilot
- * knows which.
+ * What the file's day says about its task, when that is not a task: how many
+ * tasks were flown that day, or that none is open for it. A task the day
+ * names needs no sentence. It is the line above.
  *
  * A polite live region: it appears once the file has been read, on a part of
  * the page the reader may have moved past.
  */
 export function TaskNoteLine({
   note,
-  nameOf,
-  onSwitch,
+  compName,
 }: {
   note: TaskNote | null;
-  /** The name of a task the note points at, when the form knows it. */
-  nameOf: (choice: TaskChoice) => string | null;
-  onSwitch: (choice: TaskChoice) => void;
+  /** The competition the files go to, when the form knows its name. */
+  compName: string | null;
 }) {
   if (!note) return null;
   const caution = "rounded-md border border-warning/50 bg-warning/10 p-3 text-sm";
@@ -198,23 +191,9 @@ export function TaskNoteLine({
     case "no-task-that-day":
       return (
         <p role="status" className={caution}>
-          {S.noTaskThatDay(note.day)}
+          {S.noTaskThatDay(note.day, compName)}
         </p>
       );
-    case "disagrees": {
-      const suggestion = note.suggestion;
-      const name = suggestion ? nameOf(suggestion) : null;
-      return (
-        <div role="status" className={`${caution} flex flex-col items-start gap-2`}>
-          <p>{S.taskDisagrees(note.day, name)}</p>
-          {suggestion && name ? (
-            <Button variant="outline" size="sm" onPress={() => onSwitch(suggestion)}>
-              {S.switchTask(name)}
-            </Button>
-          ) : null}
-        </div>
-      );
-    }
   }
 }
 
@@ -432,10 +411,22 @@ export function FileCard({
     refusal ??
     (row.preflight && !row.preflight.isIgc ? { message: S.notATracklog, about: "file" } : undefined);
   const about = refusal?.about;
-  // An answer to check is one row. A guess, a question and a refused task
-  // are a list.
-  const answered = !!taskId && taskSource !== "default" && !taskOpened && about !== "task";
-  const taskList = !answered && !!comp && tasks.length > 0;
+  // The file's day decides its task (submit-files.ts `decideTask`), and the
+  // server refuses any other. So once the day is read there is no list of
+  // the competition's tasks: the task is a line, a choice between the tasks
+  // flown THAT day, or a sentence saying no task is open for it.
+  const dayKnown = !!note;
+  const dayChoices =
+    note?.kind === "pick-one"
+      ? tasks.filter((t) => note.choices.some((c) => c.taskId === t.task_id))
+      : null;
+  const listed = dayChoices ?? tasks;
+  // With no day read from the file: an answer to check is one row, and a
+  // guess, a question and a refused task are a list.
+  const answered =
+    !dayKnown && !!taskId && taskSource !== "default" && !taskOpened && about !== "task";
+  const fixed = dayKnown && !dayChoices && !!taskId;
+  const taskList = (dayKnown ? !!dayChoices : !answered) && !!comp && listed.length > 0;
   const hasTask = !!comp || !!taskId;
   // A refusal under one of this card's own fields marks the card as well.
   const whoRefused = asksWho && WHO_FIELDS.some((f) => fieldErrors[f]);
@@ -479,7 +470,12 @@ export function FileCard({
               <h3 id={taskLabelId} className="text-sm font-medium">
                 {forFile(S.fileTask, name)}
               </h3>
-              {!answered ? null : tasks.length > 0 ? (
+              {fixed ? (
+                // The task of the day the file was flown: a fact to read.
+                <p className="text-sm font-medium">
+                  {task ? S.taskOfTheDay(taskLabel(task), task.task_date) : (taskName ?? S.selectedTask)}
+                </p>
+              ) : !answered ? null : tasks.length > 0 ? (
                 <div className={cn(cardSurface, "overflow-hidden")}>
                   <ChoiceRow
                     labelledBy={taskLabelId}
@@ -497,14 +493,11 @@ export function FileCard({
                 // open: a line, and no chevron on a row that opens nothing.
                 <p className="text-sm font-medium">{taskName ?? S.selectedTask}</p>
               )}
-              <TaskNoteLine
-                note={note}
-                nameOf={(choice) => {
-                  const named = tasks.find((t) => t.task_id === choice.taskId);
-                  return named ? taskLabel(named) : null;
-                }}
-                onSwitch={onPickTask}
-              />
+              {/* Once Submit has refused the file for having no task, the
+                  refusal below is the same sentence: say it once. */}
+              {about === "task" && note?.kind === "no-task-that-day" ? null : (
+                <TaskNoteLine note={note} compName={comp?.name ?? null} />
+              )}
               {about === "task" && refusal ? <Refused refusal={refusal} alone={!taskList} /> : null}
               {taskList ? (
                 <ChoiceList
@@ -518,7 +511,7 @@ export function FileCard({
                     setTaskOpened(true);
                     onPickTask({ compId: comp!.comp_id, taskId: next });
                   }}
-                  options={tasks.map((t) => ({
+                  options={listed.map((t) => ({
                     value: t.task_id,
                     label: taskLabel(t),
                     description: formatTaskDate(t.task_date),

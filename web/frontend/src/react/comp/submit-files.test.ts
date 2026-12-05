@@ -197,32 +197,43 @@ describe("decideTask", () => {
     });
   });
 
+  // The server refuses a track on any task of another day, for everyone, so
+  // a task a person named cannot stand against the file's day.
   test.each(["link", "hand"] as const)(
-    "a task named by %s stands, and the file's disagreement is offered",
+    "a task named by %s gives way to the task of the file's day",
     (source) => {
       const named: TaskSelection = { compId: "big", taskId: "d5", source };
       expect(decideTask(named, one("d4"))).toEqual({
-        selection: named,
-        note: {
-          kind: "disagrees",
-          day: "2026-12-04",
-          suggestion: { compId: "big", taskId: "d4" },
-        },
+        selection: { compId: "big", taskId: "d4", source: "file" },
+        note: { kind: "from-file", day: "2026-12-04" },
       });
     }
   );
 
-  test("a named task the file agrees with gets no note", () => {
-    const named: TaskSelection = { compId: "big", taskId: "d4", source: "link" };
-    expect(decideTask(named, one("d4"))).toEqual({ selection: named, note: null });
+  test("a named task on a day nothing was flown is dropped: the file has no task", () => {
+    const named: TaskSelection = { compId: "big", taskId: "d5", source: "hand" };
+    expect(decideTask(named, { kind: "none", day: "2026-11-20" })).toEqual({
+      selection: { compId: "big", taskId: "", source: "default" },
+      note: { kind: "no-task-that-day", day: "2026-11-20" },
+    });
   });
 
-  test("a named task on a day nothing was flown is questioned, with nothing to offer", () => {
-    const named: TaskSelection = { compId: "big", taskId: "d5", source: "hand" };
-    expect(decideTask(named, { kind: "none", day: "2026-11-20" }).note).toEqual({
-      kind: "disagrees",
-      day: "2026-11-20",
-      suggestion: null,
+  test("two tasks that day: a named one of them stands, any other is a question", () => {
+    const both = {
+      kind: "several" as const,
+      day: "2026-12-04",
+      choices: [
+        { compId: "big", taskId: "d4" },
+        { compId: "big", taskId: "d4b" },
+      ],
+    };
+    const picked: TaskSelection = { compId: "big", taskId: "d4b", source: "hand" };
+    expect(decideTask(picked, both).selection).toEqual(picked);
+    const elsewhere: TaskSelection = { compId: "big", taskId: "d5", source: "link" };
+    expect(decideTask(elsewhere, both).selection).toEqual({
+      compId: "big",
+      taskId: "",
+      source: "default",
     });
   });
 
@@ -246,7 +257,7 @@ describe("decideTask", () => {
     expect(decided.note).toEqual({ kind: "pick-one", day: "2026-12-05", choices });
   });
 
-  test("a pilot who then picks one of the several is not questioned", () => {
+  test("a pilot who picks one of the several keeps it, with the day's tasks still to choose from", () => {
     const choices = [
       { compId: "big", taskId: "open5" },
       { compId: "big", taskId: "sport5" },
@@ -254,13 +265,13 @@ describe("decideTask", () => {
     const picked: TaskSelection = { compId: "big", taskId: "sport5", source: "hand" };
     expect(decideTask(picked, { kind: "several", choices, day: "2026-12-05" })).toEqual({
       selection: picked,
-      note: null,
+      note: { kind: "pick-one", day: "2026-12-05", choices },
     });
   });
 
-  test("nothing flown that day: the guess stays, with the reason it may be wrong", () => {
+  test("nothing flown that day: the guess is withdrawn, and the file has no task", () => {
     expect(decideTask(guess, { kind: "none", day: "2026-11-20" })).toEqual({
-      selection: guess,
+      selection: { compId: guess.compId, taskId: "", source: "default" },
       note: { kind: "no-task-that-day", day: "2026-11-20" },
     });
   });
@@ -377,20 +388,20 @@ describe("routeFiles", () => {
       compNamed: true,
     });
     expect(routed.compId).toBe("other");
-    // The linked task stands; the file is only said to disagree.
+    // The competition stands. The linked task does not: the file was flown
+    // on a day that competition has no task for.
     expect(routed.rows[0]).toMatchObject({
-      taskId: "o4",
-      taskSource: "link",
-      note: { kind: "disagrees", day: "2026-12-05", suggestion: null },
+      taskId: "",
+      note: { kind: "no-task-that-day", day: "2026-12-05" },
     });
   });
 
-  test("a task picked by hand for the file stands over the file's date", () => {
+  test("a task picked by hand does not stand over the file's date", () => {
     const picked = row("a", ON_THE_4TH, { handTask: { compId: "big", taskId: "d5" } });
     expect(routeFiles([week], [picked], guess).rows[0]).toMatchObject({
-      taskId: "d5",
-      taskSource: "hand",
-      note: { kind: "disagrees", suggestion: { compId: "big", taskId: "d4" } },
+      taskId: "d4",
+      taskSource: "file",
+      note: { kind: "from-file" },
     });
   });
 

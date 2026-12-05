@@ -48,13 +48,12 @@ export const SUBMIT_STRINGS = {
   fileTask: "Task",
   /** A task a link named, before its name is known. */
   selectedTask: "Selected task",
-  taskDisagrees: (isoDay: string, taskName: string | null) =>
-    taskName
-      ? `This file was flown on ${day(isoDay)}, the day of ${taskName}.`
-      : `This file was flown on ${day(isoDay)}, which is not the day of this task.`,
-  switchTask: (taskName: string) => `Switch to ${taskName}`,
+  /** A task the file's day names: "Day 4 · Thu, 3 Dec 2026". A fact, not a choice. */
+  taskOfTheDay: (taskName: string, isoDay: string) => `${taskName} · ${day(isoDay)}`,
   taskPickOne: (isoDay: string, count: number) => `${count} tasks were flown on ${day(isoDay)}.`,
-  noTaskThatDay: (isoDay: string) => `No task that is open for tracks was flown on ${day(isoDay)}.`,
+  /** The file's day has no open task in the competition: nothing to choose. */
+  noTaskThatDay: (isoDay: string, compName: string | null) =>
+    `This track was flown on ${day(isoDay)}. ${compName ?? "This competition"} has no task open for that day.`,
   /** What a screen reader is given for one file's task list. */
   taskForFile: (name: string) => `Task for ${name}`,
 

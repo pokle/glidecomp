@@ -136,13 +136,11 @@ export type TaskSource =
 
 /** What to tell the pilot about a file's task. Worded in submit-strings.ts. */
 export type TaskNote =
-  /** The form chose the task from the file. */
+  /** The file's day names the task. It is a fact on the card, not a choice. */
   | { kind: "from-file"; day: string }
-  /** A person named a task, and the file was flown another day. */
-  | { kind: "disagrees"; day: string; suggestion: TaskChoice | null }
-  /** Several tasks were flown that day: the pilot has to say which. */
+  /** Several tasks were flown that day: the pilot says which of THOSE. */
   | { kind: "pick-one"; day: string; choices: TaskChoice[] }
-  /** Nothing open was flown that day. */
+  /** Nothing open was flown that day: the file has no task here. */
   | { kind: "no-task-that-day"; day: string };
 
 export interface TaskSelection {
@@ -158,31 +156,24 @@ const isChoice = (sel: TaskSelection, c: TaskChoice) =>
 /**
  * What a file's date does to the task selected for it.
  *
- * A task a PERSON named stands: the form says the file disagrees and offers
- * the switch, and the pilot decides — the link may be yesterday's poster, or
- * the file may be yesterday's flight, and only they know which. A task the
- * FORM guessed gives way to the file, with the reason shown.
+ * The file's day DECIDES. The server refuses a track on any task of another
+ * day, for everyone (competition-api `track-day.ts`), so a task a link named
+ * or a pilot picked can only be right when it is a task of that day. Until
+ * 2026-12 such a task stood and the form offered a switch; that let a pilot
+ * keep a choice the server would now refuse.
+ *
+ * What is left to a person is the one thing a date cannot say: WHICH of two
+ * tasks flown that day (two classes). A link or a pick that names one of
+ * them stands.
+ *
+ * A file whose day the browser could not read decides nothing: the task on
+ * the form stays, and the server reads the file again.
  */
 export function decideTask(
   current: TaskSelection,
   match: FlightTaskMatch
 ): { selection: TaskSelection; note: TaskNote | null } {
   const named = current.source === "link" || current.source === "hand";
-  const candidates =
-    match.kind === "one" ? [match.choice] : match.kind === "several" ? match.choices : [];
-
-  if (named && current.taskId) {
-    if (match.kind === "none" && match.day === null) return { selection: current, note: null };
-    if (candidates.some((c) => isChoice(current, c))) return { selection: current, note: null };
-    return {
-      selection: current,
-      note: {
-        kind: "disagrees",
-        day: match.day!,
-        suggestion: match.kind === "one" ? match.choice : null,
-      },
-    };
-  }
 
   switch (match.kind) {
     case "one":
@@ -191,23 +182,28 @@ export function decideTask(
         note: { kind: "from-file", day: match.day },
       };
     case "several": {
+      const note: TaskNote = { kind: "pick-one", day: match.day, choices: match.choices };
+      if (named && match.choices.some((c) => isChoice(current, c))) {
+        return { selection: current, note };
+      }
       // Already on one of them by the form's own guess is not an answer: the
       // guess knew nothing of the pilot's class. They choose.
       const compId = match.choices.every((c) => c.compId === match.choices[0].compId)
         ? match.choices[0].compId
         : current.compId;
-      return {
-        selection: { compId, taskId: "", source: "default" },
-        note: { kind: "pick-one", day: match.day, choices: match.choices },
-      };
+      return { selection: { compId, taskId: "", source: "default" }, note };
     }
     case "none":
+      if (match.day === null) {
+        // Nothing read from the file. A task a person named stands; a guess
+        // stays a guess.
+        return { selection: named ? current : { ...current, source: "default" }, note: null };
+      }
       return {
-        // The guess stays on screen: it is still the likeliest task, and the
-        // note says why it may be wrong. A selection the file made for an
-        // earlier answer is no longer the file's, so it is a guess again.
-        selection: { ...current, source: "default" },
-        note: match.day === null ? null : { kind: "no-task-that-day", day: match.day },
+        // No task of this competition is open for that day, so the file has
+        // none: there is nothing for the pilot to choose between.
+        selection: { compId: current.compId, taskId: "", source: "default" },
+        note: { kind: "no-task-that-day", day: match.day },
       };
   }
 }

@@ -137,24 +137,24 @@ took off at 10:30 in Corryong on 5 December is dated 4 December by its file.
 `flightDayIn()` reads the take-off (or else the first fix) in the
 competition's zone. It uses the header's date only when no fix carried a time.
 
-**A file proposes. It does not overrule a person.** `decideTask()` holds the
-rule:
+**The file's day decides the task.** `decideTask()` holds the rule (owner's
+decision, 5 December 2026). The server refuses a track on any task of
+another day, for everyone
+([A track is filed on the day it was flown](#a-track-is-filed-on-the-day-it-was-flown)),
+so a task that a link named or a pilot picked can be right only when it is a
+task of the file's day. Until then such a task stood, the form said the file
+disagreed, and it offered **Switch to …**: a pilot could keep a choice that
+the server now refuses.
 
-| The task on the form came from | The file was flown on another day |
+| The file's day, in the competition | The card shows under "Task" |
 |---|---|
-| the form's own guess (today's task, or where the pilot submitted last) | The file's task takes its place. The card shows the task as one row with its date, under the day the file was flown. No sentence says that the form chose it: the two dates, one over the other, are the reason. |
-| a link (`?task=`), or the pilot's own pick | The task stays. A caution names the file's day and offers **Switch to …**. The link may be yesterday's poster, or the file may be yesterday's flight, and only the pilot knows which. |
+| has one open task | That task, as a line: "Day 4 · Thu, 3 Dec 2026". It is not a control and nothing opens. A task from a link, a pick or the form's guess gives way to it without a sentence. |
+| has two or more open tasks (two classes) | A list of **those** tasks, and the pilot chooses. The pilot's class settles it without a question when the form knows who the pilot is. A link or a pick that names one of them stands. |
+| has no open task | "This track was flown on Mon, 30 Nov 2026. Big K 2026 has no task open for that day." There is nothing to choose, and Submit says the same sentence as its refusal. |
+| could not be read (a file with no flight, or the reader did not load) | What the form had: the task from a link as one row, else the form's guess in an open list. The server reads the file again. |
 
 Other cases:
 
-- **Two tasks of the competition were flown that day** (two classes). The
-  form's guess is withdrawn and the pilot chooses, in a list that is open on
-  the card. The pilot's class settles it without a question when the form
-  knows who the pilot is.
-- **No open task was flown that day.** The guess stays, in an open list, with
-  a caution that says the file's day. The pilot may have chosen an old file.
-- **No file names a task** (a file with no flight in it). The form's guess is
-  a question, not an answer, so its list is open.
 - **A competition that a person named is never left.** A pilot who followed
   one competition's link is not moved to another because the dates match.
   When nobody named the competition, the first file whose day names exactly
@@ -219,12 +219,12 @@ thing: check what the form chose before pressing Submit.
   of one kind. They were a line of text with a **Change** button and a
   select, each under its own rule.
 
-The task on a card is **one row** when it is an answer to check: a link
-named it, the pilot picked it, or the file's date chose it. Pressing the row
-opens the list, and focus goes to the chosen task. It is **an open list**
-when it is a question: the form's own guess, a day two tasks were flown, a
-file the form could not place. A closed row would hide that a question is
-being asked.
+The task on a card is **a line** once the file's day has named it: the
+task's name and date, with nothing to open
+([The file answers first](#the-file-answers-first)). It is **a list of that
+day's tasks** when two were flown, and a sentence when none was. Only a file
+whose day could not be read is treated as before: a task a link named is one
+row that opens, and the form's own guess is an open list.
 
 The pilot depends on who is submitting:
 
@@ -246,10 +246,8 @@ Several files are several days of one pilot, or one day of several pilots:
 
 - They all go to **one competition**: the one a person named, else the first
   one that a file's date names.
-- Each file is set against **the task of its own day**. A task from a link
-  names one task, and several files cannot all be for it, so the link's task
-  stands for one file and is not given to each of several. A file that no
-  task was flown on the day of is left for the pilot to place.
+- Each file is set against **the task of its own day**. A file that no task
+  is open for on its day has no task, and its card says so.
 - **Two files for one task and one pilot are refused before anything is
   sent** (`collidingRows()`). Only the last one sent would stand. This is
   usually a logger that split one flight into two files.
@@ -355,24 +353,25 @@ organiser is the only person who could act on it.
 
 ### Picking the task
 
-The list on a file's card is a `ChoiceList` (radio semantics, full-width
-rows), not a row of buttons and not a `Select`. While the task is a question
+A list appears on a file's card only when there is something to choose:
+two tasks flown on the file's day, or a file whose day could not be read
+([The file answers first](#the-file-answers-first)). It is a `ChoiceList`
+(radio semantics, full-width rows), not a row of buttons and not a `Select`. While the task is a question
 it is one choice out of a small set that must stay **visible**: seeing the
 date under each task is how a pilot avoids filing today's flight against
 yesterday's task. Radio semantics also carry arrow-key navigation and
-"3 of 7" for free. The list holds the tasks of the files' competition; the
-competition itself is chosen in the first card.
+"3 of 7" for free. The list holds the tasks flown that day, or all the
+competition's open tasks when the day is not known; the competition itself is
+chosen in the first card.
 
 Each task names its pilot class **only when its own title doesn't**
 (`unnamedClasses()`): "Task 1 (Open)" repeats nothing, but a task called
 "Boosfy" gives the pilot no way to see which field they are filing into.
 
-**Choosing does not close the list.** The task is one row that opens when
-it is an answer to check, not a question: a link named it (the task page's
-link, where the pilot has just been looking at that task and a list is
-noise), or the chosen file's date named it
-([The file answers first](#the-file-answers-first)). The form's own guess is
-a question, so the list is open for it. A list that is open stays open after
+**Choosing does not close the list.** When the file's day is not known, a
+task a link named is one row that opens (the pilot has just been looking at
+that task, and a list is noise), and the form's own guess is a question, so
+the list is open for it. A list that is open stays open after
 the pilot picks in it. Selecting a task is not finishing with it: confirming
 the choice against the dates either side is the entire reason the dates are
 printed, and a control that answers once and shuts turns a glance into two
