@@ -441,9 +441,12 @@ export function FileCard({
   const whoRefused = asksWho && WHO_FIELDS.some((f) => fieldErrors[f]);
 
   // The row that was pressed is gone once the list is open, and focus with
-  // it: put it on the list, at the task that is chosen.
+  // it: put it on the list, at the task that is chosen. Only for a press of
+  // the row: a pick in a list that was already open has focus where it was.
+  const openedByRow = useRef(false);
   useEffect(() => {
-    if (!taskOpened) return;
+    if (!taskOpened || !openedByRow.current) return;
+    openedByRow.current = false;
     const radios = taskPart.current?.querySelectorAll<HTMLInputElement>('input[type="radio"]');
     const chosen = [...(radios ?? [])].find((r) => r.checked) ?? radios?.[0];
     chosen?.focus();
@@ -483,7 +486,10 @@ export function FileCard({
                     value={task ? taskLabel(task) : (taskName ?? S.selectedTask)}
                     detail={task ? formatTaskDate(task.task_date) : undefined}
                     isExpanded={false}
-                    onPress={() => setTaskOpened(true)}
+                    onPress={() => {
+                      openedByRow.current = true;
+                      setTaskOpened(true);
+                    }}
                   />
                 </div>
               ) : (
