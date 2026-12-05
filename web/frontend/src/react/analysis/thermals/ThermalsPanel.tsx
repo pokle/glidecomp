@@ -498,7 +498,7 @@ function ThermalRose({
           fontSize={fs}
           className={cn("fill-current text-muted-foreground", HALO)}
         >
-          mean climb ({climbUnit}) by sector
+          average climb ({climbUnit}) by sector
         </text>
         {shape.wind ? windArrow(shape.wind.direction, false, "measured", "actual") : null}
         {model ? windArrow(model.mean.directionDeg, true, "model", "forecast") : null}
@@ -522,7 +522,7 @@ function RoseLegend() {
   const rows: { glyph: React.ReactNode; text: string }[] = [
     {
       glyph: glyph(<path d="M3,12 L17,12 A14,14 0 0 0 12.9,2.1 Z" className="fill-chart-3/40" />),
-      text: "Wedges: relative climb by side of the core — longer means stronger lift on that side (blue marks sink). Each is labelled with its mean climb or sink rate.",
+      text: "Wedges: relative climb by side of the core — longer means stronger lift on that side (blue marks sink). Each is labelled with its average climb or sink rate.",
     },
     {
       glyph: glyph(
@@ -833,7 +833,7 @@ function ClimbProfile({
       viewBox={`0 0 ${PROFILE_W} ${h}`}
       className="h-auto w-full max-w-80"
       role="img"
-      aria-label={`Mean climb by altitude band, from ${altitudeLabel(bands[0].altMin)} to ${altitudeLabel(bands[bands.length - 1].altMax)}. Exact numbers are in the band table.`}
+      aria-label={`Average climb by altitude band, from ${altitudeLabel(bands[0].altMin)} to ${altitudeLabel(bands[bands.length - 1].altMax)}. Exact numbers are in the band table.`}
     >
       {bands.map((b, i) => {
         const y = (bands.length - 1 - i) * row + 3;
@@ -858,7 +858,7 @@ function ClimbProfile({
         className="fill-current text-muted-foreground"
         aria-hidden
       >
-        mean climb ({climbUnit}) by band
+        average climb ({climbUnit}) by band
       </text>
     </svg>
   );
@@ -983,8 +983,10 @@ export function ThermalsPanel({
   /** The intro's first sentence, for a given shown-count. */
   const censusIntro = (count: number) =>
     count < thermals.totalShapeCount
-      ? `The ${count} most-shared of ${thermals.totalShapeCount} multi-pilot thermals, reconstructed by pooling every pilot's track through the same climb.`
-      : `${count} multi-pilot thermal${count === 1 ? "" : "s"}, reconstructed by pooling every pilot's track through the same climb.`;
+      ? `The ${count} most-shared of the ${thermals.totalShapeCount} thermals that two or more pilots used, each rebuilt from the tracks of every pilot who climbed in it.`
+      : count === 1
+        ? "1 thermal that two or more pilots used, rebuilt from the tracks of every pilot who climbed in it."
+        : `${count} thermals that two or more pilots used, each rebuilt from the tracks of every pilot who climbed in it.`;
 
   // One table for both renders: the interactive census on screen, and — only
   // while the census is truncated — a non-interactive print copy of every
@@ -1041,7 +1043,7 @@ export function ThermalsPanel({
         <Column className={cn(CENSUS.heading, "w-full")}>
           <span className={cn(CENSUS_CLIMB, "text-xs font-normal")}>
             <span className="flex justify-between gap-2">
-              <span>Mean climb: 0</span>
+              <span>Average climb: 0</span>
               <span className="tabular-nums">{climbText(maxMeanClimb)}</span>
             </span>
             <span />
@@ -1094,7 +1096,7 @@ export function ThermalsPanel({
                     ) : null}
                   </span>
                   <span className="text-right text-base tabular-nums">
-                    <span className="sr-only">Mean climb </span>+{climbText(meanClimb)}
+                    <span className="sr-only">Average climb </span>+{climbText(meanClimb)}
                   </span>
                 </span>
               </Cell>
@@ -1151,7 +1153,8 @@ export function ThermalsPanel({
         {collapsed ? (
           <span className="hidden print:inline">{censusIntro(shapes.length)}</span>
         ) : null}{" "}
-        Everything shown is measured from the tracks — no fitted lift model.
+        Everything shown is measured from the tracks. Nothing comes from a
+        model of how a thermal should look.
         {/* An instruction to interact — meaningless on paper. */}
         <span className="print:hidden"> Select a thermal to see it in detail.</span>
       </p>
@@ -1330,7 +1333,7 @@ export function ThermalsPanel({
                 { header: "Core offset E/N (m)", align: "right" },
                 { header: "Working radius", align: "right" },
                 { header: "Extent", align: "right" },
-                { header: "Mean climb", align: "right" },
+                { header: "Average climb", align: "right" },
                 { header: "Best climb", align: "right" },
                 { header: "Samples", align: "right" },
                 { header: "Pilots", align: "right" },
@@ -1381,9 +1384,11 @@ function ThermalsNote() {
     <>
       <p>
         Each thermal pools every pilot&rsquo;s fixes through the same climb into
-        100 m altitude bands. A band&rsquo;s core is the lift-weighted centre of
-        its fixes, so the rose and the sector readings are already normalised
-        for the thermal&rsquo;s lean and drift.
+        100 m altitude bands. A band&rsquo;s core is the centre of its fixes,
+        with each fix weighted by its climb rate, so a fix in sink counts for
+        nothing. The rose and the sector readings are measured from each
+        band&rsquo;s own core, so the thermal&rsquo;s lean and drift are
+        already taken out of them.
       </p>
       <p>
         Wedge length is relative climb by side of the core, each wedge labelled

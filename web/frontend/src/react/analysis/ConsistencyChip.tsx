@@ -18,8 +18,9 @@ import type { CompMetricAggregate, SignConsistency } from "./types";
 /** The chip's words, exported so the consistency map's readout line names a
  * dot the same way the table names its row. `quiet` says HOW few tasks were clear rather than just
  * that they were too few: with three tasks and a noise floor to clear, that
- * verdict is common, and "no clear task" and "one clear task only" are
- * different situations for a reader deciding whether to believe the row. */
+ * verdict is common, and "no pattern on any task" and "a pattern on one task
+ * only" are different situations for a reader deciding whether to believe the
+ * row. */
 export { consistencyWords } from "./types";
 import { consistencyWords } from "./types";
 

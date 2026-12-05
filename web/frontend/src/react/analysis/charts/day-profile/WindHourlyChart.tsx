@@ -113,7 +113,7 @@ export function WindHourlyChart({
   if (wholeTaskSpeed !== null) {
     legend.push({
       key: "mean",
-      text: `task mean ${wholeTaskSpeed.toFixed(0)} ${wind.unit}`,
+      text: `whole task ${wholeTaskSpeed.toFixed(0)} ${wind.unit}`,
       ...MEAN_STROKE,
     });
   }

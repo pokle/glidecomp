@@ -102,7 +102,7 @@ export function MetricExplanation({
       {...(metricId
         ? {
             footnoteHref: `#${glossaryEntryId(metricId)}`,
-            footnoteLabel: "Read in the metric glossary",
+            footnoteLabel: "Read in the full list",
           }
         : {})}
     >
@@ -115,7 +115,7 @@ export function MetricExplanation({
           Not applicable for {excludedCount} pilot
           {excludedCount === 1 ? "" : "s"}
           {notable.length > 0 ? `, including ${notableRanksPhrase(notable)}` : ""}
-          {" — they are excluded from the chart and the correlation."}
+          {" — they are excluded from the chart and from the comparison with the ranks."}
         </p>
       ) : null}
     </Explain>

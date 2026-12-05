@@ -36,11 +36,19 @@ export function glossaryEntryId(metricId: string): string {
 
 export function MetricGlossary({
   entries,
-  intro = "How GlideComp measures every metric on this page. On screen, the ⓘ beside a metric opens the same description in place. On paper, this section is the reference for all of them.",
+  intro = "How GlideComp measures every behaviour in this analysis. On screen, the ⓘ beside a behaviour opens the same description in place. On paper, this section is the reference for all of them.",
   nested = false,
   headingLevel,
+  onConsistencyMap,
 }: {
   entries: GlossaryEntry[];
+  /**
+   * The ids whose short code names a dot on the page's consistency map. The
+   * codes were column headings in tables that no longer exist, and the map
+   * on the comp analysis is the one place a reader still meets them, so only
+   * that page passes this. Without it no entry mentions a code.
+   */
+  onConsistencyMap?: ReadonlySet<string>;
   /** The line under the heading — override on pages without ⓘ popovers. */
   intro?: string;
   /**
@@ -80,7 +88,7 @@ export function MetricGlossary({
     >
       <div>
         <FootnoteHeading id="glossary-heading" level={level}>
-          Metric glossary
+          What each behaviour measures
         </FootnoteHeading>
         <p className="mt-1 text-sm text-muted-foreground">{intro}</p>
       </div>
@@ -110,9 +118,9 @@ export function MetricGlossary({
                 >
                   <dt className="text-sm font-medium">
                     {e.label}
-                    {e.shortLabel && e.shortLabel !== e.label ? (
+                    {e.shortLabel && e.shortLabel !== e.label && onConsistencyMap?.has(e.id) ? (
                       <span className="ml-2 font-normal text-muted-foreground">
-                        (“{e.shortLabel}” in tables)
+                        (“{e.shortLabel}” on the consistency map)
                       </span>
                     ) : null}
                   </dt>

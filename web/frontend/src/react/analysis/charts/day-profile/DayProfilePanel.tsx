@@ -46,6 +46,7 @@ import type {
 } from "../../types";
 import type { TaskWeather } from "@/react/weather/types";
 import { zoneAbbrev } from "@/react/lib/time";
+import { METRIC_DETAILS_LABEL } from "../../sections";
 import { buildTimeAxis } from "./time-axis";
 import { TimeAxisTitle } from "./TimeAxisParts";
 import { WindHourlyChart } from "./WindHourlyChart";
@@ -356,7 +357,7 @@ export function DayProfilePanel({
         {tablesHref ? (
           <p>
             <Link to={tablesHref} className="text-link underline">
-              The same figures as tables: Metric details
+              The same figures as tables: {METRIC_DETAILS_LABEL}
             </Link>
           </p>
         ) : null}
@@ -371,8 +372,8 @@ function LegBarsNote() {
     <p>
       The pale bar is when the field flew that leg, and the solid band inside
       it is the circling its wind was measured from — a leg the field glided
-      is measured in a sliver of the time it was flown. Arrow length and
-      opacity track speed and sample count.
+      is measured in a sliver of the time it was flown. A longer arrow is a
+      stronger wind, and a fainter arrow was measured from fewer circles.
     </p>
   );
 }

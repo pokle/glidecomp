@@ -117,6 +117,12 @@ export function CompAnalysis() {
       ...metricCopy(m, openDistance),
     }));
   }, [active]);
+  // The behaviours the consistency map draws a dot for: the glossary names
+  // the short code the map labels each one with.
+  const mapMetricIds = useMemo(
+    () => new Set(rankedMetrics.map((m) => m.id)),
+    [rankedMetrics]
+  );
   const openDistance = active?.aggregate.format === "open-distance";
   const units = useUnits();
 
@@ -408,6 +414,7 @@ export function CompAnalysis() {
               place this page states them at all. */}
           <MetricGlossary
             entries={glossaryEntries}
+            onConsistencyMap={mapMetricIds}
             intro="How GlideComp measures every behaviour named above. Each task analysis carries the same descriptions beside its numbers."
           />
         </div>

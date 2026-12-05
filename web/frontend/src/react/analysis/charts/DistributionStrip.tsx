@@ -48,7 +48,7 @@ export function DistributionStrip({
   if (sorted.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">
-        No pilot has a usable value for this metric.
+        No pilot has a usable value for this behaviour.
       </p>
     );
   }

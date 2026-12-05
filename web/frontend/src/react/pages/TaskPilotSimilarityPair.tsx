@@ -160,6 +160,10 @@ export function TaskPilotSimilarityPair() {
             figures add up to the similarity, {formatSimilarity(other.similarity)}.
           </p>
         )}
+        <p className="text-sm text-muted-foreground">
+          SD is standard deviation: how spread out the field is on that
+          behaviour.
+        </p>
         <div className={READING_AXIS_INSET}>
           <PairKey subjectName={subject.pilotName} otherName={other.pilotName} className="mb-2" />
           <PairAxis />

@@ -44,8 +44,8 @@ import { consistencyWords } from "../ConsistencyChip";
  * The compact name for a dot. These labels used to be the engine's metric IDS
  * ("glide.speed", "decision.search_fraction") — internal identifiers, on a
  * public page, for metrics that were deliberately renamed into English. The
- * registry's shortLabel is the same compact vocabulary the metric glossary
- * defines ('"GlideSpd" in tables'), and the full label is in the readout
+ * registry's shortLabel is the same compact vocabulary the glossary below the
+ * map names ('"GlideSpd" on the consistency map'), and the full label is in the readout
  * line above the chart for any dot that is selected.
  */
 const SHORT_LABELS = new Map(ALL_METRICS.map((m) => [m.id, m.shortLabel ?? m.label]));
