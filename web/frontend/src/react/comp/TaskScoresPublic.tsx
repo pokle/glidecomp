@@ -87,6 +87,7 @@ export function TaskScoresPublic({
   submitHref,
   refresh,
   onReplayAvailable,
+  onScore,
   initialScore,
   taskDate = null,
 }: {
@@ -102,6 +103,8 @@ export function TaskScoresPublic({
   /** Parent bump to refetch scores (route edits, admin mutations). */
   refresh: number;
   onReplayAvailable: (available: boolean) => void;
+  /** Fires with each score this fetches, for a page that draws from it too. */
+  onScore?: (score: TaskScoreData) => void;
   /** SSR-seeded score so the podium is in the first paint. */
   initialScore?: TaskScoreData;
   /** The task's ISO date — drives the pre-2026-rules indicative notice. */
@@ -134,6 +137,7 @@ export function TaskScoresPublic({
       }
       const data = (await res.json()) as unknown as TaskScoreData;
       setScore(data);
+      onScore?.(data);
       setEtag(res.headers.get("ETag"));
       setScoreState("ok");
       onReplayAvailable(data.class_scores.some((c) => c.pilots.length > 0));

@@ -344,7 +344,7 @@ export function TaskDiagram({
  * always a from-direction. Belt and braces on purpose: a pilot misreading the
  * wind by 180° is not a cosmetic error.
  */
-function WindRose({
+export function WindRose({
   wind,
   fontSize,
 }: {
@@ -386,6 +386,17 @@ function WindRose({
   );
 }
 
+/**
+ * The rose's words. One function, so a diagram that keeps room clear for them
+ * (OpenDistanceDiagram) measures the text that is painted.
+ */
+export function windRoseText(
+  wind: { fromDeg: number; speedKmh: number },
+  speed: { unit: string; factor: number }
+): string {
+  return `${Math.round(wind.speedKmh * speed.factor)} ${speed.unit} from ${Math.round(wind.fromDeg)}°`;
+}
+
 /** The rose's reading, in the viewer's speed unit. */
 function WindRoseLabel({
   wind,
@@ -412,7 +423,7 @@ function WindRoseLabel({
         strokeLinejoin: "round",
       }}
     >
-      {`${Math.round(wind.speedKmh * speed.factor)} ${speed.unit} from ${Math.round(wind.fromDeg)}°`}
+      {windRoseText(wind, speed)}
     </text>
   );
 }

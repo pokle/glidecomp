@@ -81,6 +81,21 @@ export interface PilotScoreEntry {
    * normally-scored pilot.
    */
   track_excluded?: { reasons: string[] } | null;
+  /**
+   * Open distance only: the point the scored distance was measured TO — the
+   * furthest fix from the take-off, or a manual flight's landing point. With
+   * the take-off it is the whole scored line, so the task page can draw the
+   * field's flights without a tracklog. Null for a pilot who never left the
+   * take-off cylinder. Absent on a GAP score, and on a body stored before the
+   * field existed.
+   */
+  furthest_point?: FurthestPoint | null;
+}
+
+/** Where an open-distance flight's scored line ends. */
+export interface FurthestPoint {
+  latitude: number;
+  longitude: number;
 }
 
 /** A pilot whose tracklog was withheld from scoring, to be seated last. */

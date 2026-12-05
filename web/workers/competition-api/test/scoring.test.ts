@@ -618,6 +618,7 @@ describe("Open distance scoring", () => {
           made_goal: boolean;
           time_points: number;
           leading_points: number;
+          furthest_point?: { latitude: number; longitude: number } | null;
         }>;
       }>;
     }>(`/api/comp/${compId}/task/${taskId}/score`);
@@ -638,6 +639,15 @@ describe("Open distance scoring", () => {
       expect(p.made_goal).toBe(false);
       expect(p.time_points).toBe(0);
       expect(p.leading_points).toBe(0);
+    }
+
+    // Each scored line's far end is published, so the task page can draw the
+    // field without a tracklog: a pilot who left the cylinder has one.
+    for (const p of pilots.filter((q) => q.flown_distance > 0)) {
+      expect(p.furthest_point).toEqual({
+        latitude: expect.any(Number),
+        longitude: expect.any(Number),
+      });
     }
   });
 

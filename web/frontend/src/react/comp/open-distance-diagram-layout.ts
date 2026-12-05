@@ -1,0 +1,494 @@
+/**
+ * Geometry for the open-distance diagram (see OpenDistanceDiagram.tsx).
+ *
+ * An open-distance task is one take-off cylinder and nothing else, so the
+ * route diagram (task-diagram-layout.ts) has only a ring and a name to draw.
+ * What a pilot wants to see is the country round the launch: how far the
+ * landmarks are, which way the day is going, and afterwards where everyone
+ * went. This lays that out, in three states that share one framing rule:
+ *
+ *   The view is fitted to the launch, to the comp's waypoints in the chosen
+ *   SECTOR, and to every flight's furthest point. Every waypoint that then
+ *   falls inside the frame is drawn, and the rings run out to the furthest
+ *   thing the view was fitted to.
+ *
+ * - No wind, no flights: the sector is the full circle.
+ * - Wind: the sector is 45° either side of downwind, so the launch sits on
+ *   the upwind side and the picture opens the way the day will go.
+ * - Flights: they are drawn on that same view. Without a wind, the sector is
+ *   centred on where the field went.
+ *
+ * Rings are measured from the cylinder's EDGE, which is where the scored
+ * distance starts (open-distance-scoring.ts), so each ring is a line of equal
+ * score.
+ *
+ * Pure math, no DOM, and deterministic: the page that draws this is
+ * server-rendered, so the same input must give the same numbers twice. Every
+ * coordinate is rounded for the same reason.
+ */
+import { bearingFromComponents, localEastNorth, type XCTask } from "@glidecomp/engine";
+import type { DiagramPoint } from "./task-diagram-layout";
+
+/** A landmark from the comp's waypoint set. */
+export interface OpenDistanceWaypoint {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+/** One scored flight: where its scored line ends, and how long the line is. */
+export interface OpenDistanceFlight {
+  id: string;
+  name: string;
+  /** Scored open distance in metres (cylinder edge to furthest point). */
+  distanceM: number;
+  lat: number;
+  lon: number;
+}
+
+export interface OpenDistanceDiagramInput {
+  /** The task. Its first turnpoint is the take-off. */
+  task: XCTask;
+  waypoints: OpenDistanceWaypoint[];
+  /** Degrees the wind blows FROM, or null when there is no weather yet. */
+  windFromDeg: number | null;
+  flights: OpenDistanceFlight[];
+}
+
+export interface OpenDistanceDiagramOptions {
+  width: number;
+  height: number;
+  /** Inset kept clear on every side, diagram units. */
+  padding: number;
+  /** Size every name is painted at, diagram units. */
+  labelFontSize: number;
+  /** Radius of the launch dot, diagram units. */
+  dotRadius: number;
+  /** Metres in one unit of the reader's distance preference (1000 for km). */
+  ringUnitMetres: number;
+  /** A ring's value in that unit, as the reader sees it ("50 km"). */
+  ringLabel: (value: number) => string;
+  /** The words beside the furthest flight ("Zeller · 89.2 km"). */
+  flightLabel: (flight: OpenDistanceFlight) => string;
+  /** Top-left box the wind rose occupies; nothing is lettered inside it. */
+  reserved?: { width: number; height: number } | null;
+  /** Names longer than this are cut short with an ellipsis. */
+  labelMaxChars?: number;
+}
+
+export interface OpenDistanceLabel {
+  text: string;
+  x: number;
+  y: number;
+  anchor: "start" | "middle" | "end";
+}
+
+export interface OpenDistanceRing {
+  /** Distance from the cylinder edge, in the reader's unit. */
+  value: number;
+  /** Radius from the launch centre, diagram units. */
+  radius: number;
+  /** A minor ring is a faint half-step between two labelled ones. */
+  major: boolean;
+  label: OpenDistanceLabel | null;
+}
+
+export interface OpenDistanceDiagramLayout {
+  width: number;
+  height: number;
+  /** Which sector the view was fitted to. */
+  view: "full" | "downwind" | "field";
+  launch: {
+    name: string;
+    center: DiagramPoint;
+    /** Cylinder radius, diagram units. */
+    radius: number;
+    /** False when the cylinder is too small to see at this scale. */
+    showCylinder: boolean;
+    label: OpenDistanceLabel | null;
+  };
+  rings: OpenDistanceRing[];
+  /** Every waypoint inside the frame. `label` is null where a name had no room. */
+  waypoints: Array<{ name: string; x: number; y: number; label: OpenDistanceLabel | null }>;
+  /** Each scored line, cylinder edge to furthest point. The furthest is first. */
+  flights: Array<{ id: string; name: string; from: DiagramPoint; to: DiagramPoint; best: boolean }>;
+  bestLabel: OpenDistanceLabel | null;
+  /** The value of the outermost ring, in the reader's unit; 0 with no rings. */
+  reach: number;
+  metresPerUnit: number;
+}
+
+/** Half the width of the sector a wind or a field of flights selects. */
+export const SECTOR_HALF_ANGLE_DEG = 45;
+
+/** Rough mean glyph advance as a fraction of font size, for label boxes. */
+const GLYPH_ADVANCE = 0.58;
+/** A cylinder smaller than this is invisible noise, so it isn't drawn. */
+const MIN_CYLINDER_UNITS = 3.5;
+/** With nothing to fit but the launch: metres of view to show. */
+const DEGENERATE_SPAN_M = 2000;
+/** A waypoint this close to the take-off centre IS the take-off. */
+const LAUNCH_WAYPOINT_M = 100;
+/** Labelled rings are at least this many font sizes apart. */
+const RING_SPACING_EM = 3.2;
+/** A minor ring is drawn only when it has this many font sizes of room. */
+const MINOR_SPACING_EM = 1.3;
+/** Ring steps, in the reader's unit, and the half-step drawn between them. */
+const RING_STEPS: Array<{ step: number; minor: number | null }> = [
+  { step: 0.5, minor: null },
+  { step: 1, minor: 0.5 },
+  { step: 2, minor: 1 },
+  { step: 5, minor: null },
+  { step: 10, minor: 5 },
+  { step: 25, minor: null },
+  { step: 50, minor: 25 },
+  { step: 100, minor: 50 },
+  { step: 250, minor: null },
+  { step: 500, minor: 250 },
+  { step: 1000, minor: 500 },
+];
+/** More rings than this is a target, not a scale. */
+const MAX_MAJOR_RINGS = 12;
+
+interface Box {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+function round(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** Smallest angle between two bearings, degrees. */
+export function bearingDifference(a: number, b: number): number {
+  return Math.abs(((a - b + 540) % 360) - 180);
+}
+
+function truncate(text: string, maxChars: number | undefined): string {
+  if (!maxChars || text.length <= maxChars) return text;
+  return `${text.slice(0, Math.max(1, maxChars - 1))}…`;
+}
+
+/** The box a label covers. `y` is the text baseline. */
+function labelBox(x: number, y: number, text: string, size: number, anchor: OpenDistanceLabel["anchor"]): Box {
+  const width = text.length * GLYPH_ADVANCE * size;
+  const x0 = anchor === "start" ? x : anchor === "end" ? x - width : x - width / 2;
+  return { x0, x1: x0 + width, y0: y - size * 0.82, y1: y + size * 0.26 };
+}
+
+function overlaps(a: Box, b: Box, margin: number): boolean {
+  return a.x0 < b.x1 + margin && a.x1 > b.x0 - margin && a.y0 < b.y1 + margin && a.y1 > b.y0 - margin;
+}
+
+function covers(box: Box, point: DiagramPoint, margin: number): boolean {
+  return (
+    point.x > box.x0 - margin &&
+    point.x < box.x1 + margin &&
+    point.y > box.y0 - margin &&
+    point.y < box.y1 + margin
+  );
+}
+
+/**
+ * Lay out an open-distance task. Returns null for a task with no take-off, or
+ * one whose coordinates are unusable: the caller draws nothing.
+ */
+export function buildOpenDistanceDiagram(
+  input: OpenDistanceDiagramInput,
+  options: OpenDistanceDiagramOptions
+): OpenDistanceDiagramLayout | null {
+  const takeoff = input.task.turnpoints?.[0];
+  if (!takeoff) return null;
+  const lat0 = takeoff.waypoint?.lat;
+  const lon0 = takeoff.waypoint?.lon;
+  if (!Number.isFinite(lat0) || !Number.isFinite(lon0)) return null;
+
+  const { width, height, padding, dotRadius, ringUnitMetres, labelMaxChars } = options;
+  const fontSize = options.labelFontSize;
+  const radiusM = Math.max(0, takeoff.radius || 0);
+
+  /** Metres east and north of the take-off centre, with the bearing there. */
+  const locate = (lat: number, lon: number) => {
+    const { east, north } = localEastNorth(lat0, lon0, lat, lon);
+    return { east, north, distance: Math.hypot(east, north), bearing: bearingFromComponents(east, north) };
+  };
+
+  const waypoints = input.waypoints
+    .filter((w) => Number.isFinite(w.lat) && Number.isFinite(w.lon))
+    .map((w) => ({ name: w.name, ...locate(w.lat, w.lon) }))
+    .filter((w) => w.distance > LAUNCH_WAYPOINT_M);
+
+  const flights = input.flights
+    .filter((f) => f.distanceM > 0 && Number.isFinite(f.lat) && Number.isFinite(f.lon))
+    .map((f) => ({ flight: f, ...locate(f.lat, f.lon) }))
+    .filter((f) => f.distance > radiusM)
+    // Furthest first, and by id among equals so the order never depends on
+    // the order the scores happened to arrive in.
+    .sort((a, b) => b.flight.distanceM - a.flight.distanceM || (a.flight.id < b.flight.id ? -1 : 1));
+
+  // ---- which way the view opens --------------------------------------------
+  let centreBearing: number | null = null;
+  let view: OpenDistanceDiagramLayout["view"] = "full";
+  if (input.windFromDeg != null && Number.isFinite(input.windFromDeg)) {
+    centreBearing = (input.windFromDeg + 180) % 360;
+    view = "downwind";
+  } else if (flights.length > 0) {
+    // Where the field went: the bearing of the flights' end points, summed.
+    const east = flights.reduce((sum, f) => sum + f.east, 0);
+    const north = flights.reduce((sum, f) => sum + f.north, 0);
+    if (Math.hypot(east, north) > 1) {
+      centreBearing = bearingFromComponents(east, north);
+      view = "field";
+    }
+  }
+  let sector = waypoints;
+  if (centreBearing != null) {
+    const bearing = centreBearing;
+    sector = waypoints.filter((w) => bearingDifference(w.bearing, bearing) <= SECTOR_HALF_ANGLE_DEG);
+    // A sector with no landmark and no flight in it shows nothing a full
+    // circle would not show better.
+    if (sector.length === 0 && flights.length === 0) {
+      sector = waypoints;
+      centreBearing = null;
+      view = "full";
+    }
+  }
+
+  // ---- fit ------------------------------------------------------------------
+  const must = [...sector, ...flights];
+  let minE = -radiusM;
+  let maxE = radiusM;
+  let minN = -radiusM;
+  let maxN = radiusM;
+  for (const p of must) {
+    minE = Math.min(minE, p.east);
+    maxE = Math.max(maxE, p.east);
+    minN = Math.min(minN, p.north);
+    maxN = Math.max(maxN, p.north);
+  }
+  if (must.length === 0) {
+    const half = Math.max(radiusM * 1.2, DEGENERATE_SPAN_M / 2);
+    minE = minN = -half;
+    maxE = maxN = half;
+  }
+  const scale = Math.min(
+    Math.max(1, width - 2 * padding) / Math.max(maxE - minE, 1e-6),
+    Math.max(1, height - 2 * padding) / Math.max(maxN - minN, 1e-6)
+  );
+  const midE = (minE + maxE) / 2;
+  const midN = (minN + maxN) / 2;
+  /** Diagram units; north is up. */
+  const toUnits = (east: number, north: number): DiagramPoint => ({
+    x: round(width / 2 + (east - midE) * scale),
+    y: round(height / 2 - (north - midN) * scale),
+  });
+  const centre = toUnits(0, 0);
+  const cylinder = radiusM * scale;
+
+  // ---- what is in the frame -------------------------------------------------
+  const inFrame = (p: DiagramPoint) => p.x >= 5 && p.x <= width - 5 && p.y >= 5 && p.y <= height - 5;
+  const visible = waypoints.map((w) => ({ name: w.name, point: toUnits(w.east, w.north) })).filter((w) => inFrame(w.point));
+  const marks = visible.map((w) => w.point);
+  const ends = flights.map((f) => toUnits(f.east, f.north));
+
+  // ---- lettering ------------------------------------------------------------
+  const taken: Box[] = [];
+  if (options.reserved) {
+    taken.push({ x0: 0, y0: 0, x1: options.reserved.width, y1: options.reserved.height });
+  }
+  {
+    const keep = Math.max(cylinder, dotRadius) + 2;
+    taken.push({ x0: centre.x - keep, x1: centre.x + keep, y0: centre.y - keep, y1: centre.y + keep });
+  }
+
+  /**
+   * Find room for a label beside a point: eight positions, the one nearest
+   * `prefer` (a screen direction, y down) first. Null when none is clear.
+   */
+  const place = (
+    point: DiagramPoint,
+    text: string,
+    gap: number,
+    prefer: [number, number] | null,
+    obstacles: DiagramPoint[],
+    margin: number
+  ): OpenDistanceLabel | null => {
+    const d = gap * 0.72;
+    const candidates: Array<[number, number, number, number, OpenDistanceLabel["anchor"]]> = [
+      [1, 0, point.x + gap, point.y + fontSize * 0.34, "start"],
+      [-1, 0, point.x - gap, point.y + fontSize * 0.34, "end"],
+      [0, -1, point.x, point.y - gap - fontSize * 0.1, "middle"],
+      [0, 1, point.x, point.y + gap + fontSize * 0.78, "middle"],
+      [0.7, -0.7, point.x + d, point.y - d, "start"],
+      [-0.7, -0.7, point.x - d, point.y - d, "end"],
+      [0.7, 0.7, point.x + d, point.y + d + fontSize * 0.6, "start"],
+      [-0.7, 0.7, point.x - d, point.y + d + fontSize * 0.6, "end"],
+    ];
+    if (prefer) {
+      // Stable, so two equally good positions keep the order above.
+      const towards = (c: (typeof candidates)[number]) => c[0] * prefer[0] + c[1] * prefer[1];
+      candidates.sort((a, b) => towards(b) - towards(a));
+    }
+    for (const [, , x, y, anchor] of candidates) {
+      const box = labelBox(x, y, text, fontSize, anchor);
+      if (box.x0 < 2 || box.x1 > width - 2 || box.y0 < 2 || box.y1 > height - 2) continue;
+      if (taken.some((other) => overlaps(box, other, margin))) continue;
+      if (obstacles.some((p) => covers(box, p, 2.5))) continue;
+      taken.push(box);
+      return { text, x: round(x), y: round(y), anchor };
+    }
+    return null;
+  };
+
+  // The launch name: upwind of the launch, out of the way of the flights.
+  const launchName = truncate(takeoff.waypoint.name ?? "", labelMaxChars);
+  const upwind: [number, number] =
+    centreBearing == null
+      ? [0, 1]
+      : [-Math.sin((centreBearing * Math.PI) / 180), Math.cos((centreBearing * Math.PI) / 180)];
+  const launchGap = Math.max(cylinder, dotRadius) + fontSize * 0.5;
+  const launchLabel =
+    fontSize > 0 && launchName
+      ? (place(centre, launchName, launchGap, upwind, marks, 1) ?? place(centre, launchName, launchGap, upwind, [], 1))
+      : null;
+
+  // The furthest flight, named on the far side of its end point.
+  let bestLabel: OpenDistanceLabel | null = null;
+  if (fontSize > 0 && flights.length > 0) {
+    const end = ends[0];
+    const dx = end.x - centre.x;
+    const dy = end.y - centre.y;
+    const length = Math.hypot(dx, dy) || 1;
+    const text = options.flightLabel(flights[0].flight);
+    const gap = dotRadius + fontSize * 0.45;
+    const outward: [number, number] = [dx / length, dy / length];
+    // Clear of the other flights' end points if it can be. The furthest
+    // flight is the one thing the drawing names, so with no such place it is
+    // lettered over them (the halo keeps it readable) and not left out.
+    bestLabel =
+      place(end, text, gap, outward, ends.slice(1), 3) ?? place(end, text, gap, outward, [], 1);
+  }
+
+  // ---- rings ----------------------------------------------------------------
+  const reachM = Math.max(0, ...must.map((p) => p.distance)) - radiusM;
+  const rings: OpenDistanceRing[] = [];
+  let reach = 0;
+  if (reachM > 0 && fontSize > 0) {
+    const unitsPerValue = ringUnitMetres * scale;
+    const chosen =
+      RING_STEPS.find((s) => s.step * unitsPerValue >= fontSize * RING_SPACING_EM) ??
+      RING_STEPS[RING_STEPS.length - 1];
+    const count = Math.min(MAX_MAJOR_RINGS, Math.max(1, Math.ceil(reachM / ringUnitMetres / chosen.step)));
+    reach = count * chosen.step;
+    const ringRadius = (value: number) => (radiusM + value * ringUnitMetres) * scale;
+    const majors = Array.from({ length: count }, (_, i) => (i + 1) * chosen.step);
+
+    // The labels ride one bearing, like the figures on a ruler: the bearing
+    // that shows the most of them, clear of the flights, and level if it can be.
+    const labelAt = (value: number, bearing: number) => {
+      const rad = (bearing * Math.PI) / 180;
+      const r = ringRadius(value);
+      const text = options.ringLabel(value);
+      const x = centre.x + Math.sin(rad) * r;
+      const y = centre.y - Math.cos(rad) * r + fontSize * 0.34;
+      return { text, x, y, box: labelBox(x, y, text, fontSize, "middle") };
+    };
+    const clear = (box: Box) =>
+      box.x0 >= 3 &&
+      box.x1 <= width - 3 &&
+      box.y0 >= 3 &&
+      box.y1 <= height - 3 &&
+      !taken.some((other) => overlaps(box, other, 1.5)) &&
+      ![...marks, ...ends].some((p) => covers(box, p, 2));
+    let bestBearing = 90;
+    let bestScore = -Infinity;
+    for (let bearing = 0; bearing < 360; bearing += 5) {
+      const shown = majors.filter((value) => clear(labelAt(value, bearing).box)).length;
+      const awayFromFlights =
+        flights.length > 0 && centreBearing != null ? Math.min(bearingDifference(bearing, centreBearing), 60) : 0;
+      const offLevel = Math.min(bearingDifference(bearing, 90), bearingDifference(bearing, 270));
+      const score = shown * 1000 + awayFromFlights * 3 - offLevel;
+      if (score > bestScore) {
+        bestScore = score;
+        bestBearing = bearing;
+      }
+    }
+
+    const minorOk = chosen.minor != null && chosen.minor * unitsPerValue >= fontSize * MINOR_SPACING_EM;
+    for (const value of majors) {
+      if (minorOk) {
+        rings.push({ value: value - chosen.minor!, radius: round(ringRadius(value - chosen.minor!)), major: false, label: null });
+      }
+      const at = labelAt(value, bestBearing);
+      let label: OpenDistanceLabel | null = null;
+      if (clear(at.box)) {
+        taken.push(at.box);
+        label = { text: at.text, x: round(at.x), y: round(at.y), anchor: "middle" };
+      }
+      rings.push({ value, radius: round(ringRadius(value)), major: true, label });
+    }
+  }
+
+  // ---- waypoints: a mark for each, a name where there is room ---------------
+  // Named in an order that spreads the names over the view: each next one is
+  // the waypoint furthest from every point already named (the launch first).
+  const nearest = visible.map((w) => Math.hypot(w.point.x - centre.x, w.point.y - centre.y));
+  const pending = visible.map((_, i) => i);
+  const labels = new Map<number, OpenDistanceLabel | null>();
+  while (pending.length > 0) {
+    let pick = 0;
+    for (let i = 1; i < pending.length; i++) {
+      if (nearest[pending[i]] > nearest[pending[pick]]) pick = i;
+    }
+    const index = pending.splice(pick, 1)[0];
+    const w = visible[index];
+    labels.set(
+      index,
+      fontSize > 0
+        ? place(
+            w.point,
+            truncate(w.name, labelMaxChars),
+            3.2 + fontSize * 0.34,
+            null,
+            [...marks.filter((_, i) => i !== index), ...ends],
+            3
+          )
+        : null
+    );
+    for (const other of pending) {
+      const d = Math.hypot(visible[other].point.x - w.point.x, visible[other].point.y - w.point.y);
+      if (d < nearest[other]) nearest[other] = d;
+    }
+  }
+
+  return {
+    width,
+    height,
+    view,
+    launch: {
+      name: takeoff.waypoint.name ?? "",
+      center: centre,
+      radius: round(cylinder),
+      showCylinder: cylinder >= MIN_CYLINDER_UNITS,
+      label: launchLabel,
+    },
+    rings,
+    waypoints: visible.map((w, i) => ({ name: w.name, x: w.point.x, y: w.point.y, label: labels.get(i) ?? null })),
+    flights: flights.map((f, i) => {
+      // The scored line starts on the cylinder's edge, towards its far end.
+      const k = f.distance > 0 ? radiusM / f.distance : 0;
+      return {
+        id: f.flight.id,
+        name: f.flight.name,
+        from: toUnits(f.east * k, f.north * k),
+        to: ends[i],
+        best: i === 0,
+      };
+    }),
+    bestLabel,
+    reach,
+    metresPerUnit: 1 / scale,
+  };
+}

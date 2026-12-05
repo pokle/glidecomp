@@ -1,0 +1,290 @@
+import { describe, expect, it } from "vitest";
+import type { XCTask } from "@glidecomp/engine";
+import {
+  bearingDifference,
+  buildOpenDistanceDiagram,
+  type OpenDistanceDiagramOptions,
+  type OpenDistanceFlight,
+  type OpenDistanceWaypoint,
+} from "./open-distance-diagram-layout";
+
+const BOX: OpenDistanceDiagramOptions = {
+  width: 540,
+  height: 380,
+  padding: 34,
+  labelFontSize: 13,
+  dotRadius: 3.4,
+  ringUnitMetres: 1000,
+  ringLabel: (value) => `${value} km`,
+  flightLabel: (flight) => `${flight.name} · ${(flight.distanceM / 1000).toFixed(1)} km`,
+};
+
+const LAUNCH = { lat: -35.86, lon: 142.89 };
+
+function task(radius = 5000): XCTask {
+  return {
+    taskType: "OPEN-DISTANCE",
+    version: 1,
+    turnpoints: [{ type: "TAKEOFF", radius, waypoint: { name: "JILJIL", ...LAUNCH } }],
+  } as unknown as XCTask;
+}
+
+/** A point `km` from the launch on `bearing`, near enough for a layout test. */
+function at(name: string, bearing: number, km: number): OpenDistanceWaypoint {
+  const rad = (bearing * Math.PI) / 180;
+  return {
+    name,
+    lat: LAUNCH.lat + (Math.cos(rad) * km) / 110.95,
+    lon: LAUNCH.lon + (Math.sin(rad) * km) / 90.3,
+  };
+}
+
+/** Twelve landmarks all round the launch, the furthest 140 km to the north-east. */
+const AROUND: OpenDistanceWaypoint[] = [
+  at("North", 0, 60),
+  at("Farthest", 45, 140),
+  at("NorthEast", 50, 80),
+  at("East", 90, 100),
+  at("EastNear", 80, 30),
+  at("SouthEast", 135, 90),
+  at("South", 180, 70),
+  at("SouthWest", 225, 110),
+  at("West", 270, 80),
+  at("NorthWest", 315, 100),
+  at("NNE", 20, 120),
+  at("ENE", 70, 125),
+];
+
+function flight(id: string, bearing: number, km: number): OpenDistanceFlight {
+  const p = at(id, bearing, km + 5);
+  return { id, name: id, distanceM: km * 1000, lat: p.lat, lon: p.lon };
+}
+
+describe("buildOpenDistanceDiagram", () => {
+  it("returns null without a usable take-off", () => {
+    expect(
+      buildOpenDistanceDiagram(
+        { task: { turnpoints: [] } as unknown as XCTask, waypoints: [], windFromDeg: null, flights: [] },
+        BOX
+      )
+    ).toBeNull();
+  });
+
+  it("shows the full circle, and every waypoint, with no wind and no flights", () => {
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: null, flights: [] },
+      BOX
+    )!;
+    expect(layout.view).toBe("full");
+    expect(layout.waypoints).toHaveLength(AROUND.length);
+    expect(layout.flights).toHaveLength(0);
+    expect(layout.bestLabel).toBeNull();
+  });
+
+  it("runs the rings out to the furthest waypoint, measured from the cylinder edge", () => {
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: null, flights: [] },
+      BOX
+    )!;
+    const majors = layout.rings.filter((r) => r.major);
+    // 140 km from the centre is 135 km from the edge of a 5 km cylinder.
+    expect(layout.reach).toBeGreaterThanOrEqual(135);
+    expect(layout.reach - majors[majors.length - 1].value).toBe(0);
+    expect(layout.reach).toBeLessThan(135 + (majors[1].value - majors[0].value));
+    // A ring's radius is the cylinder's plus its distance: a line of equal score.
+    const first = majors[0];
+    expect(first.radius).toBeCloseTo((5000 + first.value * 1000) / layout.metresPerUnit, 1);
+  });
+
+  it("opens downwind: the launch sits on the upwind side of the frame", () => {
+    // Wind from the south-west, so the day goes north-east.
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: 225, flights: [] },
+      BOX
+    )!;
+    expect(layout.view).toBe("downwind");
+    expect(layout.launch.center.x).toBeLessThan(BOX.width / 2);
+    expect(layout.launch.center.y).toBeGreaterThan(BOX.height / 2);
+    // Every landmark within 45° of downwind is in view; the upwind ones are not.
+    const names = layout.waypoints.map((w) => w.name);
+    for (const name of ["Farthest", "NorthEast", "NNE", "ENE", "North", "East", "EastNear"]) {
+      expect(names).toContain(name);
+    }
+    expect(names).not.toContain("SouthWest");
+  });
+
+  it("is drawn at a larger scale downwind than all round", () => {
+    const full = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: null, flights: [] },
+      BOX
+    )!;
+    const downwind = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: 225, flights: [] },
+      BOX
+    )!;
+    expect(downwind.metresPerUnit).toBeLessThan(full.metresPerUnit * 0.75);
+  });
+
+  it("falls back to the full circle when no landmark lies downwind", () => {
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: [at("South", 180, 70), at("SouthWest", 225, 60)], windFromDeg: 180, flights: [] },
+      BOX
+    )!;
+    expect(layout.view).toBe("full");
+    expect(layout.waypoints).toHaveLength(2);
+  });
+
+  it("draws each flight from the cylinder edge, the furthest first and named", () => {
+    const flights = [flight("Short", 40, 30), flight("Long", 50, 89.2), flight("Middle", 45, 60)];
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: 225, flights },
+      BOX
+    )!;
+    expect(layout.flights.map((f) => f.id)).toEqual(["Long", "Middle", "Short"]);
+    expect(layout.flights[0].best).toBe(true);
+    expect(layout.flights.filter((f) => f.best)).toHaveLength(1);
+    expect(layout.bestLabel?.text).toBe("Long · 89.2 km");
+    // The line starts one cylinder radius out from the launch, not at it.
+    for (const f of layout.flights) {
+      const fromCentre = Math.hypot(f.from.x - layout.launch.center.x, f.from.y - layout.launch.center.y);
+      expect(fromCentre).toBeCloseTo(layout.launch.radius, 0);
+    }
+  });
+
+  it("fits a flight that went outside the downwind sector", () => {
+    const stray = flight("Stray", 200, 50);
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: 225, flights: [stray] },
+      BOX
+    )!;
+    const end = layout.flights[0].to;
+    expect(end.x).toBeGreaterThan(0);
+    expect(end.x).toBeLessThan(BOX.width);
+    expect(end.y).toBeGreaterThan(0);
+    expect(end.y).toBeLessThan(BOX.height);
+  });
+
+  it("with flights and no wind, opens the way the field went", () => {
+    const flights = [flight("A", 130, 60), flight("B", 140, 80)];
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: null, flights },
+      BOX
+    )!;
+    expect(layout.view).toBe("field");
+    const names = layout.waypoints.map((w) => w.name);
+    expect(names).toContain("SouthEast");
+    expect(names).not.toContain("NorthWest");
+  });
+
+  it("leaves out a flight that never left the cylinder, and one with no end point", () => {
+    const layout = buildOpenDistanceDiagram(
+      {
+        task: task(),
+        waypoints: AROUND,
+        windFromDeg: null,
+        flights: [
+          { id: "zero", name: "Zero", distanceM: 0, ...LAUNCH },
+          { id: "nan", name: "NaN", distanceM: 1000, lat: Number.NaN, lon: 1 },
+        ],
+      },
+      BOX
+    )!;
+    expect(layout.flights).toHaveLength(0);
+    expect(layout.view).toBe("full");
+  });
+
+  it("does not draw the launch as one of its own landmarks", () => {
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: [{ name: "JILJIL", ...LAUNCH }, ...AROUND], windFromDeg: null, flights: [] },
+      BOX
+    )!;
+    expect(layout.waypoints.map((w) => w.name)).not.toContain("JILJIL");
+    expect(layout.launch.label?.text).toBe("JILJIL");
+  });
+
+  it("never letters one name over another, over a mark, or off the frame", () => {
+    // A crowd: fifty landmarks in a narrow band, far more than can be named.
+    const crowd = Array.from({ length: 50 }, (_, i) => at(`Landmark ${i}`, 30 + (i % 10) * 3, 20 + i * 2));
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: crowd, windFromDeg: 225, flights: [flight("Best", 45, 70)] },
+      BOX
+    )!;
+    const size = BOX.labelFontSize;
+    const box = (l: { text: string; x: number; y: number; anchor: string }) => {
+      const w = l.text.length * 0.58 * size;
+      const x0 = l.anchor === "start" ? l.x : l.anchor === "end" ? l.x - w : l.x - w / 2;
+      return { x0, x1: x0 + w, y0: l.y - size * 0.82, y1: l.y + size * 0.26 };
+    };
+    const labels = [
+      ...layout.waypoints.flatMap((w) => (w.label ? [w.label] : [])),
+      ...layout.rings.flatMap((r) => (r.label ? [r.label] : [])),
+      ...(layout.launch.label ? [layout.launch.label] : []),
+      ...(layout.bestLabel ? [layout.bestLabel] : []),
+    ].map(box);
+    expect(labels.length).toBeGreaterThan(5);
+    // Every waypoint in view has its mark, named or not.
+    expect(layout.waypoints.length).toBeGreaterThan(labels.length - 3);
+    for (const b of labels) {
+      expect(b.x0).toBeGreaterThanOrEqual(0);
+      expect(b.x1).toBeLessThanOrEqual(BOX.width);
+      expect(b.y0).toBeGreaterThanOrEqual(0);
+      expect(b.y1).toBeLessThanOrEqual(BOX.height);
+    }
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const a = labels[i];
+        const b = labels[j];
+        const apart = a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0;
+        expect(apart).toBe(true);
+      }
+    }
+  });
+
+  it("names fewer waypoints when the type is larger, and keeps every mark", () => {
+    const input = { task: task(), waypoints: AROUND, windFromDeg: null, flights: [] };
+    const desktop = buildOpenDistanceDiagram(input, BOX)!;
+    // A phone draws the same viewBox narrower, so 13px type is more units.
+    const phone = buildOpenDistanceDiagram(input, { ...BOX, labelFontSize: 21 })!;
+    const named = (l: typeof desktop) => l.waypoints.filter((w) => w.label).length;
+    expect(named(phone)).toBeLessThanOrEqual(named(desktop));
+    expect(phone.waypoints).toHaveLength(desktop.waypoints.length);
+  });
+
+  it("counts rings in the reader's unit", () => {
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: null, flights: [] },
+      { ...BOX, ringUnitMetres: 1609.344, ringLabel: (value) => `${value} mi` }
+    )!;
+    const labelled = layout.rings.filter((r) => r.label);
+    expect(labelled.length).toBeGreaterThan(0);
+    expect(labelled.every((r) => r.label!.text.endsWith(" mi"))).toBe(true);
+    // 135 km from the edge is 84 miles.
+    expect(layout.reach).toBeGreaterThanOrEqual(84);
+  });
+
+  it("with nothing but the launch, shows its cylinder", () => {
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: [], windFromDeg: 225, flights: [] },
+      BOX
+    )!;
+    expect(layout.view).toBe("full");
+    expect(layout.launch.showCylinder).toBe(true);
+    expect(layout.rings).toHaveLength(0);
+    expect(layout.launch.label?.text).toBe("JILJIL");
+  });
+
+  it("gives the same numbers twice", () => {
+    const input = { task: task(), waypoints: AROUND, windFromDeg: 225, flights: [flight("A", 45, 60), flight("B", 50, 60)] };
+    expect(buildOpenDistanceDiagram(input, BOX)).toEqual(
+      buildOpenDistanceDiagram({ ...input, flights: [...input.flights].reverse() }, BOX)
+    );
+  });
+});
+
+describe("bearingDifference", () => {
+  it("takes the short way round north", () => {
+    expect(bearingDifference(350, 10)).toBe(20);
+    expect(bearingDifference(10, 350)).toBe(20);
+    expect(bearingDifference(45, 225)).toBe(180);
+  });
+});
