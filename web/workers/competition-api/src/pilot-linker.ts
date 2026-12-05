@@ -218,6 +218,52 @@ export async function linkExistingRegistrations(
 }
 
 /**
+ * The entries on one competition's roster that are this account's: the one
+ * already linked to it, or unclaimed ones that carry exactly its IDs or its
+ * address. READ-ONLY — the same match `linkExistingRegistrations` makes, with
+ * nothing claimed — for a caller that wants to PROPOSE the pilot to somebody
+ * (track-logger.ts) and must leave no trace if they say no.
+ *
+ * Never a name, for the reason at the top of this file. Returns every match:
+ * a pilot entered in two classes has two, and which one is meant is not for
+ * this function to guess.
+ */
+export async function findRegistrationsOfPilot(
+  db: D1Database,
+  pilotId: number,
+  compId: number
+): Promise<{ comp_pilot_id: number; registered_pilot_name: string; pilot_class: string }[]> {
+  const identity = await loadPilotIdentity(db, pilotId);
+  if (!identity) return [];
+
+  const conditions: string[] = [];
+  const bindings: unknown[] = [compId, pilotId];
+  for (const field of ID_FIELDS) {
+    const value = identity[field];
+    if (value === null) continue;
+    bindings.push(value);
+    conditions.push(`registered_pilot_${field} = ?${bindings.length}`);
+  }
+  if (identity.email) {
+    bindings.push(identity.email);
+    conditions.push(`registered_pilot_email = ?${bindings.length} COLLATE NOCASE`);
+  }
+  const unclaimed =
+    conditions.length > 0 ? `OR (pilot_id IS NULL AND (${conditions.join(" OR ")}))` : "";
+
+  const rows = await db
+    .prepare(
+      `SELECT comp_pilot_id, registered_pilot_name, pilot_class
+       FROM comp_pilot
+       WHERE comp_id = ?1 AND (pilot_id = ?2 ${unclaimed})
+       ORDER BY comp_pilot_id`
+    )
+    .bind(...bindings)
+    .all<{ comp_pilot_id: number; registered_pilot_name: string; pilot_class: string }>();
+  return rows.results;
+}
+
+/**
  * The identifier kinds a person can be asked to type to name themselves.
  *
  * Same vocabulary and same priority as the linker above, so the two never

@@ -26,6 +26,21 @@
  * the same posture docs/email-submission-spec.md argues for: flag, don't
  * reject.
  *
+ * A RECOGNISED LOGGER is one more way to name the pilot (`logger_id`), and it
+ * trades the same thing away. The file's A record names the device that wrote
+ * it, the tracks already filed say whose device that has been, and the form
+ * shows that pilot's name for the submitter to confirm (track-logger.ts). It
+ * is no more a secret than a CIVL ID: every track is a public download and
+ * opens with its logger's ID, so anyone can write a file that carries one.
+ * Everything in the list above contains that exactly as it contains a typed
+ * identifier. Two things are particular to it:
+ *
+ *   - the caller must also name the pilot they were shown (`x-comp-pilot`),
+ *     so a logger that has since flown for somebody else cannot file a track
+ *     under a name nobody confirmed;
+ *   - the FILE must be from the logger the caller named, checked once it is
+ *     decompressed, so the claim that admitted the request is about this file.
+ *
  * The route lives in its own file rather than in igc.ts because its
  * authorisation story is the whole point of it and should be readable in one
  * screen.
@@ -33,7 +48,7 @@
 
 import { Hono } from "hono";
 import type { AnonEnv } from "../env";
-import { encodeId } from "../sqids";
+import { decodeId, encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { ANONYMOUS_ACTOR_NAME } from "../audit";
 import {
@@ -44,6 +59,7 @@ import {
   type PilotIdentifierKind,
 } from "../pilot-linker";
 import { ingestTrackSubmission } from "../track-upload";
+import { findLoggerPilot, isPlausibleLoggerId } from "../track-logger";
 import {
   ANON_SUBMIT_FUTILE,
   ANON_SUBMIT_PER_COMP,
@@ -74,6 +90,22 @@ const VALUE_HEADER = "x-pilot-ident";
 const MAX_IDENTIFIER_CHARS = 190;
 
 /**
+ * The kind that names the pilot by the file's own logger. Deliberately NOT
+ * one of `PILOT_IDENTIFIER_KINDS`: those are columns of the roster, and the
+ * matcher builds a column name from the kind. A logger is looked up in the
+ * tracks instead, and takes a second header naming the pilot the submitter
+ * confirmed.
+ */
+const LOGGER_KIND = "logger_id";
+const LOGGER_LABEL = "logger";
+/** The pilot the form showed for that logger, as a comp_pilot sqid. */
+const CONFIRMED_PILOT_HEADER = "x-comp-pilot";
+
+type SubmitIdentifier =
+  | { kind: PilotIdentifierKind; value: string }
+  | { kind: typeof LOGGER_KIND; value: string };
+
+/**
  * A repairable failure.
  *
  * `error` is the sentence a person reads; `code` is what the dialog branches
@@ -91,6 +123,7 @@ export type AnonSubmitCode =
   | "no_pilot_match"
   | "ambiguous_pilot_match"
   | "invalid_file"
+  | "logger_mismatch"
   | "task_pilot_limit"
   | "rate_limited"
   | "submissions_closed"
@@ -100,11 +133,11 @@ export type AnonSubmitCode =
 function readIdentifier(
   rawKind: string | undefined,
   rawValue: string | undefined
-): { kind: PilotIdentifierKind; value: string } | { problem: string } {
+): SubmitIdentifier | { problem: string } {
   if (!rawKind || !rawValue) {
     return { problem: "Tell us who the track is for." };
   }
-  if (!isPilotIdentifierKind(rawKind)) {
+  if (rawKind !== LOGGER_KIND && !isPilotIdentifierKind(rawKind)) {
     return { problem: "That is not an identifier we can look up." };
   }
   let decoded: string;
@@ -119,6 +152,9 @@ function readIdentifier(
   }
   if (value.length > MAX_IDENTIFIER_CHARS) {
     return { problem: "That identifier is too long to be one we hold." };
+  }
+  if (rawKind === LOGGER_KIND && !isPlausibleLoggerId(value)) {
+    return { problem: "We could not read which logger recorded this track." };
   }
   return { kind: rawKind, value };
 }
@@ -250,58 +286,91 @@ export const igcAnonRoutes = new Hono<AnonEnv>().post(
 
     // ── Who is this?
 
-    const matches = await findCompPilotsByIdentifier(
-      db,
-      compId,
-      identifier.kind,
-      identifier.value
-    );
-    const label = PILOT_IDENTIFIER_LABELS[identifier.kind];
+    const who = await (async (): Promise<
+      | { pilot: Pick<CompPilotMatch, "comp_pilot_id" | "registered_pilot_name" | "pilot_class">; label: string }
+      | { response: Response }
+    > => {
+      if (identifier.kind === LOGGER_KIND) {
+        // The logger proposes; the submitter confirmed a name. Both have to
+        // point at the same roster entry NOW, or the name on the screen was
+        // not the one this would file under. The answers are deliberately one
+        // refusal: which of the two failed tells a prober which loggers we
+        // know.
+        const confirmed = decodeId(alphabet, c.req.header(CONFIRMED_PILOT_HEADER) ?? "");
+        const proposed = await findLoggerPilot(db, compId, identifier.value);
+        if (confirmed === null || !proposed || proposed.comp_pilot_id !== confirmed) {
+          return {
+            response: c.json(
+              {
+                error:
+                  "We could not match this logger to that pilot. Tell us who the track is for instead.",
+                code: "logger_mismatch" satisfies AnonSubmitCode,
+                field: SUBMIT_FIELD.identifier,
+                comp: { comp_id: encodeId(alphabet, compId), name: comp.name },
+              },
+              409
+            ),
+          };
+        }
+        return { pilot: proposed, label: LOGGER_LABEL };
+      }
 
-    if (matches.length === 0) {
-      // The effort budget carries the enumeration guard the old miss-only
-      // budget existed for: without a cost on failure, this answers "is that
-      // address registered here?" as fast as anyone can ask.
-      return futile(
-        c.json(
-          {
-            error: `No pilot with that ${label} is registered for ${comp.name}.`,
-            code: "no_pilot_match" satisfies AnonSubmitCode,
-            field: SUBMIT_FIELD.identifier,
-            comp: { comp_id: encodeId(alphabet, compId), name: comp.name },
-            identifier_kind: identifier.kind,
-            identifier_label: label,
-            // The way out for a pilot who is on nobody's roster: this route
-            // never registers anyone, but a signed-in upload does while the
-            // comp has open registration on. The form offers a sign-in in
-            // place when this is true. Nothing is given away: the pilots
-            // list says "Open registration" to anyone who reads it.
-            may_register: !!comp.open_registration,
-            organisers: await organisersOf(db, compId),
-          },
-          404
-        )
+      const matches = await findCompPilotsByIdentifier(
+        db,
+        compId,
+        identifier.kind,
+        identifier.value
       );
-    }
+      const label = PILOT_IDENTIFIER_LABELS[identifier.kind];
 
-    if (matches.length > 1) {
-      // Two roster rows answering to one identifier is the organiser's to
-      // fix. Guessing would file the track against the wrong person.
-      return futile(
-        c.json(
-          {
-            error: `That ${label} matches more than one pilot registered for ${comp.name}, so we cannot tell which is you.`,
-            code: "ambiguous_pilot_match" satisfies AnonSubmitCode,
-            comp: { comp_id: encodeId(alphabet, compId), name: comp.name },
-            match_count: matches.length,
-            organisers: await organisersOf(db, compId),
-          },
-          409
-        )
-      );
-    }
+      if (matches.length === 0) {
+        // The effort budget carries the enumeration guard the old miss-only
+        // budget existed for: without a cost on failure, this answers "is that
+        // address registered here?" as fast as anyone can ask.
+        return {
+          response: c.json(
+            {
+              error: `No pilot with that ${label} is registered for ${comp.name}.`,
+              code: "no_pilot_match" satisfies AnonSubmitCode,
+              field: SUBMIT_FIELD.identifier,
+              comp: { comp_id: encodeId(alphabet, compId), name: comp.name },
+              identifier_kind: identifier.kind,
+              identifier_label: label,
+              // The way out for a pilot who is on nobody's roster: this route
+              // never registers anyone, but a signed-in upload does while the
+              // comp has open registration on. The form offers a sign-in in
+              // place when this is true. Nothing is given away: the pilots
+              // list says "Open registration" to anyone who reads it.
+              may_register: !!comp.open_registration,
+              organisers: await organisersOf(db, compId),
+            },
+            404
+          ),
+        };
+      }
 
-    const pilot: CompPilotMatch = matches[0];
+      if (matches.length > 1) {
+        // Two roster rows answering to one identifier is the organiser's to
+        // fix. Guessing would file the track against the wrong person.
+        return {
+          response: c.json(
+            {
+              error: `That ${label} matches more than one pilot registered for ${comp.name}, so we cannot tell which is you.`,
+              code: "ambiguous_pilot_match" satisfies AnonSubmitCode,
+              comp: { comp_id: encodeId(alphabet, compId), name: comp.name },
+              match_count: matches.length,
+              organisers: await organisersOf(db, compId),
+            },
+            409
+          ),
+        };
+      }
+
+      return { pilot: matches[0], label };
+    })();
+    if ("response" in who) return futile(who.response);
+
+    const { pilot, label } = who;
     const pilotName = pilot.registered_pilot_name;
 
     // Peeked, not charged: six a day is small, and an identifier that resolves
@@ -339,12 +408,33 @@ export const igcAnonRoutes = new Hono<AnonEnv>().post(
       describeUpload: ({ replaced, size, previously }) =>
         `${replaced ? "Replaced" : "Uploaded"} IGC for ${pilotName} by anonymous ` +
         `submission, matched on ${label} (${size})${previously}`,
+      ...(identifier.kind === LOGGER_KIND ? { expectedLoggerId: identifier.value } : {}),
     });
 
     if (!ingested.ok) {
       const refusal = await uploadRejection(db, compId, ingested.rejection);
       return futile(c.json(refusal.body, refusal.status));
     }
+
+    const answer = () =>
+      c.json(
+        {
+          ...ingested.result,
+          comp_id: encodeId(alphabet, compId),
+          task_id: encodeId(alphabet, taskId),
+          // Echoed so the dialog can ask "submitting for Jane Smith — is that
+          // you?" before the pilot walks away from the screen.
+          pilot_class: pilot.pilot_class,
+          matched_on: identifier.kind,
+        },
+        ingested.status
+      );
+
+    // The same bytes again (`alreadySubmitted()` in track-upload.ts): nothing
+    // was stored, so there is no damage to charge for and the pilot keeps
+    // their six a day. It did cost a decompress and a parse, and it is an exit
+    // that stores nothing, so it pays what every such exit pays.
+    if (ingested.result.duplicate) return futile(answer());
 
     // ── The track is in. THIS is the damage the two budgets peeked at above
     // bound, so this is where they are charged — not on arrival, where a
@@ -356,17 +446,6 @@ export const igcAnonRoutes = new Hono<AnonEnv>().post(
     await chargeBudget(db, "comp", compId, ANON_SUBMIT_PER_COMP);
     await chargeBudget(db, "cp", pilot.comp_pilot_id, ANON_SUBMIT_PER_PILOT);
 
-    return c.json(
-      {
-        ...ingested.result,
-        comp_id: encodeId(alphabet, compId),
-        task_id: encodeId(alphabet, taskId),
-        // Echoed so the dialog can ask "submitting for Jane Smith — is that
-        // you?" before the pilot walks away from the screen.
-        pilot_class: pilot.pilot_class,
-        matched_on: identifier.kind,
-      },
-      ingested.status
-    );
+    return answer();
   }
 );

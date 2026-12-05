@@ -289,7 +289,7 @@ yet are scheduled and reported as `pending` rather than computed inline.
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/quality-override` | Overrule a track-quality verdict (FAI S7A §4.4.6) — **admin** |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Withdraw the track — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Restore a withdrawn track — **admin** |
-| `POST` | `/api/comp/:comp_id/task/:task_id/igc/open-submit` | Anonymous submission, when the organiser has opened it |
+| `POST` | `/api/comp/:comp_id/task/:task_id/igc/open-submit` | Anonymous submission, when the organiser has opened it. Names the pilot by an ID or address on the roster, or by the file's own logger once that logger has flown for them |
 | `GET` | `/api/comp/:comp_id/task/:task_id/manual-flight` | Manual (track-less) flight reports for the task |
 | `GET` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/history` | Every version of one pilot's report — nothing is deleted |
 | `PUT` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Record a manual flight — **admin**, the pilot, or open upload |
@@ -328,6 +328,7 @@ Returns one entry per submitted track (`comp_pilot_id`, `pilot_name`,
 | `PATCH` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Edit a roster entry — **admin** |
 | `DELETE` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Remove a pilot — **admin** |
 | `POST` | `/api/comp/:comp_id/registration/resolve` | Say which unclaimed roster entry you are, before uploading |
+| `POST` | `/api/comp/:comp_id/logger/resolve` | Which pilot of this comp each logger last flew for (`logger_ids`, at most 25). Public and read-only: an answer is a proposal for a person to confirm — see [track-submission.md](track-submission.md#which-logger-is-this) |
 
 A pilot's registration is **never guessed**. If a comp holds unclaimed roster
 entries, an upload answers `409 identity_ambiguous` and you settle it with
@@ -594,6 +595,7 @@ stack.
 | `GET` | `/api/admin/cache/stats` | Cache occupancy |
 | `DELETE` | `/api/admin/cache` | Drop cached scores and analyses |
 | `POST` | `/api/admin/search/reindex` | Drain the search-index queue by hand |
+| `POST` | `/api/admin/logger-ids/scan` | Run one pass of the logger-ID backfill now, and report how many tracks are still unread |
 | `POST` | `/api/comp/recoverable-error` | **Browser.** The SPA's report of an error React recovered from, such as a page that failed to hydrate. Public. Logged with share keys masked, never stored, and always answered `204` (or `400`/`413` for a body it cannot read) — see [observability.md](observability.md) |
 | `GET` | `/api/comp/:comp_id/export` | **Organisers.** Every stored row of one competition, for another GlideComp instance to copy ([comp-transfer.md](comp-transfer.md)). An OAuth grant needs `comp:export`. No fixed format: rows follow the database on the day |
 | `GET` | `/api/comp/:comp_id/export/tracks/:task_id` | **Organisers.** One task's tracklog files as one stream, for the same copy |

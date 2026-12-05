@@ -6,6 +6,7 @@ import {
   clearCompData,
   createComp,
   createTask,
+  replacementIgcPayload,
   uploadRequest,
 } from "./helpers";
 import { encodeId } from "../src/sqids";
@@ -54,6 +55,16 @@ function submit(
   identifier: { kind: string; value: string }
 ) {
   return anonUploadRequest(compId, taskId, fakeIgcPayload(), identifier);
+}
+
+/** Submit a DIFFERENT file — what a replacement is. See replacementIgcPayload. */
+async function submitAgain(
+  compId: string,
+  taskId: string,
+  identifier: { kind: string; value: string },
+  n = 1
+) {
+  return anonUploadRequest(compId, taskId, await replacementIgcPayload(n), identifier);
 }
 
 beforeEach(async () => {
@@ -348,7 +359,7 @@ describe("POST .../igc/open-submit — replacing a track", () => {
       { penalty_points: 25, penalty_reason: "Airspace" }
     );
 
-    const second = await submit(compId, taskId, { kind: "civl_id", value: "12345" });
+    const second = await submitAgain(compId, taskId, { kind: "civl_id", value: "12345" });
     expect(second.status).toBe(200);
     const data = (await second.json()) as Record<string, any>;
     expect(data.replaced).toBe(true);
@@ -368,7 +379,7 @@ describe("POST .../igc/open-submit — replacing a track", () => {
   test("records in the audit log when there is nobody to advise", async () => {
     const { compId, taskId } = await openCompWithPilot();
     await submit(compId, taskId, { kind: "civl_id", value: "12345" });
-    const res = await submit(compId, taskId, { kind: "civl_id", value: "12345" });
+    const res = await submitAgain(compId, taskId, { kind: "civl_id", value: "12345" });
 
     const data = (await res.json()) as Record<string, any>;
     expect(data.notified).toEqual({
@@ -456,15 +467,14 @@ describe("POST .../igc/open-submit — budgets", () => {
 
     // ANON_SUBMIT_PER_PILOT is 6 a day: enough for a pilot to fix a genuinely
     // wrong upload several times, not enough to sit there overwriting.
+    // Six DIFFERENT files: a re-send of the same bytes stores nothing and is
+    // not charged to the pilot (see "the same file again", below).
     for (let i = 0; i < 6; i++) {
-      const ok = await submit(compId, taskId, { kind: "civl_id", value: "12345" });
+      const ok = await submitAgain(compId, taskId, { kind: "civl_id", value: "12345" }, i);
       expect(ok.status).toBe(i === 0 ? 201 : 200);
     }
 
-    const blocked = await submit(compId, taskId, {
-      kind: "civl_id",
-      value: "12345",
-    });
+    const blocked = await submitAgain(compId, taskId, { kind: "civl_id", value: "12345" }, 6);
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("Retry-After")).toBeTruthy();
     const data = (await blocked.json()) as Record<string, any>;

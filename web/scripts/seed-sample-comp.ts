@@ -71,6 +71,7 @@ import {
   parseIGC,
   parseXCTask,
   assessTrackQuality,
+  igcLoggerId,
   xctaskTurnpointsToRecords,
   type GAPParameters,
   type WaypointFileRecord,
@@ -383,6 +384,10 @@ interface SamplePilot {
    * identity a re-seed compares to skip uploading an unchanged track. Raw
    * text, not the gzip: compressed bytes vary across zlib versions. */
   sha256: string;
+  /** What the file's A record says of its logger (migration 0042), '' when it
+   * names no device — which is every AirScore download: AirScore rewrites the
+   * record. Written here so a seeded row is never left for the backfill. */
+  loggerId: string;
   /** True when a HARD data-quality check withholds this track from scoring
    * (engine track-quality.ts). The track is still seeded — it is a real
    * archive file and the regression fixture — but the pilot must not be
@@ -651,6 +656,7 @@ function readTask(
       gz,
       fileSize: gz.byteLength,
       sha256: createHash('sha256').update(text).digest('hex'),
+      loggerId: igcLoggerId(text) ?? '',
       qualityHardFailed: quality.hardFailed,
     });
   }
@@ -1201,8 +1207,8 @@ async function seed(store: SeedStore, where: string, ref: CompRef): Promise<void
       if (sync.upload) uploads.push({ key, gz: p.gz });
       else unchanged++;
       trackInserts.push(
-        `INSERT INTO task_track (task_id, comp_pilot_id, igc_filename, uploaded_at, file_size, igc_pilot_name, igc_sha256)
-         VALUES (${taskId}, ${compPilotId}, ${q(key)}, ${q(now)}, ${sync.fileSize}, ${q(p.name)}, ${q(p.sha256)});`,
+        `INSERT INTO task_track (task_id, comp_pilot_id, igc_filename, uploaded_at, file_size, igc_pilot_name, igc_sha256, logger_id)
+         VALUES (${taskId}, ${compPilotId}, ${q(key)}, ${q(now)}, ${sync.fileSize}, ${q(p.name)}, ${q(p.sha256)}, ${q(p.loggerId)});`,
       );
       // A withheld track is not evidence the pilot flew this task, so it must
       // not claim "Landed" — the same rule the upload route follows.

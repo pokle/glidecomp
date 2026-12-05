@@ -46,6 +46,7 @@ import { SubmitTrack } from "./pages/SubmitTrack";
 import { CompDetail } from "./pages/CompDetail";
 import { CompScoresPage } from "./pages/CompScoresPage";
 import { CompPilotScoresPage } from "./pages/CompPilotScoresPage";
+import { useOutboxSender } from "./lib/outbox-sender";
 import { CompWaypoints } from "./pages/CompWaypoints";
 import { TaskDetail } from "./pages/TaskDetail";
 import { PilotScoreDetail } from "./pages/PilotScoreDetail";
@@ -270,6 +271,10 @@ function TaskDiagramRedirect() {
 }
 
 export function AppRoutes() {
+  // Tracks kept on this device because Submit got no answer are sent from
+  // whichever page is open (lib/outbox-sender.ts). Effects only: it draws
+  // nothing, so the server's tree and the browser's stay the same.
+  useOutboxSender();
   return (
     // An error thrown by any route lands here rather than blanking the page.
     // A chunk that no longer exists (a tab that outlived a deploy) reloads

@@ -1,0 +1,427 @@
+/**
+ * What the submit form works out from the files a pilot chose.
+ *
+ * The file is the first thing the form asks for, because it answers most of
+ * the rest (docs/track-submission.md, "The file answers first"):
+ *
+ *   - its fixes say which day it was flown, and so which task it is for. Of
+ *     the tracks pilots had submitted to glidecomp.com by December 2026, the
+ *     flight's local date named the right task for every one, and two were
+ *     on file against the wrong day because nothing had compared the two;
+ *   - its A record says which logger wrote it, and the tracks already filed
+ *     say which pilot that logger has flown for.
+ *
+ * Everything here PROPOSES. A task chosen from the file is shown with its
+ * reason and a way to change it; a task a person named — by a link or by
+ * hand — is never overruled, only questioned. DOM-free, so the rules are
+ * tested directly (submit-files.test.ts) and not through a rendered form.
+ */
+import { todayInZone } from "../lib/format";
+import {
+  SUBMIT_FIELD,
+  type FlightSummaryWire,
+  type OpenComp,
+  type OpenTask,
+  type SubmitError,
+  type TaskChoice,
+} from "./submit-track";
+
+/** What `preflightIgc()` (submit-preflight.ts) read out of one file. */
+export interface FilePreflight {
+  /** False for a file that is not a tracklog at all: a photo, a task file. */
+  isIgc: boolean;
+  /** `MFR:serial`, or null when the file does not name its device. */
+  loggerId: string | null;
+  /** The pilot the file's own header names. Shown, never matched on. */
+  pilotName: string | null;
+  /** Null for a file the parser could not read a flight out of. */
+  summary: FlightSummaryWire | null;
+}
+
+/**
+ * The day a flight was flown, on the calendar of the competition it is for.
+ *
+ * A task's date is a day in the competition's own zone, and a tracklog's
+ * fixes are UTC: a flight that took off at 09:30 in Corryong on 5 December
+ * was, by its file, still on 4 December. So the instant is read in the
+ * competition's zone. Take-off, else the first fix; the header's date (UTC)
+ * only when no fix carried a time.
+ */
+export function flightDayIn(
+  summary: FlightSummaryWire | null,
+  timeZone: string | null
+): string | null {
+  if (!summary) return null;
+  const at = summary.takeoff_at ?? summary.first_fix_at;
+  if (at) {
+    const instant = new Date(at);
+    if (!Number.isNaN(instant.getTime())) return todayInZone(timeZone ?? "UTC", instant);
+  }
+  return summary.flight_date;
+}
+
+/** Which open tasks a flight could be for. */
+export type FlightTaskMatch =
+  /** Exactly one open task was flown that day. */
+  | { kind: "one"; choice: TaskChoice; day: string }
+  /** More than one: two classes flying the same day, or two competitions. */
+  | { kind: "several"; choices: TaskChoice[]; day: string }
+  /** None. `day` is null when the file carries no date to go on. */
+  | { kind: "none"; day: string | null };
+
+const sameDay = (task: OpenTask, day: string) => task.task_date.slice(0, 10) === day;
+
+const flownByClass = (task: OpenTask, pilotClass: string) =>
+  task.pilot_classes.some((c) => c.toLowerCase() === pilotClass.toLowerCase());
+
+/**
+ * The open tasks flown on the flight's day.
+ *
+ * `onlyCompId` is a competition somebody NAMED — its link, or a pick by hand
+ * — and nothing outside it is considered: a pilot at one competition is not
+ * sent to another because the dates coincide. `preferCompId` only breaks a
+ * tie between competitions flying the same day (where the pilot submitted
+ * last). `pilotClass`, when the pilot is known, settles which of two classes'
+ * tasks is theirs.
+ */
+export function matchTasksToFlight(
+  comps: readonly OpenComp[],
+  summary: FlightSummaryWire | null,
+  opts: {
+    onlyCompId?: string | null;
+    preferCompId?: string | null;
+    pilotClass?: string | null;
+  } = {}
+): FlightTaskMatch {
+  const only = opts.onlyCompId ? comps.filter((c) => c.comp_id === opts.onlyCompId) : null;
+  const considered = only ?? comps;
+  // The day to speak of when nothing matches: the named competition's, else UTC.
+  const spokenDay = flightDayIn(summary, considered.length === 1 ? considered[0].timezone : null);
+  if (!summary || spokenDay === null) return { kind: "none", day: null };
+
+  let found = considered.flatMap((comp) => {
+    const day = flightDayIn(summary, comp.timezone);
+    if (day === null) return [];
+    const tasks = comp.tasks.filter((t) => sameDay(t, day));
+    const mine = opts.pilotClass ? tasks.filter((t) => flownByClass(t, opts.pilotClass!)) : [];
+    // A class that narrows to nothing has told us nothing: keep them all.
+    return (mine.length > 0 ? mine : tasks).map((t) => ({
+      compId: comp.comp_id,
+      taskId: t.task_id,
+      day,
+    }));
+  });
+
+  if (new Set(found.map((f) => f.compId)).size > 1 && opts.preferCompId) {
+    const preferred = found.filter((f) => f.compId === opts.preferCompId);
+    if (preferred.length > 0) found = preferred;
+  }
+
+  if (found.length === 0) return { kind: "none", day: spokenDay };
+  const choices = found.map(({ compId, taskId }) => ({ compId, taskId }));
+  if (choices.length === 1) return { kind: "one", choice: choices[0], day: found[0].day };
+  return { kind: "several", choices, day: found[0].day };
+}
+
+/** What named the task a file is set against. */
+export type TaskSource =
+  /** The URL: a task page's link, a poster, a QR code. */
+  | "link"
+  /** The pilot picked it in the list. */
+  | "hand"
+  /** The file's own date. */
+  | "file"
+  /** The form's guess before any file: where they last submitted, or today's. */
+  | "default";
+
+/** What to tell the pilot about a file's task. Worded in submit-strings.ts. */
+export type TaskNote =
+  /** The form chose the task from the file. */
+  | { kind: "from-file"; day: string }
+  /** A person named a task, and the file was flown another day. */
+  | { kind: "disagrees"; day: string; suggestion: TaskChoice | null }
+  /** Several tasks were flown that day: the pilot has to say which. */
+  | { kind: "pick-one"; day: string; choices: TaskChoice[] }
+  /** Nothing open was flown that day. */
+  | { kind: "no-task-that-day"; day: string };
+
+export interface TaskSelection {
+  compId: string;
+  /** "" when nothing is chosen and the pilot has to choose. */
+  taskId: string;
+  source: TaskSource;
+}
+
+const isChoice = (sel: TaskSelection, c: TaskChoice) =>
+  sel.compId === c.compId && sel.taskId === c.taskId;
+
+/**
+ * What a file's date does to the task selected for it.
+ *
+ * A task a PERSON named stands: the form says the file disagrees and offers
+ * the switch, and the pilot decides — the link may be yesterday's poster, or
+ * the file may be yesterday's flight, and only they know which. A task the
+ * FORM guessed gives way to the file, with the reason shown.
+ */
+export function decideTask(
+  current: TaskSelection,
+  match: FlightTaskMatch
+): { selection: TaskSelection; note: TaskNote | null } {
+  const named = current.source === "link" || current.source === "hand";
+  const candidates =
+    match.kind === "one" ? [match.choice] : match.kind === "several" ? match.choices : [];
+
+  if (named && current.taskId) {
+    if (match.kind === "none" && match.day === null) return { selection: current, note: null };
+    if (candidates.some((c) => isChoice(current, c))) return { selection: current, note: null };
+    return {
+      selection: current,
+      note: {
+        kind: "disagrees",
+        day: match.day!,
+        suggestion: match.kind === "one" ? match.choice : null,
+      },
+    };
+  }
+
+  switch (match.kind) {
+    case "one":
+      return {
+        selection: { ...match.choice, source: "file" },
+        note: { kind: "from-file", day: match.day },
+      };
+    case "several": {
+      // Already on one of them by the form's own guess is not an answer: the
+      // guess knew nothing of the pilot's class. They choose.
+      const compId = match.choices.every((c) => c.compId === match.choices[0].compId)
+        ? match.choices[0].compId
+        : current.compId;
+      return {
+        selection: { compId, taskId: "", source: "default" },
+        note: { kind: "pick-one", day: match.day, choices: match.choices },
+      };
+    }
+    case "none":
+      return {
+        // The guess stays on screen: it is still the likeliest task, and the
+        // note says why it may be wrong. A selection the file made for an
+        // earlier answer is no longer the file's, so it is a guess again.
+        selection: { ...current, source: "default" },
+        note: match.day === null ? null : { kind: "no-task-that-day", day: match.day },
+      };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The files
+// ---------------------------------------------------------------------------
+
+/**
+ * One chosen file, and what a person has said about it. Everything else the
+ * form shows for it — its task, the reason, its pilot — is worked out from
+ * these on every render ({@link routeFiles}), so nothing is stored twice and
+ * nothing can be left over from a file that has since been changed.
+ */
+export interface FileRow {
+  id: string;
+  file: File;
+  /** Null while the browser is still reading it. */
+  preflight: FilePreflight | null;
+  /** The task the pilot picked for this file by hand. Null while its date decides. */
+  handTask: TaskChoice | null;
+  /**
+   * Only when one person is submitting for several pilots: the roster entry
+   * they picked for this file by hand. Null while its logger decides.
+   */
+  handPilot: string | null;
+}
+
+/** A file with the task the form has set it against, and why. */
+export interface RoutedRow {
+  row: FileRow;
+  /** "" when the pilot has to choose. */
+  taskId: string;
+  taskSource: TaskSource;
+  note: TaskNote | null;
+}
+
+/**
+ * A key for "the same file chosen twice": a second pick of it is dropped, as
+ * a pilot who adds files a few at a time will pick one of them again.
+ */
+export function fileKey(file: Pick<File, "name" | "size" | "lastModified">): string {
+  return `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
+}
+
+/** `picked` appended to `rows`, without the files already there. */
+export function addFiles(rows: readonly FileRow[], picked: readonly File[], nextId: () => string): FileRow[] {
+  const have = new Set(rows.map((r) => fileKey(r.file)));
+  const added: FileRow[] = [];
+  for (const file of picked) {
+    const key = fileKey(file);
+    if (have.has(key)) continue;
+    have.add(key);
+    added.push({ id: nextId(), file, preflight: null, handTask: null, handPilot: null });
+  }
+  return [...rows, ...added];
+}
+
+/**
+ * The competition the files are for, and each file's task in it.
+ *
+ * `base` is what the form holds before any file speaks: the task a link
+ * named, the one the pilot picked, or the form's own guess. `compNamed` says
+ * a person named the COMPETITION (its link, or a pick by hand), which no file
+ * may then move.
+ *
+ * The files all go to one competition: the one named, else the first that a
+ * file's date names, else the form's guess. A day that two competitions flew
+ * names neither, and the form's guess is no ground to choose between them:
+ * the competition is then "", and the form asks.
+ *
+ * Each file's task is then looked for in that competition alone. ONE file is
+ * the pilot who has just landed, and `base` is that file's task, to be kept
+ * or questioned by {@link decideTask}. SEVERAL files are several days: `base`
+ * names one task, and several files cannot all be for it, so it is not
+ * applied. A file no task was flown on the day of is left for the pilot to
+ * place.
+ *
+ * Pure, and the same for the same inputs, so the form calls it on every
+ * render and stores none of it.
+ */
+export function routeFiles(
+  comps: readonly OpenComp[],
+  rows: readonly FileRow[],
+  base: TaskSelection,
+  opts: {
+    compNamed?: boolean;
+    preferCompId?: string | null;
+    /** The class of the pilot a file is for, when that is known. */
+    pilotClassOf?: (row: FileRow) => string | null;
+  } = {}
+): { compId: string; rows: RoutedRow[] } {
+  const single = rows.length === 1;
+  let compId = base.compId;
+  if (!opts.compNamed) {
+    // A file flown on a day that more than one competition flew, while no
+    // file has named exactly one.
+    let undecided = false;
+    for (const row of rows) {
+      const match = matchTasksToFlight(comps, row.preflight?.summary ?? null, {
+        preferCompId: opts.preferCompId,
+      });
+      const named = new Set(
+        (match.kind === "one" ? [match.choice] : match.kind === "several" ? match.choices : []).map(
+          (c) => c.compId
+        )
+      );
+      // The first file whose day names exactly one competition decides.
+      if (named.size === 1) {
+        compId = [...named][0];
+        undecided = false;
+        break;
+      }
+      if (named.size > 1) undecided = true;
+    }
+    if (undecided) compId = "";
+  }
+
+  const routed = rows.map((row): RoutedRow => {
+    // No competition yet: no task either, until the pilot says which.
+    if (!compId) return { row, taskId: "", taskSource: "default", note: null };
+    const hand: TaskSelection | null =
+      row.handTask && row.handTask.compId === compId ? { ...row.handTask, source: "hand" } : null;
+    const current: TaskSelection =
+      hand ?? (single && base.compId === compId ? base : { compId, taskId: "", source: "default" });
+    if (!row.preflight) {
+      return { row, taskId: current.taskId, taskSource: current.source, note: null };
+    }
+    const match = matchTasksToFlight(comps, row.preflight.summary, {
+      onlyCompId: compId,
+      preferCompId: opts.preferCompId,
+      pilotClass: opts.pilotClassOf?.(row) ?? null,
+    });
+    const { selection, note } = decideTask(current, match);
+    return { row, taskId: selection.taskId, taskSource: selection.source, note };
+  });
+  return { compId, rows: routed };
+}
+
+/**
+ * Rows that would overwrite each other: set against one task for one pilot,
+ * so only the last one sent would stand. Returns the ids of every row in such
+ * a group. Usually a logger that split one flight across two files, which the
+ * pilot has to settle before either is sent.
+ */
+export function collidingRows(
+  rows: readonly { id: string; taskId: string; pilot: string }[]
+): Set<string> {
+  const seen = new Map<string, string[]>();
+  for (const row of rows) {
+    if (!row.taskId) continue;
+    const key = `${row.taskId}\u0000${row.pilot}`;
+    seen.set(key, [...(seen.get(key) ?? []), row.id]);
+  }
+  return new Set([...seen.values()].filter((ids) => ids.length > 1).flat());
+}
+
+/**
+ * Whether a refusal ends a batch of several files, or is only about its own.
+ *
+ * A refusal about WHO is submitting — an identifier nobody answers to, a
+ * sign-in the competition wants, a spent budget, a closed competition — would
+ * be given to every file after it, so the batch stops and the form shows it
+ * once, where one file's refusal goes. A refusal about the file or its task
+ * is that file's alone: it is shown on its row and the rest are still sent.
+ */
+export function stopsTheBatch(failure: Pick<SubmitError, "code" | "field">): boolean {
+  if (failure.field === SUBMIT_FIELD.identifier || failure.field === SUBMIT_FIELD.registration) {
+    return true;
+  }
+  switch (failure.code) {
+    case "bad_identifier":
+    case "no_pilot_match":
+    case "ambiguous_pilot_match":
+    case "logger_mismatch":
+    case "identity_ambiguous":
+    case "claim_rejected":
+    case "anonymous_not_permitted":
+    case "registration_closed":
+    case "comp_closed":
+    case "comp_not_found":
+    case "rate_limited":
+      return true;
+    default:
+      return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The logger's pilot
+// ---------------------------------------------------------------------------
+
+/**
+ * The pilot a file's logger last flew for, as
+ * `POST /api/comp/:comp_id/logger/resolve` answers. A proposal: the form
+ * shows the name, and a person confirms it or says otherwise.
+ */
+export interface LoggerPilot {
+  comp_pilot_id: string;
+  name: string;
+  pilot_class: string;
+  via: "comp" | "account";
+  last_task?: { task_id: string; name: string; task_date: string };
+}
+
+/** At most this many loggers per request (the route's own cap). */
+export const MAX_LOGGERS_PER_LOOKUP = 25;
+
+/** The given logger IDs, each once, in lookup-sized groups. */
+export function loggerLookups(loggerIds: readonly (string | null | undefined)[]): string[][] {
+  const ids = [...new Set(loggerIds.filter((id): id is string => !!id))];
+  const groups: string[][] = [];
+  for (let i = 0; i < ids.length; i += MAX_LOGGERS_PER_LOOKUP) {
+    groups.push(ids.slice(i, i + MAX_LOGGERS_PER_LOOKUP));
+  }
+  return groups;
+}
