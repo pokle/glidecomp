@@ -343,7 +343,11 @@ export function DayProfilePanel({
             view: the shared axis, and which way the arrows point. */}
         <p>
           <span className="print:hidden">
-            Select an hour or a leg on a chart to see its exact figures.{" "}
+            {/* A report with no leg chart (an open-distance task has no
+                legs) is not told to select one. */}
+            {showLegs && legs
+              ? "Select an hour or a leg on a chart to see its exact figures."
+              : "Select an hour on a chart to see its exact figures."}{" "}
           </span>
           All charts share one time axis. Arrows fly WITH the wind —
           direction figures are degrees the wind blows from.

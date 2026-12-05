@@ -106,6 +106,14 @@ describe('clusterPilotStyles', () => {
     expect(sc!.meanSilhouette).toBeGreaterThan(0.5);
   });
 
+  it('names the GAP rank on a race only: an open-distance task is ranked by distance', () => {
+    const race = clusterPilotStyles(twoGroupReport())!;
+    expect(race.explanation).toContain('the spread of the GAP ranks of its members');
+    const od = clusterPilotStyles({ ...twoGroupReport(), format: 'open-distance' })!;
+    expect(od.explanation).toContain('the spread of the ranks of its members');
+    expect(od.explanation).not.toContain('GAP');
+  });
+
   it('orders clusters by median rank and letters them from A', () => {
     const sc = clusterPilotStyles(twoGroupReport())!;
     expect(sc.clusters.map((c) => c.id)).toEqual(['A', 'B']);

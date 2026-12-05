@@ -14,11 +14,13 @@
  * - the basis states how far the field went, and no goal share;
  * - the race-craft family is not on the page at all, as a heading or as an
  *   empty table, or in the glossary;
- * - "How this was measured" says what "after the start" means here;
+ * - "How this was measured" says which part of the flight is measured;
  * - the comp analysis collects the tasks, says how they are measured, and
  *   shows its totals as distances;
  * - the format's own family (v35) is on the page with its ring race, and the
- *   score's two parts are named as that and not as a sanity check.
+ *   score's two parts are named as that and not as a sanity check;
+ * - no page says "after the start", "speed section" or "leg" (v36): the
+ *   wording is the report's own, and nothing explains a race.
  *
  * READ-ONLY against the seeded "Big Chip" sample (seeded here if the store is
  * cold), which is a hidden comp, so every page is opened as an admin. Desktop
@@ -215,4 +217,43 @@ test("the comp analysis collects the open-distance tasks", async ({ page }) => {
   await expect(scores.getByRole("columnheader", { name: "Distance" })).toBeVisible();
   await expect(scores.getByRole("columnheader", { name: "Points" })).toHaveCount(0);
   await expect(scores.getByRole("row").nth(1)).toContainText(/\d+\.\d\skm/);
+});
+
+// The explanations were written for a race. Since v36 an open-distance
+// report carries its own wording, so no page of it names a start, a speed
+// section, a leg or a GAP rank. The pages are read whole, shut disclosures
+// and print-only notes included: a phrase in either is still on the page.
+test("no page of the report or of the comp analysis is worded for a race", async ({ page }) => {
+  test.setTimeout(180_000);
+  const raceWords = /after the start|race time|speed[- ]section|GAP rank|\blegs?\b|down the course/i;
+  const pages: Array<[string, RegExp | string]> = [
+    [`${analysisPath()}/strategies`, "The score taken apart"],
+    [`${analysisPath()}/metrics`, /Distance craft/],
+    [`${analysisPath()}/method`, "Metric glossary"],
+    [`${analysisPath()}/weather`, /wind/i],
+    [`${analysisPath()}/style`, /./],
+    [`${analysisPath()}/thermals`, /./],
+    [`/comp/${compId}/analysis`, "How an open-distance competition is measured"],
+  ];
+  for (const [path, ready] of pages) {
+    await open(page, path);
+    const main = page.locator("main");
+    await expect(main, path).toContainText(ready, { timeout: 60_000 });
+    await expect(page.getByText("Analysis computed").first(), path).toBeVisible({ timeout: 60_000 });
+    const text = (await main.evaluate((el) => el.textContent)) ?? "";
+    const hit = text.match(raceWords);
+    const around = hit ? text.slice(Math.max(0, hit.index! - 80), hit.index! + 80) : "";
+    expect(around, `${path} says "${hit?.[0]}"`).toBe("");
+  }
+
+  // The approved wording is what the pages show.
+  await open(page, `${analysisPath()}/strategies`);
+  await expect(
+    page.getByText("Share of flying time spent hunting for the next climb").first(),
+  ).toBeVisible({ timeout: 60_000 });
+  await open(page, `${analysisPath()}/method`);
+  await expect(page.locator("main")).toContainText("The day’s wind, hour by hour", {
+    timeout: 60_000,
+  });
+  await expect(page.locator("main")).not.toContainText("it means that part of the flight");
 });

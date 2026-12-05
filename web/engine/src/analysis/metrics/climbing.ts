@@ -22,6 +22,7 @@ import {
   fixMs,
   inTaskWindow,
   na,
+  withOnTaskWording,
 } from './util';
 
 /** Thermal start time (epoch ms) from its start fix; null when out of range. */
@@ -482,7 +483,7 @@ export const CLIMBING_METRICS: MetricComputer[] = [
   sharedPercentile,
   timeToCore,
   exitDecay,
-  selectivity,
-  departureBand,
+  withOnTaskWording(selectivity),
+  withOnTaskWording(departureBand),
   circleSmoothness,
 ];

@@ -243,7 +243,7 @@ export function renderTaskAnalysis(
   const dayLine = renderDayLine(b, timeZone);
   if (dayLine) lines.push(dayLine);
   lines.push(...renderAirtimeByGoalLines(b));
-  // What "after the start" means below, on a task that has no start.
+  // What is measured, on a task that has no start.
   if (report.format === 'open-distance') {
     lines.push(
       '       Open distance: each pilot is measured from the last time they left the take-off',
@@ -254,7 +254,15 @@ export function renderTaskAnalysis(
 
   // The separation ranking leads: it tells the reader which strategies
   // actually mattered on this task, and so how to read everything below.
-  lines.push('', heading('Metric separation ranking (Spearman ρ vs GAP rank)', '-'));
+  lines.push(
+    '',
+    heading(
+      report.format === 'open-distance'
+        ? 'Metric separation ranking (Spearman ρ vs rank by distance)'
+        : 'Metric separation ranking (Spearman ρ vs GAP rank)',
+      '-',
+    ),
+  );
   lines.push(...renderCorrelationTable(report));
 
   for (const family of FAMILY_ORDER) {

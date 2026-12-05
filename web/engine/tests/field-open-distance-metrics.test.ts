@@ -17,6 +17,7 @@ import {
   ALL_METRICS,
   aggregateComp,
   evaluateField,
+  metricCopy,
   metricsForFormat,
   renderTaskAnalysis,
   type CategoricalReportSeries,
@@ -766,5 +767,136 @@ describe('comp aggregate of open-distance tasks', () => {
     expect('format' in aggregateComp([task('T1', race()), task('T2', race())])).toBe(false);
     expect('format' in aggregateComp([task('T1', od()), task('T2', race())])).toBe(false);
     expect('format' in aggregateComp([])).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The wording of an open-distance report (v36)
+// ---------------------------------------------------------------------------
+
+/**
+ * The metric explanations were written for a race. An open-distance report
+ * prints its own wording, resolved into the report, so no page or table has
+ * to know the format. The race wording must not move: a race report is byte
+ * for byte what it was.
+ */
+describe('open-distance wording', () => {
+  /** Words that name a thing an open-distance task does not have. */
+  const RACE_WORDS = /after the start|down the course|speed-section|race time|GAP rank|\blegs?\b/;
+
+  const odReport = () =>
+    evaluateField(
+      openDistanceField([
+        { name: 'a', fixes: along(outEast(12, 3_000)) },
+        { name: 'b', fixes: along(outEast(10, 2_400, 300)) },
+        { name: 'c', fixes: along(outEast(9, 1_800, 600)) },
+      ]),
+    );
+  const raceReport = () =>
+    evaluateField(
+      makeTestField([
+        { name: 'p1', fixes: straightFixes(0, 600, 8_000, 1500, 10, -0.3) },
+        { name: 'p2', fixes: straightFixes(0, 600, 8_000, 1500, 10, -0.3) },
+      ]),
+    );
+
+  it('names nothing an open-distance task does not have, in any label or explanation', () => {
+    for (const m of odReport().metrics) {
+      expect(m.label, m.id).not.toMatch(RACE_WORDS);
+      expect(m.explanation, m.id).not.toMatch(RACE_WORDS);
+      for (const text of Object.values(m.winning ?? {})) {
+        expect(text, m.id).not.toMatch(/\brace\b/);
+      }
+      for (const line of m.fieldSummary ?? []) expect(line, m.id).not.toMatch(RACE_WORDS);
+      for (const p of m.perPilot) {
+        if (p.note) expect(p.note, m.id).not.toMatch(RACE_WORDS);
+      }
+    }
+  });
+
+  it('carries the approved label, badge, explanation and summary of the search share', () => {
+    const m = metric(odReport(), 'decision.search_fraction');
+    expect(m.label).toBe('Share of flying time spent hunting for the next climb');
+    expect(m.winning).toEqual({
+      more: 'Spending the flight hunting for climbs',
+      less: 'Finding the next climb without hunting',
+    });
+    expect(m.explanation).toBe(
+      'Time that goes into neither a climb nor progress away from take-off. This is the time ' +
+        'spent to find lift, to stay up, and to decide what to do next. The value is the share of ' +
+        'the measured flight, from the last departure from the take-off cylinder to the furthest ' +
+        'point, in which the pilot neither climbed in a thermal nor glided with real net speed. A ' +
+        'lower value means less time lost between climbs.',
+    );
+    expect(m.fieldSummary?.[0]).toMatch(/^Phase shares of the measured flight, field p25\/median\/p75: /);
+  });
+
+  it('names the wind table an open-distance report has, and not the one by leg', () => {
+    const m = metric(odReport(), 'day.wind');
+    expect(m.label).toBe('The day’s wind, hour by hour');
+    expect(m.explanation).toContain('We then combine the estimates by hour of day.');
+  });
+
+  it('compares the glide L/D of the whole measured flight, with no note about legs', () => {
+    const m = metric(odReport(), 'glide.ld_vs_field');
+    expect(m.explanation).toContain("pilot's glide-phase L/D over the measured flight");
+    expect(m.explanation).toContain('we skip a pilot who loses less than 100 m');
+    expect(m.perPilot.every((p) => p.note === undefined)).toBe(true);
+  });
+
+  it('says "on task" where the race explanation says "after the start"', () => {
+    const od = odReport();
+    for (const id of [
+      'climb.selectivity',
+      'climb.departure_band',
+      'glide.dolphin_fraction',
+      'glide.speed',
+      'gaggle.marker_usage',
+      'gaggle.affinity',
+      'decision.altitude_floor',
+      'decision.low_save_rate',
+    ]) {
+      expect(metric(od, id).explanation, id).toContain('on task');
+    }
+    expect(metric(od, 'decision.altitude_floor').explanation).toContain(
+      'A high value is a flight with height in reserve',
+    );
+    expect(metric(od, 'decision.altitude_floor').explanation).toContain(
+      'We do not count a sled run or the last glide',
+    );
+    expect(metric(od, 'gaggle.affinity').explanation).toMatch(
+      /^Whether the pilot flew with other pilots or alone\./,
+    );
+  });
+
+  it('leaves every word of a race report as it was', () => {
+    const byId = new Map(ALL_METRICS.map((m) => [m.id, m]));
+    for (const m of raceReport().metrics) {
+      const own = byId.get(m.id)!;
+      expect(m.label, m.id).toBe(own.label);
+      expect(m.explanation, m.id).toBe(own.explanation);
+      expect(m.winning, m.id).toEqual(own.winning);
+    }
+    expect(metric(raceReport(), 'decision.search_fraction').label).toBe(
+      'Share of race time spent hunting for the next climb',
+    );
+  });
+
+  it('resolves through metricCopy, the one place the override is applied', () => {
+    const search = ALL_METRICS.find((m) => m.id === 'decision.search_fraction')!;
+    expect(metricCopy(search, false).label).toBe(search.label);
+    expect(metricCopy(search, true).label).toBe(search.openDistanceCopy!.label!);
+    // A metric with no override reads the same on both.
+    const core = ALL_METRICS.find((m) => m.id === 'climb.time_to_core')!;
+    expect(metricCopy(core, true)).toEqual(metricCopy(core, false));
+  });
+
+  it('heads the command-line ranking with the rank it is measured against', () => {
+    expect(renderTaskAnalysis(odReport())).toContain(
+      'Metric separation ranking (Spearman ρ vs rank by distance)',
+    );
+    expect(renderTaskAnalysis(raceReport())).toContain(
+      'Metric separation ranking (Spearman ρ vs GAP rank)',
+    );
   });
 });

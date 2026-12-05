@@ -22,6 +22,7 @@ export type {
   DayTimingSeries,
   MetricOutput,
   MetricComputer,
+  MetricCopy,
   CorrelationVerdict,
   MetricCorrelation,
   MetricReport,
@@ -70,6 +71,7 @@ export { estimateWorkingBand, type WorkingBand, type WorkingBandHour } from './w
 export { percentile, median, mean, rankWithTies, spearman, circularMeanWind, combineWindEstimates, type WindSample, type MeanWind } from './stats';
 export {
   evaluateField,
+  metricCopy,
   metricsForFormat,
   MIN_CORRELATION_N,
   MAX_THERMAL_SHAPES,

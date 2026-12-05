@@ -672,7 +672,8 @@ the same report before and after v35, byte for byte.
 
 `decision.km_between_climbs` stays, and on an open-distance task it divides the
 straight line of the task window (`taskWindowLineMeters()`), because there is
-no course distance. Its explanation there is `openDistanceExplanation`.
+no course distance. Its explanation there is in `openDistanceCopy` (see v36
+below).
 
 **The two outcome rows are factors, not checks.** Distance is speed made good
 × time on task. Neither factor has to follow the ranks alone, so the race
@@ -710,3 +711,48 @@ A competition that mixes formats has no `format` and reads as before.
 Tests: `web/engine/tests/field-open-distance-metrics.test.ts`,
 `web/frontend/src/react/analysis/units.test.ts` and `ReadingNotes.test.ts`,
 the worker test named above, and `e2e/task-analysis-open-distance.spec.ts`.
+
+## Open-distance wording (2026-12, analysis v36)
+
+The metric explanations were written for a race. Until v36 an open-distance
+report printed them unchanged, and a note on the method page said what "after
+the start" meant there. Since v36 the report has its own wording, and the note
+no longer has that sentence. No value changed on any format.
+
+**The mechanism.** `MetricComputer.openDistanceCopy` holds the `label`,
+`explanation` and `winning` phrasings that an open-distance report prints in
+place of the metric's own. `metricCopy()` in `evaluate.ts` is the one place
+that applies it. `evaluateField` writes the result into the report, so the
+task pages, the glossary, the CLI and the comp aggregate show it and none of
+them reads the format. The comp glossary reads the registry, not a report, so
+it calls `metricCopy()` too. The id, unit and direction of a metric never
+change, because `aggregateComp()` pairs a metric across tasks by its id.
+
+A field summary or a per-pilot note is written by `compute`, which has the
+field. It words them with `isOpenDistance(field)`.
+
+**"On task".** Where a race explanation says "after the start", the
+open-distance one says "on task" (`onTaskWording()` in `metrics/util.ts`).
+"On task" is the task window: from the last departure from the take-off
+cylinder, or from take-off for a pilot who took off outside it, to the
+furthest point. The v35 metrics already use the phrase (`dist.time_on_task`).
+"After leaving the take-off cylinder" is not true for a pilot who took off
+outside the cylinder, so it is not used. `onTaskWording()` throws when the
+race explanation does not have the phrase, so a later change to the race
+wording cannot leave a wrong override.
+
+**What is reworded.** `decision.search_fraction` (label, the "more" phrasing,
+explanation, field summary), `glide.ld_vs_field` (explanation, and no "1 leg
+compared" note), `decision.altitude_floor`, `gaggle.affinity` (explanation and
+the summary for no gaggles), `glide.speed`, `day.wind` (label and
+explanation), and "on task" in `climb.selectivity`, `climb.departure_band`,
+`glide.dolphin_fraction`, `gaggle.marker_usage` and the "no climbs" note of
+`decision.km_between_climbs`. The CLI ranking is headed "vs rank by distance".
+The method note of the style groups says "ranks", not "GAP ranks". The hint on
+the Weather page names a leg only when the report has the chart by leg.
+
+Tests: "open-distance wording" in
+`web/engine/tests/field-open-distance-metrics.test.ts` holds the wording and
+that a race report keeps every word. The last test of
+`e2e/task-analysis-open-distance.spec.ts` reads each page whole for race
+wording.

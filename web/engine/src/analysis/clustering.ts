@@ -586,7 +586,12 @@ export function clusterPilotStyles(report: TaskAnalysisReport): StyleClusterRepo
   unclustered.sort((a, b) => a.rank - b.rank);
 
   return {
-    explanation: EXPLANATION,
+    // An open-distance task is ranked by distance: there is no GAP rank to
+    // name. The race sentence is untouched.
+    explanation:
+      report.format === 'open-distance'
+        ? EXPLANATION.replace('the GAP ranks of its members', 'the ranks of its members')
+        : EXPLANATION,
     metricCount: metrics.length,
     pilotCount: nc,
     k: bestK,

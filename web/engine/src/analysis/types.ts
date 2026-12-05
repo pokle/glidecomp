@@ -391,6 +391,13 @@ export interface MetricOutput {
   extraSeries?: ReportSeries[];
 }
 
+/** The words of a metric that a reader sees, as one format prints them. */
+export interface MetricCopy {
+  label: string;
+  explanation: string;
+  winning?: MetricWinningPhrasings;
+}
+
 export interface MetricComputer {
   /** Stable id, family-prefixed: 'climb.shared_percentile', 'race.leg_time_lost', … */
   id: string;
@@ -445,12 +452,21 @@ export interface MetricComputer {
    */
   openDistance?: 'only' | 'never';
   /**
-   * The explanation an OPEN-DISTANCE report prints in place of
-   * {@link explanation}, for a metric that is computed differently there
-   * (`decision.km_between_climbs` divides another distance). A race report
-   * never reads it.
+   * The wording an OPEN-DISTANCE report prints in place of this metric's
+   * own, for copy that is written for a race ("after the start", "down the
+   * course", "speed-section leg") or for a metric that is computed
+   * differently there (`decision.km_between_climbs` divides another
+   * distance). Each field given replaces the one of the same name; the id,
+   * unit and direction never change, because the comp analysis pairs a
+   * metric across tasks by its id.
+   *
+   * `evaluateField` resolves it (through {@link MetricCopy} and
+   * `metricCopy()`), so the stored report carries the strings and no
+   * consumer of a report branches on the format. A race report never reads
+   * it. Field summaries and per-pilot notes are written by `compute`, which
+   * has the field and words them itself.
    */
-  openDistanceExplanation?: string;
+  openDistanceCopy?: Partial<MetricCopy>;
   /**
    * The label rewritten as the winning behaviour, per sign of ρ. Absent on a
    * metric no surface ever claims a direction for (the outcome checks, and

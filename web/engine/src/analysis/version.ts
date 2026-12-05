@@ -565,9 +565,30 @@
 //     - decision.km_between_climbs on open distance divides the straight
 //       line across the task window, not the scored distance, which starts
 //       at a cylinder edge a pilot who took off outside it never flew from.
-//       It prints its own explanation there (openDistanceExplanation).
+//       It prints its own explanation there (openDistanceCopy, since v36).
 //     - The comp aggregate carries `format: 'open-distance'` when every task
 //       does. Computed per request, so it needs no bump of its own.
 //     The bump rolls stored open-distance reports onto the new metrics; a
 //     race report recomputes to the same bytes.
-export const TASK_ANALYSIS_VERSION = 35;
+// 36: an open-distance report is worded for an open-distance task. No number
+//     moves, on any format; the strings a stored report carries do.
+//     - `MetricComputer.openDistanceCopy` (label, explanation, winning) is
+//       resolved by `metricCopy()` in `evaluateField`, so the report holds
+//       the strings and no consumer branches on the format. Ids, units and
+//       directions are untouched: the comp aggregate pairs metrics by id.
+//     - Reworded there: decision.search_fraction (label, the "more" badge,
+//       explanation, field summary), glide.ld_vs_field (explanation, and no
+//       "1 leg compared" note), decision.altitude_floor, gaggle.affinity
+//       (explanation and the no-gaggle summary), glide.speed, day.wind
+//       (label and explanation: there is no table by leg).
+//     - "after the start" reads "on task" in climb.selectivity,
+//       climb.departure_band, glide.dolphin_fraction, gaggle.marker_usage and
+//       the "no climbs" note of decision.km_between_climbs. "On task" and
+//       not "after leaving the take-off cylinder", because a pilot who took
+//       off outside the cylinder never left it; it is the phrase the v35
+//       metrics already use for the task window.
+//     - The command-line ranking is headed "vs rank by distance".
+//     - Also rolls reports stored under v35 before dist.launch_time learned
+//       to leave out a take-off from another day.
+//     A race report recomputes to the same bytes.
+export const TASK_ANALYSIS_VERSION = 36;

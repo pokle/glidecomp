@@ -124,6 +124,19 @@ const altitudeFloor: MetricComputer = {
     'the highest tenth stopped. Thus a negative value shows that the pilot went lower than ' +
     'almost all of the field. The pilot must have two or more of these descents. There is no ' +
     'expected direction. The sign of the correlation says whether height in reserve pays.',
+  openDistanceCopy: {
+    explanation:
+      'How low the pilot goes before the next climb. A high value is a flight with height in ' +
+      'reserve, and a low value is a flight that goes down near the ground. We take each pair of ' +
+      'climbs that the pilot made on task, and we find the lowest point between them. We ' +
+      'keep only the gaps that go down 100 m or more, because a top-up between two climbs is not ' +
+      'a descent. We do not count a sled run or the last glide, because the pilot made no ' +
+      "climb after them. The value is the median of those low points, as a percentage of the day's " +
+      "working band. 0% is where the lowest tenth of the field's climbs started, and 100% is where " +
+      'the highest tenth stopped. Thus a negative value shows that the pilot went lower than ' +
+      'almost all of the field. The pilot must have two or more of these descents. There is no ' +
+      'expected direction. The sign of the correlation says whether height in reserve pays.',
+  },
   compute(field: FieldContext): MetricOutput {
     const perPilot = field.pilots.map((p): PilotMetricValue => {
       if (p.taskWindow === null) return na(p);
@@ -280,17 +293,19 @@ const kmBetweenClimbs: MetricComputer = {
     'strong ones. We leave out a pilot whose instrument records a position only every 5 ' +
     'seconds or less often. A track that coarse cannot show this detail, and the pilot would ' +
     'seem to fly differently when they do not.',
-  openDistanceExplanation:
-    'How far the pilot gets before they must stop and circle again. This is the direct reading ' +
-    'of how often they stop. The value is the straight-line distance from the start of the ' +
-    'pilot’s time on task to their furthest point, divided by the number of thermals taken in ' +
-    'that time, so 3 km means three kilometres for each climb. The pilot must fly 20 km or ' +
-    'more. The note of each pilot adds their mean climb percentile inside shared thermals, so ' +
-    'you can read the number of stops together with the climb strength. Long glides between ' +
-    'weak climbs is a different day from long glides between strong ones. We leave out a pilot ' +
-    'whose instrument records a position only every 5 seconds or less often. A track that ' +
-    'coarse cannot show this detail, and the pilot would seem to fly differently when they do ' +
-    'not.',
+  openDistanceCopy: {
+    explanation:
+      'How far the pilot gets before they must stop and circle again. This is the direct reading ' +
+      'of how often they stop. The value is the straight-line distance from the start of the ' +
+      'pilot’s time on task to their furthest point, divided by the number of thermals taken in ' +
+      'that time, so 3 km means three kilometres for each climb. The pilot must fly 20 km or ' +
+      'more. The note of each pilot adds their mean climb percentile inside shared thermals, so ' +
+      'you can read the number of stops together with the climb strength. Long glides between ' +
+      'weak climbs is a different day from long glides between strong ones. We leave out a pilot ' +
+      'whose instrument records a position only every 5 seconds or less often. A track that ' +
+      'coarse cannot show this detail, and the pilot would seem to fly differently when they do ' +
+      'not.',
+  },
   compute(field: FieldContext): MetricOutput {
     const pctByPilot = sharedClimbPctsByPilot(field);
     const openDistance = isOpenDistance(field);
@@ -310,7 +325,11 @@ const kmBetweenClimbs: MetricComputer = {
       // a glide-out with no thermalling to measure. (As climbs-per-100 km this
       // read 0, i.e. the BEST possible score under 'lower is better'.)
       if (count === 0) {
-        return { trackFile: p.trackFile, value: null, note: 'no climbs after the start' };
+        return {
+          trackFile: p.trackFile,
+          value: null,
+          note: openDistance ? 'no climbs on task' : 'no climbs after the start',
+        };
       }
       const value = meters / 1000 / count;
       const pcts = pctByPilot.get(p.pilotIndex);
@@ -347,6 +366,19 @@ const searchFraction: MetricComputer = {
     'speed-section time, from the start to ESS or to the landing, in which the pilot neither ' +
     'climbed in a thermal nor glided with real net speed. A lower value means less time lost ' +
     'between climbs.',
+  openDistanceCopy: {
+    label: 'Share of flying time spent hunting for the next climb',
+    winning: {
+      more: 'Spending the flight hunting for climbs',
+      less: 'Finding the next climb without hunting',
+    },
+    explanation:
+      'Time that goes into neither a climb nor progress away from take-off. This is the time ' +
+      'spent to find lift, to stay up, and to decide what to do next. The value is the share of ' +
+      'the measured flight, from the last departure from the take-off cylinder to the furthest ' +
+      'point, in which the pilot neither climbed in a thermal nor glided with real net speed. A ' +
+      'lower value means less time lost between climbs.',
+  },
   compute(field: FieldContext): MetricOutput {
     const shares: { climb: number; glide: number; search: number }[] = [];
     const perPilot = field.pilots.map((p): PilotMetricValue => {
@@ -385,7 +417,9 @@ const searchFraction: MetricComputer = {
       const part = (label: string, values: number[]) =>
         `${label} ${q(values, 25)}/${q(values, 50)}/${q(values, 75)}%`;
       fieldSummary = [
-        'Speed-section phase shares, field p25/median/p75: ' +
+        (isOpenDistance(field)
+          ? 'Phase shares of the measured flight, field p25/median/p75: '
+          : 'Speed-section phase shares, field p25/median/p75: ') +
           [
             part('climb', shares.map((s) => s.climb)),
             part('glide', shares.map((s) => s.glide)),

@@ -22,6 +22,7 @@ import type {
   FieldAirtimeSplitByGoal,
   FieldThermalsSummary,
   MetricComputer,
+  MetricCopy,
   MetricCorrelation,
   MetricOutput,
   MetricReport,
@@ -57,6 +58,25 @@ export function correlationVerdict(absRho: number, n: number): CorrelationVerdic
   if (n < MIN_CORRELATION_N) return 'n too small';
   if (absRho < spearmanNoiseFloor(n)) return 'within noise';
   return absRho >= 0.5 ? 'strong' : absRho >= 0.3 ? 'moderate' : 'weak';
+}
+
+/**
+ * A metric's label, explanation and winning phrasings as a report of the
+ * given format prints them: the metric's own for a race, and its
+ * `openDistanceCopy` over them for an open-distance task. The one place the
+ * override is applied, for the report and for anything that reads the
+ * registry beside a report (the comp analysis glossary).
+ */
+export function metricCopy(
+  metric: Pick<MetricComputer, 'label' | 'explanation' | 'winning' | 'openDistanceCopy'>,
+  openDistance: boolean,
+): MetricCopy {
+  const base: MetricCopy = {
+    label: metric.label,
+    explanation: metric.explanation,
+    ...(metric.winning ? { winning: metric.winning } : {}),
+  };
+  return openDistance && metric.openDistanceCopy ? { ...base, ...metric.openDistanceCopy } : base;
 }
 
 /**
@@ -104,19 +124,19 @@ export function evaluateField(
       error = err instanceof Error ? err.message : String(err);
     }
 
+    const copy = metricCopy(m, openDistance);
     const perPilot = alignPerPilot(field, m.id, output?.perPilot ?? []);
     const correlation = correlate(m.id, perPilot, pilots.map((p) => p.rank));
     return {
       id: m.id,
-      label: m.label,
+      label: copy.label,
       shortLabel: m.shortLabel,
       unit: m.unit,
       family: m.family,
       direction: m.direction,
-      explanation:
-        openDistance && m.openDistanceExplanation ? m.openDistanceExplanation : m.explanation,
+      explanation: copy.explanation,
       ...(m.outcome ? { outcome: true as const } : {}),
-      ...(m.winning ? { winning: m.winning } : {}),
+      ...(copy.winning ? { winning: copy.winning } : {}),
       perPilot,
       fieldSummary: output?.fieldSummary,
       extraTables: output?.extraTables,

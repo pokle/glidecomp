@@ -8,7 +8,12 @@
 
 import type { IGCFix } from '../../igc-parser';
 import { ellipsoidDistance } from '../../geo';
-import type { FieldContext, PilotAnalysisContext, PilotMetricValue } from '../types';
+import type {
+  FieldContext,
+  MetricComputer,
+  PilotAnalysisContext,
+  PilotMetricValue,
+} from '../types';
 
 /** A null (not-applicable) per-pilot value. */
 export function na(p: PilotAnalysisContext): PilotMetricValue {
@@ -146,4 +151,27 @@ export function taskWindowLineMeters(p: PilotAnalysisContext): number | null {
   const a = p.fixes[range.start];
   const b = p.fixes[range.end];
   return ellipsoidDistance(a.latitude, a.longitude, b.latitude, b.longitude);
+}
+
+/**
+ * An explanation written for a race, as an open-distance report prints it:
+ * every "after the start" becomes "on task". An open-distance task has no
+ * start; "on task" is the pilot's task window, which the report's own
+ * metrics name the same way (`dist.time_on_task`). It is "on task" and not
+ * "after leaving the take-off cylinder" because a pilot who took off
+ * outside the cylinder is measured from take-off, and never left it.
+ *
+ * Throws when the text has no such phrase, so a reworded race explanation
+ * cannot leave a stale override behind unnoticed.
+ */
+export function onTaskWording(raceExplanation: string): string {
+  if (!raceExplanation.includes('after the start')) {
+    throw new Error('onTaskWording: the explanation does not say "after the start"');
+  }
+  return raceExplanation.replaceAll('after the start', 'on task');
+}
+
+/** A metric whose open-distance explanation is its own in {@link onTaskWording}. */
+export function withOnTaskWording(metric: MetricComputer): MetricComputer {
+  return { ...metric, openDistanceCopy: { explanation: onTaskWording(metric.explanation) } };
 }

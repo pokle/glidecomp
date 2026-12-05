@@ -215,6 +215,14 @@ const dayWind: MetricComputer = {
     'combine the estimates two ways. The table by hour of day shows how the wind increased and ' +
     'changed direction through the day. The table by speed-section leg shows the wind on each ' +
     'part of the course. This metric describes the day, so it has no value for each pilot.',
+  openDistanceCopy: {
+    label: 'The day’s wind, hour by hour',
+    explanation:
+      'What the air did, read from the field itself. We estimate the wind from the circling of ' +
+      'every pilot, from how far the centre of each circle drifts. We then combine the ' +
+      'estimates by hour of day. The table shows how the wind increased and changed direction ' +
+      'through the day. This metric describes the day, so it has no value for each pilot.',
+  },
   compute(field) {
     // ONE estimate per circle, centre drift only (collectCircleWinds) —
     // deliberately this metric's own selection rule; only the combining

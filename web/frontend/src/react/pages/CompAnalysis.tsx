@@ -62,6 +62,7 @@ import { useInitialData } from "../lib/initial-data";
 import type { CompAnalysisLoaderData } from "../loaders";
 import {
   ALL_METRICS,
+  metricCopy,
   type CompAnalysisData,
   type CompMetricAggregate,
 } from "../analysis/types";
@@ -109,14 +110,12 @@ export function CompAnalysis() {
   const glossaryEntries = useMemo<GlossaryEntry[]>(() => {
     if (!active) return [];
     const ids = new Set(active.aggregate.metrics.map((m) => m.id));
-    // An open-distance comp reads the explanation its task reports print
-    // where a metric is computed differently there.
+    // An open-distance comp reads the wording its task reports print.
     const openDistance = active.aggregate.format === "open-distance";
-    return ALL_METRICS.filter((m) => ids.has(m.id)).map((m) =>
-      openDistance && m.openDistanceExplanation
-        ? { ...m, explanation: m.openDistanceExplanation }
-        : m
-    );
+    return ALL_METRICS.filter((m) => ids.has(m.id)).map((m) => ({
+      ...m,
+      ...metricCopy(m, openDistance),
+    }));
   }, [active]);
   const openDistance = active?.aggregate.format === "open-distance";
   const units = useUnits();
