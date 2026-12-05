@@ -121,13 +121,13 @@ endpoints return an `ETag`; send it back as `If-None-Match` to get a cheap
 | `GET` | `/api/comp` | Public comps from the last 24 months, newest first |
 | `POST` | `/api/comp` | Create a competition; you become its administrator. It starts hidden (`"test": true`) unless you send `"test": false` |
 | `GET` | `/api/comp/:comp_id` | One comp, with its tasks, pilot count and admins |
-| `PATCH` | `/api/comp/:comp_id` | Edit name, category, dates, scoring format, GAP params — **admin** |
+| `PATCH` | `/api/comp/:comp_id` | Edit name, category, dates, classes, scoring format, GAP params — **admin**. A save that sends `pilot_classes` also takes every class that is not in the list off the competition's tasks, logs each task and rescores it. A task whose only classes are dropped ones keeps them |
 | `DELETE` | `/api/comp/:comp_id` | Delete the comp and everything under it — **admin** |
 | `POST` | `/api/comp/:comp_id/share-key` | Reset a hidden comp's link: a new `share_key`, and every link shared before stops working — **admin** |
 | `POST` | `/api/comp/:comp_id/clone` | Start a new hidden comp from this one: its settings, and its waypoints, pilots and other admins unless `waypoints`, `pilots` or `admins` is `false`. Never its tasks — **admin** |
 | `POST` | `/api/comp/:comp_id/task` | Add a task — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id` | Task metadata and its `xctsk` definition |
-| `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes or route — **admin** |
+| `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes or route — **admin**. Each class must be one of the competition's, or one the task already carries |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id` | Delete the task — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/clone` | Add a copy of the task — its route, classes and scoring parameters — under the next free number in its name, dated that many days later ("Day 1" on 20 Jan → "Day 2" on 21 Jan) — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/route-sources` | Other tasks' saved routes to copy into this one, nearest first; `?q=` narrows by comp or task name — **admin** |

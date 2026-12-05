@@ -28,6 +28,7 @@ import {
 import { timezoneForXctsk } from "@glidecomp/engine/timezone";
 import { deleteTrackFiles, trackFileKeys } from "../track-files";
 import { classRefusal } from "../pilot-classes";
+import { removeDroppedTaskClasses } from "../task-classes";
 
 export const MAX_COMPS_PER_ACCOUNT = 50;
 
@@ -967,23 +968,39 @@ export const compRoutes = new Hono<AuthedEnv>()
         .bind(...plan.values, compId)
         .run();
 
-      // Scoring behaviour knobs apply to every task in the comp.
+      // A save that states the class list brings the tasks in line with it:
+      // a class the comp no longer has comes off every task that carried it
+      // (task-classes.ts). After the UPDATE, so a failure here leaves the
+      // state the task list already warns about, never a task changed for a
+      // class the comp still lists.
+      const taskClassChanges = body.pilot_classes
+        ? await removeDroppedTaskClasses(c.env.DB, compId, body.pilot_classes)
+        : [];
+
+      // Scoring behaviour knobs apply to every task in the comp; a task that
+      // lost a class is rescored whatever else the save changed.
+      const bumpIds = new Set(taskClassChanges.map((t) => t.task_id));
       if (plan.bumpsScores) {
-        await bumpAndRevalidateScores(c, await taskIdsForComp(c.env.DB, compId));
+        for (const id of await taskIdsForComp(c.env.DB, compId)) bumpIds.add(id);
       }
+      if (bumpIds.size > 0) await bumpAndRevalidateScores(c, [...bumpIds]);
 
       const compName = body.name ?? (current.name as string);
-      await auditAll(
-        c.env.DB,
-        c.var.user,
-        compId,
-        plan.audits.map((description) => ({
+      await auditAll(c.env.DB, c.var.user, compId, [
+        ...plan.audits.map((description) => ({
           subject_type: "comp" as const,
           subject_id: compId,
           subject_name: compName,
           description,
-        }))
-      );
+        })),
+        // One line per task, in the words a task's own save uses.
+        ...taskClassChanges.map((t) => ({
+          subject_type: "task" as const,
+          subject_id: t.task_id,
+          subject_name: t.name,
+          description: `Changed pilot classes from [${t.before.join(", ")}] to [${t.after.join(", ")}]`,
+        })),
+      ]);
 
       // The admin list, already resolved and checked above.
       if (adminIds) {

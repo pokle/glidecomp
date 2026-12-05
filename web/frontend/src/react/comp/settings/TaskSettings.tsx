@@ -36,6 +36,7 @@ import {
   zoneLabel,
 } from "@/react/lib/time";
 import type { CompDetailData, TaskDetailData } from "../types";
+import { droppedClasses } from "../dropped-classes";
 
 interface TaskSettingsProps {
   compId: string;
@@ -59,10 +60,17 @@ export function TaskSettings({
   const stopId = useId();
   const timezone = comp.timezone ?? null;
   const compPilotClasses = comp.pilot_classes;
+  // A class this task still carries after the competition dropped it. It is
+  // listed, ticked, after the competition's own: the scorer reads the task's
+  // classes, so the task scores it until the organiser unticks it. Hidden, it
+  // made a task that scores two classes look like a task that scores one, and
+  // the next save took it off without a word.
+  const dropped = droppedClasses(task.pilot_classes, compPilotClasses);
 
-  const savedClasses = compPilotClasses.filter((cls) =>
-    task.pilot_classes.includes(cls)
-  );
+  const savedClasses = [
+    ...compPilotClasses.filter((cls) => task.pilot_classes.includes(cls)),
+    ...dropped,
+  ];
   // The stop is edited as a comp-local wall-clock time of day ("" = task not
   // stopped) — the stop is always on the task date, so only the time is
   // editable. Recombined with taskDate on save and stored/scored as a UTC
@@ -176,7 +184,15 @@ export function TaskSettings({
         name="pilot_classes"
         value={selectedClasses}
         onChange={setSelectedClasses}
-        options={compPilotClasses.map((cls) => ({ value: cls, label: cls }))}
+        options={[
+          ...compPilotClasses.map((cls) => ({ value: cls, label: cls })),
+          ...dropped.map((cls) => ({
+            value: cls,
+            label: cls,
+            description:
+              "This competition no longer has this class. Untick it to stop scoring it on this task.",
+          })),
+        ]}
       />
 
       <div className="flex flex-col gap-2">

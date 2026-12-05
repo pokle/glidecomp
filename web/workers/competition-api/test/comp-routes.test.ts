@@ -1091,6 +1091,124 @@ describe("PATCH /api/comp/:comp_id", () => {
   });
 });
 
+// ── A class that comes off the comp comes off its tasks ────────────────────
+
+describe("PATCH /api/comp/:comp_id — a dropped class and the tasks that carry it", () => {
+  /** A task's classes as stored, sorted. */
+  async function taskClasses(taskId: number): Promise<string[]> {
+    const rows = await env.DB.prepare(
+      "SELECT pilot_class FROM task_class WHERE task_id = ? ORDER BY pilot_class"
+    )
+      .bind(taskId)
+      .all<{ pilot_class: string }>();
+    return rows.results.map((r) => r.pilot_class);
+  }
+
+  /** Task-level audit lines written after `afterId`, as "name: sentence". */
+  async function taskAuditLines(afterId: number): Promise<string[]> {
+    const rows = await env.DB.prepare(
+      `SELECT subject_name, description FROM audit_log
+       WHERE subject_type = 'task' AND audit_id > ? ORDER BY subject_name`
+    )
+      .bind(afterId)
+      .all<{ subject_name: string; description: string }>();
+    return rows.results.map((r) => `${r.subject_name}: ${r.description}`);
+  }
+
+  const id = (sqid: string) => decodeId(ALPHABET, sqid)!;
+
+  test("removing a class takes it off each task, logs each task and rescores only those", async () => {
+    const compId = await createComp({
+      pilot_classes: ["open", "floater"],
+      default_pilot_class: "open",
+    });
+    const both = id(await createTask(compId, { name: "Day 1", pilot_classes: ["open", "floater"] }));
+    const openOnly = id(await createTask(compId, { name: "Day 2", pilot_classes: ["open"] }));
+    const before = await lastAuditId();
+    const openOnlyRev = await inputsRev(openOnly);
+    const bothRev = await inputsRev(both);
+
+    const res = await authRequest("PATCH", `/api/comp/${compId}`, {
+      pilot_classes: ["open"],
+    });
+    expect(res.status).toBe(200);
+
+    expect(await taskClasses(both)).toEqual(["open"]);
+    expect(await taskClasses(openOnly)).toEqual(["open"]);
+    // The comp's line, and one line for the task that changed, in the words a
+    // task's own save uses.
+    expect(await compAuditLines(before)).toEqual([
+      "Changed pilot classes from [open, floater] to [open]",
+    ]);
+    expect(await taskAuditLines(before)).toEqual([
+      "Day 1: Changed pilot classes from [floater, open] to [open]",
+    ]);
+    // Who a task scores is a scoring input: the task that lost a class is
+    // marked stale, and the one that did not is left alone.
+    expect(await inputsRev(both)).not.toBe(bothRev);
+    expect(await inputsRev(openOnly)).toBe(openOnlyRev);
+  });
+
+  test("a task whose only class is the dropped one is left alone", async () => {
+    // Taking it would leave a task that scores nobody. It keeps its class,
+    // and the task list keeps its warning.
+    const compId = await createComp({
+      pilot_classes: ["open", "floater"],
+      default_pilot_class: "open",
+    });
+    const floaterOnly = id(
+      await createTask(compId, { name: "Floater day", pilot_classes: ["floater"] })
+    );
+    const before = await lastAuditId();
+    const rev = await inputsRev(floaterOnly);
+
+    const res = await authRequest("PATCH", `/api/comp/${compId}`, {
+      pilot_classes: ["open"],
+    });
+    expect(res.status).toBe(200);
+
+    expect(await taskClasses(floaterOnly)).toEqual(["floater"]);
+    expect(await taskAuditLines(before)).toEqual([]);
+    expect(await inputsRev(floaterOnly)).toBe(rev);
+  });
+
+  test("restating the classes clears a class that was dropped before", async () => {
+    // The task list's "Remove floater from N tasks": a comp that dropped the
+    // class before this rule existed sends its classes as they stand.
+    const compId = await createComp({ pilot_classes: ["open"] });
+    const taskId = id(await createTask(compId, { name: "Day 1", pilot_classes: ["open"] }));
+    await env.DB.prepare("INSERT INTO task_class (task_id, pilot_class) VALUES (?, 'floater')")
+      .bind(taskId)
+      .run();
+    const before = await lastAuditId();
+
+    const res = await authRequest("PATCH", `/api/comp/${compId}`, {
+      pilot_classes: ["open"],
+    });
+    expect(res.status).toBe(200);
+
+    expect(await taskClasses(taskId)).toEqual(["open"]);
+    // Nothing about the comp itself changed, so only the task has a line.
+    expect(await compAuditLines(before)).toEqual([]);
+    expect(await taskAuditLines(before)).toEqual([
+      "Day 1: Changed pilot classes from [floater, open] to [open]",
+    ]);
+  });
+
+  test("a save that does not state the classes leaves the tasks alone", async () => {
+    const compId = await createComp({ pilot_classes: ["open"] });
+    const taskId = id(await createTask(compId, { name: "Day 1", pilot_classes: ["open"] }));
+    await env.DB.prepare("INSERT INTO task_class (task_id, pilot_class) VALUES (?, 'floater')")
+      .bind(taskId)
+      .run();
+
+    const res = await authRequest("PATCH", `/api/comp/${compId}`, { name: "Renamed" });
+    expect(res.status).toBe(200);
+
+    expect(await taskClasses(taskId)).toEqual(["floater", "open"]);
+  });
+});
+
 // ── DELETE /api/comp/:comp_id ───────────────────────────────────────────────
 
 describe("DELETE /api/comp/:comp_id", () => {

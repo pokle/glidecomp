@@ -2,8 +2,10 @@
  * Competition detail page — the comp "hub" (IA v2 #277): a pilot bookmarks
  * this one URL and every job is served here or one click away. Tasks (as a
  * date → class tree), inline competition scores, pilots, activity, admins.
- * It changes nothing itself: creating a task, the one mutation it used to
- * host in a dialog, is a page of its own (pages/CompNewTaskPage.tsx).
+ * It changes one thing itself, and only for an organiser: the task warnings'
+ * "Remove … from N tasks" (comp/RemoveDroppedClasses.tsx), which sits under
+ * the warning it settles. Creating a task, the mutation it used to host in a
+ * dialog, is a page of its own (pages/CompNewTaskPage.tsx).
  *
  * Built on the RAC kit (src/react/rac/) like the task detail page.
  */
@@ -60,10 +62,18 @@ import { CompSetupProgress } from "../comp/CompSetupProgress";
 import { CompWrapUp } from "../comp/CompWrapUp";
 import { TaskDiagram } from "../comp/TaskDiagram";
 import {
+  fetchWithRetry,
   isPastCloseDate,
   type CompDetailData,
   type TaskSummary,
 } from "../comp/types";
+import {
+  classRemoval,
+  droppedClassTasks,
+  droppedClassWarning,
+} from "../comp/dropped-classes";
+import { RemoveDroppedClasses } from "../comp/RemoveDroppedClasses";
+import { orderedClasses, tasksByDay } from "../comp/task-list";
 import { useInitialData } from "../lib/initial-data";
 import { useMounted } from "../lib/use-mounted";
 import type { CompDetailLoaderData, CompScores } from "../loaders";
@@ -78,12 +88,29 @@ export function CompDetail() {
   // SSR seed: the server ran loadCompDetail for this URL, so render the comp in
   // the first paint and hydrate the same markup. Null on client boot / SPA nav.
   const initial = useInitialData<CompDetailLoaderData>();
-  const { data: comp, notFound, current } = useSeededResource<CompDetailData>({
+  const { data: comp, notFound, current, setData } = useSeededResource<CompDetailData>({
     ids: [compId],
     seed: initial?.comp ?? null,
     load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
     title: (c) => `GlideComp - ${c.name}`,
   });
+
+  // Read the competition again after the one change this page makes (the task
+  // warnings' "Remove … from N tasks"). The change has already been made, so
+  // a read that fails must not be shown as the action failing: the page keeps
+  // what it had until the next load.
+  const reload = async () => {
+    try {
+      const res = await fetchWithRetry(() =>
+        api.api.comp[":comp_id"].$get({ param: { comp_id: compId } })
+      );
+      // Untyped on purpose, as useSeededResource reads it: the client's
+      // inferred body and CompDetailData name the same JSON two ways.
+      if (res.ok) setData((await res.json()) as unknown as CompDetailData);
+    } catch {
+      // Every retry was dropped.
+    }
+  };
 
   // Settle the address bar on the canonical `${slug}-${id}` once the name loads
   // (for THIS id, not the one the page was on before).
@@ -156,6 +183,7 @@ export function CompDetail() {
           compId={compId}
           comp={comp}
           isAdmin={isAdmin}
+          onChanged={reload}
           today={seeded?.today}
           initialScores={seeded?.scores ?? undefined}
           initialScoresEtag={seeded?.scoresEtag ?? undefined}
@@ -214,6 +242,7 @@ function CompDetailView({
   compId,
   comp,
   isAdmin,
+  onChanged,
   today,
   initialScores,
   initialScoresEtag,
@@ -221,6 +250,8 @@ function CompDetailView({
   compId: string;
   comp: CompDetailData;
   isAdmin: boolean;
+  /** Reloads the competition after a change made on this page. */
+  onChanged: () => Promise<void>;
   /** SSR-computed "today" (comp tz) so the section order matches across
    *  hydration. Omitted on client navigations. */
   today?: string;
@@ -258,7 +289,14 @@ function CompDetailView({
       {/* "New task" is the bar's +. */}
       <SectionHeader title="Tasks" />
       {/* Above the list so the row badges' "see Task warnings above" holds. */}
-      <ClassWarnings warnings={comp.class_coverage_warnings} tasks={comp.tasks} />
+      <ClassWarnings
+        warnings={comp.class_coverage_warnings}
+        tasks={comp.tasks}
+        compId={compId}
+        pilotClasses={comp.pilot_classes}
+        isAdmin={isAdmin}
+        onChanged={onChanged}
+      />
       <TasksList
         tasks={comp.tasks}
         pilotClasses={comp.pilot_classes}
@@ -444,9 +482,17 @@ function isCompFinished(
 function ClassWarnings({
   warnings,
   tasks,
+  compId,
+  pilotClasses,
+  isAdmin,
+  onChanged,
 }: {
   warnings: CompDetailData["class_coverage_warnings"];
   tasks: TaskSummary[];
+  compId: string;
+  pilotClasses: string[];
+  isAdmin: boolean;
+  onChanged: () => Promise<void>;
 }) {
   // Task-setup warnings: GAP tasks defined without SSS/ESS turnpoint types
   // still score via engine fallbacks, but it's almost always a mistake.
@@ -465,8 +511,19 @@ function ClassWarnings({
     })
     .filter((w): w is { name: string; text: string } => w !== null);
 
-  if (warnings.length === 0 && setupWarnings.length === 0) return null;
-  const count = warnings.length + setupWarnings.length;
+  // A task that still scores a class the competition dropped (see
+  // comp/dropped-classes.ts). The scorer reads the task's classes, so these
+  // pilots are still scored and still published: a reader is owed the reason
+  // a class the competition does not list is in its results.
+  const droppedWarnings = droppedClassTasks(tasks, pilotClasses);
+  // What the organiser's button would take off: nothing, when every such task
+  // has no other class to fall back on.
+  const removal = classRemoval(tasks, pilotClasses);
+
+  if (warnings.length === 0 && setupWarnings.length === 0 && droppedWarnings.length === 0) {
+    return null;
+  }
+  const count = warnings.length + setupWarnings.length + droppedWarnings.length;
   return (
     // Collapsed by default inside the Tasks section: the count in the trigger
     // is the signage; the detail is a drawer, not a section competing with the
@@ -500,24 +557,37 @@ function ClassWarnings({
             <strong>{w.name}</strong> — {w.text}
           </li>
         ))}
+        {droppedWarnings.map((w) => (
+          <li key={`dropped:${w.task_id}`} className="text-caution">
+            <strong>{w.name}</strong> — {droppedClassWarning(w.dropped)}
+          </li>
+        ))}
       </ul>
+      {/* Under the lines it settles, and only for an organiser. */}
+      {isAdmin && removal ? (
+        <RemoveDroppedClasses
+          compId={compId}
+          compClasses={pilotClasses}
+          removal={removal}
+          onRemoved={onChanged}
+        />
+      ) : null}
     </Disclosure>
   );
 }
 
 /**
- * The tasks of a competition, grouped two levels deep: the flying day, and
- * under it one link per pilot class flying that day. Every task is presented
- * alike — whichever one is today's is not singled out, because on a hub a
- * pilot bookmarks and returns to, "which day am I looking at?" is the question
- * the page should answer, not "which day does the page think I want?".
+ * The tasks of a competition, grouped by flying day, with ONE row for each
+ * task (comp/task-list.ts). Every task is presented alike — whichever one is
+ * today's is not singled out, because on a hub a pilot bookmarks and returns
+ * to, "which day am I looking at?" is the question the page should answer,
+ * not "which day does the page think I want?".
  *
- * Class is the second level because it is what a pilot filters on: two classes
- * routinely fly different tasks on the same day (an imported AirScore comp
- * scores them as separate comps entirely — see the Corryong sample). A task
- * flown by several classes appears under each of them; the row's link is the
- * task, so the same destination is reachable from whichever class the reader
- * came looking for.
+ * The classes a task serves are on its second line. Two classes routinely fly
+ * different tasks on the same day, and then the day has a row for each task;
+ * a task flown by several classes is still one row, because it is one task.
+ * It was a row per class until 5 December 2026, and two rows that opened the
+ * same page read as two tasks.
  *
  * Each day is the kit's NavList — the grouped list a phone uses for its
  * settings, and the shape the comp settings index already has: the date is
@@ -549,7 +619,7 @@ function TasksList({
 }: {
   tasks: TaskSummary[];
   /** The comp's declared classes, in the order the organizers listed them —
-   *  used to order the class rows within a day. */
+   *  used to order a day's tasks, and each task's classes. */
   pilotClasses: string[];
   compId: string;
   compName: string;
@@ -572,7 +642,7 @@ function TasksList({
     );
   }
 
-  const days = groupTasksByDateAndClass(tasks, pilotClasses);
+  const days = tasksByDay(tasks, pilotClasses);
   // The glyph column is reserved only when some task has a route to draw. A
   // task without one then keeps an empty frame, so the names still line up;
   // a comp with no routes at all (or a comp-api that predates the `route`
@@ -583,13 +653,13 @@ function TasksList({
     <div className="flex flex-col gap-5">
       {days.map((day) => (
         <NavList key={day.date} label={formatTaskDate(day.date)} labelAs="h3">
-          {day.rows.map((row) => (
+          {day.tasks.map((task) => (
             <NavRow
-              key={row.key}
-              to={taskPath(compId, compName, row.task.task_id, row.task.name)}
-              label={row.task.name}
-              icon={showGlyphs ? <TaskGlyph task={row.task} /> : undefined}
-              description={taskRowFacts(row)}
+              key={task.task_id}
+              to={taskPath(compId, compName, task.task_id, task.name)}
+              label={task.name}
+              icon={showGlyphs ? <TaskGlyph task={task} /> : undefined}
+              description={taskRowFacts(task, pilotClasses)}
             />
           ))}
         </NavList>
@@ -619,10 +689,10 @@ function TaskGlyph({ task }: { task: TaskSummary }) {
 const taskBadgeClass =
   "ml-1.5 inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium";
 
-/** The row's second line: the class, then anything the task's setup lacks. */
-function taskRowFacts(row: TaskClassRow) {
-  const { task, pilotClass } = row;
-  const facts = [pilotClass, task.has_xctsk ? null : "Route not set yet"].filter(
+/** The row's second line: the classes, then anything the task's setup lacks. */
+function taskRowFacts(task: TaskSummary, pilotClasses: string[]) {
+  const classes = orderedClasses(task.pilot_classes, pilotClasses).join(", ");
+  const facts = [classes || null, task.has_xctsk ? null : "Route not set yet"].filter(
     (fact): fact is string => fact != null
   );
   const badged = task.missing_sss || task.missing_ess || task.line_goal;
@@ -656,72 +726,4 @@ function taskRowFacts(row: TaskClassRow) {
       ) : null}
     </>
   );
-}
-
-interface TaskClassRow {
-  /** Unique across the whole tree — RAC keys every row by it. */
-  key: string;
-  /** Null for a task registered against no class at all (see below). */
-  pilotClass: string | null;
-  task: TaskSummary;
-  /** What typeahead and screen readers get for the row. */
-  textValue: string;
-}
-
-interface TaskDay {
-  date: string;
-  rows: TaskClassRow[];
-  /** Distinct tasks, which is smaller than `rows` when one task serves
-   *  several classes — the count a reader means by "tasks". */
-  taskCount: number;
-}
-
-/**
- * Newest day first — the current one is what a returning visitor came for, so
- * it lands at the top without being dressed up differently from the rest.
- * Within a day, classes run in the order the comp declares them (an
- * organizer's order carries meaning that alphabetical doesn't); a class the
- * comp no longer lists still shows, sorted after the ones it does.
- */
-function groupTasksByDateAndClass(
-  tasks: TaskSummary[],
-  pilotClasses: string[]
-): TaskDay[] {
-  const classOrder = new Map(pilotClasses.map((c, i) => [c, i]));
-  const rank = (cls: string) => classOrder.get(cls) ?? pilotClasses.length;
-
-  const byDate = new Map<string, TaskSummary[]>();
-  for (const task of tasks) {
-    const list = byDate.get(task.task_date) ?? [];
-    list.push(task);
-    byDate.set(task.task_date, list);
-  }
-
-  return [...byDate.entries()]
-    .sort(([a], [b]) => (a < b ? 1 : -1))
-    .map(([date, dayTasks]) => {
-      const rows = dayTasks
-        .flatMap((task) =>
-          // A task with no classes at all still gets a row: an odd record is a
-          // reason to show a task plainly, never to drop it off the page.
-          (task.pilot_classes.length > 0 ? task.pilot_classes : [null]).map(
-            (pilotClass): TaskClassRow => ({
-              key: `${task.task_id}:${pilotClass ?? ""}`,
-              pilotClass,
-              task,
-              textValue: pilotClass ? `${pilotClass} · ${task.name}` : task.name,
-            })
-          )
-        )
-        .sort((a, b) => {
-          if (a.pilotClass === b.pilotClass) return 0;
-          if (a.pilotClass === null) return 1;
-          if (b.pilotClass === null) return -1;
-          return (
-            rank(a.pilotClass) - rank(b.pilotClass) ||
-            a.pilotClass.localeCompare(b.pilotClass)
-          );
-        });
-      return { date, rows, taskCount: dayTasks.length };
-    });
 }
