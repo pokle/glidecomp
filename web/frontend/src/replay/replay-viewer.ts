@@ -141,9 +141,22 @@ export class ReplayViewer {
     return this.init(await loadTracks(manifestUrl, binUrl));
   }
 
-  /** Load from a single Worker bundle (manifest + gzipped data in one fetch). */
-  async loadBundle(url: string): Promise<LoadedTracks> {
-    return this.init(await loadTracksBundle(url));
+  /**
+   * Load from a single Worker bundle (manifest + gzipped data in one fetch).
+   *
+   * `prepare` runs on the downloaded tracks before the scene is built. It is
+   * the caller's last chance to wait for anything: the frame loop starts
+   * inside this call, and from then on `onFrame` and `onTime` fire every
+   * frame. A caller that awaits AFTER this resolves lets a frame run before
+   * the rest of its own setup, against variables it has not declared yet.
+   */
+  async loadBundle(
+    url: string,
+    prepare?: (tracks: LoadedTracks) => Promise<void>,
+  ): Promise<LoadedTracks> {
+    const tracks = await loadTracksBundle(url);
+    await prepare?.(tracks);
+    return this.init(tracks);
   }
 
   private async init(tracks: LoadedTracks): Promise<LoadedTracks> {
