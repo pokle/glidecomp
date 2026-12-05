@@ -172,6 +172,8 @@ export const E2E_SHARDS = {
    */
   "public-and-pilot": [
     "track-submission.spec.ts", // 25.9s (chromium + mobile)
+    "submit-file-first.spec.ts", // new — the file chooses the task and names the pilot (chromium + mobile)
+    "submit-outbox.spec.ts", // new — a track that gets no answer is kept and sent later (chromium + mobile)
     "share-target.spec.ts", // new — a track shared to the installed app (#800) (chromium + mobile)
     "task-submit-link.spec.ts", // new — measure on its first CI run (chromium + mobile)
     "task-qr-page.spec.ts", // new — measure on its first CI run (chromium + mobile)

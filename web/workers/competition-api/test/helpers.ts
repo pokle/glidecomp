@@ -213,3 +213,23 @@ export async function flightIgcPayload(): Promise<Uint8Array> {
   const stream = new Response(text).body!.pipeThrough(new CompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
+
+/** Gzip IGC text, as the browser does before it uploads. */
+export async function gzipIgc(text: string): Promise<Uint8Array> {
+  const stream = new Response(text).body!.pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/**
+ * A header-only IGC whose bytes differ from the `fakeIgcPayload()` the upload
+ * tests declare, and from each other by `n` — for a test about REPLACING a
+ * track.
+ *
+ * The same bytes again are not a replacement: the upload path answers them as
+ * the submission that already happened and changes nothing
+ * (`alreadySubmitted()` in src/track-upload.ts). A test that means "a pilot
+ * uploads a corrected file" has to upload a different one.
+ */
+export function replacementIgcPayload(n = 1): Promise<Uint8Array> {
+  return gzipIgc(`AXCT001Test\r\nHFDTE010126\r\nLGLIDECOMP TEST REPLACEMENT ${n}\r\n`);
+}

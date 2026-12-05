@@ -7,6 +7,7 @@ import {
   createComp,
   createTask,
   clearCompData,
+  replacementIgcPayload,
 } from "./helpers";
 import { encodeId } from "../src/sqids";
 
@@ -368,8 +369,13 @@ describe("POST .../igc (upload)", () => {
       .bind(tt!.task_track_id)
       .run();
 
-    // Re-upload
-    const res2 = await uploadIgc(compId, taskId);
+    // Re-upload — a different file: the same bytes again would be answered
+    // as the submission that already happened.
+    const res2 = await uploadRequest(
+      `/api/comp/${compId}/task/${taskId}/igc`,
+      await replacementIgcPayload(),
+      { user: "user-1" }
+    );
     expect(res2.status).toBe(200);
     const data = (await res2.json()) as Record<string, unknown>;
     expect(data.replaced).toBe(true);
@@ -641,7 +647,7 @@ describe("POST .../igc/:comp_pilot_id (admin upload on behalf)", () => {
     // Admin re-uploads on behalf
     const res = await uploadRequest(
       `/api/comp/${compId}/task/${taskId}/igc/${cpEncoded}`,
-      fakeIgcPayload(),
+      await replacementIgcPayload(),
       { user: "user-1" }
     );
     expect(res.status).toBe(200);

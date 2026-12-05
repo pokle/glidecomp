@@ -106,6 +106,23 @@ export const ANON_SUBMIT_FUTILE: Budget = { max: 40, windowMs: DAY_MS };
 export const RESOLVE_PER_USER: Budget = { max: 60, windowMs: DAY_MS };
 
 /**
+ * Per client address, on the logger lookup (routes/logger.ts), charged only
+ * for a lookup that finds NOBODY for at least one ID it asked about.
+ *
+ * The endpoint is public and read-only, and what it answers is already in the
+ * public track downloads, so this bounds cost rather than disclosure. Charged
+ * on misses for the reason the effort budget above is: a field of pilots on
+ * one connection whose loggers have flown before pays nothing, and a sweep
+ * through made-up serial numbers pays for every request.
+ *
+ * A pilot's first file from a new logger is one honest miss, so the cap has to
+ * clear a whole field doing that on day one behind one address. Running out
+ * costs a pilot only the proposal: the form asks who they are, as it always
+ * did.
+ */
+export const LOGGER_LOOKUP_MISSES: Budget = { max: 300, windowMs: DAY_MS };
+
+/**
  * The client address a per-address budget is kept under.
  *
  * An IPv4 address is one budget. An IPv6 address is not: a single connection

@@ -263,7 +263,7 @@ export type SubmitRefusalBody = {
 
 /** A refusal, with the status every route answers it with. */
 export type GateRefusal = {
-  status: 400 | 403 | 404;
+  status: 400 | 403 | 404 | 409;
   body: SubmitRefusalBody;
 };
 
@@ -348,6 +348,14 @@ export async function uploadRejection(
   compId: number,
   rejection: TrackSubmissionRejection
 ): Promise<GateRefusal> {
+  if (rejection.kind === "logger_mismatch") {
+    // Only the anonymous route's logger kind can produce this, and the repair
+    // is to say who the track is for in the ordinary way.
+    return {
+      status: 409,
+      body: { error: rejection.message, code: "logger_mismatch", field: SUBMIT_FIELD.identifier },
+    };
+  }
   return {
     status: 400,
     body:

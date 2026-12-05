@@ -22,6 +22,10 @@
  * was built for, but a collapsed row is also the right answer for eight
  * identifier kinds sitting beside the field they qualify.
  *
+ * `ChoiceRow` is that collapsed row on its own, for a choice that opens
+ * something other than `SearchableChoiceList`'s list. Two choices that sit
+ * together then look like the same kind of thing, whatever each one opens.
+ *
  * `CheckList` is the many-of-N member, backed by RAC CheckboxGroup: same rows,
  * same 44px target, a checkbox glyph instead of a checkmark. Together with
  * `rac/switch.tsx`'s `SwitchList` (booleans) these are the three settings-page
@@ -121,6 +125,64 @@ export function ChoiceList({
   );
 }
 
+/**
+ * The collapsed row of a choice: the value it holds now, a line about that
+ * value, and the chevron that says the row opens.
+ *
+ * `SearchableChoiceList` is this row over its own list. A page whose choice
+ * opens something else draws the same row: Submit track's task opens a
+ * `ChoiceList` that stays open, beside a pilot that is a
+ * `SearchableChoiceList`, and the two are one kind of thing to check.
+ *
+ * Its name is the visible label AND the value. The label alone named the
+ * row until 5 December 2026, so a screen reader heard "Timezone, collapsed"
+ * and never which zone (WCAG 4.1.2: a control states its value).
+ *
+ * A long value wraps. It was cut off with an ellipsis, which hid the end of
+ * a name at 320px and at 200% zoom, and the end of a task's name is where
+ * its class is.
+ *
+ * The row has no surface of its own: put it in a `cardSurface` box, alone
+ * or over what it opens.
+ */
+export function ChoiceRow({
+  labelledBy,
+  value,
+  detail,
+  isExpanded,
+  onPress,
+}: {
+  /** The id of the row's visible label. */
+  labelledBy: string;
+  value: React.ReactNode;
+  /** A second line under the value, in the muted colour. */
+  detail?: React.ReactNode;
+  isExpanded: boolean;
+  onPress: () => void;
+}) {
+  const valueId = useId();
+  return (
+    <AriaButton
+      onPress={onPress}
+      aria-expanded={isExpanded}
+      aria-labelledby={`${labelledBy} ${valueId}`}
+      className={rowClass}
+    >
+      <span id={valueId} className="flex min-w-0 flex-1 flex-col">
+        <span className="font-medium break-words">{value}</span>
+        {detail ? <span className="text-muted-foreground">{detail}</span> : null}
+      </span>
+      <ChevronDownIcon
+        aria-hidden
+        className={cn(
+          "size-4 shrink-0 text-muted-foreground transition-transform",
+          isExpanded && "rotate-180"
+        )}
+      />
+    </AriaButton>
+  );
+}
+
 export function SearchableChoiceList({
   label,
   description,
@@ -133,7 +195,8 @@ export function SearchableChoiceList({
   emptyLabel = "Not set",
   className,
 }: {
-  label: string;
+  /** A node, so a caller can add words that are read out and not shown. */
+  label: React.ReactNode;
   description?: React.ReactNode;
   value: string;
   onChange: (value: string) => void;
@@ -176,26 +239,15 @@ export function SearchableChoiceList({
         {label}
       </h3>
       <div className={cn(cardSurface, "overflow-hidden")}>
-        <AriaButton
+        <ChoiceRow
+          labelledBy={labelId}
+          value={selected?.label ?? emptyLabel}
+          isExpanded={open}
           onPress={() => {
             setOpen((o) => !o);
             setQuery("");
           }}
-          aria-expanded={open}
-          aria-labelledby={labelId}
-          className={rowClass}
-        >
-          <span className="min-w-0 flex-1 truncate font-medium">
-            {selected?.label ?? emptyLabel}
-          </span>
-          <ChevronDownIcon
-            aria-hidden
-            className={cn(
-              "size-4 shrink-0 text-muted-foreground transition-transform",
-              open && "rotate-180"
-            )}
-          />
-        </AriaButton>
+        />
         {open ? (
           <div className="flex flex-col gap-2 border-t border-border p-3">
             {showSearch ? (

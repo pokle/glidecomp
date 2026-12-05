@@ -1,21 +1,21 @@
 /**
- * The pieces the submit-track flow is assembled from: one step of the form,
- * the registration and task pickers, the file field, the help a refusal
- * carries, and the receipt for an accepted track.
+ * The pieces the submit-track flow is assembled from: one card of the form,
+ * the registration picker, the help a refusal carries, and the receipt for
+ * an accepted track. What comes from the chosen files (the file button, the
+ * competition, a card for each file, the logger's pilot) is in
+ * SubmitTrackFiles.tsx.
  *
  * Split out of SubmitTrackForm, which carried all of them below the component
  * that uses them and ran to 1,180 lines. The flow's decisions still live in
  * submit-track.ts, DOM-free and directly tested; this is only the rendering.
  */
-import { useId, useState } from "react";
-import { FileTrigger } from "react-aria-components";
+import { useState } from "react";
 import { Button, LinkButton } from "@/react/rac/button";
 import { Card } from "@/react/rac/card";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
 import { Input, Label } from "@/react/rac/field";
-import { useFormState, useOptionalFormState } from "@/react/rac/form";
+import { useOptionalFormState } from "@/react/rac/form";
 import { Loading } from "@/react/rac/progress";
-import { Radio, RadioGroup } from "@/react/rac/radio-group";
 import { ChoiceList, SearchableChoiceList } from "@/react/rac/choice-list";
 import { useUnits } from "../lib/units";
 import { pilotPath } from "../lib/slug";
@@ -29,88 +29,49 @@ import {
   formatTrackAltitude,
   formatTrackDistance,
   needsSignIn,
-  unnamedClasses,
   SUBMIT_FIELD,
   type IdentifierKind,
-  type OpenComp,
   type RegistrationState,
   type SubmitError,
+  type SubmitTrackResult,
 } from "./submit-track";
-import type { SubmitTrackResult } from "./SubmitTrackForm";
+import { SUBMIT_STRINGS as S } from "./submit-strings";
 
 
 /**
- * One step of the flow.
+ * The card of the form that is about all the files at once: the button that
+ * chooses them, and the competition they go to. Each file is a card of its
+ * own, with everything else (SubmitTrackFiles.tsx, FileCard).
  *
- * A step whose answer is already known shows the answer and a Change button
- * rather than vanishing — the pilot has to be able to see what they are about
- * to file the track against.
+ * The steps carried numbers until 5 December 2026. Only the file step is on
+ * the page at first, and each file is then a card of its own, so a count of
+ * steps no longer described the page (owner's decision).
  *
  * `fields` are the kit-form fields that answer it: while one of them carries
- * an error, the step's border says so too.
+ * an error, the card's border says so too.
  */
 export function StepBox({
-  n,
   title,
   children,
-  answered,
-  onChange,
   fields = [],
 }: {
-  n: number;
   title: string;
   children: React.ReactNode;
-  answered?: string | null;
-  onChange?: () => void;
   fields?: readonly string[];
 }) {
   const fieldErrors = useOptionalFormState()?.fieldErrors;
   const highlight = fields.some((f) => fieldErrors?.[f]);
-  // A step is a real card: these were bordered boxes with no background, so on
-  // the tinted ground they read as three holes rather than three steps.
-  //
   // A highlighted step keeps the card background and states itself with the
   // border. A translucent `bg-destructive/5` would have replaced `bg-card`
   // rather than sitting on it, tinting the page through instead of the panel.
   return (
     <Card className={highlight ? "border-destructive/40" : undefined}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">
-          <span className="mr-2 text-muted-foreground">{n}.</span>
-          {title}
-        </h2>
-        {answered && onChange ? (
-          <Button variant="outline" size="sm" onPress={onChange}>
-            Change
-          </Button>
-        ) : null}
-      </div>
-      {answered ? (
-        <p className="text-sm">{answered}</p>
-      ) : (
-        <div>{children}</div>
-      )}
+      <h2 className="text-sm font-semibold">{title}</h2>
+      <div>{children}</div>
     </Card>
   );
 }
 
-/**
- * The comp/task chooser.
- *
- * A RadioGroup, not a row of buttons: this is one choice out of a small set
- * that must stay VISIBLE — seeing the date beside each task is how a pilot
- * avoids filing today's flight against yesterday's task, so a Select that
- * collapses to the chosen value would take away the thing worth reading.
- * Radio semantics also get the pilot arrow-key navigation and a screen reader
- * announcing "3 of 7" for free, neither of which a button row has.
- *
- * Tasks are grouped under their competition, and the value carries both ids
- * because a task id alone does not say which comp it belongs to.
- *
- * Deliberately NOT converted to a ChoiceList in the #638 sweep: it is already
- * a list in flow with no popover to remove, and its rows are grouped under
- * per-competition headings that a flat card of rows would flatten away.
- */
 /**
  * "Which registration are you?" — asked of a signed-in pilot when the comp
  * holds registrations nobody has claimed.
@@ -124,6 +85,54 @@ export function StepBox({
  * is exactly how somebody files a track against a stranger without noticing —
  * and the list is ORDERED by name likeness, which is a hint, never a verdict.
  */
+/**
+ * True when the submitter's own registration is a QUESTION: the roster holds
+ * entries nobody has claimed, and one of them may be theirs. Every other
+ * state is something the page knows and says ({@link RegistrationNote}).
+ */
+export function registrationAsks(
+  registration: RegistrationState | null
+): registration is Extract<RegistrationState, { state: "choose" }> {
+  return registration?.state === "choose";
+}
+
+/**
+ * What the page knows of the submitter's own registration, when there is
+ * nothing to ask: the entry their track is filed under, or that submitting
+ * adds them. Said under the pilot of a file that is their own, on its card.
+ *
+ * It was a card of its own, "Who is the track for?", until 5 December 2026.
+ * A card with a question for a title and no question in it, under a file
+ * card that had already named the pilot (owner's question).
+ *
+ * Nothing while there IS a question: {@link RegistrationPicker} asks it.
+ */
+export function RegistrationNote({ registration }: { registration: RegistrationState | null }) {
+  // Null means "we do not know yet", which is NOT "you are new". Saying so
+  // is the honest render.
+  if (registration === null) {
+    return <Loading className="text-sm">Checking your registration…</Loading>;
+  }
+  if (registration.state === "linked") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Filing as <strong>{registration.comp_pilot.registered_pilot_name}</strong>{" "}
+        ({registration.comp_pilot.pilot_class}).
+      </p>
+    );
+  }
+  if (registration.state === "new") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {registration.may_register
+          ? "You're not on the roster yet. Submitting adds you."
+          : "You're not on the roster, and this competition doesn't let pilots add themselves. Ask the organiser."}
+      </p>
+    );
+  }
+  return null;
+}
+
 export function RegistrationPicker({
   registration,
   chosen,
@@ -144,30 +153,8 @@ export function RegistrationPicker({
   const [value, setValue] = useState("");
   const find = () => onIdentifier(value.trim() ? { kind, value: value.trim() } : null);
 
-  // Null means "we do not know yet", which is NOT "you are new". Saying
-  // nothing is the honest render.
-  if (registration === null) {
-    return <Loading>Checking your registration…</Loading>;
-  }
-
-  if (registration.state === "linked") {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Filing as <strong>{registration.comp_pilot.registered_pilot_name}</strong>{" "}
-        ({registration.comp_pilot.pilot_class}).
-      </p>
-    );
-  }
-
-  if (registration.state === "new") {
-    return (
-      <p className="text-sm text-muted-foreground">
-        {registration.may_register
-          ? "You're not on the roster yet. Submitting adds you."
-          : "You're not on the roster, and this competition doesn't let pilots add themselves. Ask the organiser."}
-      </p>
-    );
-  }
+  // Nothing to ask: the page says what it knows beside the pilot.
+  if (!registrationAsks(registration)) return <RegistrationNote registration={registration} />;
 
   const candidates = registration.candidates;
   return (
@@ -193,7 +180,14 @@ export function RegistrationPicker({
           ...candidates.map((cand) => ({
             value: cand.comp_pilot_id,
             label: cand.registered_pilot_name,
-            description: [cand.pilot_class, cand.notify_email_masked]
+            // The entry the file's logger last flew for is first, and says
+            // so. It is not chosen for them: a logger may propose, never
+            // dispose (docs/track-submission.md, "Which logger is this?").
+            description: [
+              cand.pilot_class,
+              cand.notify_email_masked,
+              cand.logger_match ? S.loggerMatchedEntry : null,
+            ]
               .filter(Boolean)
               .join(" · "),
           })),
@@ -263,160 +257,6 @@ export function RegistrationPicker({
   );
 }
 
-export function TaskPicker({
-  comps,
-  compId,
-  taskId,
-  onPick,
-}: {
-  comps: OpenComp[] | null;
-  compId: string;
-  taskId: string;
-  onPick: (compId: string, taskId: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-
-  if (comps === null) return <Loading>Finding competitions flying now…</Loading>;
-
-  if (comps.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        No competitions are open for submissions right now. Open your
-        competition's task page and submit from there.
-      </p>
-    );
-  }
-
-  const term = query.trim().toLowerCase();
-  const matching =
-    term.length < 2
-      ? comps.slice(0, 3)
-      : comps.filter((c) => c.name.toLowerCase().includes(term));
-
-  // The chosen comp is always on screen, even when a later search or the
-  // three-comp cap would have hidden it. A checked radio that is not rendered
-  // is a selection the pilot cannot see, check or undo — which is the failure
-  // this whole change is about.
-  const chosen = compId ? comps.find((c) => c.comp_id === compId) : undefined;
-  const filtered =
-    chosen && !matching.includes(chosen) ? [chosen, ...matching] : matching;
-
-  return (
-    <div className="flex flex-col gap-3">
-      {comps.length > 3 ? (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="comp-search">Find your competition</Label>
-          <Input
-            id="comp-search"
-            value={query}
-            placeholder="Competition name"
-            onChange={(e) => setQuery(e.target.value)}
-            // A search box, not an answer: Enter must not submit the track.
-            onKeyDown={(e) => {
-              if (e.key === "Enter") e.preventDefault();
-            }}
-          />
-        </div>
-      ) : null}
-      <RadioGroup
-        aria-label="Which task did you fly?"
-        name={SUBMIT_FIELD.task}
-        value={compId && taskId ? `${compId}:${taskId}` : null}
-        onChange={(v) => {
-          const [nextComp, nextTask] = v.split(":");
-          onPick(nextComp, nextTask);
-        }}
-        className="gap-4"
-      >
-        {filtered.map((comp) => (
-          <div key={comp.comp_id} className="flex flex-col gap-1.5">
-            <p className="text-sm font-medium">{comp.name}</p>
-            {comp.tasks.map((task) => {
-              const extra = unnamedClasses(task.name, task.pilot_classes);
-              return (
-                <Radio
-                  key={task.task_id}
-                  value={`${comp.comp_id}:${task.task_id}`}
-                  // The visible parts are laid out with a flex gap, which is
-                  // spacing and not text — without this the name is read
-                  // "Today komoopen2026-08-02". Same words, same order, so the
-                  // visible label is still contained in the accessible one.
-                  aria-label={[task.name, extra, task.task_date]
-                    .filter(Boolean)
-                    .join(", ")}
-                  className="w-full items-baseline gap-2.5 rounded-md px-1 py-1"
-                >
-                  <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span>{task.name}</span>
-                    {extra ? (
-                      <span className="text-xs text-muted-foreground">{extra}</span>
-                    ) : null}
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {task.task_date}
-                    </span>
-                  </span>
-                </Radio>
-              );
-            })}
-          </div>
-        ))}
-      </RadioGroup>
-    </div>
-  );
-}
-
-/**
- * The IGC file: a button that opens the file picker, and the file chosen.
- *
- * A kit-form field by hand, because a file picker is not one of React Aria's
- * fields: the button carries the field's `name`, so a refusal naming the file
- * lands here, and it is marked invalid, so the kit focuses it; the message
- * sits under it, wired by `aria-describedby`. Choosing a file clears it.
- */
-export function IgcFileField({
-  file,
-  onPick,
-}: {
-  file: File | null;
-  onPick: (files: FileList | null) => void;
-}) {
-  const { fieldErrors, clearFieldError } = useFormState();
-  const error = fieldErrors[SUBMIT_FIELD.file];
-  const errorId = useId();
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <FileTrigger
-          acceptedFileTypes={[".igc"]}
-          onSelect={(files) => {
-            clearFieldError(SUBMIT_FIELD.file);
-            onPick(files);
-          }}
-        >
-          <Button
-            variant="outline"
-            size="sm"
-            name={SUBMIT_FIELD.file}
-            data-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            className={error ? "border-destructive" : undefined}
-          >
-            {file ? "Change file…" : "Choose IGC file…"}
-          </Button>
-        </FileTrigger>
-        {file ? (
-          <span className="truncate text-sm text-muted-foreground">{file.name}</span>
-        ) : null}
-      </div>
-      {error ? (
-        <p id={errorId} className="text-xs font-medium text-danger">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 /**
  * What a pilot can do about a refusal no field of the form can fix: sign in,
  * wait, or write to the organiser. Shown under the refusal's message beside
@@ -473,14 +313,55 @@ export function RefusalHelp({ failure }: { failure: SubmitError }) {
  * tracks, so this is the moment — and the only cheap one — at which a pilot
  * can notice they sent yesterday's file. Hence the times and the distance
  * rather than a bare tick.
+ *
+ * Several files were several submissions, and each gets its own receipt in
+ * the order it was sent: a pilot checking four days wants each day's facts
+ * beside that day's score card, not a count.
+ *
+ * There may be none yet: a track that got no answer is kept on the device
+ * (SubmitOutbox.tsx says so above this), and its receipt arrives when it goes.
  */
-export function TrackAccepted({
-  result,
+export function TracksAccepted({
+  results,
   onAnother,
 }: {
-  result: SubmitTrackResult;
+  results: readonly SubmitTrackResult[];
   onAnother: () => void;
 }) {
+  return (
+    <div className="flex flex-col gap-4">
+      {results.length > 1 ? (
+        <h2 className="text-base font-semibold">{S.severalSubmitted(results.length)}</h2>
+      ) : null}
+      {results.map((result, i) =>
+        results.length > 1 ? (
+          <Card key={`${result.taskId}/${result.compPilotId}/${i}`}>
+            <TrackReceipt result={result} />
+          </Card>
+        ) : (
+          <TrackReceipt key="only" result={result} />
+        )
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {/* No "Go to the task" here. The report card is the answer to "what
+            did my track do", and the task page is one click on from it — a
+            second, equal-looking button next to it only asks the pilot to
+            choose between two things they cannot tell apart. */}
+        <Button variant="outline" onPress={onAnother}>
+          Submit another track
+        </Button>
+      </div>
+      {results.length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Scores are provisional — they move as other pilots submit.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** One accepted track: what it was filed as, the flight, and its score card. */
+function TrackReceipt({ result }: { result: SubmitTrackResult }) {
   const s = result.flightSummary;
   const findings = result.trackQuality.findings;
   const zone = result.timezone;
@@ -490,14 +371,21 @@ export function TrackAccepted({
     <div className="flex flex-col gap-4">
       <Alert>
         <AlertTitle>
-          {result.replaced ? "Track replaced" : "Track submitted"}
+          {result.duplicate
+            ? S.alreadySubmitted
+            : result.replaced
+              ? "Track replaced"
+              : "Track submitted"}
           {result.pilotName ? ` for ${result.pilotName}` : ""}
         </AlertTitle>
         <AlertDescription>
           <p>
             {result.taskName ? `${result.taskName}, ` : ""}
-            {result.compName ?? "your competition"}. Check this is the right
-            flight.
+            {result.compName ?? "your competition"}.{" "}
+            {/* A file already on file changed nothing, and says so in place of
+                asking the pilot to check a flight they checked the first
+                time. */}
+            {result.duplicate ? S.alreadySubmittedBody : "Check this is the right flight."}
           </p>
         </AlertDescription>
       </Alert>
@@ -543,6 +431,15 @@ export function TrackAccepted({
         </Alert>
       ) : null}
 
+      {/* The logger that wrote this file last flew for somebody else here. It
+          is on the public log too. Said to the submitter because they are the
+          one person who can tell a lent instrument from a mis-filed track. */}
+      {result.loggerLastFlewFor ? (
+        <p className="rounded-md border border-warning/50 bg-warning/10 p-3 text-sm">
+          {S.loggerLastFlewFor(result.loggerLastFlewFor)}
+        </p>
+      ) : null}
+
       {result.notified?.emailed ? (
         <p className="text-sm text-muted-foreground">
           We emailed {result.notified.masked_to} to tell them
@@ -551,9 +448,10 @@ export function TrackAccepted({
             : " a track was submitted for them."}
         </p>
       ) : null}
-      {/* "no address" only. The other reason — the address IS the submitter's
-          own — needs no line: telling somebody we did not email them about a
-          thing they just did would be noise. */}
+      {/* "no address" only. The other reasons — the address IS the submitter's
+          own, or the file was already on file and nothing changed — need no
+          line: telling somebody we did not email them about a thing they just
+          did would be noise. */}
       {result.notified &&
       !result.notified.emailed &&
       result.notified.reason === "no_registered_email" ? (
@@ -563,7 +461,7 @@ export function TrackAccepted({
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div>
         <LinkButton
           href={pilotPath(
             result.compId,
@@ -576,17 +474,7 @@ export function TrackAccepted({
         >
           View provisional score card
         </LinkButton>
-        {/* No "Go to the task" here. The report card is the answer to "what
-            did my track do", and the task page is one click on from it — a
-            second, equal-looking button next to it only asks the pilot to
-            choose between two things they cannot tell apart. */}
-        <Button variant="outline" onPress={onAnother}>
-          Submit another track
-        </Button>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Scores are provisional — they move as other pilots submit.
-      </p>
     </div>
   );
 }

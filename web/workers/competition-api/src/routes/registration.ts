@@ -33,6 +33,7 @@ import {
 import { maskEmail } from "../submission-gate";
 import { hiddenFromCaller } from "../comp-visibility";
 import { RESOLVE_PER_USER, chargeBudget } from "../rate-limit";
+import { findLoggerPilot } from "../track-logger";
 
 const MAX_IDENTIFIER_CHARS = 190;
 
@@ -41,6 +42,13 @@ interface Candidate {
   registered_pilot_name: string;
   pilot_class: string;
   notify_email_masked: string | null;
+  /**
+   * Set on the entry the pilot's file points at: the logger that recorded it
+   * last flew for this entry (track-logger.ts). It moves that entry to the top
+   * and lets the form say why. It selects nothing: a logger may propose, never
+   * dispose, exactly as a name may.
+   */
+  logger_match?: true;
 }
 
 export const registrationRoutes = new Hono<AuthedEnv>().post(
@@ -68,7 +76,7 @@ export const registrationRoutes = new Hono<AuthedEnv>().post(
       );
     }
 
-    let body: { identifier?: { kind?: string; value?: string } } = {};
+    let body: { identifier?: { kind?: string; value?: string }; logger_id?: unknown } = {};
     try {
       body = (await c.req.json()) as typeof body;
     } catch {
@@ -180,16 +188,31 @@ export const registrationRoutes = new Hono<AuthedEnv>().post(
       return c.json({ state: "new", may_register: mayRegister, candidates: [] });
     }
 
+    // Ordered most-likely-you first. Ordering ONLY — see nameAffinity: the
+    // decision to ask at all was made without looking at a single name.
+    const ordered = orderByLikelihood(unclaimed, user.name);
+
+    // The file the pilot has chosen, if the form sent its logger: the entry
+    // that logger last flew for goes above the name ordering, because a device
+    // is better evidence than a spelling. Still ordering only.
+    const byLogger =
+      typeof body.logger_id === "string"
+        ? await findLoggerPilot(db, compId, body.logger_id)
+        : null;
+    const loggerIndex = byLogger
+      ? ordered.findIndex((r) => r.comp_pilot_id === byLogger.comp_pilot_id)
+      : -1;
+    if (loggerIndex > 0) ordered.unshift(...ordered.splice(loggerIndex, 1));
+
     return c.json({
       state: "choose",
       may_register: mayRegister,
-      // Ordered most-likely-you first. Ordering ONLY — see nameAffinity: the
-      // decision to ask at all was made without looking at a single name.
-      candidates: orderByLikelihood(unclaimed, user.name).map<Candidate>((r) => ({
+      candidates: ordered.map<Candidate>((r, i) => ({
         comp_pilot_id: encodeId(alphabet, r.comp_pilot_id),
         registered_pilot_name: r.registered_pilot_name,
         pilot_class: r.pilot_class,
         notify_email_masked: maskEmail(r.registered_pilot_email),
+        ...(loggerIndex >= 0 && i === 0 ? { logger_match: true as const } : {}),
       })),
     });
   }

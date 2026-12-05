@@ -8,6 +8,7 @@ import { Hono } from "hono";
 import type { AuthedEnv } from "../env";
 import { requireAuth } from "../middleware/auth";
 import { isSuperAdmin } from "../super-admin";
+import { scanLoggerIds } from "../track-logger";
 
 type UserRow = {
   id: string;
@@ -70,4 +71,17 @@ export const adminRoutes = new Hono<AuthedEnv>()
     }));
 
     return c.json({ users });
+  })
+
+  // ── POST /api/admin/logger-ids/scan ── Run one pass of the logger-ID
+  // backfill now (track-logger.ts) rather than waiting for the hourly cron.
+  // Answers how many tracks it read and how many are left, so a caller can
+  // repeat it until `remaining` is 0. Changes no competition: the A record it
+  // reads is already in every track anyone can download, so it writes no
+  // audit entry and bumps no score.
+  .post("/api/admin/logger-ids/scan", requireAuth, async (c) => {
+    if (!isSuperAdmin(c.var.user)) {
+      return c.json({ error: "Forbidden" }, 403);
+    }
+    return c.json(await scanLoggerIds(c.env.DB, c.env.R2));
   });

@@ -20,6 +20,8 @@ import { igcRoutes } from "./routes/igc";
 import { igcAnonRoutes } from "./routes/igc-anon";
 import { openCompsRoutes } from "./routes/open-comps";
 import { registrationRoutes } from "./routes/registration";
+import { loggerRoutes } from "./routes/logger";
+import { scanLoggerIds } from "./track-logger";
 import { pilotRoutes } from "./routes/pilot";
 import { pilotProfileRoutes } from "./routes/pilot-profile";
 import { pilotStatusRoutes } from "./routes/pilot-status";
@@ -156,9 +158,11 @@ const routes = app
   .route("/", recoverableErrorRoutes)
   .route("/", searchRoutes)
   .route("/", openCompsRoutes)
-  // Also ahead of compRoutes: /api/comp/:comp_id/registration/resolve would
-  // otherwise be shadowed by comp's own :comp_id routes.
+  // Also ahead of compRoutes: /api/comp/:comp_id/registration/resolve and
+  // /api/comp/:comp_id/logger/resolve would otherwise be shadowed by comp's
+  // own :comp_id routes.
   .route("/", registrationRoutes)
+  .route("/", loggerRoutes)
   .route("/", compRoutes)
   .route("/", compExportRoutes)
   .route("/", taskRoutes)
@@ -188,6 +192,8 @@ export default {
    * older builder. The triggers cannot miss a change, but a deploy that
    * changes what a document contains leaves every existing row describing the
    * old shape, and this is what makes that heal on its own.
+   *
+   * Hourly as well: the logger-ID backfill, until it has nothing left to read.
    */
   async scheduled(controller, env: Env, _ctx) {
     let swept = 0;
@@ -205,5 +211,17 @@ export default {
     console.log(
       `[search] cron ${controller.cron}: ${swept} documents swept, ${drained} rebuilt`
     );
+
+    // The logger-ID backfill (./track-logger.ts): read the A record of every
+    // track stored before migration 0042. Once none is left this is one
+    // indexed query that finds no rows, so it stays here for good — a restore
+    // or a hand-written row heals the same way.
+    const loggers = await scanLoggerIds(env.DB, env.R2);
+    if (loggers.scanned > 0 || loggers.remaining > 0) {
+      console.log(
+        `[logger-ids] cron ${controller.cron}: read ${loggers.scanned} tracks, ` +
+          `${loggers.found} named a logger, ${loggers.remaining} still unread`
+      );
+    }
   },
 } satisfies ExportedHandler<Env>;

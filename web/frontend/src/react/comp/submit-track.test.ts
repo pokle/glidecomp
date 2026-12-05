@@ -25,7 +25,7 @@ import {
   repairStepFor,
   submissionRequest,
   submitErrorFrom,
-  taskLine,
+  linkedTaskLabel,
   unnamedClasses,
   writeLastSubmission,
   type LastSubmission,
@@ -437,75 +437,37 @@ describe("what an upload is announced as", () => {
   });
 });
 
-describe("the line a collapsed task step shows", () => {
-  const comp: OpenComp = {
-    comp_id: "c1",
-    name: "Corryong Cup",
-    category: "hg",
-    timezone: null,
-    close_date: null,
-    suggested_task_id: "t1",
-    tasks: [],
-  };
-  const task = { name: "Task 3", task_date: "2026-01-05", pilot_classes: ["open"] };
-
-  test("prefers what the pilot actually picked", () => {
-    expect(taskLine(comp, task, undefined)).toBe("Task 3 (open) — Corryong Cup");
+describe("what a task a link named is called", () => {
+  test("uses the name a caller passed in", () => {
+    expect(linkedTaskLabel({ taskName: "Task 3" })).toBe("Task 3");
   });
 
-  test("uses the names a caller passed in", () => {
-    // The dialog on a task page knows both without asking anything.
-    expect(
-      taskLine(null, null, { compName: "Corryong Cup", taskName: "Task 3" })
-    ).toBe("Task 3 — Corryong Cup");
-  });
-
-  test("uses names looked up for a task given as a bare id", () => {
+  test("uses the name looked up for a task given as a bare id", () => {
     // /submit?comp=…&task=… off a poster: two sqids and nothing readable.
-    // Saying "Selected task" there is exactly the failure this step exists to
+    // Saying "Selected task" there is exactly the failure the form exists to
     // prevent — filing against yesterday's task without being shown which.
-    expect(
-      taskLine(null, null, undefined, {
-        compName: "Corryong Cup",
-        taskName: "Task 3",
-        pilotClasses: ["sports"],
-      })
-    ).toBe("Task 3 (sports) — Corryong Cup");
+    expect(linkedTaskLabel(undefined, { taskName: "Task 3", pilotClasses: ["sports"] })).toBe(
+      "Task 3 (sports)"
+    );
   });
 
   test("still names the class when the looked-up title does not", () => {
-    expect(
-      taskLine(null, null, undefined, {
-        compName: "C",
-        taskName: "Boosfy",
-        pilotClasses: ["open"],
-      })
-    ).toBe("Boosfy (open) — C");
+    expect(linkedTaskLabel(undefined, { taskName: "Boosfy", pilotClasses: ["open"] })).toBe(
+      "Boosfy (open)"
+    );
   });
 
   test("does not repeat a class the title already carries", () => {
     expect(
-      taskLine(null, null, undefined, {
-        compName: "C",
-        taskName: "Task 1 (Open)",
-        pilotClasses: ["open"],
-      })
-    ).toBe("Task 1 (Open) — C");
+      linkedTaskLabel(undefined, { taskName: "Task 1 (Open)", pilotClasses: ["open"] })
+    ).toBe("Task 1 (Open)");
   });
 
-  test("falls back only when nothing at all resolved", () => {
-    // Still reachable — a lookup can fail — but it must be the last resort,
-    // not the ordinary answer for every linked URL.
-    expect(taskLine(null, null, undefined, null)).toBe("Selected task");
-    expect(taskLine(null, null, {}, { compName: null, taskName: null })).toBe(
-      "Selected task"
-    );
-  });
-
-  test("shows whichever half it has", () => {
-    expect(
-      taskLine(null, null, undefined, { compName: "Corryong Cup", taskName: null })
-    ).toBe("Corryong Cup");
+  test("has no name until one is known", () => {
+    // Still reachable — a lookup can fail — and the form then says
+    // "Selected task". It must be the last resort, not the ordinary answer.
+    expect(linkedTaskLabel(undefined, null)).toBeNull();
+    expect(linkedTaskLabel({}, { taskName: null })).toBeNull();
   });
 });
 

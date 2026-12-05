@@ -13,6 +13,7 @@ import type { BarPrimary } from "@/react/rac/page-bar";
 import {
   formatAltitude,
   formatDistance,
+  type FlightSummaryWire,
   type UnitPreferences,
 } from "@glidecomp/engine";
 
@@ -174,40 +175,23 @@ export function describeUploadOutcome(
   return { tone: "success", message: `${what} for ${pilotName}` };
 }
 
-/** The naming half of a caller's prefill — all `taskLine` needs. */
-export interface TaskLinePrefill {
-  compName?: string;
-  taskName?: string;
-}
-
 /**
- * The one line a collapsed task step gets.
+ * What a task a LINK named is called, when it is not in the list of open
+ * competitions: a poster outlives that list. The caller's own name for it,
+ * else the name looked up for a task that arrived as a bare id, with the
+ * class the name leaves out — the last chance to notice the wrong field.
  *
- * Three sources, in order of how directly they were given: the open-comps
- * entry the pilot picked, the names the caller passed in, then the names
- * looked up for a task that arrived as a bare id. The last is what stops
- * `/submit?comp=…&task=…` reading "Selected task" — a URL off a poster names
- * a task the pilot has to be able to check.
+ * Null until a name is known. The form then says "Selected task", and only
+ * then: a URL off a poster names a task the pilot has to be able to check.
  */
-export function taskLine(
-  comp: OpenComp | null,
-  task: { name: string; task_date: string; pilot_classes?: string[] } | null,
-  prefill: TaskLinePrefill | undefined,
-  linked?: {
-    compName: string | null;
-    taskName: string | null;
-    pilotClasses?: string[];
-  } | null
-): string {
-  const compName = comp?.name ?? prefill?.compName ?? linked?.compName ?? null;
-  const taskName = task?.name ?? prefill?.taskName ?? linked?.taskName ?? null;
-  // The collapsed step has to name the class for the same reason the picker
-  // does — it is the last chance to notice the wrong field.
-  const classes = task?.pilot_classes ?? linked?.pilotClasses;
-  const extra = taskName ? unnamedClasses(taskName, classes) : null;
-  const named = extra ? `${taskName} (${extra})` : taskName;
-  if (compName && named) return `${named} — ${compName}`;
-  return named ?? compName ?? "Selected task";
+export function linkedTaskLabel(
+  prefill: { taskName?: string } | undefined,
+  linked?: { taskName: string | null; pilotClasses?: string[] } | null
+): string | null {
+  const name = prefill?.taskName ?? linked?.taskName ?? null;
+  if (!name) return null;
+  const extra = unnamedClasses(name, linked?.pilotClasses);
+  return extra ? `${name} (${extra})` : name;
 }
 
 
@@ -351,6 +335,9 @@ export type SubmitErrorCode =
   | "no_pilot_match"
   | "ambiguous_pilot_match"
   | "invalid_file"
+  /** The logger that proposed the pilot no longer points at them, or the file
+   *  is not that logger's. The repair is to say who the track is for. */
+  | "logger_mismatch"
   | "task_pilot_limit"
   | "rate_limited"
   /** The organiser closed this one task (migration 0028). */
@@ -376,6 +363,9 @@ export interface RegistrationCandidate {
   pilot_class: string;
   /** "j***@example.com" — often how somebody recognises their own old address. */
   notify_email_masked: string | null;
+  /** The entry the chosen file's logger last flew for. It is listed first and
+   *  says so; it is never selected for the pilot. */
+  logger_match?: true;
 }
 
 /**
@@ -416,6 +406,9 @@ export const NEW_PILOT_SENTINEL = "new-pilot";
  *   itself, and refuses to guess (409 identity_ambiguous) when it cannot.
  * - `on-behalf` — signed in, for a pilot named from the roster.
  * - `anonymous` — no session; the identifier is matched against the roster.
+ * - `anonymous-logger` — no session; the file's own logger named the pilot,
+ *   and the submitter confirmed the name they were shown. Both are sent: the
+ *   server files nothing unless the logger still points at that pilot.
  */
 export type SubmitAs =
   | { kind: "self"; registration?: string | null }
@@ -424,7 +417,8 @@ export type SubmitAs =
       kind: "anonymous";
       identifierKind: IdentifierKind;
       identifierValue: string;
-    };
+    }
+  | { kind: "anonymous-logger"; loggerId: string; compPilotId: string };
 
 /**
  * The route and headers a submission goes to, decided in one place. The body is always the gzipped IGC.
@@ -454,6 +448,15 @@ export function submissionRequest(
           "x-pilot-ident": encodeURIComponent(as.identifierValue.trim()),
         },
       };
+    case "anonymous-logger":
+      return {
+        path: `${base}/open-submit`,
+        headers: {
+          "x-pilot-ident-kind": "logger_id",
+          "x-pilot-ident": encodeURIComponent(as.loggerId),
+          "x-comp-pilot": as.compPilotId,
+        },
+      };
   }
 }
 
@@ -462,9 +465,66 @@ export interface SubmitAcceptedWire {
   comp_pilot_id: string;
   pilot_name?: string | null;
   replaced?: boolean;
+  /** These exact bytes were already this pilot's track: nothing changed. */
+  duplicate?: boolean;
   flight_summary?: FlightSummaryWire | null;
   track_quality?: TrackQualityWire | null;
   notified?: { emailed: boolean; reason?: string; masked_to?: string };
+  /** The file's logger last flew for another pilot of this competition. */
+  logger_last_flew_for?: { comp_pilot_id: string; name: string };
+}
+
+/** One accepted track, as the receipt shows it. */
+export interface SubmitTrackResult {
+  compId: string;
+  taskId: string;
+  compPilotId: string;
+  compName: string | null;
+  taskName: string | null;
+  pilotName: string | null;
+  replaced: boolean;
+  /** These exact bytes were already this pilot's track: nothing changed. */
+  duplicate: boolean;
+  /** The file's logger last flew for this other pilot of the competition. */
+  loggerLastFlewFor: string | null;
+  flightSummary: FlightSummaryWire | null;
+  trackQuality: TrackQualityWire;
+  notified?: { emailed: boolean; reason?: string; masked_to?: string };
+  timezone: string | null;
+}
+
+/**
+ * The receipt for an accepted upload: the server's answer, with the names the
+ * form knew when the track was sent. One reading for a track sent now and for
+ * one kept and sent later (src/outbox.ts), so the two receipts cannot differ.
+ */
+export function resultFromAccepted(
+  data: SubmitAcceptedWire,
+  about: {
+    compId: string;
+    taskId: string;
+    compName: string | null;
+    taskName: string | null;
+    timezone: string | null;
+    /** The submitter's own name, for an answer that names no pilot. */
+    submitterName?: string | null;
+  }
+): SubmitTrackResult {
+  return {
+    compId: about.compId,
+    taskId: about.taskId,
+    compPilotId: data.comp_pilot_id,
+    compName: about.compName,
+    taskName: about.taskName,
+    pilotName: data.pilot_name ?? about.submitterName ?? null,
+    replaced: !!data.replaced,
+    duplicate: !!data.duplicate,
+    loggerLastFlewFor: data.logger_last_flew_for?.name ?? null,
+    flightSummary: data.flight_summary ?? null,
+    trackQuality: data.track_quality ?? { hard_failed: false, findings: [] },
+    notified: data.notified,
+    timezone: about.timezone,
+  };
 }
 
 /** The sentence for a refusal whose body said nothing a person could read. */
@@ -583,6 +643,7 @@ export function repairStepFor(code: SubmitErrorCode | undefined): SubmitStep | n
   switch (code) {
     case "bad_identifier":
     case "no_pilot_match":
+    case "logger_mismatch":
     case "identity_ambiguous":
     case "claim_rejected":
       return "identity";
@@ -650,24 +711,9 @@ export function needsSignIn(code: SubmitErrorCode | undefined): boolean {
 // Formatting the summary the upload comes back with
 // ---------------------------------------------------------------------------
 
-export interface FlightSummaryWire {
-  flight_date: string | null;
-  takeoff_at: string | null;
-  landing_at: string | null;
-  duration_seconds: number | null;
-  first_fix_at: string | null;
-  last_fix_at: string | null;
-  track_length_m: number | null;
-  track_length_airborne_only: boolean;
-  max_altitude_m: number | null;
-  max_altitude_above_takeoff_m: number | null;
-  fix_count: number;
-  median_fix_interval_seconds: number | null;
-  header_pilot_name: string | null;
-  header_glider_type: string | null;
-  header_glider_id: string | null;
-  header_competition_id: string | null;
-}
+// One definition, in the engine, shared with the server that sends it and the
+// preview that works it out before anything is sent (flight-summary-wire.ts).
+export type { FlightSummaryWire };
 
 /**
  * How long a rate-limited pilot has to wait, as the tail of "Try again …".

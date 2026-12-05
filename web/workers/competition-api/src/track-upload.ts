@@ -26,8 +26,15 @@
  * ID"), and that is the part worth reading at the call site.
  */
 
-import { parseIGC, parseXCTask, assessTrackQuality, summariseFlight, unreadableTrackReport } from "@glidecomp/engine";
-import type { IGCFile, TrackQualityReport, FlightSummary } from "@glidecomp/engine";
+import {
+  parseIGC,
+  parseXCTask,
+  assessTrackQuality,
+  summariseFlight,
+  toFlightSummaryWire,
+  unreadableTrackReport,
+} from "@glidecomp/engine";
+import type { FlightSummaryWire, IGCFile, TrackQualityReport } from "@glidecomp/engine";
 import { audit, type AuditEntry } from "./audit";
 import { bumpAndRevalidateScores, type ScoreStoreContext } from "./score-store";
 import { encodeId } from "./sqids";
@@ -36,6 +43,7 @@ import { applyStatusOnTrackUpload } from "./routes/pilot-status";
 import { validateAndDecompressIgc, IgcValidationException } from "./igc-validation";
 import { noticeOnUpload, type NoticeSubmitter } from "./track-notice-email";
 import { organisersOf } from "./submission-gate";
+import { findLoggerPilot, loggerIdForStorage, NO_LOGGER_ID } from "./track-logger";
 
 /** Above this a task stops being a competition and starts being a denial of service. */
 export const MAX_PILOTS_PER_TASK = 250;
@@ -52,63 +60,10 @@ export interface TrackQualityUploadResult {
   findings: { id: string; severity: string; title: string; detail: string }[];
 }
 
-/**
- * What the file says about the flight, on the wire.
- *
- * Returned by every upload route so the pilot can check they sent the right
- * file — the scores are a background revalidation away, and this is the only
- * moment at which yesterday's tracklog is still cheap to catch.
- *
- * Instants are ISO-8601 strings to match `uploaded_at`; the engine works in
- * epoch milliseconds and the conversion happens here.
- */
-export interface FlightSummaryWire {
-  flight_date: string | null;
-  takeoff_at: string | null;
-  landing_at: string | null;
-  duration_seconds: number | null;
-  first_fix_at: string | null;
-  last_fix_at: string | null;
-  track_length_m: number | null;
-  track_length_airborne_only: boolean;
-  max_altitude_m: number | null;
-  max_altitude_above_takeoff_m: number | null;
-  fix_count: number;
-  median_fix_interval_seconds: number | null;
-  header_pilot_name: string | null;
-  header_glider_type: string | null;
-  header_glider_id: string | null;
-  header_competition_id: string | null;
-}
-
-const toIso = (ms: number | null): string | null =>
-  ms === null ? null : new Date(ms).toISOString();
-
-export function toFlightSummaryWire(summary: FlightSummary): FlightSummaryWire {
-  return {
-    flight_date: summary.flightDate,
-    takeoff_at: toIso(summary.takeoffMs),
-    landing_at: toIso(summary.landingMs),
-    duration_seconds: summary.durationSeconds,
-    first_fix_at: toIso(summary.firstFixMs),
-    last_fix_at: toIso(summary.lastFixMs),
-    track_length_m:
-      summary.trackLengthMeters === null ? null : Math.round(summary.trackLengthMeters),
-    track_length_airborne_only: summary.trackLengthIsAirborneOnly,
-    max_altitude_m:
-      summary.maxAltitudeMeters === null ? null : Math.round(summary.maxAltitudeMeters),
-    max_altitude_above_takeoff_m:
-      summary.maxAltitudeAboveTakeoffMeters === null
-        ? null
-        : Math.round(summary.maxAltitudeAboveTakeoffMeters),
-    fix_count: summary.fixCount,
-    median_fix_interval_seconds: summary.medianFixIntervalSeconds,
-    header_pilot_name: summary.headerPilotName,
-    header_glider_type: summary.headerGliderType,
-    header_glider_id: summary.headerGliderId,
-    header_competition_id: summary.headerCompetitionId,
-  };
-}
+// The flight summary's wire form lives in the engine, shared with the submit
+// form's own preview (engine/src/flight-summary-wire.ts). Re-exported for the
+// routes and tests that have always found it here.
+export { toFlightSummaryWire, type FlightSummaryWire };
 
 /**
  * Parse an uploaded tracklog ONCE.
@@ -302,10 +257,15 @@ export async function storeUploadedTrack(
      * skip re-uploading this exact content. Written on insert AND on
      * replacement, so a row can never keep a stale hash for new content. */
     igcSha256: string | null;
+    /** What the file's A record says of its logger, '' when it names no
+     * device (migration 0042; track-logger.ts). Written on insert AND on
+     * replacement, like the hash: a row must never keep one file's logger
+     * for another file's content. */
+    loggerId: string;
     uploader: TrackUploader;
   }
 ): Promise<StoredTrack> {
-  const { compId, taskId, compPilotId, body, igcPilotName, igcSha256, uploader } = opts;
+  const { compId, taskId, compPilotId, body, igcPilotName, igcSha256, loggerId, uploader } = opts;
 
   const existingTrack = await db
     .prepare(
@@ -346,7 +306,7 @@ export async function storeUploadedTrack(
       .prepare(
         `UPDATE task_track
          SET igc_filename = ?, uploaded_at = ?, file_size = ?, igc_pilot_name = ?,
-             igc_sha256 = ?, uploaded_by_user_id = ?, uploaded_by_name = ?, active = 1
+             igc_sha256 = ?, logger_id = ?, uploaded_by_user_id = ?, uploaded_by_name = ?, active = 1
          WHERE task_track_id = ?`
       )
       .bind(
@@ -355,6 +315,7 @@ export async function storeUploadedTrack(
         body.byteLength,
         igcPilotName,
         igcSha256,
+        loggerId,
         uploader.userId,
         uploader.name,
         existingTrack.task_track_id
@@ -373,8 +334,8 @@ export async function storeUploadedTrack(
 
   const inserted = await db
     .prepare(
-      `INSERT INTO task_track (task_id, comp_pilot_id, igc_filename, uploaded_at, file_size, igc_pilot_name, igc_sha256, uploaded_by_user_id, uploaded_by_name)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO task_track (task_id, comp_pilot_id, igc_filename, uploaded_at, file_size, igc_pilot_name, igc_sha256, logger_id, uploaded_by_user_id, uploaded_by_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       taskId,
@@ -384,6 +345,7 @@ export async function storeUploadedTrack(
       body.byteLength,
       igcPilotName,
       igcSha256,
+      loggerId,
       uploader.userId,
       uploader.name
     )
@@ -457,6 +419,13 @@ export interface TrackSubmission {
   claimedRegistration?: boolean;
   /** Suppresses the notice when the address is provably the submitter's own. */
   submitterEmail?: string | null;
+  /**
+   * Set by a route that let the caller in BECAUSE of a logger (the anonymous
+   * route's `logger_id` kind): the file has to be from that logger, or the
+   * claim that admitted the request was about some other file. Checked once
+   * the body is decompressed, which is the first moment anyone can.
+   */
+  expectedLoggerId?: string;
 }
 
 /** What the routes echo back to the client, plus each route's own extras. */
@@ -467,26 +436,91 @@ export interface TrackSubmissionResult {
   uploaded_at: string;
   file_size: number;
   replaced: boolean;
+  /**
+   * True when these exact bytes were already this pilot's track for this task,
+   * so nothing was stored, logged or emailed again. See `alreadySubmitted()`.
+   */
+  duplicate?: boolean;
   track_quality: TrackQualityUploadResult;
   flight_summary: FlightSummaryWire | null;
   notified: Awaited<ReturnType<typeof noticeOnUpload>>;
   pilot_name: string;
+  /**
+   * Set when the file's logger last flew for ANOTHER pilot of this
+   * competition. A fact for the submitter to check and the organiser to see,
+   * never a refusal: trackers are lent (track-logger.ts).
+   */
+  logger_last_flew_for?: { comp_pilot_id: string; name: string };
 }
 
 /** A refusal the pipeline itself produces, phrased by `uploadRejection()` in
  * submission-gate.ts for all three routes alike. */
 export type TrackSubmissionRejection =
   | { kind: "invalid_file"; message: string; reason: string }
-  | { kind: "task_pilot_limit"; message: string };
+  | { kind: "task_pilot_limit"; message: string }
+  | { kind: "logger_mismatch"; message: string };
+
+/**
+ * This pilot's track for this task, if it is already exactly these bytes.
+ *
+ * A pilot on a hill with one bar of signal presses Submit, sees nothing come
+ * back, and presses it again; the outbox on their phone re-sends what it could
+ * not confirm. Both are the SAME submission, and treating the second as a
+ * replacement meant a second audit line, a second email to the pilot, a score
+ * recompute, and one more of an anonymous pilot's six a day spent on nothing.
+ * So a re-send is answered as the success it already was and changes nothing.
+ *
+ * Only an ACTIVE row counts. A track the scorekeeper deactivated and somebody
+ * then uploads again is a real act — it puts the track back — and takes the
+ * full path. A row from before migration 0032 has no hash and never matches.
+ */
+async function alreadySubmitted(
+  db: D1Database,
+  taskId: number,
+  compPilotId: number,
+  igcSha256: string
+): Promise<{
+  task_track_id: number;
+  igc_filename: string;
+  uploaded_at: string;
+  file_size: number;
+  logger_id: string | null;
+} | null> {
+  return db
+    .prepare(
+      `SELECT task_track_id, igc_filename, uploaded_at, file_size, logger_id
+       FROM task_track
+       WHERE task_id = ? AND comp_pilot_id = ? AND active = 1 AND igc_sha256 = ?`
+    )
+    .bind(taskId, compPilotId, igcSha256)
+    .first();
+}
+
+/**
+ * The audit sentence for a track whose logger last flew for somebody else.
+ *
+ * Not an accusation and not a finding: trackers are lent, and a pilot who
+ * borrowed one has done nothing to explain. It is in the public record because
+ * it is also what a track filed under the wrong pilot looks like, and the
+ * organiser reading the log is the one person placed to tell which.
+ */
+export function loggerAuditLine(pilotName: string, lastFlewFor: string): string {
+  return (
+    `The track uploaded for ${pilotName} was recorded by the logger that last ` +
+    `flew for ${lastFlewFor} in this competition.`
+  );
+}
 
 /**
  * Validate, store, score, log and announce one track submission.
  *
- * The eleven steps, in the order they have to happen: decompress (SEC-11 caps
+ * The steps, in the order they have to happen: decompress (SEC-11 caps
  * both compressed and decompressed size and rejects non-gzip blobs before
- * touching R2) → parse ONCE → assess data quality → store → mark scores stale
- * → audit the upload → audit any quality finding → set the pilot's status →
- * email the registered pilot → answer.
+ * touching R2) → parse ONCE → assess data quality → stop here if these exact
+ * bytes are already this pilot's track (`alreadySubmitted()`) → store → mark
+ * scores stale → audit the upload → audit any quality finding, and a logger
+ * that last flew for somebody else → set the pilot's status → email the
+ * registered pilot → answer.
  *
  * Returns either the wire result or a rejection, which every route answers
  * through `uploadRejection()` (submission-gate.ts) — so a signed-in pilot who
@@ -517,12 +551,68 @@ export async function ingestTrackSubmission(
     throw err;
   }
 
+  const loggerId = loggerIdForStorage(igcText);
+  if (sub.expectedLoggerId !== undefined && loggerId !== sub.expectedLoggerId) {
+    return {
+      ok: false,
+      rejection: {
+        kind: "logger_mismatch",
+        message:
+          "This file is not from the logger we recognised. Tell us who the track is for instead.",
+      },
+    };
+  }
+
   // ONE parse, shared by the header name, the quality assessment and the
   // flight summary.
   const igc = parseUploadedIgc(igcText);
 
   // Data quality (FAI S7A §4.4.2). Never blocks the upload.
   const quality = await assessUploadedTrack(db, taskId, igc);
+
+  const igcSha256 = await igcSha256Hex(igcText);
+
+  // The same bytes again: the submission that already happened. Answer it as
+  // such and stop — no store, no bump, no audit, no status, no email.
+  const same = await alreadySubmitted(db, taskId, compPilotId, igcSha256);
+  if (same) {
+    // The one thing a re-send may still settle: a row the logger backfill has
+    // not reached yet. The bytes are in hand, so read them here.
+    if (same.logger_id === null) {
+      await db
+        .prepare(
+          "UPDATE task_track SET logger_id = ? WHERE task_track_id = ? AND logger_id IS NULL"
+        )
+        .bind(loggerId, same.task_track_id)
+        .run();
+    }
+    return {
+      ok: true,
+      status: 200,
+      result: {
+        task_track_id: encodeId(alphabet, same.task_track_id),
+        comp_pilot_id: encodeId(alphabet, compPilotId),
+        igc_filename: same.igc_filename,
+        uploaded_at: same.uploaded_at,
+        file_size: same.file_size,
+        replaced: false,
+        duplicate: true,
+        track_quality: toUploadResult(quality),
+        flight_summary: flightSummaryOf(igc),
+        notified: { emailed: false, reason: "already_submitted" },
+        pilot_name: filedForName,
+      },
+    };
+  }
+
+  // Who this logger last flew for here, asked BEFORE the store: afterwards the
+  // newest track is this one, and the answer is always "this pilot".
+  const loggerBefore =
+    loggerId === NO_LOGGER_ID ? null : await findLoggerPilot(db, compId, loggerId);
+  const loggerLastFlewFor =
+    loggerBefore && loggerBefore.via === "comp" && loggerBefore.comp_pilot_id !== compPilotId
+      ? loggerBefore
+      : null;
 
   let stored: StoredTrack;
   try {
@@ -532,7 +622,8 @@ export async function ingestTrackSubmission(
       compPilotId,
       body: sub.body,
       igcPilotName: igcPilotNameOf(igc),
-      igcSha256: await igcSha256Hex(igcText),
+      igcSha256,
+      loggerId,
       uploader: sub.uploader,
     });
   } catch (err) {
@@ -564,6 +655,10 @@ export async function ingestTrackSubmission(
 
   const qualityLine = quality && qualityAuditLine(filedForName, quality);
   if (qualityLine) await auditTrack(qualityLine);
+
+  if (loggerLastFlewFor) {
+    await auditTrack(loggerAuditLine(filedForName, loggerLastFlewFor.registered_pilot_name));
+  }
 
   // A hard-failed file is not evidence that this pilot flew this task, so it
   // must not stamp them "Landed" — and, critically, must not supersede an
@@ -617,6 +712,14 @@ export async function ingestTrackSubmission(
       flight_summary: flightSummaryOf(igc),
       notified,
       pilot_name: filedForName,
+      ...(loggerLastFlewFor
+        ? {
+            logger_last_flew_for: {
+              comp_pilot_id: encodeId(alphabet, loggerLastFlewFor.comp_pilot_id),
+              name: loggerLastFlewFor.registered_pilot_name,
+            },
+          }
+        : {}),
     },
   };
 }

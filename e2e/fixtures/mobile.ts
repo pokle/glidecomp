@@ -34,6 +34,12 @@ export const MOBILE_SPEC_FILES = [
   // Submitting a track — the flow whose whole premise is a pilot who has just
   // landed, standing on a hill, holding a phone.
   "track-submission.spec.ts",
+  // The same form, asked in its own order: the file first, which then chooses
+  // the task and names the pilot. A phone is where a pilot picks that file.
+  "submit-file-first.spec.ts",
+  // And when Submit gets no answer: the track is kept on the phone and sent
+  // when the signal is back. One bar of signal is a phone's problem.
+  "submit-outbox.spec.ts",
   // Sharing a track to the installed app (#800): Android's share sheet is a
   // phone's way in to the same form.
   "share-target.spec.ts",
