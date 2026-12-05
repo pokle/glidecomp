@@ -243,6 +243,32 @@ test("scores page: the views and the class are lists, and the URL keeps them", a
   await expect(panel.getByRole("list", { name: `Scores — ${targetClass}` })).toBeVisible({
     timeout: 15_000,
   });
+
+  // ── Overall is still reachable with a task in the URL. A bare `?task=`
+  // reads as "by task", so clearing `view` there selected By task again and
+  // the Overall tab did nothing.
+  const overallTab = tablist.getByRole("tab", { name: "Overall" });
+  await overallTab.click();
+  await expect(overallTab).toHaveAttribute("aria-selected", "true");
+  // The class the top 3 left in the URL is not one of the standings', so
+  // these are the default class's again.
+  await expect(page.getByRole("list", { name: `Scores — ${classA}` })).toBeVisible();
+
+  // The same from the task pages' "Scores" link, which carries no `view`.
+  await page.goto(`/comp/${compId}/scores?task=${scorable[targetIndex].task_id}`);
+  await expect(tablist.getByRole("tab", { name: "By task" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+    { timeout: 15_000 }
+  );
+  await overallTab.click();
+  await expect(overallTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("list", { name: `Scores — ${classA}` })).toBeVisible();
+  // And back: the task the link named is still the one By task shows.
+  await tablist.getByRole("tab", { name: "By task" }).click();
+  await expect(panel.getByRole("list", { name: `Scores — ${targetClass}` })).toBeVisible({
+    timeout: 15_000,
+  });
 });
 
 test("scores page: a pilot's row opens their tasks, a task opens its report card, and the bar's Back returns", async ({
