@@ -560,9 +560,8 @@ function SeparationTable({
             >
               {m.compRho ? (
                 <>
-                  overall: {verdictWords(m.compRho.verdict)} · {m.compRho.n} of {fieldSize}{" "}
-                  pilots
-                  <span className="sr-only">, strength {formatShownRho(m.compRho.rho)}</span>
+                  {verdictWords(m.compRho.verdict)} · {m.compRho.n} of {fieldSize}
+                  <span className="sr-only"> pilots, strength {formatShownRho(m.compRho.rho)}</span>
                 </>
               ) : (
                 <Dash />
