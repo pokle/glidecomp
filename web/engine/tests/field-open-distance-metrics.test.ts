@@ -828,7 +828,9 @@ describe('open-distance wording', () => {
         'point, in which the pilot neither climbed in a thermal nor glided with real net speed. A ' +
         'lower value means less time lost between climbs.',
     );
-    expect(m.fieldSummary?.[0]).toMatch(/^Phase shares of the measured flight, field p25\/median\/p75: /);
+    expect(m.fieldSummary?.[0]).toMatch(
+      /^Phase shares of the measured flight across the field, median \(middle half\): climb \d+% \(\d+–\d+%\) · glide \d+% \(\d+–\d+%\) · search \d+% \(\d+–\d+%\)$/,
+    );
   });
 
   it('names the wind table an open-distance report has, and not the one by leg', () => {

@@ -245,8 +245,8 @@ describe('decision.km_between_climbs', () => {
   it('notes the shared-thermal climb percentile (faster climber ranks above slower)', () => {
     // The two pilots' thermals overlap in space and time → one shared thermal.
     expect(field.sharedThermals.some((s) => s.pilotCount >= 2)).toBe(true);
-    expect(noteFor(field, 'decision.km_between_climbs', 'fast')).toContain('pctile 100%');
-    expect(noteFor(field, 'decision.km_between_climbs', 'slow')).toContain('pctile 0%');
+    expect(noteFor(field, 'decision.km_between_climbs', 'fast')).toContain('percentile 100%');
+    expect(noteFor(field, 'decision.km_between_climbs', 'slow')).toContain('percentile 0%');
   });
 
   it('is null below 20 km flown and for never-started pilots', () => {
@@ -327,8 +327,9 @@ describe('decision.search_fraction', () => {
     expect(valueFor(field, 'decision.search_fraction', 'ns')).toBeNull();
     const out = byId('decision.search_fraction').compute(field);
     expect(out.fieldSummary).toBeDefined();
-    expect(out.fieldSummary!.join('\n')).toContain('climb');
-    expect(out.fieldSummary!.join('\n')).toContain('search');
+    expect(out.fieldSummary![0]).toMatch(
+      /^Speed-section phase shares across the field, median \(middle half\): climb \d+% \(\d+–\d+%\) · glide \d+% \(\d+–\d+%\) · search \d+% \(\d+–\d+%\)$/,
+    );
   });
 });
 
