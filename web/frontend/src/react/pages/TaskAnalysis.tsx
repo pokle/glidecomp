@@ -31,9 +31,12 @@
  * split, and the count of pilots the scores hold that this could not measure —
  * belongs to no section and stays in AnalysisBasis above the boxes.
  *
- * Presentation order still leads with the behaviours that separated the field:
- * which metrics have explanatory power is the finding, and the per-pilot
- * numbers are the evidence for it.
+ * The boxes sit in three named groups, in a fixed order
+ * (TASK_ANALYSIS_GROUPS in analysis/sections.ts): the behaviours first,
+ * because which of them went with better ranks is the finding and each
+ * pilot's readings are the evidence for it; then the day that shaped them;
+ * then the pilots compared with each other. The method note is last, under
+ * no heading.
  *
  * SSR'd via loadTaskAnalysis + functions/comp/[[path]].ts: the server
  * seeds the most-recently-cached report from `useInitialData()`, or a pending
@@ -43,7 +46,7 @@
 import { STRATEGY_VERDICTS, winningLabel } from "../analysis/types";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRightIcon, type LucideIcon } from "lucide-react";
-import { Card } from "@/react/rac/card";
+import { Card, CardTitle } from "@/react/rac/card";
 import { Badge } from "@/react/rac/badge";
 import { compUrlId, taskAnalysisPath, taskAnalysisSectionPath, taskSimilarityPath } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
@@ -56,7 +59,9 @@ import {
 } from "../analysis/TaskAnalysisFrame";
 import { useTaskAnalysis } from "../analysis/use-task-report";
 import {
-  TASK_ANALYSIS_SECTIONS,
+  TASK_ANALYSIS_GROUPS,
+  findTaskAnalysisSection,
+  type TaskAnalysisPageKey,
   type TaskAnalysisSectionSlug,
 } from "../analysis/sections";
 import { rankMetrics } from "../analysis/SeparationRanking";
@@ -142,7 +147,7 @@ export function TaskAnalysis() {
           ) : null,
           thermals: <Facts>{thermalsFact(report.basis, units)}</Facts>,
           // Not the pilot count too: it is already on the strategies box, and
-          // the same number twice in a list of seven is noise.
+          // the same number twice in a list of eight is noise.
           metrics: <Facts>{report.metrics.length} behaviours</Facts>,
           furthest: furthest ? (
             <Facts>
@@ -160,32 +165,33 @@ export function TaskAnalysis() {
 
         // The similarity sheet is not a section of the report — its own route,
         // its own controls, a tool rather than a reading — but it belongs in
-        // the same list, because that is where a reader looks for it: one flat
+        // the same list, because that is where a reader looks for it: one
         // set of places to go, rather than a door hidden inside another page.
-        // It sits beside the flying style it extends, and ahead of the method
-        // note, which stays last because it is consulted once. Positioned
-        // against `method` rather than by index so it stays there whatever
-        // else the day left out.
-        const boxes: {
-          key: string;
-          href: string;
-          label: string;
-          icon: LucideIcon;
-          facts?: React.ReactNode;
-        }[] = TASK_ANALYSIS_SECTIONS.filter((s) => !empty(s.slug)).map((section) => ({
-          key: section.slug,
-          href: hrefFor(section.slug),
-          label: section.label,
-          icon: TASK_ANALYSIS_ICONS[section.slug],
-          facts: facts[section.slug],
-        }));
-        const method = boxes.findIndex((b) => b.key === "method");
-        boxes.splice(method === -1 ? boxes.length : method, 0, {
-          key: "similar",
-          href: taskSimilarityPath(compId, comp?.name, taskId, task?.name) + query,
-          label: SIMILAR_PILOTS_LABEL,
-          icon: TASK_ANALYSIS_ICONS.similar,
-        });
+        // The groups place it beside the flying style it extends.
+        const boxFor = (key: TaskAnalysisPageKey): Box | null => {
+          if (key === "similar") {
+            return {
+              key,
+              href: taskSimilarityPath(compId, comp?.name, taskId, task?.name) + query,
+              label: SIMILAR_PILOTS_LABEL,
+              icon: TASK_ANALYSIS_ICONS.similar,
+            };
+          }
+          const section = findTaskAnalysisSection(key);
+          if (!section || empty(key)) return null;
+          return {
+            key,
+            href: hrefFor(key),
+            label: section.label,
+            icon: TASK_ANALYSIS_ICONS[key],
+            facts: facts[key],
+          };
+        };
+        // A group the day left nothing in gets no heading either.
+        const groups = TASK_ANALYSIS_GROUPS.map((group) => ({
+          label: group.label,
+          boxes: group.pages.flatMap((key) => boxFor(key) ?? []),
+        })).filter((group) => group.boxes.length > 0);
 
         return (
           <>
@@ -200,26 +206,54 @@ export function TaskAnalysis() {
               units={units}
             />
 
-            {/* One stack, spaced like the comp list's cards (space-y-2.5):
-                these are rows of one list, not sections of a page, so they
-                sit closer than the frame's space-y-6 between the basis and
-                the list. */}
-            <div className="space-y-2.5">
-              {boxes.map((box) => (
-                <SectionBox
-                  key={box.key}
-                  href={box.href}
-                  label={box.label}
-                  icon={box.icon}
-                  facts={box.facts}
-                />
-              ))}
-            </div>
+            {/* The boxes in their groups. A group is a region named by its
+                heading, which is the heading the kit's grouped lists wear
+                (NavList's CardTitle), and a box's name is one level under
+                it. The method note is in no group, so its name stays a peer
+                of the group headings and does not read as one of the pilots
+                compared. Inside a group the boxes are spaced like the comp
+                list's cards (space-y-2.5): rows of one list. */}
+            {groups.map((group) =>
+              group.label ? (
+                <section
+                  key={group.label}
+                  aria-labelledby={groupHeadingId(group.label)}
+                  className="space-y-2.5"
+                >
+                  <CardTitle as="h2" id={groupHeadingId(group.label)}>
+                    {group.label}
+                  </CardTitle>
+                  {group.boxes.map((box) => (
+                    <SectionBox key={box.key} box={box} nameAs="h3" />
+                  ))}
+                </section>
+              ) : (
+                <div key="ungrouped" className="space-y-2.5">
+                  {group.boxes.map((box) => (
+                    <SectionBox key={box.key} box={box} nameAs="h2" />
+                  ))}
+                </div>
+              )
+            )}
           </>
         );
       }}
     </TaskAnalysisFrame>
   );
+}
+
+/** What one box shows and where it goes. */
+interface Box {
+  key: TaskAnalysisPageKey;
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  facts?: React.ReactNode;
+}
+
+/** The DOM id of a group's heading, which names the group's region. */
+function groupHeadingId(label: string): string {
+  return `analysis-group-${label.toLowerCase().replace(/[^a-z]+/g, "-")}`;
 }
 
 /**
@@ -231,15 +265,13 @@ export function TaskAnalysis() {
  * heading inside the link, so heading navigation still lists the sections.
  */
 function SectionBox({
-  href,
-  label,
-  icon: Icon,
-  facts,
+  box: { href, label, icon: Icon, facts },
+  nameAs: Name,
 }: {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-  facts?: React.ReactNode;
+  box: Box;
+  /** The level of the box's name: under its group's heading, or beside the
+   * group headings for a box in no group. */
+  nameAs: "h2" | "h3";
 }) {
   return (
     <Link
@@ -256,10 +288,10 @@ function SectionBox({
           {/* Inline with the name rather than a column of its own: on a
               phone a column would take the width the strategy chips wrap
               in. Muted, as on a ⋯ row, so the name stays what is read. */}
-          <h2 className="flex items-center gap-2.5 text-lg font-semibold">
+          <Name className="flex items-center gap-2.5 text-lg font-semibold">
             <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
             {label}
-          </h2>
+          </Name>
           {facts}
         </div>
         <ChevronRightIcon

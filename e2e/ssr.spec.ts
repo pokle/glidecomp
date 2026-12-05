@@ -713,7 +713,7 @@ test.describe("SSR — comp & task analysis (public)", () => {
       ["strategies", "Winning strategies"],
       ["weather", "Weather"],
       ["thermals", "Thermals"],
-      ["metrics", "Metric details"],
+      ["metrics", "How each pilot flew"],
       ["style", "Flying style"],
       ["method", "How this was measured"],
     ]) {

@@ -387,7 +387,7 @@ rollout note below):
 |---|---|---|
 | `/comp/:compId/analysis` | `pages/CompAnalysis.tsx` | Per-task ρ matrix + mean \|ρ\| + comp ρ, then the scores behind them |
 | `/comp/:compId/task/:taskId/analysis` | `pages/TaskAnalysis.tsx` | A box per section, plus the airtime split and the exclusion count |
-| `/comp/:compId/task/:taskId/analysis/:section` | `pages/TaskAnalysisSection.tsx` | One section: `strategies`, `weather`, `thermals`, `metrics`, `style`, `method` |
+| `/comp/:compId/task/:taskId/analysis/:section` | `pages/TaskAnalysisSection.tsx` | One section: `strategies`, `metrics`, `weather`, `thermals`, `furthest` (open distance only), `style`, `method` |
 
 The per-task page is a child of the **task**, in the URL and in the
 breadcrumbs alike — Competitions › comp › task › Task analysis — because
@@ -441,7 +441,18 @@ tables state the readings exactly. `analysis/sections.ts` is the single list all
 the summary's boxes, the section page's `:section` param, and the SSR
 Function's route pattern.
 
-One report behind all six pages: `analysis/use-task-report.ts` does the
+**The boxes sit in three named groups** (December 2026, owner's decision;
+`TASK_ANALYSIS_GROUPS` in `analysis/sections.ts`). *Behaviours* holds
+"Winning strategies" and "How each pilot flew", the page of every pilot's
+reading on every behaviour that was named "Metric details" until then (its
+slug is still `metrics`). *The day* holds "Weather" and "Thermals". *Pilots
+compared* holds "Against the furthest flight" (open distance only), "Similar
+pilots" and "Flying style". "How this was measured" is last, under no
+heading. Each group is a region named by a real heading one level under the
+page's title, and the bar's title menu lists the pages in the same order
+without the headings.
+
+One report behind all of these pages: `analysis/use-task-report.ts` does the
 fetching, the class selection, the unit conversion and the pending poll, and
 `analysis/TaskAnalysisFrame.tsx` wears the trail, the heading, the
 freshness line and the controls. A section page is its body and nothing else.

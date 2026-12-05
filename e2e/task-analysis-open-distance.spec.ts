@@ -114,7 +114,7 @@ test("the basis states how far the field went, and no goal share", async ({ page
 
 test("race craft is not on the page: no heading, no table, no glossary entry", async ({ page }) => {
   await open(page, analysisPath());
-  const box = page.getByRole("link", { name: /Metric details/ });
+  const box = page.getByRole("link", { name: /How each pilot flew/ });
   await expect(box).toBeVisible({ timeout: 60_000 });
   const count = Number((await box.innerText()).match(/(\d+) behaviours/)?.[1]);
   expect(count).toBeGreaterThan(0);

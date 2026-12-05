@@ -150,7 +150,7 @@ test("the full-size chart is a page: a link in, reload, and Back out", async ({ 
 
   await link.click();
 
-  // Its own URL, under the Metric details section.
+  // Its own URL, under the How each pilot flew section.
   await expect
     .poll(() => byIds(page.url()))
     .toMatch(new RegExp(`^/comp/${compId}/task/${taskId}/analysis/metrics/[a-z0-9-]+$`));
@@ -161,11 +161,11 @@ test("the full-size chart is a page: a link in, reload, and Back out", async ({ 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // The bar's Back is the browser's: the reader came from Winning
   // strategies, so that is where it goes and what it is named for
-  // (lib/leave.ts). The page BELONGS to Metric details, which is the trail's
+  // (lib/leave.ts). The page BELONGS to How each pilot flew, which is the trail's
   // business: it is in the markup (visually hidden) as links.
   await expect(page.getByRole("link", { name: "Back to Winning strategies" })).toBeVisible();
   await expect(
-    page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Metric details" })
+    page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "How each pilot flew" })
   ).toHaveCount(1);
 
   // The chart is drawn the shape of the screen. One frame for the measure.

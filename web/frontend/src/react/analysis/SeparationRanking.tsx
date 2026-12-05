@@ -322,7 +322,7 @@ export function SeparationRanking({
                 <p>
                   {`Their per-pilot tables are under ${
                     openDistance ? "Distance craft" : "Race craft"
-                  }, on the "${METRIC_DETAILS_LABEL}" page.`}
+                  }, in “${METRIC_DETAILS_LABEL}”.`}
                 </p>
               </Explain>
             </h3>

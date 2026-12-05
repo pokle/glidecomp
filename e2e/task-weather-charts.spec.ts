@@ -385,7 +385,7 @@ test.describe("Task analysis → Weather", () => {
     await page.keyboard.press("Escape");
 
     // The exact figures are a link away.
-    await expect(figure.getByRole("link", { name: /Metric details/ })).toHaveAttribute(
+    await expect(figure.getByRole("link", { name: "The same figures as tables: How each pilot flew" })).toHaveAttribute(
       "href",
       /\/analysis\/metrics$/
     );

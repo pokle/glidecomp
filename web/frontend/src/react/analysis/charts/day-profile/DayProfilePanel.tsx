@@ -26,7 +26,7 @@
  * The page is the charts. What each metric measures is behind the ⓘ on the
  * chart it draws, not a block of prose between the two cards; the same text
  * is printed in full on "How this was measured", and the metrics' tables on
- * "Metric details" remain the exact, screen-reader-navigable reading. One
+ * "How each pilot flew" remain the exact, screen-reader-navigable reading. One
  * hour is selected for the whole stack, and each chart prints its figures
  * for it in its own legend row; nothing is hover-only.
  *
@@ -174,7 +174,7 @@ export function DayProfilePanel({
   weatherPending?: boolean;
   /** How many tracks the analysis read, for the track charts' stamp. */
   trackCount?: number | null;
-  /** "Metric details", where the day metrics' tables are. */
+  /** "How each pilot flew", where the day metrics' tables are. */
   tablesHref?: string | null;
 }) {
   const timeZone = compTimezone ?? undefined;

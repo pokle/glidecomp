@@ -4,7 +4,7 @@
  *
  * Measured here on the public pages that show them: a row of a check list,
  * a checkbox's label and a combo-box field on "Who flew like me?",
- * a disclosure's header on Metric details, and the time that switches time
+ * a disclosure's header on How each pilot flew, and the time that switches time
  * zone on the task page. The date field is measured where an organiser meets
  * it, in task-settings-pages.spec.ts.
  *
@@ -96,7 +96,7 @@ test("the behaviour lists and the combo box on Who flew like me?", { tag: PHONE_
   await expectNoSidewaysScroll(page);
 });
 
-test("a disclosure's header on Metric details", { tag: PHONE_ONLY }, async ({ page }) => {
+test("a disclosure's header on How each pilot flew", { tag: PHONE_ONLY }, async ({ page }) => {
   await page.goto(`/comp/${compId}/task/${taskId}/analysis/metrics`, {
     waitUntil: "domcontentloaded",
   });

@@ -63,6 +63,9 @@ export const MOBILE_SPEC_FILES = [
   // (#860): a phone painted their labels at 5px, and named a dot or a line
   // only for a mouse. A tap is this project's alone to try.
   "analysis-charts.spec.ts",
+  // The task analysis contents page: boxes in three groups, a heading over
+  // each, on the screen a pilot reads a task analysis on.
+  "task-analysis-contents.spec.ts",
   // Every pilot against the furthest flight of an open-distance task: a list
   // whose rows open a page, and a table of two flights side by side, which
   // is the shape a narrow screen breaks first.

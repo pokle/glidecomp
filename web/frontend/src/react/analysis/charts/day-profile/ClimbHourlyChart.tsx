@@ -15,8 +15,8 @@
  * An hour is selected by touch, mouse or keyboard (HourColumns.tsx) and its
  * figures print in the legend row, which also names the marks that have no
  * room for a label in the plot and states the takeoff spread. The Climb by
- * hour and Day timing tables below remain the exact, screen-reader-navigable
- * reading.
+ * hour and Day timing tables, on "How each pilot flew", remain the exact,
+ * screen-reader-navigable reading.
  *
  * Geometry comes from the stack's `ChartFrame`, and every height here is a
  * multiple of its type size — see frame.ts.
@@ -229,7 +229,7 @@ export function ClimbHourlyChart({
           `Climb by hour: median climb rate, with bands for the middle half and the middle 80% of climbs, across ` +
           `${hours.length} hour${hours.length === 1 ? "" : "s"}, medians ${fmtClimb(Math.min(...medians))} ` +
           `to ${fmtClimb(Math.max(...medians))} ${climb.unit}, plus takeoff times and the task clock. ` +
-          `The Climb by hour and Day timing tables on the "${METRIC_DETAILS_LABEL}" page carry the exact numbers.`
+          `The exact numbers are in the Climb by hour and Day timing tables, under “${METRIC_DETAILS_LABEL}”.`
         }
         {...pointer}
       >
