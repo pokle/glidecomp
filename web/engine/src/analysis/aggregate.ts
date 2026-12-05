@@ -151,7 +151,7 @@ export function aggregateComp(
         const c = m.correlation;
         // The floor is a function of n alone, so it is ALWAYS taken from n
         // and never from the stored report. A report stored before analysis
-        // v33 carries the old, lower floor (0.95 at n = 4, where nothing can
+        // v34 carries the old, lower floor (0.95 at n = 4, where nothing can
         // pass; 0.88 at n = 5, where only a perfect order can), and one
         // stored before v8 carries none. Read from n, a task votes on the
         // sign by today's rule whatever its report's age, and the floor this

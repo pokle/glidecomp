@@ -573,7 +573,7 @@ manual-flight exclusions unchanged.
 Tests: `web/engine/tests/field-open-distance.test.ts`, and "an open-distance
 task is analysed" in `web/workers/competition-api/test/analysis.test.ts`.
 
-## The noise floor and the smallest field (2026-12, analysis v33)
+## The noise floor and the smallest field (2026-12, analysis v34)
 
 A correlation gets a verdict when two conditions are true: the field has
 `MIN_CORRELATION_N` pilots or more with a value, and |ρ| is at or above the
@@ -581,10 +581,10 @@ noise floor for that number of pilots (`spearmanNoiseFloor(n)` in
 `analysis/stats.ts`). The noise floor is the two-tailed α = 0.05 critical
 value: shuffled ranks give a |ρ| that large no more than 5% of the time.
 
-Until v33 the limit was 8 pilots and the floor was a t-approximation at every
+Until v34 the limit was 8 pilots and the floor was a t-approximation at every
 n. The approximation is too low for small fields. With 5 pilots it gave 0.877,
 so ρ = 0.9 passed, but shuffled ranks give |ρ| ≥ 0.9 in 10 of 120 orderings
-(8.3%). The limit of 8 hid that error. Since v33:
+(8.3%). The limit of 8 hid that error. Since v34:
 
 - **The limit is 5 pilots.** Five is the smallest field in which an order can
   pass at all. With 4 pilots a perfect order occurs in 2 of 24 orderings
@@ -601,11 +601,11 @@ so ρ = 0.9 passed, but shuffled ranks give |ρ| ≥ 0.9 in 10 of 120 orderings
   because a report is stored as JSON, where `Infinity` and `NaN` become
   `null`, and `absRho >= null` is true. Do not print it as a critical value.
 - **`aggregateComp` takes each task's floor from n**, not from the stored
-  report. A report stored before v33 holds the old floor, and a task of 3 or
+  report. A report stored before v34 holds the old floor, and a task of 3 or
   4 pilots with a perfect order cleared it. Such a task can no longer vote on
   the sign in the comp analysis.
 
-| Pilots | Exact floor | Chance that shuffled ranks reach it | Approximation before v33 |
+| Pilots | Exact floor | Chance that shuffled ranks reach it | Approximation before v34 |
 |---|---|---|---|
 | 3, 4 | none can pass | | 0.997, 0.950 |
 | 5 | 1.000 | 1.67% | 0.877 |

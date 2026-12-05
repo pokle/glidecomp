@@ -31,7 +31,7 @@
  *    expected count is therefore summed from the EXACT per-n rate
  *    (enumerated over permutations up to MAX_EXACT_N), and the condition tests
  *    additionally drop fields under --min-pilots.
- *    (Since analysis v33 the floor itself is exact for n ≤ 18 and cannot be
+ *    (Since analysis v34 the floor itself is exact for n ≤ 18 and cannot be
  *    cleared below n = 5, so the exact rate is 0 there and at most 5% above.
  *    The enumeration stays: it is what would show a floor going wrong again.)
  *

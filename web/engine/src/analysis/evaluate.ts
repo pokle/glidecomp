@@ -37,7 +37,7 @@ import type {
  * a perfect order turns up in 2 of 24 shuffles. At five, only a perfect
  * order passes; the exact floor does the rest of the work from there, so
  * this limit and the floor agree instead of the limit hiding a floor that
- * was too low. It was 8 until analysis v33, when the floor below 19 pilots
+ * was too low. It was 8 until analysis v34, when the floor below 19 pilots
  * was an approximation that let too much through.
  */
 export const MIN_CORRELATION_N = 5;

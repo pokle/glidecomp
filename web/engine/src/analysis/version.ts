@@ -506,10 +506,12 @@
 //       which replaces `goalCount` on a task that has no goal.
 //     The bump rolls stored reports; an open-distance task had no stored
 //     report to roll. On the open-distance work alone a race report
-//     recomputes to the same bytes. The next paragraph is what moves one.
-//
-//     Also in v33: a verdict from 5 pilots, on an EXACT noise floor. This
-//     one DOES change race reports, in `verdict` and `noiseFloor` only.
+//     recomputes to the same bytes.
+// v34: a verdict from 5 pilots, on an EXACT noise floor. This one DOES
+//     change race reports, in `verdict` and `noiseFloor` only. It has its
+//     own number, apart from v33, so a store that already holds v33 reports
+//     (a dev machine that ran this branch between the two) recomputes them:
+//     the verdict inside a stored report is never rewritten in place.
 //     - MIN_CORRELATION_N is 5, down from 8, so a small competition gets a
 //       verdict at all (Big K 2026 has five pilots).
 //     - That is only honest because the floor is now exact for n = 5..18:
@@ -536,4 +538,4 @@
 //     5 pilots (five votes), and one label follows: decision.altitude_floor
 //     on the Corryong 2026 floaters, 'split' on the strength of a 3-pilot
 //     and a 5-pilot task, is now 'quiet'.
-export const TASK_ANALYSIS_VERSION = 33;
+export const TASK_ANALYSIS_VERSION = 34;

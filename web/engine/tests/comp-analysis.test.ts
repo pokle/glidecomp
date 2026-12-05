@@ -122,7 +122,7 @@ describe('aggregateComp sign-consistency aggregation', () => {
 
   /**
    * Engine review 2026-10-20, 5.2: tiny tasks voted on the sign. A report
-   * stored before analysis v33 carries the old approximate floor, which a
+   * stored before analysis v34 carries the old approximate floor, which a
    * perfect order of 3 or 4 pilots cleared (0.997, 0.950) and which was too
    * low at 5 to 7. The aggregate takes the floor from n, so those stored
    * figures cannot vote.
