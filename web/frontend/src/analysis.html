@@ -162,7 +162,6 @@
                     <div class="bar-rule"></div>
                     <p class="bar-head">Settings</p>
                     <ul>
-                            <li><button type="button" id="menu-competition-settings" class="bar-row">Scoring settings…</button></li>
                             <li><button type="button" id="menu-configure-settings" class="bar-row">Settings…</button></li>
                             <li><button type="button" id="menu-feedback" class="bar-row">Send feedback</button></li>
                         <!-- A debug tool for the map's label style: development only (main.ts) -->
@@ -529,22 +528,6 @@
                     <button type="submit" class="btn btn-primary">Save</button>
                 </div>
             </form>
-        </div>
-    </dialog>
-
-    <!-- Competition Settings Dialog -->
-    <dialog id="competition-settings-dialog" class="fixed inset-0 m-auto max-h-[100dvh] sm:max-h-[80vh] h-fit w-full sm:max-w-lg rounded-lg border border-border bg-card p-0 shadow-lg backdrop:bg-black/50 overflow-y-auto" data-backdrop-close>
-        <div class="p-4 sm:p-6">
-            <div class="mb-4 flex items-center justify-between sticky top-0 bg-card pt-0 pb-2 z-10">
-                <h2 class="text-lg font-semibold">Competition Settings</h2>
-                <button class="btn btn-ghost btn-icon -mr-2" data-close-dialog aria-label="Close">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M18 6 6 18"/>
-                        <path d="m6 6 12 12"/>
-                    </svg>
-                </button>
-            </div>
-            <div id="competition-settings-content"></div>
         </div>
     </dialog>
 

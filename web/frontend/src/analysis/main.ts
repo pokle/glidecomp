@@ -10,13 +10,16 @@
  * - Event detection and display
  */
 
-import { parseIGC, parseXCTask, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, parseThresholdInput, formatThresholdForDisplay, DEFAULT_THRESHOLDS, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type WaypointRecord, type DetectionThresholds, type PartialThresholds, type ThresholdDimension, type PilotFlight, type TaskScoreResult, type GAPParameters } from '@glidecomp/engine';
+import { parseIGC, parseXCTask, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, parseThresholdInput, formatThresholdForDisplay, DEFAULT_THRESHOLDS, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type WaypointRecord, type DetectionThresholds, type PartialThresholds, type ThresholdDimension, type PilotFlight, type TaskScoreResult, type GAPParameters, DEFAULT_GAP_PARAMETERS } from '@glidecomp/engine';
 import { SAMPLE_COMPS } from '@glidecomp/samples';
 import { getCurrentUserOnce, needsOnboarding } from '../auth/client';
 import { fetchTaskByCodeWithRaw } from './xctsk-fetch';
 import { isPublicCompLink } from './public-deep-link';
 import { createMapProvider, type MapProvider, type LoadedTrack, type OpenDistanceLine } from './map-provider';
-import { createAnalysisPanel, AnalysisPanel, FlightInfo, type OpenDistancePilotStats } from './analysis-panel';
+import { createAnalysisPanel, AnalysisPanel, FlightInfo, type FieldScoreView, type OpenDistancePilotStats } from './analysis-panel';
+import { bestPublishedDistance, fieldScoreMode, localStandings, pairPublishedField, publishedEntryFor, publishedStandings, tracksInStandingOrder, unrankedStandings, type FieldScoreMode, type FieldTrack, type PublishedField, type TrackStanding } from './field-scores';
+import { fetchScoreBody, type ScoreFetch } from '../published-scores';
+import { pilotPath } from '../react/lib/slug';
 import { loadCorryongWaypoints } from './waypoint-loader';
 import { config, type UnitPreferences } from './config';
 import { formatAltitude, formatDistance, onUnitsChanged } from './units-browser';
@@ -55,10 +58,27 @@ interface AppState {
   tracks: LoadedTrack[];
   /** Currently selected track index, or 'all' for multi-track view */
   selectedTrack: number | 'all';
-  /** Competition score result (computed when 'all' is selected with a task) */
+  /** A score computed in THIS browser for the whole field: a sample, or the
+   *  reader's own files. Null on a competition task, which shows its
+   *  published scores. */
   compScore: TaskScoreResult | null;
   /** The loaded competition's declared scoring format (null = not a comp view) */
   compScoringFormat: 'gap' | 'open_distance' | null;
+  /** The competition task whose whole field is on the page, with what its
+   *  score endpoint answered. Null for a sample or the reader's own files:
+   *  those have no published scores, and are scored here. */
+  compTask: CompTaskView | null;
+  /** The tracks the reader ticked in the score table (null = all), by
+   *  `LoadedTrack.filename`. */
+  fieldSelection: Set<string> | null;
+}
+
+interface CompTaskView {
+  compId: string;
+  compName: string | null;
+  taskId: string;
+  taskName: string | null;
+  scores: ScoreFetch;
 }
 
 const state: AppState = {
@@ -71,6 +91,8 @@ const state: AppState = {
   selectedTrack: 0,
   compScore: null,
   compScoringFormat: null,
+  compTask: null,
+  fieldSelection: null,
 };
 
 /**
@@ -85,6 +107,22 @@ function isOpenDistanceMode(): boolean {
 
 let mapRenderer: MapProvider | null = null;
 let analysisPanel: AnalysisPanel | null = null;
+
+/** What the whole-field view is showing: which figures, and each track's
+ *  place in them. Worked out by resolveField(). */
+let field: { mode: FieldScoreMode; published: PublishedField | null; standings: TrackStanding[] } = {
+  mode: 'local',
+  published: null,
+  standings: [],
+};
+
+/** True while loadCompTask() runs, so the task it applies is known to be the
+ *  competition's own and not one the reader loaded over it. */
+let loadingCompTask = false;
+
+/** A bundled sample competition's GAP parameters, for scoring it here. Null
+ *  for the reader's own files, which are scored with the stock parameters. */
+let sampleScoring: { gapParameters: Partial<GAPParameters>; nominalDistancePct: number } | null = null;
 let waypointDatabase: WaypointRecord[] = [];
 
 // Feature toggle state, keyed by URL parameter name
@@ -152,9 +190,6 @@ async function init(): Promise<void> {
 
   // Settings dialog
   const menuConfigureSettings = document.getElementById('menu-configure-settings');
-  const menuCompetitionSettings = document.getElementById('menu-competition-settings');
-  const competitionSettingsDialog = document.getElementById('competition-settings-dialog') as HTMLDialogElement | null;
-  const competitionSettingsContent = document.getElementById('competition-settings-content');
   const menuClearSession = document.getElementById('menu-clear-session');
   const settingsDialog = document.getElementById('settings-dialog') as HTMLDialogElement | null;
   const settingsForm = document.getElementById('settings-form') as HTMLFormElement | null;
@@ -488,125 +523,6 @@ async function init(): Promise<void> {
     settingsDialog?.showModal();
   });
 
-  // Competition settings dialog
-  function populateCompetitionSettings(): void {
-    if (!competitionSettingsContent) return;
-    const params = config.getGAPParameters();
-    const nominalPct = config.getNominalDistancePct();
-    const isCompMode = config.isCompScoringMode();
-    const whatIfNotice = isCompMode
-      ? html`<div class="rounded-md border border-border/50 bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-           What-if analysis only — seeded from the competition's scoring settings.
-           Changes affect just this page's score table, never the official scores,
-           and last until you leave the page.
-         </div>`
-      : html`<div class="rounded-md border border-border/50 bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-           What-if analysis only — these settings affect just this page's score table.
-         </div>`;
-    const helpLink = (hash: string, text: string, heading = false) =>
-      html`<a href="/scoring-gap.html#${hash}" target="_blank" rel="noopener noreferrer" class="touch-target text-sm ${heading ? 'font-medium' : 'text-muted-foreground'} hover:text-foreground inline-flex items-center gap-0.5">${text} <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></a>`;
-    renderInto(competitionSettingsContent, html`
-      <form id="competition-settings-form" class="space-y-4">
-        ${whatIfNotice}
-        <div class="space-y-3">
-          ${helpLink('what-is-gap', 'Scoring Type', true)}
-          <div class="flex gap-4">
-            <label class="flex items-center gap-1.5 text-sm cursor-pointer pointer-coarse:min-h-11">
-              <input type="radio" name="gap-scoring" value="HG" ?checked=${params.scoring === 'HG'} class="accent-primary">
-              Hang Gliding
-            </label>
-            <label class="flex items-center gap-1.5 text-sm cursor-pointer pointer-coarse:min-h-11">
-              <input type="radio" name="gap-scoring" value="PG" ?checked=${params.scoring === 'PG'} class="accent-primary">
-              Paragliding
-            </label>
-          </div>
-        </div>
-
-        <div class="space-y-3">
-          ${helpLink('task-validity', 'Nominal Parameters', true)}
-          <div class="grid grid-cols-2 gap-3">
-            <div class="space-y-1">
-              <label for="gap-nominal-distance-pct" class="text-sm text-muted-foreground">Distance (% of task)</label>
-              <input type="number" id="gap-nominal-distance-pct" value="${nominalPct}" min="1" max="100" step="1" class="input w-full">
-            </div>
-            <div class="space-y-1">
-              <label for="gap-nominal-time" class="text-sm text-muted-foreground">Time (s)</label>
-              <input type="number" id="gap-nominal-time" value="${params.nominalTime}" min="0" step="1" class="input w-full">
-            </div>
-            <div class="space-y-1">
-              ${helpLink('distance-points', 'Min distance (m)')}
-              <input type="number" id="gap-minimum-distance" value="${params.minimumDistance}" min="0" step="1" class="input w-full">
-            </div>
-          </div>
-        </div>
-
-        <div class="space-y-2">
-          <label class="text-sm font-medium">Point Categories</label>
-          <label class="flex items-center gap-1.5 text-sm cursor-pointer pointer-coarse:min-h-11">
-            <input type="checkbox" id="gap-use-leading" ?checked=${params.useLeading} class="accent-primary">
-            <a href="/scoring-gap.html#leading-points" target="_blank" rel="noopener noreferrer" class="hover:text-foreground">Leading (departure) points</a>
-          </label>
-          <label class="flex items-center gap-1.5 text-sm cursor-pointer pointer-coarse:min-h-11">
-            <input type="checkbox" id="gap-use-arrival" ?checked=${params.useArrival} class="accent-primary">
-            <a href="/scoring-gap.html#arrival-points" target="_blank" rel="noopener noreferrer" class="hover:text-foreground">Arrival points (HG only)</a>
-          </label>
-        </div>
-
-        <div class="flex gap-2 pt-2">
-          <button type="submit" class="btn btn-primary flex-1">Save</button>
-          <button type="button" id="gap-reset-btn" class="btn btn-secondary">${isCompMode ? 'Reset to comp settings' : 'Reset to defaults'}</button>
-        </div>
-
-        <div class="pt-2 text-xs text-center">
-          <a href="/scoring-gap.html" target="_blank" rel="noopener noreferrer" class="text-muted-foreground hover:text-foreground transition-colors underline">How does GAP scoring work?</a>
-        </div>
-      </form>
-    `);
-
-    const form = competitionSettingsContent.querySelector('#competition-settings-form') as HTMLFormElement;
-    form?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const scoring = (form.querySelector('input[name="gap-scoring"]:checked') as HTMLInputElement)?.value as 'PG' | 'HG' || 'HG';
-      const parseNum = (id: string, fallback: number) => {
-        const v = parseFloat((form.querySelector(id) as HTMLInputElement).value);
-        return Number.isNaN(v) ? fallback : v;
-      };
-      config.setNominalDistancePct(parseNum('#gap-nominal-distance-pct', 70));
-      config.setGAPParameters({
-        scoring,
-        nominalTime: parseNum('#gap-nominal-time', 5400),
-        minimumDistance: parseNum('#gap-minimum-distance', 5000),
-        useLeading: (form.querySelector('#gap-use-leading') as HTMLInputElement).checked,
-        useArrival: (form.querySelector('#gap-use-arrival') as HTMLInputElement).checked,
-      });
-      competitionSettingsDialog?.close();
-      onCompetitionSettingsChanged();
-    });
-
-    form?.querySelector('#gap-reset-btn')?.addEventListener('click', () => {
-      config.resetGAPParameters();
-      populateCompetitionSettings();
-      onCompetitionSettingsChanged();
-    });
-  }
-
-  function openCompetitionSettings(): void {
-    populateCompetitionSettings();
-    competitionSettingsDialog?.showModal();
-  }
-
-  function onCompetitionSettingsChanged(): void {
-    if (state.selectedTrack === 'all' && state.tracks.length > 1) {
-      computeCompetitionScore();
-      pushCompetitionScoreToPanel();
-      const pilotScores = state.compScore?.pilotScores ?? [];
-      mapRenderer?.setMultiTrack(state.tracks, pilotScores);
-      updateOpenDistanceMapLines(state.tracks);
-    }
-  }
-
-  menuCompetitionSettings?.addEventListener('click', () => openCompetitionSettings());
-
   // Clear current task and track (reset to initial state)
   menuClearSession?.addEventListener('click', () => {
 
@@ -620,6 +536,9 @@ async function init(): Promise<void> {
     state.selectedTrack = 0;
     state.compScore = null;
     state.compScoringFormat = null;
+    state.compTask = null;
+    state.fieldSelection = null;
+    sampleScoring = null;
     updateDownloadTaskVisibility();
 
     // Clear map
@@ -645,7 +564,7 @@ async function init(): Promise<void> {
     analysisPanel?.setFlightInfo({});
     analysisPanel?.setTask(null);
     analysisPanel?.setScore(null);
-    analysisPanel?.setCompetitionScore(null);
+    analysisPanel?.setFieldScore(null);
   });
 
   // Handle threshold reset buttons
@@ -971,26 +890,10 @@ async function init(): Promise<void> {
     },
     onPilotSelectionChanged: (selected: Set<string> | null) => {
       if (state.selectedTrack !== 'all' || state.tracks.length <= 1) return;
-      const pilotScores = state.compScore?.pilotScores ?? [];
-      if (selected === null) {
-        // All selected — show all tracks, no event markers
-        mapRenderer?.clearEvents();
-        mapRenderer?.setMultiTrack(state.tracks, pilotScores);
-        updateOpenDistanceMapLines(state.tracks);
-      } else {
-        const filteredTracks = state.tracks.filter(t => selected.has(t.pilotName));
-        const filteredScores = pilotScores.filter(ps => selected.has(ps.pilotName));
-        if (filteredTracks.length === 1) {
-          // Single pilot selected — show their event markers
-          mapRenderer?.setEvents(filteredTracks[0].events);
-        } else {
-          mapRenderer?.clearEvents();
-        }
-        mapRenderer?.setMultiTrack(filteredTracks, filteredScores);
-        updateOpenDistanceMapLines(filteredTracks);
-      }
+      state.fieldSelection = selected;
+      showFieldOnMap();
     },
-    onOpenCompetitionSettings: () => openCompetitionSettings(),
+    onRetryPublishedScores: () => void retryPublishedScores(),
   });
 
   // The panel builds its own markup, including the empty state's "Try a sample
@@ -1307,6 +1210,9 @@ async function init(): Promise<void> {
   }
 
   function applyTask(task: XCTask): void {
+    // A task the reader loaded over a competition's is no longer the task
+    // its published scores are for.
+    if (!loadingCompTask) state.compTask = null;
     state.task = task;
     updateDownloadTaskVisibility();
     mapRenderer?.setTask(task);
@@ -1321,11 +1227,7 @@ async function init(): Promise<void> {
         track.events = flight.events;
         track.segments = flight.segments;
       }
-      computeCompetitionScore();
-      pushCompetitionScoreToPanel();
-      const pilotScores = state.compScore?.pilotScores ?? [];
-      mapRenderer?.setMultiTrack(state.tracks, pilotScores);
-      updateOpenDistanceMapLines(state.tracks);
+      showField();
     }
   }
 
@@ -1368,6 +1270,7 @@ async function init(): Promise<void> {
     }];
     state.selectedTrack = 0;
     state.compScore = null;
+    state.compTask = null;
 
     // Clear any multi-track rendering
     mapRenderer?.clearMultiTrack();
@@ -1460,8 +1363,15 @@ async function init(): Promise<void> {
    * @param pilotNames - optional display names keyed by filename; overrides
    *   the IGC header pilot name (used for competition rosters)
    */
-  async function loadMultipleIGCFiles(files: File[], skipStorage = false, pilotNames?: Map<string, string>): Promise<void> {
+  async function loadMultipleIGCFiles(
+    files: File[],
+    skipStorage = false,
+    roster?: Map<string, { pilotName: string; compPilotId: string }>,
+  ): Promise<void> {
     const tracks: LoadedTrack[] = [];
+    // Files with no roster are the reader's own, or a sample: whatever
+    // competition task was on the page, its published scores are not theirs.
+    if (!roster) state.compTask = null;
 
     for (const [index, file] of files.entries()) {
       try {
@@ -1483,13 +1393,15 @@ async function init(): Promise<void> {
 
         const flight = detectFlight(igcFile.fixes, state.task || undefined, config.getPartialThresholds());
 
+        const registered = roster?.get(file.name);
         tracks.push({
-          pilotName: pilotNames?.get(file.name) || igcFile.header.pilot || file.name.replace(/\.igc$/i, ''),
+          pilotName: registered?.pilotName || igcFile.header.pilot || file.name.replace(/\.igc$/i, ''),
           date: igcFile.header.date || null,
           filename: file.name,
           fixes: igcFile.fixes,
           events: flight.events,
           segments: flight.segments,
+          ...(registered ? { compPilotId: registered.compPilotId } : {}),
         });
 
         // Store in browser storage (skip for sample data or anonymous users)
@@ -1582,42 +1494,132 @@ async function init(): Promise<void> {
    */
   function selectAllTracks(): void {
     state.selectedTrack = 'all';
+    // Entering the view ticks every pilot again (the panel does the same).
+    state.fieldSelection = null;
 
-    // Compute competition score
-    computeCompetitionScore();
-
-    const pilotScores = state.compScore?.pilotScores ?? [];
-
-    // Clear single-track event markers (don't make sense for multiple pilots)
-    mapRenderer?.clearEvents();
-
-    // Render all tracks on map with rank colors
-    mapRenderer?.setMultiTrack(state.tracks, pilotScores);
-    updateOpenDistanceMapLines(state.tracks);
+    // Work out the field's scores, then draw the tracks in their order.
+    resolveField();
+    showFieldOnMap();
 
     // Push score + format before entering multi-track mode, which switches to
     // the comp-score tab and renders it.
-    pushCompetitionScoreToPanel();
+    pushFieldScoresToPanel();
     analysisPanel?.setMultiTrackMode(true);
     setPageMode('field');
+    updateFieldFlightInfo();
+  }
 
-    // Update flight info for all tracks
+  /** The flight info line for the whole field. */
+  function updateFieldFlightInfo(): void {
     const info: FlightInfo = {};
     info.pilot = `${state.tracks.length} pilots`;
     if (state.task) {
       // An open-distance task has no route to measure — label the format
-      // (with the field's best distance) instead of a 0.00 km task distance.
-      info.task = isOpenDistanceMode()
-        ? `Open distance · best ${formatDistance(state.compScore?.stats.bestDistance ?? 0).withUnit}`
-        : formatDistance(calculateOptimizedTaskDistance(state.task)).withUnit;
+      // (with the field's best distance, when its scores are to hand)
+      // instead of a 0.00 km task distance.
+      if (isOpenDistanceMode()) {
+        const best = field.published
+          ? bestPublishedDistance(field.published)
+          : state.compScore?.stats.bestDistance ?? null;
+        info.task = best === null
+          ? 'Open distance'
+          : `Open distance · best ${formatDistance(best).withUnit}`;
+      } else {
+        info.task = formatDistance(calculateOptimizedTaskDistance(state.task)).withUnit;
+      }
     }
     analysisPanel?.setFlightInfo(info);
   }
 
+  /** The loaded tracks, as far as scores are concerned. */
+  function fieldTracks(): FieldTrack[] {
+    return state.tracks.map(t => ({
+      key: t.filename,
+      compPilotId: t.compPilotId ?? null,
+      pilotName: t.pilotName,
+    }));
+  }
+
   /**
-   * Compute competition scores for all loaded tracks
+   * Work out what the whole-field view shows (field-scores.ts has the rules).
+   * A competition task shows its published scores, or says it has none to
+   * show; only a sample or the reader's own files are scored here.
    */
-  function computeCompetitionScore(): void {
+  function resolveField(): void {
+    const comp = state.compTask;
+    const tracks = fieldTracks();
+    const published = comp?.scores.status === 'ok'
+      ? pairPublishedField(comp.scores.body, tracks)
+      : null;
+    const mode = fieldScoreMode({
+      compTask: comp !== null,
+      fetched: comp?.scores.status ?? 'none',
+      readable: published !== null,
+    });
+
+    if (mode === 'local') {
+      computeLocalScore();
+    } else {
+      state.compScore = null;
+    }
+
+    let standings: TrackStanding[];
+    if (mode === 'published' && published) {
+      standings = publishedStandings(published);
+    } else if (state.compScore) {
+      standings = localStandings(state.compScore);
+    } else {
+      standings = unrankedStandings(tracks);
+    }
+    field = { mode, published: mode === 'published' ? published : null, standings };
+  }
+
+  /**
+   * Draw the field on the map: the tracks the reader ticked, in standing
+   * order (a track's colour is its place in that order). One ticked pilot
+   * also gets their event markers; several pilots' markers would be noise.
+   */
+  function showFieldOnMap(): void {
+    const shown = tracksInStandingOrder(state.tracks, field.standings, state.fieldSelection);
+    const shownKeys = new Set(shown.map(t => t.filename));
+    if (state.fieldSelection !== null && shown.length === 1) {
+      mapRenderer?.setEvents(shown[0].events);
+    } else {
+      mapRenderer?.clearEvents();
+    }
+    mapRenderer?.setMultiTrack(shown, field.standings.filter(s => shownKeys.has(s.trackKey)));
+    updateOpenDistanceMapLines(shown);
+  }
+
+  /** Work the field out again and show it everywhere it is shown. */
+  function showField(): void {
+    resolveField();
+    pushFieldScoresToPanel();
+    showFieldOnMap();
+    updateFieldFlightInfo();
+  }
+
+  /**
+   * Ask for the published scores again, after a fetch that failed. The
+   * panel's own message says what happened if this one fails too.
+   */
+  async function retryPublishedScores(): Promise<void> {
+    const comp = state.compTask;
+    if (!comp) return;
+    showStatus('Loading published scores...', 'info');
+    const scores = await fetchScoreBody(comp.compId, comp.taskId);
+    hideStatus();
+    // The reader may have loaded something else while this was in flight.
+    if (state.compTask !== comp) return;
+    comp.scores = scores;
+    if (state.selectedTrack === 'all' && state.tracks.length > 1) showField();
+  }
+
+  /**
+   * Score a sample or the reader's own files in the browser: they have no
+   * published scores. Never called for a competition task (resolveField).
+   */
+  function computeLocalScore(): void {
     if (!state.task || state.tracks.length === 0) {
       state.compScore = null;
       return;
@@ -1635,10 +1637,10 @@ async function init(): Promise<void> {
       return;
     }
 
-    const gapParams = config.getGAPParameters();
-
-    // Compute nominal distance from percentage of task distance
-    const nominalPct = config.getNominalDistancePct();
+    // A bundled sample carries its competition's parameters; the reader's
+    // own files are scored with the stock ones.
+    const gapParams: GAPParameters = { ...DEFAULT_GAP_PARAMETERS, ...sampleScoring?.gapParameters };
+    const nominalPct = sampleScoring?.nominalDistancePct ?? 70;
     gapParams.nominalDistance = calculateOptimizedTaskDistance(state.task) * (nominalPct / 100);
 
     state.compScore = scoreTask(state.task, pilots, gapParams);
@@ -1653,7 +1655,9 @@ async function init(): Promise<void> {
   /**
    * Per-pilot open-distance display stats: what each pilot actually flew
    * (track distance and airtime, takeoff → landing) alongside the scored
-   * straight line. Keyed by pilot name for the analysis panel's table.
+   * straight line. Keyed by the track's filename for the analysis panel's
+   * table. These are facts of the track, not scores: the scored distance is
+   * the score's own.
    */
   function computeOpenDistanceStats(): Map<string, OpenDistancePilotStats> | null {
     if (!state.task) return null;
@@ -1676,7 +1680,7 @@ async function init(): Promise<void> {
       const startTime = (takeoff?.time ?? track.fixes[0].time).getTime();
       const endTime = (landing?.time ?? track.fixes[track.fixes.length - 1].time).getTime();
 
-      stats.set(track.pilotName, {
+      stats.set(track.filename, {
         flownTrackDistance: calculateTrackDistance(track.fixes, startIndex, endIndex),
         airtimeSeconds: endTime > startTime ? (endTime - startTime) / 1000 : null,
         leftTakeoff: geometry !== null,
@@ -1686,15 +1690,33 @@ async function init(): Promise<void> {
   }
 
   /**
-   * Push the competition score to the analysis panel, telling it which
-   * scoring format to present (and, for open distance, the per-pilot
-   * flown/airtime stats the score result alone doesn't carry).
+   * Push the field's scores to the analysis panel, telling it which scoring
+   * format to present (and, for open distance, the per-pilot flown/airtime
+   * stats a score alone doesn't carry).
    */
-  function pushCompetitionScoreToPanel(): void {
-    const openDistance = isOpenDistanceMode();
+  function pushFieldScoresToPanel(): void {
+    const comp = state.compTask;
+    const openDistance = field.published
+      ? field.published.format === 'open_distance'
+      : isOpenDistanceMode();
     analysisPanel?.setCompetitionScoringFormat(openDistance ? 'open_distance' : 'gap');
     analysisPanel?.setOpenDistanceStats(openDistance ? computeOpenDistanceStats() : null);
-    analysisPanel?.setCompetitionScore(state.compScore);
+
+    let view: FieldScoreView | null;
+    if (field.published && comp) {
+      view = {
+        mode: 'published',
+        field: field.published,
+        // A pilot's name opens their report card, which explains the score.
+        pilotHref: (pilotId, pilotName) =>
+          pilotPath(comp.compId, comp.compName, comp.taskId, comp.taskName, pilotId, pilotName),
+      };
+    } else if (field.mode === 'unavailable' || field.mode === 'none') {
+      view = { mode: field.mode, tracks: fieldTracks() };
+    } else {
+      view = state.compScore ? { mode: 'local', result: state.compScore } : null;
+    }
+    analysisPanel?.setFieldScore(view);
   }
 
   /**
@@ -1717,11 +1739,14 @@ async function init(): Promise<void> {
         fixes: track.fixes,
       });
       if (!geometry || geometry.distance <= 0) continue;
+      // The line is the track's own geometry; the distance printed on it is
+      // the published one where there is one, so the map and the table agree.
+      const published = field.published ? publishedEntryFor(field.published, track.filename) : null;
       lines.push({
         pilotName: track.pilotName,
         origin: { lat: geometry.origin.latitude, lon: geometry.origin.longitude },
         end: { lat: geometry.furthest.latitude, lon: geometry.furthest.longitude },
-        distance: geometry.distance,
+        distance: published ? published.total_score : geometry.distance,
       });
     }
     mapRenderer?.setOpenDistanceLines(lines);
@@ -1760,17 +1785,30 @@ async function init(): Promise<void> {
 
   /**
    * Load a competition task straight from the competition API: the task
-   * definition (xctsk), the comp's GAP parameters, and every uploaded track —
-   * so the page shows the track over the task and can compute competition
-   * scores (scores are relative, so the whole field is needed). Used by the
-   * "View" links on the task and scores pages. Tracks are not stored in
-   * browser storage (they aren't the viewer's own uploads); everything runs
-   * in-memory like a public-link view.
+   * definition (xctsk), every uploaded track, and the task's published
+   * scores. The whole-field view shows those scores and never scores the
+   * field itself (field-scores.ts says why). Used by the "View" links on the
+   * task and scores pages. Tracks are not stored in browser storage (they
+   * aren't the viewer's own uploads); everything runs in-memory like a
+   * public-link view.
    *
-   * When pilotId is given, that pilot is pre-focused: their track (with event
-   * markers) on the map, while the score table keeps the full field.
+   * When pilotId is given, only that pilot's track is loaded: the report
+   * card they came from already shows their score.
    */
   async function loadCompTask(
+    compId: string,
+    taskId: string,
+    pilotId: string | null
+  ): Promise<void> {
+    loadingCompTask = true;
+    try {
+      await loadCompTaskInner(compId, taskId, pilotId);
+    } finally {
+      loadingCompTask = false;
+    }
+  }
+
+  async function loadCompTaskInner(
     compId: string,
     taskId: string,
     pilotId: string | null
@@ -1818,21 +1856,16 @@ async function init(): Promise<void> {
         }
       }
 
-      // Seed a session-only what-if scoring config from the comp's GAP
-      // parameters so the score table starts from the competition's official
-      // configuration — deterministic on every visit, and never touching the
-      // viewer's saved preferences. A comp with no stored gap_params seeds
-      // the stock defaults, matching the server-side scorer.
-      let compGap: Partial<GAPParameters> = {};
+      // The comp record gives the trail its name and says which format the
+      // task is scored in. Its GAP parameters are not read: the page shows
+      // the published scores, which were computed with the right ones.
       let compName: string | null = null;
       if (compRes.ok) {
         const comp = (await compRes.json()) as {
           name?: string;
-          gap_params: Partial<GAPParameters> | null;
           scoring_format?: string | null;
         };
         compName = comp.name ?? null;
-        compGap = comp.gap_params ?? {};
         state.compScoringFormat = comp.scoring_format === 'open_distance' ? 'open_distance' : 'gap';
       }
       // The task resolved: name the trail. With a pilot, Back is their report card.
@@ -1842,20 +1875,6 @@ async function init(): Promise<void> {
       setTrail(
         compTrail(compId, compName, taskId, taskDetail.name ?? null, pilot && { id: pilot.id, name: pilotName }),
       );
-      const { nominalDistance, ...gapParameters } = compGap;
-      let nominalDistancePct = 70;
-      if (state.task) {
-        const taskDist = calculateOptimizedTaskDistance(state.task);
-        if (taskDist > 0) {
-          // The comp stores nominal distance in meters; the analysis page
-          // works in % of task distance. Unset means the server's 70%
-          // default applies.
-          const nominal = nominalDistance ?? taskDist * 0.7;
-          nominalDistancePct = Math.round((nominal / taskDist) * 100);
-        }
-      }
-      config.enterCompScoringMode({ gapParameters, nominalDistancePct });
-
       if (trackList.length === 0) {
         showStatus('No tracks uploaded for this task yet', 'warning');
         return;
@@ -1875,6 +1894,11 @@ async function init(): Promise<void> {
           showStatus('That pilot has no track on this task — showing the whole field', 'warning');
         }
       }
+
+      // The whole field shows the task's published scores, so ask for them
+      // while the tracks download. One pilot's track shows no score table.
+      const scoresPromise: Promise<ScoreFetch> | null =
+        wantedTracks.length > 1 ? fetchScoreBody(compId, taskId) : null;
 
       let loaded = 0;
       const fetchResults = await Promise.allSettled(
@@ -1904,12 +1928,29 @@ async function init(): Promise<void> {
         return;
       }
 
-      // Registered pilot names (keyed by download filename) beat IGC header
-      // names so tracks match the official roster.
-      const pilotNames = new Map(wantedTracks.map((t) => [`${t.comp_pilot_id}.igc`, t.pilot_name]));
-      await loadMultipleIGCFiles(files, true, pilotNames);
+      state.compTask = scoresPromise
+        ? {
+            compId,
+            compName,
+            taskId,
+            taskName: taskDetail.name ?? null,
+            scores: await scoresPromise,
+          }
+        : null;
 
-      // A partially-loaded field skews competition scores — say so.
+      // Registered pilot names (keyed by download filename) beat IGC header
+      // names so tracks match the official roster, and the pilot's public id
+      // is what a published result is paired to its track by.
+      const roster = new Map(
+        wantedTracks.map((t) => [
+          `${t.comp_pilot_id}.igc`,
+          { pilotName: t.pilot_name, compPilotId: t.comp_pilot_id },
+        ]),
+      );
+      await loadMultipleIGCFiles(files, true, roster);
+
+      // Some tracks are missing from the map. The scores are still whole:
+      // they are the published ones, not a score of what loaded.
       if (files.length < wantedTracks.length) {
         showStatus(`Loaded ${files.length} of ${wantedTracks.length} tracks — some downloads failed`, 'warning');
       }
@@ -2126,6 +2167,11 @@ async function init(): Promise<void> {
     }
   }
 
+  /** Take the status message down. */
+  function hideStatus(): void {
+    document.getElementById('status')?.classList.add('hidden');
+  }
+
   /**
    * Update URL parameter without reloading
    */
@@ -2257,11 +2303,10 @@ async function init(): Promise<void> {
       return;
     }
 
-    // 2. Seed a session-only what-if scoring config from the competition
-    // manifest (nominal distance converted from meters to % of task distance)
-    // — edits on this page never touch the viewer's saved preferences.
+    // 2. Score the sample with its competition's GAP parameters, from the
+    // manifest (nominal distance converted from metres to % of task distance).
     const taskDist = calculateOptimizedTaskDistance(state.task!);
-    config.enterCompScoringMode({
+    sampleScoring = {
       gapParameters: {
         scoring: comp.gapParams.scoring,
         nominalTime: comp.gapParams.nominalTime,
@@ -2272,7 +2317,7 @@ async function init(): Promise<void> {
       nominalDistancePct: taskDist > 0
         ? Math.round((comp.gapParams.nominalDistance / taskDist) * 100)
         : 70,
-    });
+    };
 
     // 3. Fetch all IGC files concurrently with progress
     let loaded = 0;

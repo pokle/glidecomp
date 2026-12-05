@@ -98,6 +98,7 @@ export const E2E_SHARDS = {
     "trusted-types.spec.ts", // 57.1s
     "replay-bar.spec.ts", // new (#869) — measure on its first CI run (chromium + mobile)
     "analysis-bar.spec.ts", // new (#869) — measure on its first CI run (chromium + mobile)
+    "analysis-field-scores.spec.ts", // new — measure on its first CI run
     "report-card.spec.ts", // 28.4s
     "task-analysis.spec.ts", // 20.6s
     "comp-analysis.spec.ts", // new — measure on its first CI run (chromium + mobile)

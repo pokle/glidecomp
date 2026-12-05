@@ -50,7 +50,7 @@ Settings
 
 Keywords for search: `units configure settings speed altitude distance climb rate vario thresholds detection thermal glide circle`
 
-The neighbouring "Competition Settings..." item (`menu-competition-settings`) is a separate dialog for the GAP scoring parameters — nothing to do with display units.
+The "Competition Settings..." item drawn above no longer exists. It opened a dialog for GAP scoring parameters, and it went in 2026-12 when the whole-field view began to show a competition task's published scores.
 
 ### Settings Dialog
 

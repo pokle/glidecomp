@@ -17,6 +17,7 @@
  */
 
 import type { TrackPilotMeta } from '@glidecomp/engine';
+import { fetchScoreBody } from '../published-scores';
 
 export type ScoringFormat = 'gap' | 'open_distance';
 
@@ -134,33 +135,20 @@ export function resultLabel(
   return withUnit ? `${points} pts` : points;
 }
 
-const ATTEMPTS = 3;
-const RETRY_DELAY_MS = 400;
-
 /**
  * Fetch a task's published scores. `comp` is the id as the page's URL carries
  * it, share key included, so a hidden competition answers its link holder.
  *
- * A dropped request or a 5xx is retried, because a failure to ask is not an
- * answer. A 4xx is an answer (no such task, or no route to score) and ends
- * it. Null in every failing case: the replay then shows no ranks.
+ * The asking, and its retries, are `fetchScoreBody`'s. Null in every failing
+ * case, an answer of "no scores" included: the replay then shows no ranks,
+ * and it is still a replay.
  */
 export async function fetchPublishedScores(
   comp: string,
   task: string,
-  fetcher: (url: string, init: RequestInit) => Promise<Response> = fetch,
-  delayMs: number = RETRY_DELAY_MS,
+  fetcher?: (url: string, init: RequestInit) => Promise<Response>,
+  delayMs?: number,
 ): Promise<PublishedScores | null> {
-  const url = `/api/comp/${encodeURIComponent(comp)}/task/${encodeURIComponent(task)}/score`;
-  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, delayMs * attempt));
-    try {
-      const res = await fetcher(url, { credentials: 'include' });
-      if (res.ok) return readPublishedScores(await res.json());
-      if (res.status < 500) return null;
-    } catch {
-      // dropped request: ask again
-    }
-  }
-  return null;
+  const answer = await fetchScoreBody(comp, task, fetcher, delayMs);
+  return answer.status === 'ok' ? readPublishedScores(answer.body) : null;
 }

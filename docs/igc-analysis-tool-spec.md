@@ -57,7 +57,6 @@ Quick access menu for display options and actions.
 - Quick load a bundled competition task with its whole field of tracks (enters multi-track mode)
 
 **Settings:**
-- **Competition Settings...** (`menu-competition-settings`) - Opens `#competition-settings-dialog` for the GAP scoring parameters (PG/HG, nominal distance/goal/time, minimum distance, leading/arrival toggles)
 - **Settings...** (`menu-configure-settings`) - Opens `#settings-dialog`, which covers display units *and* the event-detection thresholds (see below)
 
 ### Page Chrome
@@ -119,7 +118,7 @@ Sidebar panel with a tabbed interface for viewing flight data. There is **one fl
 - **Sinks** - Glides with poor L/D ratio, sorted by altitude lost (deepest first). The cut-off is the configurable `glide.maxGlideRatioForSink` threshold (default 5), not a constant
 
 **Multi-track tab row** (`#tab-row-multi`, shown by `setMultiTrackMode(true)` when a whole competition field is loaded — e.g. from the Sample Competitions group or an AirScore import). The single-track row is hidden and the panel switches to Competition Score:
-- **Competition Score** - The whole field's scores for the task: GAP breakdown or the open-distance table depending on `setCompetitionScoringFormat()`. Selecting pilots here drives which tracks the map draws (`setPilotSelection` / `onPilotSelectionChanged`)
+- **Competition Score** - The whole field's scores for the task: GAP breakdown or the open-distance table depending on `setCompetitionScoringFormat()`. On a competition task these are the task's published scores, read from the score endpoint and paired to tracks by `comp_pilot_id` (`analysis/field-scores.ts`); the page does not score a competition task itself. A track the published scores do not name shows with no rank, and a fetch that fails says so and offers a retry. A sample and the reader's own files have no published scores, so the browser scores those. Selecting pilots here drives which tracks the map draws (`setPilotSelection` / `onPilotSelectionChanged`)
 - **Task** - The same task view as single-track mode
 
 Leaving multi-track mode restores the single row and falls back to Events.
