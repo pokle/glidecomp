@@ -51,7 +51,9 @@ export function VerdictLegend() {
       </dl>
       <p>
         A pattern counts only once it clears its noise floor — the coefficient
-        chance alone produces at that many pilots.
+        chance alone produces at that many pilots. The fewer the pilots, the
+        higher that floor: with 5 pilots only a perfect order clears it, with
+        10 a ρ of 0.65, with 30 a ρ of 0.36.
       </p>
     </>
   );
@@ -152,13 +154,39 @@ export function OneDayCaveatNote({ behaviourCount }: { behaviourCount: number })
 }
 
 /** Why the outcome-check table exists at all. */
-export function OutcomeChecksNote() {
+export function OutcomeChecksNote({ openDistance = false }: { openDistance?: boolean }) {
+  // An open-distance report's two "outcome" rows are the FACTORS of the
+  // score (speed made good × time on task = distance). Neither has to
+  // follow the ranks alone, so a weak pattern there is a finding and not a
+  // fault — the race sentence would say the opposite of the truth.
+  if (openDistance) {
+    return (
+      <p>
+        Distance is speed made good multiplied by time on task, so these two
+        are the parts of the score, not behaviours. One of them has to follow
+        the ranks. Which one, and how closely, says whether the pilots who
+        went further flew faster or flew longer.
+      </p>
+    );
+  }
   return (
     <p>
       A sanity check: these should always follow the ranks. A weak pattern
       here means a fault in the numbers, not in anyone&rsquo;s flying.
     </p>
   );
+}
+
+/** The heading over the rows a ranking shows apart from the behaviours. */
+export function outcomeHeading(openDistance: boolean): string {
+  return openDistance ? "The score taken apart" : "Outcome checks";
+}
+
+/** The one line under that heading. */
+export function outcomeIntro(openDistance: boolean): string {
+  return openDistance
+    ? "These are the two parts of the score, not behaviours: distance is speed multiplied by time."
+    : "These measure the result, not a behaviour, so they always follow the ranks.";
 }
 
 /* ── The printed form ──────────────────────────────────────────────────── */
@@ -178,6 +206,7 @@ export function HowToReadFootnote({
   level,
   printOnly = true,
   outcomeChecks = true,
+  openDistance = false,
 }: {
   page: "comp" | "task";
   /** Drives the one-day caveat's wording on the task page. */
@@ -198,6 +227,9 @@ export function HowToReadFootnote({
    * note about a table that is not there reads as a missing table.
    */
   outcomeChecks?: boolean;
+  /** An open-distance report: its outcome rows are the two parts of the
+   * score, which the note then says. */
+  openDistance?: boolean;
 }) {
   return (
     <div className={cn(printOnly && "hidden print:block", className)}>
@@ -233,8 +265,8 @@ export function HowToReadFootnote({
         <VerdictLegend />
       </NoteBlock>
       {outcomeChecks ? (
-        <NoteBlock title="Outcome checks">
-          <OutcomeChecksNote />
+        <NoteBlock title={outcomeHeading(openDistance)}>
+          <OutcomeChecksNote openDistance={openDistance} />
         </NoteBlock>
       ) : null}
       </Footnote>

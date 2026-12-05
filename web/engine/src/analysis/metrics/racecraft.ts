@@ -37,7 +37,7 @@ import { resolveGoalAltitude, stoppedGlideRatio } from '../../gap-stopped';
 // ---------------------------------------------------------------------------
 
 /** "m:ss" (negative values get a leading '-'). */
-function fmtMinSec(seconds: number): string {
+export function fmtMinSec(seconds: number): string {
   const neg = seconds < 0;
   const abs = Math.round(Math.abs(seconds));
   const m = Math.floor(abs / 60);
@@ -46,11 +46,11 @@ function fmtMinSec(seconds: number): string {
 }
 
 /** Signed "m:ss" offset: "+1:23" / "-0:45" (zero renders "+0:00"). */
-function fmtSignedMinSec(seconds: number): string {
+export function fmtSignedMinSec(seconds: number): string {
   return seconds < 0 ? fmtMinSec(seconds) : `+${fmtMinSec(seconds)}`;
 }
 
-function trunc(s: string, max: number): string {
+export function trunc(s: string, max: number): string {
   return s.length <= max ? s : s.slice(0, max);
 }
 

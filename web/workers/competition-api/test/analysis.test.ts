@@ -411,12 +411,29 @@ describe("task analysis read path", () => {
     expect(ids).not.toContain("glide.extra_distance");
     expect(ids).not.toContain("gaggle.departure_winrate");
     // The window-scoped behaviours read the departure-to-furthest window.
-    for (const id of ["glide.speed", "decision.low_saves", "climb.selectivity"]) {
+    // Low saves are a rate here (v35): a count grows with the hours flown.
+    expect(ids).not.toContain("decision.low_saves");
+    for (const id of ["glide.speed", "decision.low_save_rate", "climb.selectivity"]) {
       const metric = report.metrics.find((m) => m.id === id)!;
       expect(metric, id).toBeDefined();
       expect(metric.correlation, id).not.toBeNull();
       expect(metric.correlation!.n, id).toBeGreaterThan(0);
     }
+
+    // In race craft's place the format has metrics of its own (v35): the
+    // score's two parts, and the behaviours a distance day rewards.
+    for (const id of [
+      "dist.speed_made_good",
+      "dist.time_on_task",
+      "dist.launch_time",
+      "dist.track_efficiency",
+    ]) {
+      const metric = report.metrics.find((m) => m.id === id)!;
+      expect(metric, id).toBeDefined();
+      expect(metric.family, id).toBe("distance");
+      expect(metric.correlation, id).not.toBeNull();
+    }
+    expect(report.metrics.find((m) => m.id === "dist.speed_made_good")!.outcome).toBe(true);
 
     // The official-rank overlay holds for this format too: ranks and totals
     // are the published scores', paired by track file.
@@ -454,6 +471,7 @@ describe("task analysis read path", () => {
       pending_task_count: number;
       classes: Array<{
         aggregate: {
+          format?: string;
           pilots: Array<{ key: string }>;
           metrics: Array<{ id: string; family: string; perTaskRho: (number | null)[] }>;
         };
@@ -466,6 +484,9 @@ describe("task analysis read path", () => {
     expect(agg.pilots.length).toBe(report.basis.pilotCount);
     expect(agg.metrics.map((m) => m.id)).toEqual(ids);
     expect(agg.metrics.some((m) => m.family === "racecraft")).toBe(false);
+    // Every task is open distance, so the aggregate says so and the page
+    // can show its totals as distance.
+    expect(agg.format).toBe("open-distance");
   });
 
   test("a task with no route is 422", async () => {

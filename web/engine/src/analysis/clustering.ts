@@ -190,6 +190,15 @@ export const STYLE_NICKNAMES: Record<string, { high: string; low: string }> = {
   'race.start_delay': { high: 'Late starters', low: 'Gate chargers' },
   'race.ess_margin': { high: 'Safe finishers', low: 'On-the-limit finishers' },
   'race.final_glide_init': { high: 'Optimistic final gliders', low: 'Conservative final gliders' },
+  // Open distance (the outcome pair dist.speed_made_good / dist.time_on_task
+  // can never be a signature, so it has no entry).
+  'decision.low_save_rate': { high: 'Escape artists', low: 'Never-low flyers' },
+  'dist.launch_time': { high: 'Late launchers', low: 'Early launchers' },
+  'dist.day_left': { high: 'Early stoppers', low: 'Day stretchers' },
+  'dist.direction': { high: 'Crosswind flyers', low: 'Downwind runners' },
+  'dist.track_efficiency': { high: 'Straight liners', low: 'Wanderers' },
+  'dist.ring_time_behind': { high: 'Slow starters', low: 'Fast starters' },
+  'dist.band_time_lost': { high: 'Time losers', low: 'Steady movers' },
 };
 
 /** The nickname a group's strongest signature earns it. */
@@ -577,7 +586,12 @@ export function clusterPilotStyles(report: TaskAnalysisReport): StyleClusterRepo
   unclustered.sort((a, b) => a.rank - b.rank);
 
   return {
-    explanation: EXPLANATION,
+    // An open-distance task is ranked by distance: there is no GAP rank to
+    // name. The race sentence is untouched.
+    explanation:
+      report.format === 'open-distance'
+        ? EXPLANATION.replace('the GAP ranks of its members', 'the ranks of its members')
+        : EXPLANATION,
     metricCount: metrics.length,
     pilotCount: nc,
     k: bestK,

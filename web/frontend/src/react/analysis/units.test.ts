@@ -4,6 +4,8 @@ import type { TaskAnalysisReport } from "./types";
 import {
   displayReport,
   formatShownRho,
+  ringDistanceLabel,
+  seriesDistanceLabels,
   shownRho,
   unitDisplay,
   unitWords,
@@ -129,5 +131,52 @@ describe("shownRho", () => {
     expect(formatShownRho(-0.79)).toBe("+0.79");
     expect(formatShownRho(0.412)).toBe("−0.41");
     expect(formatShownRho(0)).toBe("0.00");
+  });
+});
+
+describe("the units open-distance metrics use", () => {
+  it("reads degrees and a rate per hour as words, and converts neither", () => {
+    expect(unitWords("deg")).toBe("degrees");
+    expect(unitWords("/h")).toBe("per hour");
+    for (const u of ["deg", "/h"]) {
+      expect(unitDisplay(u, IMPERIAL)).toEqual({ unit: u, factor: 1 });
+    }
+  });
+});
+
+/** The value and its unit are joined by a no-break space; read it as a plain one. */
+const plain = (label: string) => label.replace(/\s/g, " ");
+
+describe("ringDistanceLabel", () => {
+  it("letters a ring in the reader's unit, without a trailing zero", () => {
+    expect(plain(ringDistanceLabel(25_000, METRIC))).toBe("25 km");
+    expect(plain(ringDistanceLabel(2_500, METRIC))).toBe("2.5 km");
+    expect(plain(ringDistanceLabel(25_000, IMPERIAL))).toBe("15.5 mi");
+  });
+});
+
+describe("seriesDistanceLabels", () => {
+  const rings = { xLabels: ["10 km", "20 km"], xDistancesMeters: [10_000, 20_000] };
+  const bands = {
+    xLabels: ["0–10 km", "10–20 km"],
+    xDistancesMeters: [0, 10_000, 20_000],
+  };
+
+  it("letters one ring per label for a horserace", () => {
+    expect(seriesDistanceLabels(rings, METRIC, 0)!.map(plain)).toEqual(["10 km", "20 km"]);
+    expect(seriesDistanceLabels(rings, IMPERIAL, 0)!.map(plain)).toEqual(["6.2 mi", "12.4 mi"]);
+  });
+
+  it("letters the edges of the bands for a waterfall", () => {
+    expect(seriesDistanceLabels(bands, METRIC, 1)!.map(plain)).toEqual(["0 km", "10 km", "20 km"]);
+  });
+
+  it("is null for a series of turnpoints, so the engine's labels are drawn", () => {
+    expect(seriesDistanceLabels({ xLabels: ["SSS", "TP1"] }, METRIC, 0)).toBeNull();
+  });
+
+  it("is null when the distances do not line up with the labels", () => {
+    expect(seriesDistanceLabels(rings, METRIC, 1)).toBeNull();
+    expect(seriesDistanceLabels(bands, METRIC, 0)).toBeNull();
   });
 });

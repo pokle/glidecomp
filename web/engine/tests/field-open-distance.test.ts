@@ -26,64 +26,28 @@
  */
 import { describe, it, expect } from 'bun:test';
 import type { IGCFix } from '../src/igc-parser';
-import type { XCTask } from '../src/xctsk-parser';
-import type { PilotFlight } from '../src/gap-scoring';
 import type { TurnpointReaching } from '../src/turnpoint-sequence';
-import { scoreOpenDistance } from '../src/open-distance-scoring';
 import {
   ALL_METRICS,
-  buildFieldContext,
   evaluateField,
   renderTaskAnalysis,
-  type FieldContext,
-  type TaskAnalysisReport,
+  spearmanNoiseFloor,
 } from '../src/analysis';
 import { openDistanceDeparture, openDistanceTaskWindow } from '../src/analysis/task-window';
+import {
+  along,
+  openDistanceField,
+  openDistanceTask,
+  pilot,
+  valueFor,
+} from './open-distance-test-helpers';
 import {
   makeTestField,
   straightFixes,
   circlingFixes,
-  createFix,
   BASE_TIME,
   TEST_ORIGIN,
-  DEG_LON_PER_M,
 } from './field-test-helpers';
-
-// Off the round kilometre on purpose: no fix of a 10 m/s track sits on the edge.
-const CYLINDER_RADIUS = 1_050;
-
-/** One take-off cylinder at TEST_ORIGIN — the whole of an open-distance task. */
-function openDistanceTask(radius = CYLINDER_RADIUS): XCTask {
-  return {
-    taskType: 'OPEN-DISTANCE',
-    version: 1,
-    turnpoints: [
-      {
-        type: 'TAKEOFF',
-        radius,
-        waypoint: { name: 'LAUNCH', lat: TEST_ORIGIN.lat, lon: TEST_ORIGIN.lon, altSmoothed: 300 },
-      },
-    ],
-  } as XCTask;
-}
-
-/**
- * A track through a list of [seconds, metres east of the take-off] points,
- * one fix every 10 s, moving in a straight line between them.
- */
-function along(points: Array<[number, number]>, altitude = 1500): IGCFix[] {
-  const fixes: IGCFix[] = [];
-  for (let i = 0; i < points.length - 1; i++) {
-    const [t0, e0] = points[i];
-    const [t1, e1] = points[i + 1];
-    const last = i === points.length - 2;
-    for (let t = t0; last ? t <= t1 : t < t1; t += 10) {
-      const east = e0 + ((e1 - e0) * (t - t0)) / (t1 - t0);
-      fixes.push(createFix(t, TEST_ORIGIN.lat, TEST_ORIGIN.lon + east * DEG_LON_PER_M, altitude));
-    }
-  }
-  return fixes;
-}
 
 /** Seconds from BASE_TIME of a window bound. */
 const seconds = (ms: number) => (ms - BASE_TIME.getTime()) / 1000;
@@ -104,33 +68,6 @@ function reachingAt(taskIndex: number, atSeconds: number): TurnpointReaching {
     selectionReason: 'first_after_previous',
     candidateCount: 1,
   };
-}
-
-/** An open-distance field, scored by the real scorer. */
-function openDistanceField(
-  pilots: Array<{ name: string; fixes: IGCFix[] }>,
-  task = openDistanceTask(),
-): FieldContext {
-  const flights: PilotFlight[] = pilots.map((p) => ({
-    pilotName: p.name,
-    trackFile: `${p.name}.igc`,
-    fixes: p.fixes,
-  }));
-  return buildFieldContext(task, flights, scoreOpenDistance(task, flights), 'hg');
-}
-
-function pilot(field: FieldContext, name: string) {
-  const p = field.pilots.find((x) => x.trackFile === `${name}.igc`);
-  expect(p).toBeDefined();
-  return p!;
-}
-
-function valueFor(report: TaskAnalysisReport, metricId: string, name: string) {
-  const metric = report.metrics.find((m) => m.id === metricId)!;
-  expect(metric).toBeDefined();
-  const idx = report.pilots.findIndex((p) => p.trackFile === `${name}.igc`);
-  expect(idx).toBeGreaterThanOrEqual(0);
-  return metric.perPilot[idx].value;
 }
 
 // ---------------------------------------------------------------------------
@@ -490,6 +427,16 @@ describe('open-distance report', () => {
     expect(distances[0]).toBe(0);
   });
 
+  it('quotes the noise floors for 5, 10 and 30 pilots under the ranking', () => {
+    // The CLI footnote and the legend on the page say the same sentence, and
+    // its three figures are the function's own.
+    const text = renderTaskAnalysis(evaluateField(field())).replace(/\s+/g, ' ');
+    expect(spearmanNoiseFloor(5)).toBe(1);
+    expect(text).toContain('with 5 pilots only a perfect order clears it');
+    expect(text).toContain(`with 10 a ρ of ${spearmanNoiseFloor(10).toFixed(2)}`);
+    expect(text).toContain(`with 30 a ρ of ${spearmanNoiseFloor(30).toFixed(2)}`);
+  });
+
   it('prints the distances where a race prints its goal share', () => {
     const text = renderTaskAnalysis(evaluateField(field()));
     expect(text).toMatch(/furthest \d+\.\d km · median \d+\.\d km/);
@@ -516,9 +463,30 @@ describe('open-distance report', () => {
     );
     expect(courseOnly).toHaveLength(7);
     for (const id of courseOnly) expect(ids).not.toContain(id);
-    expect(ids).toHaveLength(ALL_METRICS.length - courseOnly.length);
+    // …and the one a sibling replaces here: the count of low saves.
+    const replaced = ALL_METRICS.filter((m) => m.openDistance === 'never').map((m) => m.id);
+    expect(replaced).toEqual(['decision.low_saves']);
+    expect(ids).not.toContain('decision.low_saves');
+    expect(ids).toHaveLength(ALL_METRICS.length - courseOnly.length - replaced.length);
     expect(report.metrics.some((m) => m.family === 'racecraft')).toBe(false);
     expect(report.metrics.every((m) => m.error === undefined)).toBe(true);
+  });
+
+  it('carries the distance-craft family and the low-save rate, which a race does not', () => {
+    const ids = evaluateField(field()).metrics.map((m) => m.id);
+    const own = ALL_METRICS.filter((m) => m.openDistance === 'only').map((m) => m.id);
+    expect(own).toEqual([
+      'decision.low_save_rate',
+      'dist.speed_made_good',
+      'dist.time_on_task',
+      'dist.launch_time',
+      'dist.day_left',
+      'dist.direction',
+      'dist.track_efficiency',
+      'dist.ring_time_behind',
+      'dist.band_time_lost',
+    ]);
+    for (const id of own) expect(ids).toContain(id);
   });
 
   it('measures the pilots who left, and has no reading for the one who stayed', () => {
@@ -555,6 +523,12 @@ describe('race report (unchanged by v33)', () => {
     expect('format' in report).toBe(false);
     expect('distance' in report.basis).toBe(false);
     expect(report.basis.goalCount).toBe(0);
-    expect(report.metrics.map((m) => m.id)).toEqual(ALL_METRICS.map((m) => m.id));
+    // Every metric but the ones only an open-distance flight has: none of
+    // the distance-craft family, and the count of low saves, not the rate.
+    const raceIds = ALL_METRICS.filter((m) => m.openDistance !== 'only').map((m) => m.id);
+    expect(report.metrics.map((m) => m.id)).toEqual(raceIds);
+    expect(raceIds).toContain('decision.low_saves');
+    expect(report.metrics.some((m) => m.family === 'distance')).toBe(false);
+    expect(report.metrics.some((m) => m.id === 'decision.low_save_rate')).toBe(false);
   });
 });

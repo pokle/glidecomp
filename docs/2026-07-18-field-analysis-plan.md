@@ -554,7 +554,10 @@ For open distance:
 
 **What the report leaves out.** A metric marked `needsCourse` is not run and
 not listed for an open-distance task: the race-craft family,
-`glide.extra_distance` and `gaggle.departure_winrate`. `day.wind` has no
+`glide.extra_distance` and `gaggle.departure_winrate`. Since v35 the format
+has a family of its own in their place: see
+[Open-distance metrics](#open-distance-metrics-2026-12-analysis-v35).
+`day.wind` has no
 wind-by-leg table or series. `glide.ld_vs_field` compares the whole window as
 one leg. Gaggle detection leaves out the take-off cylinder, as it leaves out
 the start cylinder of a race.
@@ -633,3 +636,123 @@ Two limits follow from this:
 
 `MIN_CLUSTER_PILOTS` (style clusters) and the pilot-similarity noise floor are
 different limits. They did not change.
+
+## Open-distance metrics (2026-12, analysis v35)
+
+v33 left the race-craft family out of an open-distance report and put nothing
+in its place. v35 adds a family for the format, `distance` ("Distance craft"),
+in `analysis/metrics/distance.ts`. It stands after race craft in
+`FAMILY_ORDER`, so it takes the place race craft has in a race report.
+
+**One filter decides which metrics a report has.** `metricsForFormat()` in
+`evaluate.ts` reads two fields of a `MetricComputer`:
+
+| Field | A race report | An open-distance report |
+|---|---|---|
+| `needsCourse: true` | Has the metric | Does not |
+| `openDistance: 'only'` | Does not | Has the metric |
+| `openDistance: 'never'` | Has the metric | Does not |
+
+No metric of a race report changed. The 14 GAP tasks of the bundled comps give
+the same report before and after v35, byte for byte.
+
+**The metrics.**
+
+| Id | Value | Notes |
+|---|---|---|
+| `dist.speed_made_good` | Scored distance ÷ time on task, km/h | `outcome`. No value under 10 minutes on task. |
+| `dist.time_on_task` | Length of the task window, minutes | `outcome`. |
+| `dist.launch_time` | Take-off, minutes after the first take-off of the field | No expected direction. A take-off more than 12 hours from the median take-off has no value and is not the first: such a track is from another day. |
+| `dist.day_left` | Minutes from the furthest fix to the end of the day's lift | The lift ends with the last UTC hour that has 20% or more of the climbs of the busiest hour (`hourlyClimbBuckets`, the same buckets as `day.best_hour`). |
+| `dist.direction` | Angle between the scored line and straight downwind, degrees | Wind is `wholeTaskWind()`, the whole-task row of `day.wind`. No value when it is under 5 km/h or has fewer than 10 circle estimates, or when the pilot scored less than 5 km. |
+| `dist.track_efficiency` | Straight line of the window ÷ path flown, per cent | Path read every 10 s, with each climb counted as one line from entry to exit. Uses `coarseLoggerGate()`. |
+| `dist.ring_time_behind` | Minutes behind the fastest pilot at a ring | Series kind `'horserace'`. The value is at the furthest ring that half the pilots reached. |
+| `dist.band_time_lost` | Mean time lost per band against the 3 fastest pilots, minutes | Series kind `'waterfall'`, against the winner. |
+| `decision.low_save_rate` | Low saves for each hour on task | Replaces `decision.low_saves`, which is a count and so grows with the length of the flight. |
+
+`decision.km_between_climbs` stays, and on an open-distance task it divides the
+straight line of the task window (`taskWindowLineMeters()`), because there is
+no course distance. Its explanation there is in `openDistanceCopy` (see v36
+below).
+
+**The two outcome rows are factors, not checks.** Distance is speed made good
+× time on task. Neither factor has to follow the ranks alone, so the race
+wording ("these should always follow the ranks") is false here. An
+open-distance report heads the rows "The score taken apart", and the summary
+lines of `dist.speed_made_good` say which factor carried the spread: the
+shares are the variances of log speed and log time against the variance of log
+distance.
+
+`dist.day_left` is close to `dist.time_on_task` turned over when the field
+takes off together (take-off + time on task + day left = the day). It is kept
+as a behaviour because the take-off term is the pilot's decision, and its
+explanation says this.
+
+**Rings.** `ringDistances()` gives the rings: steps of 0.5 to 1000 km, the
+smallest step that gives 12 rings or fewer out to the furthest scored distance.
+The ladder is the same as the open-distance task diagram's
+([open-distance-diagram.md](open-distance-diagram.md)). A ring's time is
+interpolated between the two fixes each side of it, on fixes thinned to 10 s.
+The clock starts when the window opens. A pilot whose window opens outside the
+cylinder has no time for the rings they started beyond.
+
+A ring series carries `xDistancesMeters` beside its `xLabels`: one distance for
+each label of a horserace, and the band edges (one more than the labels) for a
+waterfall. The charts letter the axis from the distances in the reader's unit
+(`seriesDistanceLabels()` in `src/react/analysis/units.ts`). `xLabels` stay as
+kilometre text for the tables, the CLI and any UI older than v35.
+
+**The comp analysis.** `aggregateComp()` writes `format: 'open-distance'` when
+every task report it collects is open distance. The comp page then shows the
+note for a whole competition, heads the totals "Distance" and prints them as
+distances: the total of an open-distance competition is metres, not points.
+A competition that mixes formats has no `format` and reads as before.
+
+Tests: `web/engine/tests/field-open-distance-metrics.test.ts`,
+`web/frontend/src/react/analysis/units.test.ts` and `ReadingNotes.test.ts`,
+the worker test named above, and `e2e/task-analysis-open-distance.spec.ts`.
+
+## Open-distance wording (2026-12, analysis v36)
+
+The metric explanations were written for a race. Until v36 an open-distance
+report printed them unchanged, and a note on the method page said what "after
+the start" meant there. Since v36 the report has its own wording, and the note
+no longer has that sentence. No value changed on any format.
+
+**The mechanism.** `MetricComputer.openDistanceCopy` holds the `label`,
+`explanation` and `winning` phrasings that an open-distance report prints in
+place of the metric's own. `metricCopy()` in `evaluate.ts` is the one place
+that applies it. `evaluateField` writes the result into the report, so the
+task pages, the glossary, the CLI and the comp aggregate show it and none of
+them reads the format. The comp glossary reads the registry, not a report, so
+it calls `metricCopy()` too. The id, unit and direction of a metric never
+change, because `aggregateComp()` pairs a metric across tasks by its id.
+
+A field summary or a per-pilot note is written by `compute`, which has the
+field. It words them with `isOpenDistance(field)`.
+
+**"On task".** Where a race explanation says "after the start", the
+open-distance one says "on task" (`onTaskWording()` in `metrics/util.ts`).
+"On task" is the task window: from the last departure from the take-off
+cylinder, or from take-off for a pilot who took off outside it, to the
+furthest point. The v35 metrics already use the phrase (`dist.time_on_task`).
+"After leaving the take-off cylinder" is not true for a pilot who took off
+outside the cylinder, so it is not used. `onTaskWording()` throws when the
+race explanation does not have the phrase, so a later change to the race
+wording cannot leave a wrong override.
+
+**What is reworded.** `decision.search_fraction` (label, the "more" phrasing,
+explanation, field summary), `glide.ld_vs_field` (explanation, and no "1 leg
+compared" note), `decision.altitude_floor`, `gaggle.affinity` (explanation and
+the summary for no gaggles), `glide.speed`, `day.wind` (label and
+explanation), and "on task" in `climb.selectivity`, `climb.departure_band`,
+`glide.dolphin_fraction`, `gaggle.marker_usage` and the "no climbs" note of
+`decision.km_between_climbs`. The CLI ranking is headed "vs rank by distance".
+The method note of the style groups says "ranks", not "GAP ranks". The hint on
+the Weather page names a leg only when the report has the chart by leg.
+
+Tests: "open-distance wording" in
+`web/engine/tests/field-open-distance-metrics.test.ts` holds the wording and
+that a race report keeps every word. The last test of
+`e2e/task-analysis-open-distance.spec.ts` reads each page whole for race
+wording.

@@ -22,6 +22,7 @@ export type {
   DayTimingSeries,
   MetricOutput,
   MetricComputer,
+  MetricCopy,
   CorrelationVerdict,
   MetricCorrelation,
   MetricReport,
@@ -68,7 +69,13 @@ export {
 } from './thermal-place';
 export { estimateWorkingBand, type WorkingBand, type WorkingBandHour } from './working-band';
 export { percentile, median, mean, rankWithTies, spearman, circularMeanWind, combineWindEstimates, type WindSample, type MeanWind } from './stats';
-export { evaluateField, MIN_CORRELATION_N, MAX_THERMAL_SHAPES } from './evaluate';
+export {
+  evaluateField,
+  metricCopy,
+  metricsForFormat,
+  MIN_CORRELATION_N,
+  MAX_THERMAL_SHAPES,
+} from './evaluate';
 export {
   clusterPilotStyles,
   MIN_CLUSTER_PILOTS,

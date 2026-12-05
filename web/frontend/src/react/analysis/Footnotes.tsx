@@ -139,11 +139,11 @@ export function MethodNote({
 /**
  * What an open-distance report measures, and what it leaves out.
  *
- * Rendered only for a report whose `format` says open distance. The metric
- * explanations in the glossary were written for a race and say "after the
- * start"; a task with one take-off cylinder has no start, so this says which
- * stretch of the flight those words mean here (task-window.ts in the engine),
- * and why the behaviours that need a course are missing rather than empty.
+ * Rendered only for a report whose `format` says open distance. A task with
+ * one take-off cylinder has no start, so this says which stretch of the
+ * flight is measured (task-window.ts in the engine; the explanations call it
+ * "on task"), and why the behaviours that need a course are missing rather
+ * than empty.
  */
 export function OpenDistanceNote({ level }: { level?: FootnoteLevel }) {
   return (
@@ -156,13 +156,40 @@ export function OpenDistanceNote({ level }: { level?: FootnoteLevel }) {
         This task has no start and no goal. Each pilot is measured from the
         last time they left the take-off cylinder to the furthest point of
         their flight. A pilot who took off outside the cylinder is measured
-        from take-off. Where an explanation on this page says &ldquo;after
-        the start&rdquo;, it means that part of the flight.
+        from take-off.
       </p>
       <p>
         A pilot who did not leave the take-off cylinder has no reading for
         those behaviours. Behaviours that need a course, such as start timing
         and gliding wide of the course line, are not in this report.
+      </p>
+    </Footnote>
+  );
+}
+
+/**
+ * {@link OpenDistanceNote} for a whole competition: the comp analysis adds
+ * up task reports, each measured this way, and its totals are distances.
+ */
+export function OpenDistanceCompNote({ level }: { level?: FootnoteLevel }) {
+  return (
+    <Footnote
+      id={OPEN_DISTANCE_NOTE_ID}
+      level={level}
+      title="How an open-distance competition is measured"
+    >
+      <p>
+        The tasks of this competition have no start and no goal. On each
+        task, each pilot is measured from the last time they left the
+        take-off cylinder to the furthest point of their flight. A pilot who
+        took off outside the cylinder is measured from take-off.
+      </p>
+      <p>
+        A pilot who did not leave the take-off cylinder on a task has no
+        reading for those behaviours on that task. Behaviours that need a
+        course, such as start timing and gliding wide of the course line, are
+        not in this report. The scores behind these figures are distances,
+        not points.
       </p>
     </Footnote>
   );

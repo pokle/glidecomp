@@ -16,7 +16,7 @@
  */
 
 import { median } from '../stats';
-import { inTaskWindow, na } from './util';
+import { inTaskWindow, isOpenDistance, na, withOnTaskWording } from './util';
 import type { FieldContext, MetricComputer, MetricOutput, PilotMetricValue } from '../types';
 
 /** A marker must have entered the thermal at least this long before the pilot. */
@@ -61,6 +61,14 @@ const affinity: MetricComputer = {
     'pilot or more on the shared time grid. There is no expected direction. A gaggle increases ' +
     'the power to search for lift, but it also holds a pilot to its own speed. The sign of the ' +
     'correlation says which of the two occurred here.',
+  openDistanceCopy: {
+    explanation:
+      'Whether the pilot flew with other pilots or alone. The value is the share of their flying ' +
+      'time on task inside a detected gaggle, that is, clustered with one other pilot or more ' +
+      'on the shared time grid. There is no expected direction. A gaggle increases the power to ' +
+      'search for lift, but it also holds a pilot to its own speed. The sign of the correlation ' +
+      'says which of the two occurred here.',
+  },
   compute(field: FieldContext): MetricOutput {
     const { grid, gaggles } = field;
 
@@ -104,7 +112,9 @@ const affinity: MetricComputer = {
     const peak = eps.reduce((m, e) => Math.max(m, e.peakSize), 0);
     const fieldSummary = [
       eps.length === 0
-        ? 'No gaggle episodes detected outside the start cylinder.'
+        ? isOpenDistance(field)
+          ? 'No gaggle episodes detected outside the take-off cylinder.'
+          : 'No gaggle episodes detected outside the start cylinder.'
         : `${eps.length} gaggle episode${eps.length === 1 ? '' : 's'} detected (peak size ${peak} pilots).`,
     ];
     return { perPilot, fieldSummary };
@@ -280,4 +290,8 @@ const departureWinrate: MetricComputer = {
   },
 };
 
-export const GAGGLE_METRICS: MetricComputer[] = [affinity, markerUsage, departureWinrate];
+export const GAGGLE_METRICS: MetricComputer[] = [
+  affinity,
+  withOnTaskWording(markerUsage),
+  departureWinrate,
+];

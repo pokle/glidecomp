@@ -20,8 +20,10 @@ import {
   coarseLoggerGate,
   fixMsAt,
   inTaskWindow,
+  isOpenDistance,
   na,
   taskWindowFixRange,
+  withOnTaskWording,
 } from './util';
 import type {
   FieldContext,
@@ -193,6 +195,13 @@ const glideSpeed: MetricComputer = {
     + 'duration-weighted mean ground speed over every glide after the start, which is the glide '
     + 'distance divided by the glide time. A higher value means more ground covered in each '
     + 'minute between climbs.',
+  openDistanceCopy: {
+    explanation:
+      'How fast the pilot covers ground when they are on a glide. The value is the '
+      + 'duration-weighted mean ground speed over every glide on task, which is the glide '
+      + 'distance divided by the glide time. A higher value means more ground covered in each '
+      + 'minute between climbs.',
+  },
   compute(field) {
     const perPilot: PilotMetricValue[] = field.pilots.map((p) => {
       const glides = onTaskGlides(p);
@@ -246,7 +255,16 @@ const glideLdVsField: MetricComputer = {
     + `loses less than ${MIN_LEG_GLIDE_LOSS_M} m. We divide it by the median L/D of the field on `
     + 'that same leg, and then average over the legs. 1.10 means the pilot glided 10% further '
     + 'for each metre lost than the usual pilot on those legs.',
+  openDistanceCopy: {
+    explanation:
+      'Whether the pilot found better air on glide than the other pilots. We take the '
+      + "pilot's glide-phase L/D over the measured flight. That is the path distance divided by "
+      + 'the net altitude lost during the glides, and we skip a pilot who loses less than '
+      + `${MIN_LEG_GLIDE_LOSS_M} m. We divide it by the median L/D of the field. 1.10 means the `
+      + 'pilot glided 10% further for each metre lost than the usual pilot.',
+  },
   compute(field) {
+    const openDistance = isOpenDistance(field);
     const sssIdx = Math.max(0, getEffectiveSSSIndex(field.task));
     const perPilotLegs = field.pilots.map((p) =>
       pilotGlideLDByLeg(glideLDSpans(field, p, sssIdx), p),
@@ -273,7 +291,11 @@ const glideLdVsField: MetricComputer = {
       return {
         trackFile: p.trackFile,
         value: mean(ratios),
-        note: `${ratios.length} leg${ratios.length === 1 ? '' : 's'} compared`,
+        // An open-distance flight is compared whole: "1 leg compared" on
+        // every row names a thing the task does not have.
+        ...(openDistance
+          ? {}
+          : { note: `${ratios.length} leg${ratios.length === 1 ? '' : 's'} compared` }),
       };
     });
     return { perPilot };
@@ -455,5 +477,5 @@ export const GLIDING_METRICS: MetricComputer[] = [
   glideSpeed,
   glideLdVsField,
   glideExtraDistance,
-  glideDolphinFraction,
+  withOnTaskWording(glideDolphinFraction),
 ];

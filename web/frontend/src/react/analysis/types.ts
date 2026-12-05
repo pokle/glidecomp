@@ -27,6 +27,7 @@ export {
   // same definitions the engine computes with.
   combineWindEstimates,
   ALL_METRICS,
+  metricCopy,
 } from "@glidecomp/engine";
 export type {
   TaskAnalysisReport,

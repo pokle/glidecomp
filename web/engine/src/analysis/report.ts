@@ -69,6 +69,7 @@ export function formatMetricValue(unit: string, value: number | null): string {
     case 'ft':
     case 'fpm':
     case 's':
+    case 'deg':
       return value.toFixed(0);
     case 'm/s':
     case 'km/h':
@@ -81,6 +82,9 @@ export function formatMetricValue(unit: string, value: number | null): string {
     case 'count':
       return value.toFixed(1);
     case 'ratio':
+    // A rate for each hour: a pilot with one low save in four hours reads
+    // 0.25, which one decimal would print as 0.3 or as 0.2.
+    case '/h':
       return value.toFixed(2);
     default:
       return value.toFixed(1);
@@ -239,7 +243,7 @@ export function renderTaskAnalysis(
   const dayLine = renderDayLine(b, timeZone);
   if (dayLine) lines.push(dayLine);
   lines.push(...renderAirtimeByGoalLines(b));
-  // What "after the start" means below, on a task that has no start.
+  // What is measured, on a task that has no start.
   if (report.format === 'open-distance') {
     lines.push(
       '       Open distance: each pilot is measured from the last time they left the take-off',
@@ -250,7 +254,15 @@ export function renderTaskAnalysis(
 
   // The separation ranking leads: it tells the reader which strategies
   // actually mattered on this task, and so how to read everything below.
-  lines.push('', heading('Metric separation ranking (Spearman ρ vs GAP rank)', '-'));
+  lines.push(
+    '',
+    heading(
+      report.format === 'open-distance'
+        ? 'Metric separation ranking (Spearman ρ vs rank by distance)'
+        : 'Metric separation ranking (Spearman ρ vs GAP rank)',
+      '-',
+    ),
+  );
   lines.push(...renderCorrelationTable(report));
 
   for (const family of FAMILY_ORDER) {
@@ -493,6 +505,8 @@ function renderCorrelationTable(report: TaskAnalysisReport): string[] {
           'Verdicts: strong is |ρ| ≥ 0.5, moderate is ≥ 0.3, and weak is less than that. A metric',
           'gets a verdict only after it clears the α = 0.05 noise floor for that n, and it reads',
           `"within noise" if it does not. A verdict also needs n ≥ ${MIN_CORRELATION_N}.`,
+          'The fewer the pilots, the higher that floor: with 5 pilots only a perfect order clears it,',
+          'with 10 a ρ of 0.65, with 30 a ρ of 0.36.',
           'This task ranks many metrics, so the top rows are partly luck. Trust the metrics that',
           'repeat across tasks, in the whole-competition report.',
         ],
@@ -500,13 +514,24 @@ function renderCorrelationTable(report: TaskAnalysisReport): string[] {
     );
   }
   if (outcome.length > 0) {
+    // An open-distance report's outcome rows are the two FACTORS of the
+    // score (speed made good × time on task = distance). Neither has to
+    // follow the ranks on its own, so a low |ρ| there is a finding and not a
+    // fault — the race wording would say the opposite.
+    const openDistance = report.format === 'open-distance';
     lines.push(
       '',
       ...renderTable({
-        title: 'Outcome checks — derived from the race outcome, so they correlate by construction',
+        title: openDistance
+          ? 'The score taken apart — distance is speed made good × time on task'
+          : 'Outcome checks — derived from the race outcome, so they correlate by construction',
         columns: CORRELATION_COLUMNS,
         rows: outcome,
-        footnotes: ['A LOW |ρ| here questions the eval, not the flying.'],
+        footnotes: [
+          openDistance
+            ? 'These are the two parts of the score, not behaviours. Which one follows the ranks is the finding.'
+            : 'A LOW |ρ| here questions the eval, not the flying.',
+        ],
       }),
     );
   }

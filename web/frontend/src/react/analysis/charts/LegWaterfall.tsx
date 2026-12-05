@@ -25,6 +25,8 @@ import { linearScale, staggerRows } from "./chart-utils";
 import { XAxisTitle, YAxisTitle } from "@/react/charts/AxisTitle";
 import { useChartBox } from "@/react/charts/use-chart-box";
 import { approxTextWidth } from "@/react/charts/text-width";
+import { useUnits } from "@/react/lib/units";
+import { seriesDistanceLabels } from "../units";
 
 const Y_TITLE = "time against the winner (m:ss)";
 
@@ -90,6 +92,12 @@ export function LegWaterfall({
     null;
   const [selectedTrack, setSelectedTrack] = useState<string | null>(null);
   const { ref: svgRef, box } = useChartBox();
+  const units = useUnits();
+  // An open-distance task has bands between rings of distance where a race
+  // has legs between turnpoints. The series then carries the bands' edges in
+  // metres (`xDistancesMeters`), lettered here in the reader's unit.
+  const distanceEdges = useMemo(() => seriesDistanceLabels(series, units, 1), [series, units]);
+  const byDistance = distanceEdges !== null;
   const selected =
     pilots.find((p) => p.trackFile === (selectedTrack ?? defaultTrack)) ?? pilots[0];
 
@@ -101,8 +109,13 @@ export function LegWaterfall({
 
   // The names under the axis: turnpoints at the bars' edges where the legs
   // join end to end, else each leg's own name under its bar.
-  const boundaries = legBoundaries(series.xLabels);
+  const boundaries = distanceEdges ?? legBoundaries(series.xLabels);
   const axisLabels = boundaries ?? series.xLabels;
+  // Each bar's own name, for the chart's spoken reading.
+  const barLabels = distanceEdges
+    ? series.xLabels.map((_, i) => `${distanceEdges[i]} to ${distanceEdges[i + 1]}`)
+    : series.xLabels;
+  const part = byDistance ? "band" : "leg";
   const labelWidths = axisLabels.map((label) => approxTextWidth(label, em));
 
   // Margins hold type, so each is measured in it.
@@ -154,7 +167,7 @@ export function LegWaterfall({
   const total = selected.points.reduce<number>((acc, v) => acc + (v ?? 0), 0);
   const comparedLegs = selected.points.filter((v) => v !== null).length;
 
-  const chartLabel = `${series.title}, bar chart for ${selected.name}: ${series.xLabels
+  const chartLabel = `${series.title}, bar chart for ${selected.name}: ${barLabels
     .map((label, i) => {
       const v = selected.points[i];
       return `${label} ${v === null ? "not compared" : fmtSignedMinSec(v)}`;
@@ -164,7 +177,7 @@ export function LegWaterfall({
   return (
     <figure className="space-y-2" data-chart="waterfall">
       <SimpleSelect
-        ariaLabel="Pilot for the leg waterfall"
+        ariaLabel={`Pilot for the ${part} waterfall`}
         value={selected.trackFile}
         onChange={setSelectedTrack}
         options={pilots.map((p) => ({
@@ -213,7 +226,7 @@ export function LegWaterfall({
           {Y_TITLE}
         </YAxisTitle>
         <XAxisTitle left={plotLeft} right={plotRight} y={xTitleY} fontSize={em}>
-          speed-section legs, in order
+          {byDistance ? "distance from the take-off cylinder" : "speed-section legs, in order"}
         </XAxisTitle>
 
         <g aria-hidden fontSize={em} className="text-muted-foreground">
@@ -281,12 +294,15 @@ export function LegWaterfall({
       <figcaption className="text-xs text-muted-foreground">
         {selected.name}
         {comparedLegs > 0
-          ? `, over ${comparedLegs} compared leg${comparedLegs === 1 ? "" : "s"}: ${
+          ? `, over ${comparedLegs} compared ${part}${comparedLegs === 1 ? "" : "s"}: ${
               total === 0 ? "dead level" : `${fmtSignedMinSec(total)} overall`
             }`
           : ""}
-        . — marks a leg the pilot or the winner did not complete; the table
-        below has every pilot.
+        .{" "}
+        {byDistance
+          ? "— marks a band the pilot or the winner did not cross"
+          : "— marks a leg the pilot or the winner did not complete"}
+        ; the table below has every pilot.
       </figcaption>
     </figure>
   );

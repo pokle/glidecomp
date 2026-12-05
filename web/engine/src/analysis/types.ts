@@ -118,7 +118,20 @@ export interface FieldContext {
 // MetricComputer — the parallel-work interface
 // ---------------------------------------------------------------------------
 
-export type MetricFamily = 'climbing' | 'gliding' | 'decision' | 'gaggle' | 'racecraft' | 'day';
+/**
+ * 'distance' is the open-distance family ("Distance craft"): it takes the
+ * place the race-craft family has on a race report, and the two never meet
+ * on one report. A consumer that meets a family it does not know (an older
+ * UI in front of a newer report) must leave it out, never fail.
+ */
+export type MetricFamily =
+  | 'climbing'
+  | 'gliding'
+  | 'decision'
+  | 'gaggle'
+  | 'racecraft'
+  | 'distance'
+  | 'day';
 
 /**
  * Expected relationship to GAP rank: 'higher' = a larger value should mean a
@@ -224,6 +237,19 @@ export interface CategoricalReportSeries extends ReportSeriesBase {
   yUnit: string;
   /** One row per pilot with any data; points align to xLabels. */
   perPilot: { trackFile: string; points: (number | null)[] }[];
+  /**
+   * Set when the x positions are DISTANCES and not turnpoints: the rings of
+   * an open-distance task, in metres from the edge of the take-off cylinder.
+   * A horserace carries one per xLabel (the ring). A waterfall carries the
+   * edges of its bands, one more than its xLabels (the first is 0, the
+   * cylinder's edge).
+   *
+   * `xLabels` still holds the same distances as text, in kilometres, so a
+   * consumer that does not know this field draws the chart as it always
+   * did. One that does formats the distances in the reader's unit — the
+   * engine never bakes a unit preference into a report.
+   */
+  xDistancesMeters?: number[];
 }
 
 /**
@@ -365,6 +391,13 @@ export interface MetricOutput {
   extraSeries?: ReportSeries[];
 }
 
+/** The words of a metric that a reader sees, as one format prints them. */
+export interface MetricCopy {
+  label: string;
+  explanation: string;
+  winning?: MetricWinningPhrasings;
+}
+
 export interface MetricComputer {
   /** Stable id, family-prefixed: 'climb.shared_percentile', 'race.leg_time_lost', … */
   id: string;
@@ -401,6 +434,39 @@ export interface MetricComputer {
    * Absent = measurable on any task.
    */
   needsCourse?: true;
+  /**
+   * Which reports the metric is on, when the format decides it and a course
+   * is not the reason ({@link needsCourse} is, for the metrics it marks).
+   *
+   *  - 'only': the metric measures something only an open-distance flight
+   *    has — the distance-craft family, and the rate that replaces a count
+   *    there. It is not run and not listed on a race report, so a race
+   *    report is what it was before the metric existed.
+   *  - 'never': the metric is left out of an open-distance report because a
+   *    sibling marked 'only' says the same thing honestly there
+   *    (`decision.low_saves`, a count that follows the length of the flight,
+   *    gives way to `decision.low_save_rate`).
+   *
+   * Absent = on every report the other rules allow. `evaluateField` applies
+   * all of this in one place (`metricsForFormat`).
+   */
+  openDistance?: 'only' | 'never';
+  /**
+   * The wording an OPEN-DISTANCE report prints in place of this metric's
+   * own, for copy that is written for a race ("after the start", "down the
+   * course", "speed-section leg") or for a metric that is computed
+   * differently there (`decision.km_between_climbs` divides another
+   * distance). Each field given replaces the one of the same name; the id,
+   * unit and direction never change, because the comp analysis pairs a
+   * metric across tasks by its id.
+   *
+   * `evaluateField` resolves it (through {@link MetricCopy} and
+   * `metricCopy()`), so the stored report carries the strings and no
+   * consumer of a report branches on the format. A race report never reads
+   * it. Field summaries and per-pilot notes are written by `compute`, which
+   * has the field and words them itself.
+   */
+  openDistanceCopy?: Partial<MetricCopy>;
   /**
    * The label rewritten as the winning behaviour, per sign of ρ. Absent on a
    * metric no surface ever claims a direction for (the outcome checks, and
@@ -778,6 +844,14 @@ export interface CompAnalysisOptions {
 }
 
 export interface CompAnalysisReport {
+  /**
+   * Set when EVERY task aggregated was scored as open distance — a
+   * competition's format is one setting, so in practice all of them or none.
+   * Absent means GAP, exactly as on {@link TaskAnalysisReport.format}, so a
+   * race aggregate is what it was. A page reads it to say what the figures
+   * measure and to print the totals as distances, not points.
+   */
+  format?: 'open-distance';
   taskLabels: string[];
   /**
    * Comp scores, rank 1 = best; equal totals share a rank. `taskCount` is

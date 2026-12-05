@@ -8,7 +8,7 @@
  * it in the table would close an import cycle.
  */
 import type { UnitPreferences } from "@glidecomp/engine";
-import { unitDisplay } from "../lib/units";
+import { formatDistance, unitDisplay } from "../lib/units";
 import type {
   CorrelationVerdict,
   TaskAnalysisReport,
@@ -48,12 +48,45 @@ export function unitWords(unit: string): string {
       return "count";
     case "ratio":
       return "ratio";
+    case "deg":
+      return "degrees";
+    case "/h":
+      return "per hour";
     default:
       return unit;
   }
 }
 
 export { unitDisplay, type UnitDisplay } from "../lib/units";
+
+/**
+ * A ring's distance as a chart letters it, in the reader's unit: "25 km",
+ * "2.5 km", "15.5 mi". One decimal, dropped when it is a zero.
+ */
+export function ringDistanceLabel(meters: number, units: UnitPreferences): string {
+  return formatDistance(meters, { decimals: 1, prefs: units }).withUnit.replace(/\.0(?=\D|$)/, "");
+}
+
+/**
+ * The x labels of a series whose positions are distances (the rings of an
+ * open-distance task), lettered in the reader's unit. Null for a series of
+ * turnpoints, and for one whose distances do not line up with its labels —
+ * the caller then draws the engine's own labels, as it does for a report
+ * stored before the field existed.
+ *
+ * `extra` is how many more distances than labels the series carries: 0 for
+ * a horserace (one ring per label), 1 for a waterfall (the edges of its
+ * bands).
+ */
+export function seriesDistanceLabels(
+  series: { xLabels: string[]; xDistancesMeters?: number[] },
+  units: UnitPreferences,
+  extra: 0 | 1
+): string[] | null {
+  const d = series.xDistancesMeters;
+  if (!d || d.length !== series.xLabels.length + extra) return null;
+  return d.map((m) => ringDistanceLabel(m, units));
+}
 
 
 /**

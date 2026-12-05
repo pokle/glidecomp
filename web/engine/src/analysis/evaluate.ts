@@ -22,6 +22,7 @@ import type {
   FieldAirtimeSplitByGoal,
   FieldThermalsSummary,
   MetricComputer,
+  MetricCopy,
   MetricCorrelation,
   MetricOutput,
   MetricReport,
@@ -59,6 +60,45 @@ export function correlationVerdict(absRho: number, n: number): CorrelationVerdic
   return absRho >= 0.5 ? 'strong' : absRho >= 0.3 ? 'moderate' : 'weak';
 }
 
+/**
+ * A metric's label, explanation and winning phrasings as a report of the
+ * given format prints them: the metric's own for a race, and its
+ * `openDistanceCopy` over them for an open-distance task. The one place the
+ * override is applied, for the report and for anything that reads the
+ * registry beside a report (the comp analysis glossary).
+ */
+export function metricCopy(
+  metric: Pick<MetricComputer, 'label' | 'explanation' | 'winning' | 'openDistanceCopy'>,
+  openDistance: boolean,
+): MetricCopy {
+  const base: MetricCopy = {
+    label: metric.label,
+    explanation: metric.explanation,
+    ...(metric.winning ? { winning: metric.winning } : {}),
+  };
+  return openDistance && metric.openDistanceCopy ? { ...base, ...metric.openDistanceCopy } : base;
+}
+
+/**
+ * The metrics a report of this format carries — the ONE place the format
+ * decides it, so the ranking, the family tables, the glossary and the comp
+ * aggregate need no rule of their own.
+ *
+ * An open-distance task has no course, so it leaves out the metrics that
+ * need one ({@link MetricComputer.needsCourse}) and those a sibling replaces
+ * there (`openDistance: 'never'`). A race leaves out the metrics that only
+ * an open-distance flight has (`openDistance: 'only'`), which is what keeps
+ * a race report byte for byte what it was before they existed.
+ */
+export function metricsForFormat(
+  metrics: MetricComputer[],
+  openDistance: boolean,
+): MetricComputer[] {
+  return openDistance
+    ? metrics.filter((m) => !m.needsCourse && m.openDistance !== 'never')
+    : metrics.filter((m) => m.openDistance !== 'only');
+}
+
 export function evaluateField(
   field: FieldContext,
   metrics: MetricComputer[] = ALL_METRICS,
@@ -69,10 +109,9 @@ export function evaluateField(
     rank: p.score.rank,
   }));
 
-  // An open-distance task has no course, so the metrics that need one are
-  // not run and not listed — see MetricComputer.needsCourse.
+  // Each format runs and lists only its own metrics — see metricsForFormat.
   const openDistance = field.scoreResult.format === 'open-distance';
-  const applicable = openDistance ? metrics.filter((m) => !m.needsCourse) : metrics;
+  const applicable = metricsForFormat(metrics, openDistance);
 
   const reports: MetricReport[] = applicable.map((m) => {
     let output: MetricOutput | null = null;
@@ -85,18 +124,19 @@ export function evaluateField(
       error = err instanceof Error ? err.message : String(err);
     }
 
+    const copy = metricCopy(m, openDistance);
     const perPilot = alignPerPilot(field, m.id, output?.perPilot ?? []);
     const correlation = correlate(m.id, perPilot, pilots.map((p) => p.rank));
     return {
       id: m.id,
-      label: m.label,
+      label: copy.label,
       shortLabel: m.shortLabel,
       unit: m.unit,
       family: m.family,
       direction: m.direction,
-      explanation: m.explanation,
+      explanation: copy.explanation,
       ...(m.outcome ? { outcome: true as const } : {}),
-      ...(m.winning ? { winning: m.winning } : {}),
+      ...(copy.winning ? { winning: copy.winning } : {}),
       perPilot,
       fieldSummary: output?.fieldSummary,
       extraTables: output?.extraTables,

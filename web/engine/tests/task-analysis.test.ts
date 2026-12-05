@@ -78,7 +78,10 @@ describe('task analysis integration (kosci-loop-t1)', () => {
   it('evaluates registered metrics and renders a report', () => {
     const report = evaluateField(field);
     expect(report.pilots.length).toBe(44);
-    expect(report.metrics.length).toBe(ALL_METRICS.length);
+    // A race lists every metric but the ones only an open-distance flight has.
+    expect(report.metrics.length).toBe(
+      ALL_METRICS.filter((m) => m.openDistance !== 'only').length,
+    );
     for (const m of report.metrics) {
       expect(m.perPilot.length).toBe(44);
       expect(m.error).toBeUndefined();
