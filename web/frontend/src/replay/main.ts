@@ -395,19 +395,25 @@ async function main(): Promise<void> {
     : null;
   let scoringFormat: ScoringFormat = 'gap';
   try {
-    const tracks = await viewer.loadBundle(bundleUrl());
+    // The scores are awaited INSIDE loadBundle, before the viewer starts its
+    // frame loop. Nothing below this block may await: once loadBundle
+    // resolves, onFrame fires every frame, and it reads `const`s declared
+    // further down this function. Awaiting the scores here instead let a
+    // frame run first whenever the scores were slower than the bundle.
+    const tracks = await viewer.loadBundle(bundleUrl(), async (loaded) => {
+      if (!scoresPromise && loaded.taskRef) {
+        scoresPromise = fetchPublishedScores(loaded.taskRef.comp, loaded.taskRef.task);
+      }
+      const published = scoresPromise ? await scoresPromise : null;
+      applyPublishedScores(loaded.manifest.pilots, published);
+      if (published) scoringFormat = published.format;
+    });
     manifest = tracks.manifest;
-    if (!scoresPromise && tracks.taskRef) {
-      scoresPromise = fetchPublishedScores(tracks.taskRef.comp, tracks.taskRef.task);
-    }
   } catch (err) {
     overlayText.textContent = `Could not load tracks: ${(err as Error).message}`;
     console.error(err);
     return;
   }
-  const published = scoresPromise ? await scoresPromise : null;
-  applyPublishedScores(manifest.pilots, published);
-  if (published) scoringFormat = published.format;
   /** A pilot's published result as text; a distance follows the unit setting. */
   const pilotResult = (i: number, withUnit: boolean): string =>
     resultLabel(
