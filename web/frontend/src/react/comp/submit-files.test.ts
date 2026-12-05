@@ -394,10 +394,30 @@ describe("routeFiles", () => {
     });
   });
 
-  test("two competitions flying that day: one file asks which", () => {
+  test("two competitions flying that day: the form asks which, and guesses neither", () => {
     const routed = routeFiles([elsewhere, week], [row("a", ON_THE_4TH)], guess);
+    expect(routed.compId).toBe("");
+    expect(routed.rows[0]).toMatchObject({ taskId: "", taskSource: "default", note: null });
+    // Several files the same: none of them names one competition.
+    expect(
+      routeFiles([elsewhere, week], [row("a", ON_THE_4TH), row("b", ON_THE_4TH)], guess).compId
+    ).toBe("");
+  });
+
+  test("two competitions flying that day: where they last submitted settles it", () => {
+    const routed = routeFiles([elsewhere, week], [row("a", ON_THE_4TH)], guess, {
+      preferCompId: "other",
+    });
+    expect(routed.compId).toBe("other");
+    expect(tasks(routed)).toEqual(["o4"]);
+  });
+
+  test("two competitions flying that day: the one somebody named is kept", () => {
+    const routed = routeFiles([elsewhere, week], [row("a", ON_THE_4TH)], guess, {
+      compNamed: true,
+    });
     expect(routed.compId).toBe("big");
-    expect(routed.rows[0]).toMatchObject({ taskId: "", note: { kind: "pick-one" } });
+    expect(tasks(routed)).toEqual(["d4"]);
   });
 
   test("several files are each set against the task of their own day", () => {

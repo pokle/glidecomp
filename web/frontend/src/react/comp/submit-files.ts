@@ -274,15 +274,17 @@ export function addFiles(rows: readonly FileRow[], picked: readonly File[], next
  * a person named the COMPETITION (its link, or a pick by hand), which no file
  * may then move.
  *
- * ONE file is the pilot who has just landed. `base` is that file's task, to
- * be kept or questioned by {@link decideTask}; and when nobody named the
- * competition, the file may choose it.
+ * The files all go to one competition: the one named, else the first that a
+ * file's date names, else the form's guess. A day that two competitions flew
+ * names neither, and the form's guess is no ground to choose between them:
+ * the competition is then "", and the form asks.
  *
- * SEVERAL files are several days, and they all go to one competition: the one
- * named, else the first that a file's date names, else the form's guess.
- * Each file's task then comes from its own date. `base` names one task, and
- * several files cannot all be for it, so it is not applied: a file no task
- * was flown on the day of is left for the pilot to place.
+ * Each file's task is then looked for in that competition alone. ONE file is
+ * the pilot who has just landed, and `base` is that file's task, to be kept
+ * or questioned by {@link decideTask}. SEVERAL files are several days: `base`
+ * names one task, and several files cannot all be for it, so it is not
+ * applied. A file no task was flown on the day of is left for the pilot to
+ * place.
  *
  * Pure, and the same for the same inputs, so the form calls it on every
  * render and stores none of it.
@@ -301,6 +303,9 @@ export function routeFiles(
   const single = rows.length === 1;
   let compId = base.compId;
   if (!opts.compNamed) {
+    // A file flown on a day that more than one competition flew, while no
+    // file has named exactly one.
+    let undecided = false;
     for (const row of rows) {
       const match = matchTasksToFlight(comps, row.preflight?.summary ?? null, {
         preferCompId: opts.preferCompId,
@@ -313,12 +318,17 @@ export function routeFiles(
       // The first file whose day names exactly one competition decides.
       if (named.size === 1) {
         compId = [...named][0];
+        undecided = false;
         break;
       }
+      if (named.size > 1) undecided = true;
     }
+    if (undecided) compId = "";
   }
 
   const routed = rows.map((row): RoutedRow => {
+    // No competition yet: no task either, until the pilot says which.
+    if (!compId) return { row, taskId: "", taskSource: "default", note: null };
     const hand: TaskSelection | null =
       row.handTask && row.handTask.compId === compId ? { ...row.handTask, source: "hand" } : null;
     const current: TaskSelection =
@@ -327,9 +337,7 @@ export function routeFiles(
       return { row, taskId: current.taskId, taskSource: current.source, note: null };
     }
     const match = matchTasksToFlight(comps, row.preflight.summary, {
-      // One file, and nobody named the competition: two competitions flying
-      // the same day are both offered. Otherwise only the files' competition.
-      onlyCompId: single && !opts.compNamed ? null : compId,
+      onlyCompId: compId,
       preferCompId: opts.preferCompId,
       pilotClass: opts.pilotClassOf?.(row) ?? null,
     });

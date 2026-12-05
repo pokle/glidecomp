@@ -20,16 +20,19 @@
  * rules are in submit-files.ts; this file holds what a person said and asks
  * those rules, on every render, what follows from it.
  *
+ * The page is the same for one file and for thirty (owner's decision, 5
+ * December 2026). Until a file is chosen, the file is the only question on
+ * it. Each file chosen is then a card of its own, with its flight, its task
+ * and (for somebody who may submit for other pilots) its pilot in one place.
+ * The competition they all go to is said once, in the first card, and so is
+ * anything else asked once for all of them: who a signed-out pilot is, which
+ * registration a signed-in one is.
+ *
  * Several files are sent one after another to one competition, each against
  * the task of its own day. They are several days of one pilot, or, from an
- * organiser, a day's files for several pilots. Each file is then a card of
- * its own, with its flight, its task and (for an organiser) its pilot in one
- * place; only a question asked once for all of them is a step after the cards.
+ * organiser, a day's files for several pilots.
  *
- * Until a file is chosen, the file step is the only one on the page. The
- * rest appears with it, answered where the file could answer it.
- *
- * A step that arrives answered shows its answer with a Change button rather
+ * A task that arrives answered shows its answer with a Change button rather
  * than disappearing: the commonest failure of a flow like this is filing a
  * track against yesterday's task without ever being shown which task it was.
  *
@@ -39,14 +42,14 @@
  * the anonymous route, which matches the typed identifier, or the file's
  * logger, against the comp's roster.
  *
- * It is the kit form (`rac/form.tsx`, #820). A refusal that one step can fix
- * — a wrong identifier, a bad file, a task closed for the day — is shown
- * under that step's field, which is focused, and the step's border turns red.
- * A refusal no field can fix — a sign-in, a wait, a duplicated roster row, a
- * closed comp — is in the banner at the top of the page, under the bar Submit
- * is in (#863), focused and scrolled into view, with its help: the sign-in,
- * when to try again, the organisers to write to. The form's own checks are read the
- * same way as the server's refusals, so they land by the same rule.
+ * It is the kit form (`rac/form.tsx`, #820). A refusal about a file or its
+ * task is shown on that file's card, in the part that can fix it, and focus
+ * moves there; the other files of the press are still sent. A refusal about
+ * who is submitting is shown under the field that asks, which is focused. A
+ * refusal no field can fix (a sign-in, a wait, a duplicated roster row, a
+ * closed comp) is in the banner at the top of the page, under the bar Submit
+ * is in (#863), with its help: the sign-in, when to try again, the organisers
+ * to write to. The form's own checks land by the same rule.
  * docs/track-submission.md, "Errors are repairable".
  */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -80,19 +83,17 @@ import {
 import { SUBMIT_STRINGS as S } from "./submit-strings";
 import {
   IDENTIFIER_KINDS,
-  NOT_AN_IGC_MESSAGE,
   UNREADABLE_FILE_MESSAGE,
   igcPilotNameFromText,
   inferIdentifierKind,
+  linkedTaskLabel,
   offersRegistration,
   readLastSubmission,
   refusalField,
   resultFromAccepted,
   submissionRequest,
   submitErrorFrom,
-  taskLine,
   tooLargeReason,
-  unnamedClasses,
   writeLastSubmission,
   type IdentifierKind,
   type SubmitAcceptedWire,
@@ -102,19 +103,15 @@ import {
   type SubmitError,
   SUBMIT_FIELD,
 } from "./submit-track";
+import { RefusalHelp, RegistrationPicker, StepBox, TracksAccepted } from "./SubmitTrackSteps";
 import {
-  RefusalHelp,
-  RegistrationPicker,
-  StepBox,
-  TaskPicker,
-  TracksAccepted,
-} from "./SubmitTrackSteps";
-import {
+  COMPETITION_FIELD,
   CompetitionLine,
   FileCard,
   IgcFilesField,
   LoggerProposal,
-  TaskNoteLine,
+  type FilePilot,
+  type FileRefusal,
 } from "./SubmitTrackFiles";
 import { RegisterInline } from "./SubmitTrackRegister";
 import { OutboxPanel, useOutboxItems } from "./SubmitOutbox";
@@ -152,6 +149,14 @@ const WHO_FIELDS = [SUBMIT_FIELD.identifier, SUBMIT_FIELD.registration] as const
  */
 const ownRefusal = (error: string, code: SubmitError["code"]): SubmitResponse =>
   refusal(error, { code });
+
+/**
+ * What the kit form is answered with when the files' own cards say why they
+ * would not go: no message of its own, only a move of focus to the first of
+ * them (rac/form.tsx, `shownOnPage`).
+ */
+const ON_THE_CARDS = "on_the_cards";
+const shownOnCards = (reason: string): SubmitResponse => refusal(reason, { [ON_THE_CARDS]: true });
 
 /** What the caller already knows. Anything absent becomes a step to ask. */
 export interface SubmitTrackPrefill {
@@ -220,10 +225,6 @@ export function SubmitTrackForm({
   // A person named the COMPETITION — its link, or a pick by hand — and no
   // file's date may move the form out of it.
   const [compNamed, setCompNamed] = useState(prefill?.compId != null);
-  // The pilot opened the task list, or picked in it. Once open it stays open;
-  // nothing they do in the list closes it.
-  const [taskListPinned, setTaskListPinned] = useState(false);
-
   // The open competitions, and the form's first guess at the task. A guess,
   // and kept as one: a chosen file's date replaces it. A task the pilot picked
   // while the list was loading is theirs and stands.
@@ -238,8 +239,9 @@ export function SubmitTrackForm({
   // ── The files
   const fileRows = useFileRows();
   const rows = fileRows.rows;
-  // Several files: why the server would not take one of them, on its row.
-  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  // Why a file would not go, on its card: the server's refusal, or the
+  // form's own check. Row id → the reason.
+  const [rowErrors, setRowErrors] = useState<Record<string, FileRefusal>>({});
   // Every track accepted since the form was opened: by this form, or from
   // the tracks kept on the device (src/outbox.ts). A line each while the form
   // is still in use, and the full receipts once it is done.
@@ -248,10 +250,6 @@ export function SubmitTrackForm({
   // ── Who it is for
   const [identifierKind, setIdentifierKind] = useState<IdentifierKind>("email");
   const [identifierValue, setIdentifierValue] = useState("");
-  // Which roster entry a signed-in submitter picked in "Submitting for", once
-  // they have picked: until then a file's logger may choose (pilotOf).
-  const [onBehalfOf, setOnBehalfOf] = useState(SELF);
-  const [onBehalfPicked, setOnBehalfPicked] = useState(false);
   // Their answer to the registration picker (a comp_pilot_id, or
   // NEW_PILOT_SENTINEL), with the question it answered: a pick made from one
   // competition's list is not a pick in the next (useRegistration).
@@ -290,7 +288,6 @@ export function SubmitTrackForm({
   // anything remembered or proposed.
   const [identityTyped, setIdentityTyped] = useState(false);
 
-  const prefilledComp = prefill?.compId != null;
   const comps = openComps ?? [];
   const preferCompId = last?.compId ?? null;
   const single = rows.length <= 1;
@@ -317,8 +314,6 @@ export function SubmitTrackForm({
   const onBehalf = useOnBehalfRoster(user, compId);
   useEffect(() => {
     // Another competition is another roster: nobody picked from this one yet.
-    setOnBehalfOf(SELF);
-    setOnBehalfPicked(false);
     fileRows.update((rs) =>
       rs.some((r) => r.handPilot !== null) ? rs.map((r) => ({ ...r, handPilot: null })) : rs
     );
@@ -401,22 +396,19 @@ export function SubmitTrackForm({
   // for an organiser filing several at once, where "Myself" would quietly put
   // a pilot's track under the organiser: those are left to be answered.
   const ownEntry = registration?.state === "linked" ? registration.comp_pilot.comp_pilot_id : null;
-  const pilotOf = (row: FileRow): { value: string; fromLogger: string | null } => {
-    if (!canUploadOnBehalf) return { value: SELF, fromLogger: null };
-    if (row.handPilot !== null) return { value: row.handPilot, fromLogger: null };
-    if (single && onBehalfPicked) return { value: onBehalfOf, fromLogger: null };
+  const pilotOf = (row: FileRow): FilePilot => {
+    if (!canUploadOnBehalf) return { value: SELF, fromLogger: false };
+    if (row.handPilot !== null) return { value: row.handPilot, fromLogger: false };
     const id = row.preflight?.loggerId;
     const pilot = id ? known[id] : null;
     if (pilot && pilots.some((p) => p.comp_pilot_id === pilot.comp_pilot_id)) {
       return pilot.comp_pilot_id === ownEntry
-        ? { value: SELF, fromLogger: null }
-        : { value: pilot.comp_pilot_id, fromLogger: pilot.name };
+        ? { value: SELF, fromLogger: false }
+        : { value: pilot.comp_pilot_id, fromLogger: true };
     }
-    return { value: single || !actsAsAdmin ? SELF : "", fromLogger: null };
+    return { value: single || !actsAsAdmin ? SELF : "", fromLogger: false };
   };
-  // The one-file picker, which is also the picker before any file.
-  const formPilot = rows[0] && single ? pilotOf(rows[0]) : { value: onBehalfOf, fromLogger: null };
-  const anySelf = single ? formPilot.value === SELF : rows.some((r) => pilotOf(r).value === SELF);
+  const anySelf = rows.some((r) => pilotOf(r).value === SELF);
 
   // The class of the pilot a file is for, which settles which of two classes'
   // tasks flown the same day is theirs.
@@ -443,42 +435,40 @@ export function SubmitTrackForm({
     };
   };
   const plan = planFor(rows);
-  const only = single ? (plan.files[0] ?? null) : null;
-  // One file, or none yet: the one task the form is showing.
-  const taskId = only ? only.taskId : base.taskId;
-  const taskSource = only ? only.taskSource : base.source;
 
   const selectedComp = useMemo(
     () => openComps?.find((c) => c.comp_id === compId) ?? null,
     [openComps, compId]
   );
-  const selectedTask = useMemo(
-    () => selectedComp?.tasks.find((t) => t.task_id === taskId) ?? null,
-    [selectedComp, taskId]
-  );
-  const compName = selectedComp?.name ?? prefill?.compName ?? linkedNames?.compName ?? null;
+  // A competition a link named need not be among the open ones.
+  const linkedComp = !!compId && compId === prefill?.compId;
+  const compName =
+    selectedComp?.name ?? (linkedComp ? (prefill?.compName ?? linkedNames?.compName ?? null) : null);
+  /** The name of a task a link named, which need not be in the open list. */
+  const linkedTaskName = (taskId: string): string | null =>
+    taskId && taskId === prefill?.taskId ? linkedTaskLabel(prefill, linkedNames) : null;
 
-  /** A task's name as the list says it, for a note that points at it. */
-  const taskNameOf = (choice: TaskChoice): string | null => {
-    const task = comps
-      .find((c) => c.comp_id === choice.compId)
-      ?.tasks.find((t) => t.task_id === choice.taskId);
-    if (!task) return null;
-    const extra = unnamedClasses(task.name, task.pilot_classes);
-    return extra ? `${task.name} (${extra})` : task.name;
-  };
+  /** A file's reason is answered: its card stops saying it. */
+  const clearRowError = (rowId: string) =>
+    setRowErrors((prev) => {
+      if (!(rowId in prev)) return prev;
+      const { [rowId]: _gone, ...rest } = prev;
+      return rest;
+    });
 
   /**
-   * The pilot names the task: in the list, or by taking the switch a note
-   * offers. It is theirs from here on. A file's date may question it, and
-   * never replaces it.
+   * The pilot names a file's task: in its list, or by taking the switch a
+   * note offers. It is theirs from here on. The file's date may question it,
+   * and never replaces it. Naming a task names its competition too, which no
+   * file may then move.
    */
-  function pickTask(choice: TaskChoice) {
-    setBase({ ...choice, source: "hand" });
+  function pickTask(rowId: string, choice: TaskChoice) {
+    setBase((b) =>
+      b.compId === choice.compId ? b : { compId: choice.compId, taskId: "", source: "default" }
+    );
     setCompNamed(true);
-    // Said of the file that is chosen, too, so it is still that file's task
-    // when a second file is added.
-    fileRows.update((rs) => rs.map((r, i) => (i === 0 ? { ...r, handTask: choice } : r)));
+    fileRows.update((rs) => rs.map((r) => (r.id === rowId ? { ...r, handTask: choice } : r)));
+    clearRowError(rowId);
   }
 
   // ── Choosing files
@@ -491,7 +481,7 @@ export function SubmitTrackForm({
   }
   function removeFile(rowId: string) {
     fileRows.remove(rowId);
-    setRowErrors(({ [rowId]: _gone, ...rest }) => rest);
+    clearRowError(rowId);
   }
 
   // Once the reader for a chosen file is on the device too, the service
@@ -607,16 +597,14 @@ export function SubmitTrackForm({
   }
 
   /**
-   * Send them. The form's own checks first; then each file in turn.
+   * Send them. The form's own checks first; then each file in turn. One file
+   * and several go the same way.
    *
-   * One file is answered as it always was: its refusal goes to the kit form,
-   * which shows it under the step that can fix it, or in the banner.
-   *
-   * Several are several submissions. A refusal about one file or its task is
-   * shown on that file's row and the rest are still sent; a refusal about who
-   * is submitting would meet every file after it, so it ends the batch and is
-   * shown once (stopsTheBatch). Files that went are taken out of the form, so
-   * pressing Submit again sends only what is left.
+   * Each file is a submission of its own. A refusal about a file or its task
+   * is shown on that file's card and the rest are still sent; a refusal about
+   * who is submitting would meet every file after it, so it ends the press
+   * and is shown once (stopsTheBatch). Files that went are taken out of the
+   * form, so pressing Submit again sends only what is left.
    *
    * A file that got no answer is kept on this device to be sent later, and
    * the page says so in place of a receipt ("Saved, not sent yet"). Once one
@@ -627,7 +615,15 @@ export function SubmitTrackForm({
     if (fileRows.current().length === 0) return ownRefusal("Choose your IGC file.", "invalid_file");
     const notATracklog = (row: FileRow) =>
       row.preflight ? !row.preflight.isIgc : !row.file.name.toLowerCase().endsWith(".igc");
-    if (fileRows.current().some(notATracklog)) return ownRefusal(NOT_AN_IGC_MESSAGE, "invalid_file");
+    const notTracklogs = fileRows.current().filter(notATracklog);
+    if (notTracklogs.length > 0) {
+      setRowErrors(
+        Object.fromEntries(
+          notTracklogs.map((r) => [r.id, { message: S.notATracklog, about: "file" } as FileRefusal])
+        )
+      );
+      return shownOnCards(S.notATracklog);
+    }
 
     // What is on screen is what is sent. Only a file with no task that is
     // still being read is waited for: its date may be about to choose one.
@@ -639,16 +635,20 @@ export function SubmitTrackForm({
       // submitting was said of the first. Let the page catch up.
       if (sending.compId !== compId) return refusal(S.stillReading);
     }
-    const several = sending.files.length > 1;
-    if (!sending.compId || sending.files.some((f) => !f.taskId)) {
-      return several
-        ? refusal(S.chooseEveryTask)
-        : ownRefusal("Choose the task you flew.", "task_not_found");
+    if (!sending.compId) return refusal(S.chooseCompetition, { field: COMPETITION_FIELD });
+    // A file with no task, or no pilot, says so on its own card.
+    const unanswered: Record<string, FileRefusal> = {};
+    for (const f of sending.files) {
+      if (!f.taskId) unanswered[f.row.id] = { message: S.chooseTask, about: "task" };
+      else if (f.pilot === "") unanswered[f.row.id] = { message: S.choosePilotFirst, about: "pilot" };
+    }
+    if (Object.keys(unanswered).length > 0) {
+      setRowErrors(unanswered);
+      return shownOnCards(Object.values(unanswered)[0].message);
     }
     if (!user && !proposal && identifierValue.trim() === "") {
       return ownRefusal("Tell us who the track is for.", "bad_identifier");
     }
-    if (sending.files.some((f) => f.pilot === "")) return refusal(S.chooseEveryPilot);
     // Asked and unanswered. A nicety only — the server refuses to guess either
     // way (409 identity_ambiguous) — but being stopped before the upload beats
     // being stopped after it.
@@ -672,7 +672,7 @@ export function SubmitTrackForm({
     const went: SubmitTrackResult[] = [];
     // Rows the form is finished with: accepted, or kept to send later.
     const doneRows = new Set<string>();
-    const refusedRows: Record<string, string> = {};
+    const refusedRows: Record<string, FileRefusal> = {};
     let kept = 0;
     let lastTaskId = "";
     /** Keep what has gone, whatever happens to the rest. */
@@ -687,7 +687,11 @@ export function SubmitTrackForm({
           identifierValue: identifierValue.trim(),
         });
       }
-      if (several) fileRows.update((rs) => rs.filter((r) => !doneRows.has(r.id)));
+      // Only when some are left: with nothing left the page turns to what
+      // came of them, and the form is not seen empty on the way.
+      if (doneRows.size < sending.files.length) {
+        fileRows.update((rs) => rs.filter((r) => !doneRows.has(r.id)));
+      }
       if (went.length > 0) setReceipts((prev) => [...prev, ...went]);
       if (kept > 0) setJustSaved(true);
     };
@@ -710,39 +714,44 @@ export function SubmitTrackForm({
           lastTaskId = item.taskId;
           continue;
         }
-        // One file: the kit form reads the refusal and places it.
-        if (!several) return outcome.refused;
         const { failure, again } = await readRefusalBody(outcome.refused);
+        // About who is submitting: the kit form reads it and places it, once.
         if (stopsTheBatch(failure)) return again;
-        refusedRows[item.row.id] = failure.error;
+        // About this file or its task: on its card, and the rest still go.
+        refusedRows[item.row.id] = {
+          message: failure.error,
+          about: refusalField(failure, !!user) === SUBMIT_FIELD.task ? "task" : "file",
+          help: <RefusalHelp failure={failure} />,
+        };
       }
     } finally {
       settle();
     }
 
-    const refusedCount = Object.keys(refusedRows).length;
-    if (refusedCount > 0) {
+    const refused = Object.values(refusedRows);
+    if (refused.length > 0) {
       setRowErrors(refusedRows);
-      return refusal(S.someNotAccepted(refusedCount, sending.files.length));
+      return shownOnCards(refused[0].message);
     }
     // Everything went, or is kept: the receipts, and what is still to send.
     return undefined;
   }
 
   /**
-   * Where a refusal is shown: under the field of the step that can fix it, or
-   * else in the banner with its help. The sentence is the server's, word for
-   * word; a body with none still says something.
+   * Where a refusal the kit form was handed is shown: under the field that
+   * can fix it, or else in the banner with its help. The sentence is the
+   * server's, word for word; a body with none still says something. A
+   * refusal the files' cards already show is only a move of focus.
    */
-  function shapeRefusal(_refusal: Refusal, body: unknown): Refusal {
+  function shapeRefusal(shown: Refusal, body: unknown): Refusal {
+    if (body && typeof body === "object" && ON_THE_CARDS in body) {
+      return { message: shown.message, shownOnPage: true };
+    }
     const failure = submitErrorFrom(body);
     const field = refusalField(failure, !!user);
-    // A collapsed task step has no field to show it under. Open it first, so
-    // the list is there when the form looks for the field.
-    if (field === SUBMIT_FIELD.task) flushSync(() => setTaskListPinned(true));
-    // The same for a refusal about who the track is for, while the form is
-    // showing the logger's pilot in place of the fields that ask: the
-    // proposal goes, and the fields are there to carry the message.
+    // A refusal about who the track is for, while the form is showing the
+    // logger's pilot in place of the fields that ask: the proposal goes, and
+    // the fields are there to carry the message.
     if (field === SUBMIT_FIELD.identifier && proposal) {
       flushSync(() => setDismissedProposal(proposal.comp_pilot_id));
     }
@@ -807,7 +816,11 @@ export function SubmitTrackForm({
     chosenByHand.current = true;
     fileRows.replace([file]);
     const row = fileRows.current()[0];
-    setRowErrors(item.refused && row ? { [row.id]: S.outboxRefused(item.refused.error) } : {});
+    setRowErrors(
+      item.refused && row
+        ? { [row.id]: { message: S.outboxRefused(item.refused.error), about: "file" } }
+        : {}
+    );
     await removeFromOutbox(item.id);
   }
 
@@ -849,22 +862,12 @@ export function SubmitTrackForm({
     );
   }
 
-  // The task step is one line when a person named the task, or the file did:
-  // an answer to check, with Change beside it. The form's own guess, or
-  // nothing chosen, is a question, and the list is open to answer it.
-  const taskCollapsed = single && !taskListPinned && !!taskId && taskSource !== "default";
   // No connection: the tasks are the copy kept on this device, and say so.
   const keptTasksNote = keptFrom ? (
     <p role="status" className="text-sm text-muted-foreground" data-testid="tasks-kept">
       {S.tasksKept(keptFrom.slice(0, 10))}
     </p>
   ) : null;
-  const taskNote = (
-    <>
-      {keptTasksNote}
-      <TaskNoteLine note={only?.note ?? null} nameOf={taskNameOf} onSwitch={pickTask} />
-    </>
-  );
   const pilotOptions = [
     { value: SELF, label: user?.name ? `Myself (${user.name})` : "Myself" },
     ...pilots.map((p) => ({
@@ -874,32 +877,13 @@ export function SubmitTrackForm({
   ];
 
   // ── Who the track is for: what is asked ONCE, however many files there
-  // are. With several files and a submitter who may submit for others, each
-  // file's pilot is on its own card, and this is nothing — unless one of the
-  // files is the submitter's own, whose registration is theirs to confirm.
-  const perFilePilots = !single && canUploadOnBehalf;
+  // are. A submitter who may submit for others has each file's pilot on its
+  // own card, and this is nothing — unless one of the files is their own,
+  // whose registration is theirs to confirm.
   const who: React.ReactNode = user ? (
-    perFilePilots && !(anySelf && compId) ? null : (
+    canUploadOnBehalf && !(anySelf && compId) ? null : (
       <div className="flex flex-col gap-4">
-        {/* A collapsed list, not a popover (#638): a roster runs to dozens of
-            pilots, and on a phone a floating list of them opens over the form
-            and can be covered by the keyboard the search box summons.
-            Collapsed it is one row either way. */}
-        {perFilePilots ? null : canUploadOnBehalf ? (
-          <SearchableChoiceList
-            label="Submitting for"
-            // The file's logger chose, and says so; a pick stands.
-            description={formPilot.fromLogger ? S.pilotFromLogger(formPilot.fromLogger) : undefined}
-            value={formPilot.value}
-            onChange={(v) => {
-              setOnBehalfOf(v || SELF);
-              setOnBehalfPicked(true);
-            }}
-            options={pilotOptions}
-            searchLabel="Search pilots"
-            searchPlaceholder="Type a pilot's name"
-          />
-        ) : (
+        {canUploadOnBehalf ? null : (
           // Nobody else to choose: a control with one option is a sentence
           // pretending to be a choice.
           <div className="flex flex-col gap-2">
@@ -931,9 +915,6 @@ export function SubmitTrackForm({
     />
   ) : (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">
-        No account needed — we&rsquo;ll find you on the roster.
-      </p>
       {/* Tops aligned, not bottoms: an error under the identifier would
           otherwise lift it above the kind beside it. */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -1057,28 +1038,23 @@ export function SubmitTrackForm({
         </Card>
       ) : null}
 
-      <StepBox title="Your IGC file(s)" fields={[SUBMIT_FIELD.file]}>
+      <StepBox title="Your IGC file(s)" fields={[SUBMIT_FIELD.file, COMPETITION_FIELD]}>
         <div className="flex flex-col gap-4">
           <IgcFilesField
-            rows={rows}
-            rowErrors={rowErrors}
-            timezone={selectedComp?.timezone ?? null}
-            onReplace={(files) => {
-              chosenByHand.current = true;
-              replaceFiles(files);
-            }}
+            hasFiles={rows.length > 0}
             onAdd={(files) => {
               chosenByHand.current = true;
               fileRows.add(files);
             }}
           />
-          {/* Several files all go to one competition, said once, here. */}
-          {single ? null : (
+          {/* The files all go to one competition, said once, here. */}
+          {rows.length === 0 ? null : (
             <>
               {keptTasksNote}
               <CompetitionLine
-                comps={comps}
+                comps={openComps}
                 comp={selectedComp}
+                name={compName}
                 onCompetition={(next) => {
                   // Another competition is another set of tasks: what was
                   // picked for a file in the first is not a pick in the second.
@@ -1097,68 +1073,31 @@ export function SubmitTrackForm({
           from it, so before it these are questions the pilot would read, and
           maybe answer, only to see them change. What they need is still
           fetched meanwhile, so they arrive answered. */}
-      {rows.length === 0 ? null : single ? (
+      {rows.length === 0 ? null : (
         <>
-          <StepBox
-            title="Which task did you fly?"
-            answered={
-              taskCollapsed ? taskLine(selectedComp, selectedTask, prefill, linkedNames) : null
-            }
-            onChange={prefilledComp && !openComps ? undefined : () => setTaskListPinned(true)}
-            note={taskNote}
-            fields={[SUBMIT_FIELD.task]}
-          >
-            <div className="flex flex-col gap-3">
-              {taskNote}
-              <TaskPicker
-                comps={openComps}
-                compId={compId}
-                taskId={taskId}
-                onPick={(nextComp, nextTask) => {
-                  pickTask({ compId: nextComp, taskId: nextTask });
-                  // Deliberately does NOT collapse the step. Picking a task is
-                  // not finishing with it: a pilot who has just chosen wants to
-                  // see the dates either side to confirm, and changing their
-                  // mind should not cost a Change button. The list stays until
-                  // they leave the page.
-                  setTaskListPinned(true);
-                }}
-              />
-            </div>
-          </StepBox>
-          <StepBox title={WHO_TITLE} fields={WHO_FIELDS}>
-            <div className="flex flex-col gap-3">
-              {who}
-              {notice}
-            </div>
-          </StepBox>
-        </>
-      ) : (
-        <>
-          {/* Several files: a card each, holding the file's flight, its task
-              and, when the submitter may submit for others, its pilot. */}
+          {/* A card for each file, one or thirty: its flight, its task and,
+              when the submitter may submit for others, its pilot. */}
           {plan.files.map((f) => (
             <FileCard
               key={f.row.id}
               row={f.row}
               timezone={selectedComp?.timezone ?? null}
-              error={rowErrors[f.row.id]}
+              refusal={rowErrors[f.row.id]}
               onRemove={() => removeFile(f.row.id)}
               comp={selectedComp}
               taskId={f.taskId}
+              taskSource={f.taskSource}
+              taskName={linkedTaskName(f.taskId)}
               note={f.note}
-              onPickTask={(choice) =>
-                fileRows.update((rs) =>
-                  rs.map((r) => (r.id === f.row.id ? { ...r, handTask: choice } : r))
-                )
-              }
+              onPickTask={(choice) => pickTask(f.row.id, choice)}
               pilot={canUploadOnBehalf ? pilotOf(f.row) : null}
               pilotOptions={pilotOptions}
-              onPickPilot={(value) =>
+              onPickPilot={(value) => {
                 fileRows.update((rs) =>
                   rs.map((r) => (r.id === f.row.id ? { ...r, handPilot: value } : r))
-                )
-              }
+                );
+                clearRowError(f.row.id);
+              }}
             />
           ))}
           {/* What is asked once for all the files. With a pilot on every

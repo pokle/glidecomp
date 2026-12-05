@@ -1,8 +1,9 @@
 /**
- * The pieces the submit-track flow is assembled from: one step of the form,
- * the registration and task pickers, the help a refusal carries, and the
- * receipt for an accepted track. What comes from the chosen files (the file
- * field, a task's reason, the logger's pilot) is in SubmitTrackFiles.tsx.
+ * The pieces the submit-track flow is assembled from: one card of the form,
+ * the registration picker, the help a refusal carries, and the receipt for
+ * an accepted track. What comes from the chosen files (the file button, the
+ * competition, a card for each file, the logger's pilot) is in
+ * SubmitTrackFiles.tsx.
  *
  * Split out of SubmitTrackForm, which carried all of them below the component
  * that uses them and ran to 1,180 lines. The flow's decisions still live in
@@ -15,7 +16,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
 import { Input, Label } from "@/react/rac/field";
 import { useOptionalFormState } from "@/react/rac/form";
 import { Loading } from "@/react/rac/progress";
-import { Radio, RadioGroup } from "@/react/rac/radio-group";
 import { ChoiceList, SearchableChoiceList } from "@/react/rac/choice-list";
 import { useUnits } from "../lib/units";
 import { pilotPath } from "../lib/slug";
@@ -29,10 +29,8 @@ import {
   formatTrackAltitude,
   formatTrackDistance,
   needsSignIn,
-  unnamedClasses,
   SUBMIT_FIELD,
   type IdentifierKind,
-  type OpenComp,
   type RegistrationState,
   type SubmitError,
   type SubmitTrackResult,
@@ -41,85 +39,39 @@ import { SUBMIT_STRINGS as S } from "./submit-strings";
 
 
 /**
- * One step of the flow.
+ * One card of the form that asks something once for all the files: the files
+ * themselves, and who they are for. Each file is a card of its own
+ * (SubmitTrackFiles.tsx, FileCard).
  *
  * The steps carried numbers until 5 December 2026. Only the file step is on
- * the page at first, and several files are each a card of their own, so a
- * count of steps no longer described the page (owner's decision).
- *
- * A step whose answer is already known shows the answer and a Change button
- * rather than vanishing — the pilot has to be able to see what they are about
- * to file the track against.
+ * the page at first, and each file is then a card of its own, so a count of
+ * steps no longer described the page (owner's decision).
  *
  * `fields` are the kit-form fields that answer it: while one of them carries
- * an error, the step's border says so too.
- *
- * `note` is said under a collapsed step's answer: why the form chose it, or
- * why it may be wrong. An open step says its own (the note sits over the
- * list there), so it is not drawn twice.
+ * an error, the card's border says so too.
  */
 export function StepBox({
   title,
   children,
-  answered,
-  onChange,
-  note,
   fields = [],
 }: {
   title: string;
   children: React.ReactNode;
-  answered?: string | null;
-  onChange?: () => void;
-  note?: React.ReactNode;
   fields?: readonly string[];
 }) {
   const fieldErrors = useOptionalFormState()?.fieldErrors;
   const highlight = fields.some((f) => fieldErrors?.[f]);
-  // A step is a real card: these were bordered boxes with no background, so on
-  // the tinted ground they read as three holes rather than three steps.
-  //
   // A highlighted step keeps the card background and states itself with the
   // border. A translucent `bg-destructive/5` would have replaced `bg-card`
   // rather than sitting on it, tinting the page through instead of the panel.
   return (
     <Card className={highlight ? "border-destructive/40" : undefined}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">{title}</h2>
-        {answered && onChange ? (
-          <Button variant="outline" size="sm" onPress={onChange}>
-            Change
-          </Button>
-        ) : null}
-      </div>
-      {answered ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm">{answered}</p>
-          {note}
-        </div>
-      ) : (
-        <div>{children}</div>
-      )}
+      <h2 className="text-sm font-semibold">{title}</h2>
+      <div>{children}</div>
     </Card>
   );
 }
 
-/**
- * The comp/task chooser.
- *
- * A RadioGroup, not a row of buttons: this is one choice out of a small set
- * that must stay VISIBLE — seeing the date beside each task is how a pilot
- * avoids filing today's flight against yesterday's task, so a Select that
- * collapses to the chosen value would take away the thing worth reading.
- * Radio semantics also get the pilot arrow-key navigation and a screen reader
- * announcing "3 of 7" for free, neither of which a button row has.
- *
- * Tasks are grouped under their competition, and the value carries both ids
- * because a task id alone does not say which comp it belongs to.
- *
- * Deliberately NOT converted to a ChoiceList in the #638 sweep: it is already
- * a list in flow with no popover to remove, and its rows are grouped under
- * per-competition headings that a flat card of rows would flatten away.
- */
 /**
  * "Which registration are you?" — asked of a signed-in pilot when the comp
  * holds registrations nobody has claimed.
@@ -275,108 +227,6 @@ export function RegistrationPicker({
           ask the organiser.
         </p>
       ) : null}
-    </div>
-  );
-}
-
-export function TaskPicker({
-  comps,
-  compId,
-  taskId,
-  onPick,
-}: {
-  comps: OpenComp[] | null;
-  compId: string;
-  taskId: string;
-  onPick: (compId: string, taskId: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-
-  if (comps === null) return <Loading>Finding competitions flying now…</Loading>;
-
-  if (comps.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        No competitions are open for submissions right now. Open your
-        competition's task page and submit from there.
-      </p>
-    );
-  }
-
-  const term = query.trim().toLowerCase();
-  const matching =
-    term.length < 2
-      ? comps.slice(0, 3)
-      : comps.filter((c) => c.name.toLowerCase().includes(term));
-
-  // The chosen comp is always on screen, even when a later search or the
-  // three-comp cap would have hidden it. A checked radio that is not rendered
-  // is a selection the pilot cannot see, check or undo — which is the failure
-  // this whole change is about.
-  const chosen = compId ? comps.find((c) => c.comp_id === compId) : undefined;
-  const filtered =
-    chosen && !matching.includes(chosen) ? [chosen, ...matching] : matching;
-
-  return (
-    <div className="flex flex-col gap-3">
-      {comps.length > 3 ? (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="comp-search">Find your competition</Label>
-          <Input
-            id="comp-search"
-            value={query}
-            placeholder="Competition name"
-            onChange={(e) => setQuery(e.target.value)}
-            // A search box, not an answer: Enter must not submit the track.
-            onKeyDown={(e) => {
-              if (e.key === "Enter") e.preventDefault();
-            }}
-          />
-        </div>
-      ) : null}
-      <RadioGroup
-        aria-label="Which task did you fly?"
-        name={SUBMIT_FIELD.task}
-        value={compId && taskId ? `${compId}:${taskId}` : null}
-        onChange={(v) => {
-          const [nextComp, nextTask] = v.split(":");
-          onPick(nextComp, nextTask);
-        }}
-        className="gap-4"
-      >
-        {filtered.map((comp) => (
-          <div key={comp.comp_id} className="flex flex-col gap-1.5">
-            <p className="text-sm font-medium">{comp.name}</p>
-            {comp.tasks.map((task) => {
-              const extra = unnamedClasses(task.name, task.pilot_classes);
-              return (
-                <Radio
-                  key={task.task_id}
-                  value={`${comp.comp_id}:${task.task_id}`}
-                  // The visible parts are laid out with a flex gap, which is
-                  // spacing and not text — without this the name is read
-                  // "Today komoopen2026-08-02". Same words, same order, so the
-                  // visible label is still contained in the accessible one.
-                  aria-label={[task.name, extra, task.task_date]
-                    .filter(Boolean)
-                    .join(", ")}
-                  className="w-full items-baseline gap-2.5 rounded-md px-1 py-1"
-                >
-                  <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span>{task.name}</span>
-                    {extra ? (
-                      <span className="text-xs text-muted-foreground">{extra}</span>
-                    ) : null}
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {task.task_date}
-                    </span>
-                  </span>
-                </Radio>
-              );
-            })}
-          </div>
-        ))}
-      </RadioGroup>
     </div>
   );
 }

@@ -175,40 +175,23 @@ export function describeUploadOutcome(
   return { tone: "success", message: `${what} for ${pilotName}` };
 }
 
-/** The naming half of a caller's prefill — all `taskLine` needs. */
-export interface TaskLinePrefill {
-  compName?: string;
-  taskName?: string;
-}
-
 /**
- * The one line a collapsed task step gets.
+ * What a task a LINK named is called, when it is not in the list of open
+ * competitions: a poster outlives that list. The caller's own name for it,
+ * else the name looked up for a task that arrived as a bare id, with the
+ * class the name leaves out — the last chance to notice the wrong field.
  *
- * Three sources, in order of how directly they were given: the open-comps
- * entry the pilot picked, the names the caller passed in, then the names
- * looked up for a task that arrived as a bare id. The last is what stops
- * `/submit?comp=…&task=…` reading "Selected task" — a URL off a poster names
- * a task the pilot has to be able to check.
+ * Null until a name is known. The form then says "Selected task", and only
+ * then: a URL off a poster names a task the pilot has to be able to check.
  */
-export function taskLine(
-  comp: OpenComp | null,
-  task: { name: string; task_date: string; pilot_classes?: string[] } | null,
-  prefill: TaskLinePrefill | undefined,
-  linked?: {
-    compName: string | null;
-    taskName: string | null;
-    pilotClasses?: string[];
-  } | null
-): string {
-  const compName = comp?.name ?? prefill?.compName ?? linked?.compName ?? null;
-  const taskName = task?.name ?? prefill?.taskName ?? linked?.taskName ?? null;
-  // The collapsed step has to name the class for the same reason the picker
-  // does — it is the last chance to notice the wrong field.
-  const classes = task?.pilot_classes ?? linked?.pilotClasses;
-  const extra = taskName ? unnamedClasses(taskName, classes) : null;
-  const named = extra ? `${taskName} (${extra})` : taskName;
-  if (compName && named) return `${named} — ${compName}`;
-  return named ?? compName ?? "Selected task";
+export function linkedTaskLabel(
+  prefill: { taskName?: string } | undefined,
+  linked?: { taskName: string | null; pilotClasses?: string[] } | null
+): string | null {
+  const name = prefill?.taskName ?? linked?.taskName ?? null;
+  if (!name) return null;
+  const extra = unnamedClasses(name, linked?.pilotClasses);
+  return extra ? `${name} (${extra})` : name;
 }
 
 

@@ -19,72 +19,74 @@ const day = (isoDay: string) => formatTaskDate(isoDay);
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
 export const SUBMIT_STRINGS = {
-  // ── Step 1: the file ──────────────────────────────────────────────────────
-  /** Under the button, before anything is chosen. */
-  severalFilesHint: "You can choose several files at once.",
+  // ── The files ─────────────────────────────────────────────────────────────
+  chooseFile: "Choose IGC file…",
   addAnotherFile: "Add another file…",
-  /** A row's button, and the name a screen reader is given for it. */
+  /** A file's button, and the name a screen reader is given for it. */
   remove: "Remove",
   removeFile: (name: string) => `Remove ${name}`,
   readingFile: "Reading the file…",
   /** A file with no flight the browser could read. It may still be sent. */
-  noFlightInFile:
-    "We could not read a flight in this file. You can still submit it, and the organiser will see it as it is.",
-  notATracklog: "This is not an IGC tracklog. Choose the file your logger saved.",
-  /** The line that opens a row's facts. */
+  noFlightInFile: "We could not read a flight in this file. You can still submit it.",
+  notATracklog: "This is not an IGC tracklog.",
+  /** The line that opens a file's facts. */
   flownOn: (isoDay: string) => `Flown ${day(isoDay)}`,
 
-  // ── Step 2: the task ──────────────────────────────────────────────────────
-  taskFromFile: (isoDay: string) => `Chosen from your file, which was flown on ${day(isoDay)}.`,
+  // ── The competition ───────────────────────────────────────────────────────
+  competitionLabel: "Competition",
+  /** A button that says only "Change": what a screen reader is given for it. */
+  changeCompetition: "Change competition",
+  findingCompetitions: "Finding competitions flying now…",
+  noCompetitionsOpen:
+    "No competitions are open for submissions right now. Open your competition's task page and submit from there.",
+  /** No connection: the task list is the copy kept on the device. */
+  tasksKept: (isoDay: string) =>
+    `We could not reach GlideComp. These are the tasks as they were on ${day(isoDay)}.`,
+
+  // ── A file's task ─────────────────────────────────────────────────────────
+  /** The heading of the task, in a file's card. */
+  fileTask: "Task",
+  /** A task a link named, before its name is known. */
+  selectedTask: "Selected task",
   taskDisagrees: (isoDay: string, taskName: string | null) =>
     taskName
-      ? `Your file was flown on ${day(isoDay)}. That is the day of ${taskName}, not of the task chosen here.`
-      : `Your file was flown on ${day(isoDay)}, which is not the day of the task chosen here. Check the file and the task.`,
+      ? `This file was flown on ${day(isoDay)}, the day of ${taskName}.`
+      : `This file was flown on ${day(isoDay)}, which is not the day of this task.`,
   switchTask: (taskName: string) => `Switch to ${taskName}`,
-  taskPickOne: (isoDay: string, count: number) =>
-    `${count} tasks were flown on ${day(isoDay)}. Choose the one you flew.`,
-  noTaskThatDay: (isoDay: string) =>
-    `Your file was flown on ${day(isoDay)}. No task that is open for tracks was flown that day. Check you chose the right file.`,
-  /** Several files: the heading of one file's task, in that file's card. */
-  fileTask: "Task",
+  taskPickOne: (isoDay: string, count: number) => `${count} tasks were flown on ${day(isoDay)}.`,
+  noTaskThatDay: (isoDay: string) => `No task that is open for tracks was flown on ${day(isoDay)}.`,
   /** What a screen reader is given for one file's task list. */
   taskForFile: (name: string) => `Task for ${name}`,
   /** The name a screen reader is given for one file's Change button. */
   changeTaskForFile: (name: string) => `Change the task for ${name}`,
-  chooseTaskForFile: "Choose the task this file is for.",
-  /** No connection: the task list is the copy kept on the device. */
-  tasksKept: (isoDay: string) =>
-    `We could not reach GlideComp. These are the tasks as they were on ${day(isoDay)}.`,
-  changeCompetition: "Change competition",
-  competitionLabel: "Competition",
 
-  // ── Step 3: who ───────────────────────────────────────────────────────────
+  // ── Who ───────────────────────────────────────────────────────────────────
   /** Signed out: the logger's pilot, shown for the submitter to confirm. */
   submittingFor: "Submitting for",
   loggerReason: (name: string, fileCount = 1) =>
     fileCount === 1
-      ? `The logger that recorded this file last flew for ${name}. Submitting confirms that this is ${name}'s track.`
-      : `The logger that recorded these files last flew for ${name}. Submitting confirms that these are ${name}'s tracks.`,
+      ? `The logger that recorded this file last flew for ${name}.`
+      : `The logger that recorded these files last flew for ${name}.`,
   notThisPilot: (name: string) => `Not ${name}?`,
   /** Signed in, choosing a registration: the entry the logger points at. */
   loggerMatchedEntry: "the logger that recorded your file last flew for this entry",
   /** Submitting for others: one file's pilot, chosen by its logger. */
-  pilotFromLogger: (name: string) =>
-    `Chosen from the file's logger, which last flew for ${name}. Change it if that is wrong.`,
-  /** Several files: the heading of one file's pilot, in that file's card. */
+  pilotFromLogger: "Chosen from the file's logger.",
+  /** The heading of the pilot, in a file's card. */
   filePilot: "Pilot",
   /**
    * Read out after "Task" and "Pilot" in a file's card, and not shown: the
    * card's own heading is the file's name.
    */
   ofFile: (name: string) => ` for ${name}`,
-  choosePilotForFile: "Choose the pilot this file is for.",
   /** On a file's pilot row, before one is chosen. */
   choosePilot: "Choose a pilot",
 
   // ── The form's own refusals ───────────────────────────────────────────────
-  chooseEveryTask: "Choose the task for each file.",
-  chooseEveryPilot: "Choose the pilot for each file.",
+  chooseCompetition: "Choose a competition.",
+  /** On the card of a file with no task, or no pilot, when Submit is pressed. */
+  chooseTask: "Choose a task.",
+  choosePilotFirst: "Choose a pilot.",
   sameTaskTwice:
     "Two of your files are set for the same task, and only one track can stand for it. Remove one, or change its task.",
   stillReading: "We are still reading your file. Try again in a moment.",
@@ -95,8 +97,6 @@ export const SUBMIT_STRINGS = {
   loggerLastFlewFor: (other: string) =>
     `The logger that recorded this file last flew for ${other} in this competition. If this is ${other}'s track, ask the organiser to move it.`,
   severalSubmitted: (n: number) => `${files(n)} submitted`,
-  someNotAccepted: (refused: number, total: number) =>
-    `${refused} of ${total} tracks ${refused === 1 ? "was" : "were"} not accepted. ${refused === 1 ? "It is" : "They are"} still below, with the reason.`,
 
   // ── A track that got no answer (src/outbox.ts) ────────────────────────────
   outboxTitle: "Not sent yet",

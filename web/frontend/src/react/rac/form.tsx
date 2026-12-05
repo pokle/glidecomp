@@ -29,6 +29,10 @@
  *     write to, a sign-in, when to try again — as `help`, which a form adds
  *     in `shapeRefusal` (the submit-track form's organiser `mailto:`). Under a
  *     field only the sentence is shown: the field IS the help there.
+ *   - **An error about one row of a list is the page's to show**, on that
+ *     row, where several rows can each be refused for their own reason. The
+ *     form says so in `shapeRefusal` (`shownOnPage`) and marks what is wrong
+ *     `data-invalid`; the kit shows nothing of its own and moves focus there.
  *   - **One submit at a time**, and the submit button says so
  *     ({@link SubmitButton}). Enter submits, as a form does.
  *   - **A request that never got an answer** says {@link UNREACHABLE}, and
@@ -98,6 +102,14 @@ export interface Refusal {
    * lands beside the submit ({@link FormErrorBanner}); never under a field.
    */
   help?: ReactNode;
+  /**
+   * The page has shown the refusal itself, where it happened: on each row of
+   * a list that would not go, with that row's own reason (the submit-track
+   * form's files). The kit then shows no message of its own. It moves focus
+   * to the first thing the page marked `data-invalid`, as it does for a
+   * field. Set it in `shapeRefusal`.
+   */
+  shownOnPage?: boolean;
 }
 
 /**
@@ -456,6 +468,10 @@ export function Form({
       }
       if (res && !res.ok) {
         const shown = await formRefusal(res, fallback, shapeRefusal);
+        if (shown.shownOnPage) {
+          setRefused((n) => n + 1);
+          return;
+        }
         const name = fieldFor(formRef.current, shown.field, fieldNames);
         if (name) {
           setFieldErrors({ [name]: shown.message });
