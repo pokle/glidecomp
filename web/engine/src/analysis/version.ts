@@ -527,12 +527,13 @@
 //       no longer vote on the sign, whatever its report's age (engine review
 //       2026-10-20, 5.2).
 //     - Ties: the exact floor assumes none, and no correction is made.
-//     Measured over the bundled race comps (15 task reports, 4 comp
-//     aggregates): no ρ, n or metric value moves. 45 verdicts change, every
-//     one from 'n too small' at n = 5..7: 39 to 'within noise', 6 to
-//     'strong' (|ρ| 0.786 to 1.0). No verdict at n ≥ 8 changes, though the
-//     stored floor does at every n up to 18. Four comp-aggregate sign counts
-//     lose a vote from a task of 3 to 5 pilots, and one label follows:
-//     decision.altitude_floor on the Corryong 2026 floaters, 'split' on the
-//     strength of a 3-pilot and a 5-pilot task, is now 'quiet'.
+//     Measured over the bundled race comps (14 task reports, 4 comp
+//     aggregates): no ρ, n or metric value moves. 45 verdicts change (43 on
+//     a task, 2 on a comp-level ρ), every one from 'n too small' at
+//     n = 5..7: 39 to 'within noise', 6 to 'strong' (|ρ| 0.786 to 1.0). No
+//     verdict at n ≥ 8 changes, though the stored floor does at every n up
+//     to 18. Four comp-aggregate sign counts lose the votes of tasks of 3 to
+//     5 pilots (five votes), and one label follows: decision.altitude_floor
+//     on the Corryong 2026 floaters, 'split' on the strength of a 3-pilot
+//     and a 5-pilot task, is now 'quiet'.
 export const TASK_ANALYSIS_VERSION = 33;
