@@ -1815,7 +1815,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
           </tr></thead>
           <tbody>${tracks.map(t => html`<tr class=${rowClass(t.key)}>
             ${tickCell(t.key, t.pilotName)}
-            <td class="${STICKY_RANK} tabular-nums bg-background">—</td>
+            <td class="${STICKY_RANK} tabular-nums bg-background"><span aria-hidden="true">—</span><span class="sr-only">${COPY.unranked}</span></td>
             <td class="${STICKY_NAME} truncate max-w-[220px] bg-background" title=${t.pilotName}>${t.pilotName}</td>
           </tr>`)}</tbody>
         </table>

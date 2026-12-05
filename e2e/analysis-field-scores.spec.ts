@@ -176,7 +176,7 @@ test("a score fetch that fails says so, ranks nobody, and can be tried again", a
   await expect(table(page).locator(".comp-pilot-cb")).toHaveCount(gap.withTrack.size);
   await expect(table(page).locator("tr[data-pilot-id]")).toHaveCount(0);
   for (const rank of await table(page).locator("tbody tr td:nth-child(2)").allTextContents()) {
-    expect(rank.trim()).toBe("—");
+    expect(rank.trim()).toBe("—No published result"); // the dash, and its text for a screen reader
   }
 
   await page.unroute("**/api/comp/*/task/*/score");
