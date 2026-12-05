@@ -103,23 +103,23 @@ test("comp analysis: the column notes are behind their headers' ⓘ", async ({
     page.getByText(/A behaviour that keeps its sign and its size/).first()
   ).toBeHidden();
 
-  // One click away, on the header whose column it describes.
-  const dayToDay = page.getByRole("button", { name: "About Day to day" }).first();
-  await dayToDay.click();
+  // One click away: one ⓘ above the rows holds the note for each of a row's
+  // three parts. They were three headings, one a line, until 2026-12 (#860).
+  const howToRead = page.getByRole("button", { name: "About How to read these rows" }).first();
+  await howToRead.click();
   const popover = page.getByRole("dialog");
+  await expect(popover).toContainText("Day to day");
   await expect(popover).toContainText("A behaviour that keeps its sign and its size");
   await expect(popover).toContainText("hollow badge");
+  // The verdict thresholds are with the part of the row that holds the verdict.
+  await expect(popover).toContainText("Against comp scores");
+  await expect(popover).toContainText("clear pattern");
 
   // Esc dismisses, and focus comes back to the trigger rather than the top of
   // the document (WCAG 2.4.3).
   await page.keyboard.press("Escape");
   await expect(popover).toHaveCount(0);
-  await expect(dayToDay).toBeFocused();
-
-  // The verdict thresholds belong to the column that holds the verdict chip —
-  // this table has no separate "What it means" column for them.
-  await page.getByRole("button", { name: "About Against comp scores" }).first().click();
-  await expect(page.getByRole("dialog")).toContainText("clear pattern");
+  await expect(howToRead).toBeFocused();
 });
 
 test("task analysis: ρ and coverage are behind the ranking's column ⓘs", async ({
@@ -167,7 +167,7 @@ test("print carries every note that moved behind a ⓘ", async ({ page, request 
   }
   // And the triggers themselves do not print — an ⓘ on paper invites a click
   // that cannot happen.
-  await expect(page.getByRole("button", { name: "About Day to day" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "About How to read these rows" }).first()).toBeHidden();
 
   // The task report is a page per section now, and printing a whole task in
   // one go is no longer a goal — so its notes are not a print mirror at all.

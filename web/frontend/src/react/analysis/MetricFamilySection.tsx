@@ -95,6 +95,8 @@ export function MetricFamilySection({
     <Disclosure
       title={familyLabel}
       headingLevel={headingLevel}
+      // A family is a list of every pilot: it takes the card's whole width.
+      flush
       defaultExpanded={defaultExpanded}
       isExpanded={isExpanded}
       onExpandedChange={onExpandedChange}
