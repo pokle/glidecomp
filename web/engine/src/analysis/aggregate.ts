@@ -234,7 +234,12 @@ export function aggregateComp(
     };
   });
 
+  // Open distance only when every task says so — see CompAnalysisReport.format.
+  const openDistance =
+    tasks.length > 0 && tasks.every((t) => t.report.format === 'open-distance');
+
   return {
+    ...(openDistance ? { format: 'open-distance' as const } : {}),
     taskLabels,
     pilots,
     metrics,

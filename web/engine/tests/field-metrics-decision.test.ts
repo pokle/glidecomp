@@ -368,7 +368,10 @@ describe('decision metrics over kosci-loop-t1 (smoke)', () => {
     expect(started.length).toBeGreaterThan(20);
 
     const report = evaluateField(field, DECISION_METRICS);
-    expect(report.metrics.length).toBe(DECISION_METRICS.length);
+    // A race: everything but the open-distance rate (decision.low_save_rate).
+    expect(report.metrics.length).toBe(
+      DECISION_METRICS.filter((m) => m.openDistance !== 'only').length,
+    );
 
     const startedFiles = new Set(started.map((p) => p.trackFile));
     for (const m of report.metrics) {

@@ -7,6 +7,7 @@
  */
 
 import type { IGCFix } from '../../igc-parser';
+import { ellipsoidDistance } from '../../geo';
 import type { FieldContext, PilotAnalysisContext, PilotMetricValue } from '../types';
 
 /** A null (not-applicable) per-pilot value. */
@@ -120,4 +121,29 @@ export function taskWindowFixRange(p: PilotAnalysisContext): { start: number; en
   let end = p.landingIndex;
   while (end >= start && fixMsAt(p, end) > w.endMs) end--;
   return { start, end };
+}
+
+/** Whether the field was scored as open distance (never a guess from the task). */
+export function isOpenDistance(field: FieldContext): boolean {
+  return field.scoreResult.format === 'open-distance';
+}
+
+/**
+ * The straight line across the pilot's task window, in metres: its first
+ * fix to its last. Null for a pilot with no window, or none with two fixes.
+ *
+ * On an open-distance task that is where the pilot's time on task began (the
+ * last exit from the take-off cylinder, or the take-off outside it) to their
+ * furthest fix. It is NOT the scored distance, which runs from the
+ * cylinder's edge on the bearing to the furthest fix: for a pilot who left
+ * the cylinder somewhere else, or took off outside it, the two differ, and a
+ * metric that divides a distance by something counted inside the window
+ * (climbs, path flown) needs the distance flown inside that same window.
+ */
+export function taskWindowLineMeters(p: PilotAnalysisContext): number | null {
+  const range = taskWindowFixRange(p);
+  if (range === null || range.end <= range.start) return null;
+  const a = p.fixes[range.start];
+  const b = p.fixes[range.end];
+  return ellipsoidDistance(a.latitude, a.longitude, b.latitude, b.longitude);
 }

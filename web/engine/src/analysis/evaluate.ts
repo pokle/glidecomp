@@ -59,6 +59,26 @@ export function correlationVerdict(absRho: number, n: number): CorrelationVerdic
   return absRho >= 0.5 ? 'strong' : absRho >= 0.3 ? 'moderate' : 'weak';
 }
 
+/**
+ * The metrics a report of this format carries — the ONE place the format
+ * decides it, so the ranking, the family tables, the glossary and the comp
+ * aggregate need no rule of their own.
+ *
+ * An open-distance task has no course, so it leaves out the metrics that
+ * need one ({@link MetricComputer.needsCourse}) and those a sibling replaces
+ * there (`openDistance: 'never'`). A race leaves out the metrics that only
+ * an open-distance flight has (`openDistance: 'only'`), which is what keeps
+ * a race report byte for byte what it was before they existed.
+ */
+export function metricsForFormat(
+  metrics: MetricComputer[],
+  openDistance: boolean,
+): MetricComputer[] {
+  return openDistance
+    ? metrics.filter((m) => !m.needsCourse && m.openDistance !== 'never')
+    : metrics.filter((m) => m.openDistance !== 'only');
+}
+
 export function evaluateField(
   field: FieldContext,
   metrics: MetricComputer[] = ALL_METRICS,
@@ -69,10 +89,9 @@ export function evaluateField(
     rank: p.score.rank,
   }));
 
-  // An open-distance task has no course, so the metrics that need one are
-  // not run and not listed — see MetricComputer.needsCourse.
+  // Each format runs and lists only its own metrics — see metricsForFormat.
   const openDistance = field.scoreResult.format === 'open-distance';
-  const applicable = openDistance ? metrics.filter((m) => !m.needsCourse) : metrics;
+  const applicable = metricsForFormat(metrics, openDistance);
 
   const reports: MetricReport[] = applicable.map((m) => {
     let output: MetricOutput | null = null;
@@ -94,7 +113,8 @@ export function evaluateField(
       unit: m.unit,
       family: m.family,
       direction: m.direction,
-      explanation: m.explanation,
+      explanation:
+        openDistance && m.openDistanceExplanation ? m.openDistanceExplanation : m.explanation,
       ...(m.outcome ? { outcome: true as const } : {}),
       ...(m.winning ? { winning: m.winning } : {}),
       perPilot,

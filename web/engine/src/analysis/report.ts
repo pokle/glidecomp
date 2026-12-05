@@ -69,6 +69,7 @@ export function formatMetricValue(unit: string, value: number | null): string {
     case 'ft':
     case 'fpm':
     case 's':
+    case 'deg':
       return value.toFixed(0);
     case 'm/s':
     case 'km/h':
@@ -81,6 +82,9 @@ export function formatMetricValue(unit: string, value: number | null): string {
     case 'count':
       return value.toFixed(1);
     case 'ratio':
+    // A rate for each hour: a pilot with one low save in four hours reads
+    // 0.25, which one decimal would print as 0.3 or as 0.2.
+    case '/h':
       return value.toFixed(2);
     default:
       return value.toFixed(1);
@@ -502,13 +506,24 @@ function renderCorrelationTable(report: TaskAnalysisReport): string[] {
     );
   }
   if (outcome.length > 0) {
+    // An open-distance report's outcome rows are the two FACTORS of the
+    // score (speed made good × time on task = distance). Neither has to
+    // follow the ranks on its own, so a low |ρ| there is a finding and not a
+    // fault — the race wording would say the opposite.
+    const openDistance = report.format === 'open-distance';
     lines.push(
       '',
       ...renderTable({
-        title: 'Outcome checks — derived from the race outcome, so they correlate by construction',
+        title: openDistance
+          ? 'The score taken apart — distance is speed made good × time on task'
+          : 'Outcome checks — derived from the race outcome, so they correlate by construction',
         columns: CORRELATION_COLUMNS,
         rows: outcome,
-        footnotes: ['A LOW |ρ| here questions the eval, not the flying.'],
+        footnotes: [
+          openDistance
+            ? 'These are the two parts of the score, not behaviours. Which one follows the ranks is the finding.'
+            : 'A LOW |ρ| here questions the eval, not the flying.',
+        ],
       }),
     );
   }

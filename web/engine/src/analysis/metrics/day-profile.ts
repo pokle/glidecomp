@@ -45,7 +45,7 @@ const NON_SINK_VARIO_MPS = -0.5;
 
 /** A candidate best-conditions hour must hold at least this share of the
  * busiest hour's climbs, so a sparse edge bucket can't win on a noisy median. */
-const BEST_HOUR_MIN_SHARE = 0.2;
+export const BEST_HOUR_MIN_SHARE = 0.2;
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -169,6 +169,16 @@ function legOccupancies(field: FieldContext): Map<number, LegOccupancy> {
     }
   }
   return out;
+}
+
+/**
+ * The day's whole-task wind: every circle's centre-drift estimate across the
+ * field, combined by the shared policy. It IS the "Whole task" row of the
+ * wind-by-hour table below, exported so a metric that needs the day's wind
+ * (dist.direction) reads this one and never estimates its own.
+ */
+export function wholeTaskWind(field: FieldContext): MeanWind | null {
+  return combineWindEstimates(collectCircleWinds(field).map((w) => w.sample));
 }
 
 /** Speed (km/h, 1 dp) / Dir (° FROM) / n cells for a combined wind. */
@@ -349,7 +359,7 @@ const dayWind: MetricComputer = {
  * Hourly buckets (UTC, by climb start time) of every pilot's thermal-use
  * average climb rate, singletons included. Shared with #26's field summary.
  */
-function hourlyClimbBuckets(field: FieldContext): Map<number, number[]> {
+export function hourlyClimbBuckets(field: FieldContext): Map<number, number[]> {
   const buckets = new Map<number, number[]>();
   for (const shared of field.sharedThermals) {
     for (const use of shared.uses) {

@@ -21,7 +21,14 @@ import type {
 import { mean, median, percentile } from '../stats';
 import { sharedClimbPercentiles } from '../shared-thermals';
 import { pushInto } from '../util';
-import { THERMAL_EDGE_MAX_INTERVAL_S, coarseLoggerGate, inTaskWindow, na } from './util';
+import {
+  THERMAL_EDGE_MAX_INTERVAL_S,
+  coarseLoggerGate,
+  inTaskWindow,
+  isOpenDistance,
+  na,
+  taskWindowLineMeters,
+} from './util';
 
 // --- Tunables (named constants so the explanations stay honest) -------------
 
@@ -33,6 +40,8 @@ const LOW_SAVE_ENTRY_BAND_FRACTION = 0.15;
 const LOW_SAVE_MIN_GAIN_METERS = 300;
 /** km_between_climbs needs at least this much flown distance to be meaningful. */
 const MIN_FLOWN_DISTANCE_METERS = 20_000;
+/** A low-save RATE needs at least this long on task: under it, one save is a rate of 2 an hour or more. */
+const MIN_RATE_WINDOW_SECONDS = 30 * 60;
 
 // --- Small shared helpers ---------------------------------------------------
 
@@ -139,12 +148,39 @@ const altitudeFloor: MetricComputer = {
 
 // --- Metric 13: decision.low_saves ------------------------------------------
 
+/**
+ * A pilot's true low saves on task: climbs entered below 15% of the working
+ * band that went on to gain 300 m or more. One counter for the count (a
+ * race) and the rate (open distance), so the two can never disagree about
+ * what a low save is.
+ */
+function countLowSaves(
+  field: FieldContext,
+  p: PilotAnalysisContext,
+): { count: number; deepestBandPct: number } {
+  const { floorMeters, spanMeters, bandFraction } = field.workingBand;
+  const entryThreshold = floorMeters + LOW_SAVE_ENTRY_BAND_FRACTION * spanMeters;
+  let count = 0;
+  let deepestBandPct = Infinity;
+  for (const t of onTaskThermals(p)) {
+    const gain = t.endAltitude - t.startAltitude;
+    if (t.startAltitude < entryThreshold && gain >= LOW_SAVE_MIN_GAIN_METERS) {
+      count++;
+      deepestBandPct = Math.min(deepestBandPct, 100 * bandFraction(t.startAltitude));
+    }
+  }
+  return { count, deepestBandPct };
+}
+
 const lowSaves: MetricComputer = {
   id: 'decision.low_saves',
   label: 'Low saves dug out from the bottom of the band',
   shortLabel: 'LowSaves',
   unit: 'count',
   family: 'decision',
+  // A count follows the length of the flight, and open-distance flights last
+  // from minutes to most of a day: decision.low_save_rate replaces it there.
+  openDistance: 'never',
   direction: 'neutral',
   /** Directional names for a surface that claims a winner — see
    * MetricWinningPhrasings. */
@@ -159,23 +195,60 @@ const lowSaves: MetricComputer = {
     'pilot never got that low. There is no expected direction. The sign of the correlation says ' +
     'whether a climb-out or a flight that stays high pays.',
   compute(field: FieldContext): MetricOutput {
-    const { floorMeters, spanMeters, bandFraction } = field.workingBand;
-    const entryThreshold = floorMeters + LOW_SAVE_ENTRY_BAND_FRACTION * spanMeters;
     const perPilot = field.pilots.map((p): PilotMetricValue => {
       if (p.taskWindow === null) return na(p);
-      let count = 0;
-      let deepestBandPct = Infinity;
-      for (const t of onTaskThermals(p)) {
-        const gain = t.endAltitude - t.startAltitude;
-        if (t.startAltitude < entryThreshold && gain >= LOW_SAVE_MIN_GAIN_METERS) {
-          count++;
-          deepestBandPct = Math.min(deepestBandPct, 100 * bandFraction(t.startAltitude));
-        }
-      }
+      const { count, deepestBandPct } = countLowSaves(field, p);
       return {
         trackFile: p.trackFile,
         value: count,
         ...(count > 0 ? { note: `deepest save from ${Math.round(deepestBandPct)}% of band` } : {}),
+      };
+    });
+    return { perPilot };
+  },
+};
+
+// --- Metric 13b: decision.low_save_rate (open distance) ----------------------
+
+const lowSaveRate: MetricComputer = {
+  id: 'decision.low_save_rate',
+  label: 'Low saves for each hour on task',
+  shortLabel: 'Saves/h',
+  unit: '/h',
+  family: 'decision',
+  openDistance: 'only',
+  direction: 'neutral',
+  /** Directional names for a surface that claims a winner — see
+   * MetricWinningPhrasings. */
+  winning: {
+    more: 'Lots of low saves',
+    less: 'Never getting low enough to need a save',
+  },
+  explanation:
+    'How often the pilot got low and climbed out again. We count the climbs on task that the ' +
+    'pilot entered below 15% of the working band, and that then gained 300 m or more. We then ' +
+    'divide that count by the hours the pilot was on task. An open-distance flight can last one ' +
+    'hour or six, and a plain count would mostly say how long the pilot flew. Zero is a real ' +
+    'value, and not a missing one: it means the pilot never got that low. The pilot must have ' +
+    '30 minutes or more on task. There is no expected direction. The sign of the correlation ' +
+    'says whether a climb-out or a flight that stays high pays.',
+  compute(field: FieldContext): MetricOutput {
+    const perPilot = field.pilots.map((p): PilotMetricValue => {
+      if (p.taskWindow === null) return na(p);
+      // Per hour on task, not per kilometre scored: the distance IS the
+      // result on an open-distance task, so dividing by it would build the
+      // rank into the value.
+      const seconds = (p.taskWindow.endMs - p.taskWindow.startMs) / 1000;
+      if (seconds < MIN_RATE_WINDOW_SECONDS) return na(p);
+      const { count, deepestBandPct } = countLowSaves(field, p);
+      const minutes = Math.round(seconds / 60);
+      return {
+        trackFile: p.trackFile,
+        value: count / (seconds / 3600),
+        note:
+          count > 0
+            ? `${count} low save${count === 1 ? '' : 's'} in ${minutes} min, deepest from ${Math.round(deepestBandPct)}% of band`
+            : `no low save in ${minutes} min`,
       };
     });
     return { perPilot };
@@ -207,14 +280,31 @@ const kmBetweenClimbs: MetricComputer = {
     'strong ones. We leave out a pilot whose instrument records a position only every 5 ' +
     'seconds or less often. A track that coarse cannot show this detail, and the pilot would ' +
     'seem to fly differently when they do not.',
+  openDistanceExplanation:
+    'How far the pilot gets before they must stop and circle again. This is the direct reading ' +
+    'of how often they stop. The value is the straight-line distance from the start of the ' +
+    'pilot’s time on task to their furthest point, divided by the number of thermals taken in ' +
+    'that time, so 3 km means three kilometres for each climb. The pilot must fly 20 km or ' +
+    'more. The note of each pilot adds their mean climb percentile inside shared thermals, so ' +
+    'you can read the number of stops together with the climb strength. Long glides between ' +
+    'weak climbs is a different day from long glides between strong ones. We leave out a pilot ' +
+    'whose instrument records a position only every 5 seconds or less often. A track that ' +
+    'coarse cannot show this detail, and the pilot would seem to fly differently when they do ' +
+    'not.',
   compute(field: FieldContext): MetricOutput {
     const pctByPilot = sharedClimbPctsByPilot(field);
+    const openDistance = isOpenDistance(field);
     const gate = coarseLoggerGate(field, THERMAL_EDGE_MAX_INTERVAL_S);
     const perPilot = field.pilots.map((p): PilotMetricValue => {
       const coarse = gate.excluded.get(p.trackFile);
       if (coarse) return coarse;
       if (p.taskWindow === null) return na(p);
-      if (p.score.flownDistance < MIN_FLOWN_DISTANCE_METERS) return na(p);
+      // A race divides the scored distance. An open-distance task divides
+      // the straight line flown INSIDE the window the climbs are counted in:
+      // the scored distance starts at the cylinder's edge, which a pilot who
+      // took off outside the cylinder never flew from.
+      const meters = openDistance ? taskWindowLineMeters(p) : p.score.flownDistance;
+      if (meters === null || meters < MIN_FLOWN_DISTANCE_METERS) return na(p);
       const count = onTaskThermals(p).length;
       // No climbs at all after the start is not "infinitely efficient" — it is
       // a glide-out with no thermalling to measure. (As climbs-per-100 km this
@@ -222,7 +312,7 @@ const kmBetweenClimbs: MetricComputer = {
       if (count === 0) {
         return { trackFile: p.trackFile, value: null, note: 'no climbs after the start' };
       }
-      const value = p.score.flownDistance / 1000 / count;
+      const value = meters / 1000 / count;
       const pcts = pctByPilot.get(p.pilotIndex);
       return {
         trackFile: p.trackFile,
@@ -310,6 +400,7 @@ const searchFraction: MetricComputer = {
 export const DECISION_METRICS: MetricComputer[] = [
   altitudeFloor,
   lowSaves,
+  lowSaveRate,
   kmBetweenClimbs,
   searchFraction,
 ];

@@ -16,6 +16,7 @@ import { GLIDING_METRICS } from './metrics/gliding';
 import { DECISION_METRICS } from './metrics/decision';
 import { GAGGLE_METRICS } from './metrics/gaggle';
 import { RACECRAFT_METRICS } from './metrics/racecraft';
+import { DISTANCE_METRICS } from './metrics/distance';
 
 export const FAMILY_ORDER: MetricFamily[] = [
   'day',
@@ -24,6 +25,9 @@ export const FAMILY_ORDER: MetricFamily[] = [
   'decision',
   'gaggle',
   'racecraft',
+  // Open distance only, where it takes race craft's place: the two never
+  // appear on one report.
+  'distance',
 ];
 
 export const FAMILY_LABELS: Record<MetricFamily, string> = {
@@ -33,6 +37,7 @@ export const FAMILY_LABELS: Record<MetricFamily, string> = {
   decision: 'Decision-making',
   gaggle: 'Gaggle',
   racecraft: 'Race craft',
+  distance: 'Distance craft',
 };
 
 export const ALL_METRICS: MetricComputer[] = [
@@ -42,4 +47,5 @@ export const ALL_METRICS: MetricComputer[] = [
   ...DECISION_METRICS,
   ...GAGGLE_METRICS,
   ...RACECRAFT_METRICS,
+  ...DISTANCE_METRICS,
 ];
