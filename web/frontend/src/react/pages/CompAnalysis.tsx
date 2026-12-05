@@ -36,6 +36,7 @@ import {
   AgainstCompScoresNote,
   DayToDayNote,
   HowToReadFootnote,
+  NoteBlock,
   OutcomeChecksNote,
   VerdictLegend,
 } from "../analysis/ReadingNotes";
@@ -463,28 +464,34 @@ function SeparationTable({
         <Column isRowHeader className="sr-only">
           {subjectLabel}
         </Column>
-        {/* Each heading carries the paragraph that explains it; every one is
-            mirrored in HowToReadFootnote for print. "Each task" is last and
-            takes the full width, because the axis hangs under it. */}
+        {/* One ⓘ explains a row's three parts, above the axis the rows share.
+            Each part had its own heading and ⓘ until 2026-12, three lines on
+            a phone before the first row (#860). The three columns keep their
+            names for a screen reader; HowToReadFootnote mirrors the notes
+            for print. */}
         <Column className={cn(LIST.heading, "order-last w-full")}>
-          <HeaderWithNote label="Each task">
-            <AcrossTasksNote />
-          </HeaderWithNote>
+          <span className="sr-only">Each task</span>
+          <span className="inline-flex items-center gap-1 whitespace-normal">
+            How to read these rows
+            <Explain label="How to read these rows">
+              <NoteBlock title="Each task">
+                <AcrossTasksNote />
+              </NoteBlock>
+              <NoteBlock title="Day to day">
+                <DayToDayNote />
+              </NoteBlock>
+              {/* The verdict's words live in this line of a row, so the
+                  thresholds behind them belong with it. */}
+              <NoteBlock title="Against comp scores">
+                <AgainstCompScoresNote />
+                <VerdictLegend />
+              </NoteBlock>
+            </Explain>
+          </span>
           <DotMeterAxis className="mt-1" lower="less of it did well" higher="more of it did well" />
         </Column>
-        <Column className={LIST.heading}>
-          <HeaderWithNote label="Day to day">
-            <DayToDayNote />
-          </HeaderWithNote>
-        </Column>
-        {/* The verdict's words live in this line of a row, so the thresholds
-            behind them belong on this heading. */}
-        <Column className={LIST.heading}>
-          <HeaderWithNote label="Against comp scores">
-            <AgainstCompScoresNote />
-            <VerdictLegend />
-          </HeaderWithNote>
-        </Column>
+        <Column className="sr-only">Day to day</Column>
+        <Column className="sr-only">Against comp scores</Column>
       </TableHeader>
       <TableBody>
         {metrics.map((m) => (
@@ -546,28 +553,6 @@ const LIST = {
     "[grid-template-areas:'name_days'_'name_comp'_'plot_plot']"
   ),
 };
-
-/**
- * A column header with its ⓘ. `whitespace-normal` because the kit's Column is
- * `whitespace-nowrap` by default and "Against comp scores" plus a 24px
- * button does not fit a 11rem column on one line.
- */
-function HeaderWithNote({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <span className="inline-flex items-center gap-1 whitespace-normal">
-      {label}
-      <Explain label={label}>
-        {children}
-      </Explain>
-    </span>
-  );
-}
 
 /** The "no reading here" cell — never a blank, which reads as a rendering
  * failure rather than as an absence. */

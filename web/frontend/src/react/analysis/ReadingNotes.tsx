@@ -233,7 +233,7 @@ export function HowToReadFootnote({
   );
 }
 
-function NoteBlock({ title, children }: { title: string; children: React.ReactNode }) {
+export function NoteBlock({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="break-inside-avoid">
       <p className="font-medium">{title}</p>

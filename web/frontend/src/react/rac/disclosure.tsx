@@ -21,6 +21,7 @@ export function Disclosure({
   badge,
   className,
   headingLevel = 3,
+  flush = false,
   children,
   ...props
 }: Omit<AriaDisclosureProps, "className" | "children"> & {
@@ -35,6 +36,12 @@ export function Disclosure({
    * a level.
    */
   headingLevel?: 2 | 3 | 4;
+  /**
+   * Line the panel up with the title's arrow, where it is otherwise indented
+   * under the title's words. For a panel that holds a list: on a phone the
+   * 22px are the difference between a name on one line and on two.
+   */
+  flush?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -60,7 +67,9 @@ export function Disclosure({
           report. RAC hides the collapsed panel with hidden="until-found"
           (content-visibility in supporting browsers, plain hidden elsewhere),
           so both properties need the override. */}
-      <AriaDisclosurePanel className="pl-5.5 print:block! print:[content-visibility:visible]!">
+      <AriaDisclosurePanel
+        className={cn(!flush && "pl-5.5", "print:block! print:[content-visibility:visible]!")}
+      >
         {children}
       </AriaDisclosurePanel>
     </AriaDisclosure>
