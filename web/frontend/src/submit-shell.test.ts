@@ -51,6 +51,14 @@ describe("public/sw.js", () => {
     expect(sw).toContain(`'${KEPT_HEADER}'`);
   });
 
+  test("keeps the page only together with the build files it names", () => {
+    // A page load must never put a newer page beside older files: with no
+    // connection that page could not start. The list of competitions is data
+    // and tied to no build, so its newest good answer is kept.
+    expect(sw).toContain("networkThenKept(event.request, SUBMIT_PATH, false)");
+    expect(sw).toContain("networkThenKept(event.request, OPEN_COMPS_PATH, true)");
+  });
+
   test("never touches the tracks kept to send later", () => {
     // The shell cache is replaced whole on every visit; the outbox must not be in it.
     expect(sw).not.toContain(OUTBOX_CACHE);

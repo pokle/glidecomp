@@ -768,6 +768,13 @@ If the browser cannot keep the track (a private window, or no room), the
 page says the track is **not** saved. It never says "saved" about a track it
 does not hold.
 
+A browser can clear what a site has stored. It does so when the device runs
+out of room, and Safari does so for a site that was not opened in seven days
+of use, unless the site is on the home screen. When a track is kept, the page
+asks the browser to keep the site's storage (`navigator.storage.persist()`).
+A browser may say no. The copy of the form for no connection can be cleared
+the same way. The file is still wherever the logger saved it.
+
 ### Opening the form with no connection
 
 The service worker (`public/sw.js`) keeps what `/submit` needs to open
@@ -778,11 +785,15 @@ offline:
   (`src/submit-shell.ts` tells the worker which ones);
 - the last list of open competitions.
 
-The copy is replaced as a whole on each visit that has a connection. Nothing
-else on the site is cached. The worker asks the network first and uses its
-copy only when no answer comes, or after 6 seconds on a slow connection. The
-exception is a build file under `/assets/`: its name carries a content hash,
-so the kept copy is the same bytes and is used straight away.
+The copy is replaced as a whole on each visit that has a connection. The page
+is kept only together with the build files it names. When a deploy lands
+between the two, nothing is kept on that visit and the earlier copy stands. A
+newer page beside older files could not start.
+
+Nothing else on the site is cached. The worker asks the network first and
+uses its copy only when no answer comes, or after 6 seconds on a slow
+connection. The exception is a build file under `/assets/`: its name carries
+a content hash, so the kept copy is the same bytes and is used straight away.
 
 Offline, the form works like this:
 
@@ -795,8 +806,8 @@ Offline, the form works like this:
   from an old list, because "today's task" on an old list is another day's.
 - **Nobody is proposed from the logger.** That needs the server.
 
-The fonts and the theme script are not kept, so an offline page uses the
-system font. That is a known gap, and a small one.
+The theme script (`/theme-init.js`) is not kept. The app applies the theme
+itself when it starts, so a dark page can show light for a moment first.
 
 ## Telling the pilot
 

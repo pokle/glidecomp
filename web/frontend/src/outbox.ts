@@ -193,10 +193,25 @@ export async function saveToOutbox(
       refused: null,
     };
     await cache.put(keyOf(item.id), entryFor(item, body));
+    if (!("storage" in opts)) askToPersist();
     tell({ type: "changed" });
     return item;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Ask the browser not to clear this site's storage while a track waits in
+ * it. A browser clears storage when the device runs short of room, and
+ * Safari clears a site it has not seen opened for a week. Best effort: the
+ * browser may say no, and the track is kept either way.
+ */
+function askToPersist(): void {
+  try {
+    void navigator.storage?.persist?.().catch(() => {});
+  } catch {
+    // No such API here.
   }
 }
 

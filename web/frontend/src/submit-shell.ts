@@ -58,7 +58,7 @@ export function keepSubmitShell(): void {
         ...document.querySelectorAll<HTMLScriptElement>("script[src]"),
       ].map((el) => el.src);
       for (const el of document.querySelectorAll<HTMLLinkElement>(
-        'link[rel="stylesheet"][href], link[rel="modulepreload"][href]'
+        'link[rel="stylesheet"][href], link[rel="modulepreload"][href], link[rel="preload"][href]'
       )) {
         linked.push(el.href);
       }

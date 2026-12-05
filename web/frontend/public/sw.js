@@ -97,9 +97,13 @@ self.addEventListener('fetch', (event) => {
 
   if (url.pathname === SUBMIT_PATH && event.request.mode === 'navigate') {
     // Kept under the bare path: the page is the same whatever its query says.
-    event.respondWith(networkThenKept(event.request, SUBMIT_PATH, SLOW_NETWORK_MS));
+    // The page is NOT kept from here. It names the build files it runs on, so
+    // it is only ever kept together with them (keepSubmitShell): a newer page
+    // beside older files is a page that cannot start with no connection.
+    event.respondWith(networkThenKept(event.request, SUBMIT_PATH, false));
   } else if (url.pathname === OPEN_COMPS_PATH) {
-    event.respondWith(networkThenKept(event.request, OPEN_COMPS_PATH, SLOW_NETWORK_MS));
+    // Data, tied to no build: the newest good answer is the one to keep.
+    event.respondWith(networkThenKept(event.request, OPEN_COMPS_PATH, true));
   } else if (url.pathname.startsWith('/assets/')) {
     // Only where the static routes above are missing.
     event.respondWith(keptThenNetwork(event.request));
@@ -117,11 +121,11 @@ self.addEventListener('message', (event) => {
 
 /**
  * Ask the network, and use the kept copy only when no answer comes: the
- * request fails, the server answers 5xx, or `slowMs` passes with a kept copy
- * to hand. A good answer is kept for next time. Any failure of the cache
- * itself is the network's answer, untouched.
+ * request fails, the server answers 5xx, or SLOW_NETWORK_MS passes with a
+ * kept copy to hand. With `keepAnswer`, a good answer is kept for next time.
+ * Any failure of the cache itself is the network's answer, untouched.
  */
-async function networkThenKept(request, key, slowMs) {
+async function networkThenKept(request, key, keepAnswer) {
   let cache = null;
   let kept;
   try {
@@ -134,7 +138,7 @@ async function networkThenKept(request, key, slowMs) {
 
   const fromNetwork = fetch(request).then((response) => {
     // A redirect followed on the way cannot be handed to a later page load.
-    if (response.ok && !response.redirected && response.type === 'basic') {
+    if (keepAnswer && response.ok && !response.redirected && response.type === 'basic') {
       cache.put(key, response.clone()).catch(() => {});
     }
     return response;
@@ -146,7 +150,7 @@ async function networkThenKept(request, key, slowMs) {
   const asKept = () => (keptAnswer ??= markKept(kept));
   let timer;
   const tooSlow = new Promise((resolve) => {
-    timer = setTimeout(() => resolve(asKept()), slowMs);
+    timer = setTimeout(() => resolve(asKept()), SLOW_NETWORK_MS);
   });
   const answered = fromNetwork.then(
     (response) => {
@@ -213,6 +217,16 @@ async function keepSubmitShell(urls) {
         return [path, response];
       })
     );
+    // The page names the scripts and styles of the build it belongs to. One
+    // the running page did not report means the two are from different
+    // builds: a deploy landed between that page's load and this fetch. Kept
+    // together they would be a page that cannot start, so nothing is kept
+    // this time and the next visit, on one build, replaces the copy.
+    const page = fetched.find(([path]) => path === SUBMIT_PATH)[1];
+    const html = await page.clone().text();
+    for (const [, path] of html.matchAll(/["'](\/assets\/[^"'?#\s]+\.(?:js|css))["']/g)) {
+      if (!wanted.has(path)) throw new Error(`the page names ${path}, which it did not load`);
+    }
     const cache = await caches.open(SHELL_CACHE);
     await Promise.all(fetched.map(([path, response]) => cache.put(path, response)));
     for (const request of await cache.keys()) {
