@@ -292,6 +292,16 @@ function samplesWithSumD2(n: number, target: number): { x: number[]; y: number[]
 }
 
 describe('spearmanNoiseFloor', () => {
+  it('gives the three figures the reading notes quote', () => {
+    // The legend on the analysis pages (ReadingNotes.tsx) and the CLI footnote
+    // (report.ts) both say: "with 5 pilots only a perfect order clears it,
+    // with 10 a ρ of 0.65, with 30 a ρ of 0.36". Those are this function's
+    // values; change the table and the sentence changes with it.
+    expect(spearmanNoiseFloor(5)).toBe(1);
+    expect(spearmanNoiseFloor(10).toFixed(2)).toBe('0.65');
+    expect(spearmanNoiseFloor(30).toFixed(2)).toBe('0.36');
+  });
+
   it('has no floor a coefficient can clear below five pairs', () => {
     // A perfect order of 4 turns up in 2 of 24 shuffles, of 3 in 2 of 6.
     expect(criticalSumD2(sumD2CountsByEnumeration(3))).toBeNull();

@@ -51,7 +51,9 @@ export function VerdictLegend() {
       </dl>
       <p>
         A pattern counts only once it clears its noise floor — the coefficient
-        chance alone produces at that many pilots.
+        chance alone produces at that many pilots. The fewer the pilots, the
+        higher that floor: with 5 pilots only a perfect order clears it, with
+        10 a ρ of 0.65, with 30 a ρ of 0.36.
       </p>
     </>
   );

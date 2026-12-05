@@ -35,6 +35,7 @@ import {
   buildFieldContext,
   evaluateField,
   renderTaskAnalysis,
+  spearmanNoiseFloor,
   type FieldContext,
   type TaskAnalysisReport,
 } from '../src/analysis';
@@ -488,6 +489,16 @@ describe('open-distance report', () => {
     // ~36 km less the cylinder's radius; the pilot who stayed scored nothing.
     expect(basis.distance!.furthestMeters).toBeGreaterThan(34_000);
     expect(distances[0]).toBe(0);
+  });
+
+  it('quotes the noise floors for 5, 10 and 30 pilots under the ranking', () => {
+    // The CLI footnote and the legend on the page say the same sentence, and
+    // its three figures are the function's own.
+    const text = renderTaskAnalysis(evaluateField(field())).replace(/\s+/g, ' ');
+    expect(spearmanNoiseFloor(5)).toBe(1);
+    expect(text).toContain('with 5 pilots only a perfect order clears it');
+    expect(text).toContain(`with 10 a ρ of ${spearmanNoiseFloor(10).toFixed(2)}`);
+    expect(text).toContain(`with 30 a ρ of ${spearmanNoiseFloor(30).toFixed(2)}`);
   });
 
   it('prints the distances where a race prints its goal share', () => {
