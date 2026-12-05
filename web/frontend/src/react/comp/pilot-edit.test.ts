@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { emptyRow, pilotToRow, type CompPilot } from "./csv";
-import { createBody, draftProblems, isBlankDraft, isDirtyDraft, patchBody } from "./pilot-edit";
+import {
+  createBody,
+  draftProblems,
+  isBlankDraft,
+  isDirtyDraft,
+  linkedAccountLine,
+  patchBody,
+} from "./pilot-edit";
 
 const CLASSES = ["open", "sport"];
 
@@ -105,5 +112,27 @@ describe("draftProblems", () => {
 
   it("an empty email and empty points are fine", () => {
     expect(draftProblems({ ...pilotToRow(pilot()), email: "", wprs_points: "" }, CLASSES)).toEqual({});
+  });
+});
+
+describe("linkedAccountLine", () => {
+  it("says nothing for a pilot with no account", () => {
+    expect(linkedAccountLine(pilot())).toBeNull();
+  });
+
+  it("names the account's username and email", () => {
+    const p = pilot({ linked: true, linked_username: "tsmith", linked_email: "tom@account.example" });
+    expect(linkedAccountLine(p)).toBe(
+      "Linked to the GlideComp account @tsmith · tom@account.example"
+    );
+  });
+
+  it("names the email alone when the account has no username", () => {
+    const p = pilot({ linked: true, linked_email: "tom@account.example" });
+    expect(linkedAccountLine(p)).toBe("Linked to the GlideComp account tom@account.example");
+  });
+
+  it("still says an account is linked when the payload names neither", () => {
+    expect(linkedAccountLine(pilot({ linked: true }))).toBe("Linked to a GlideComp account");
   });
 });

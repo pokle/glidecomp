@@ -13,9 +13,15 @@
  * CSV — which is better at it than any grid in a browser.
  *
  * A row says what an organiser scans the roster for: the name, then class ·
- * glider · WPRS points, then whether the pilot's tracks can find them —
- * `@username` when an account is linked, "no email" when neither an account
- * nor an email connects them to their uploads.
+ * glider · WPRS points, then whether the pilot's tracks can find them — the
+ * account's email address when an account is linked, "no email" when neither
+ * an account nor an email connects them to their uploads.
+ *
+ * The address is the ACCOUNT's, never the roster's own Email field. Until
+ * 2026-12 a linked row said `@username` and nothing else, so a pilot who
+ * joined by uploading a track — an account, and an empty Email field — read
+ * as a pilot nobody could write to. The username is on the pilot's page and
+ * the search still finds it (comp/pilot-search.ts).
  *
  * Given `groups` (the page's "Sort: Team"), the same rows sit under a
  * heading per team — "Alpha Gliders · 3 pilots", the teamless last under
@@ -39,8 +45,11 @@ export function pilotDetail(p: CompPilot): string {
   const parts: string[] = [p.pilot_class];
   if (p.glider) parts.push(p.glider);
   if (p.wprs_points !== null) parts.push(`${p.wprs_points} pts`);
-  if (p.linked && p.linked_username) parts.push(`@${p.linked_username}`);
-  else if (!p.linked && !p.email) parts.push("no email");
+  if (p.linked) {
+    // The username is the fallback for a payload that carries no address.
+    if (p.linked_email) parts.push(p.linked_email);
+    else if (p.linked_username) parts.push(`@${p.linked_username}`);
+  } else if (!p.email) parts.push("no email");
   return parts.join(" · ");
 }
 

@@ -66,6 +66,12 @@ describe("matchesPilot", () => {
     expect(matchesPilot(pilot({ linked_username: "tsmith" }), "@tsmith")).toBe(true);
   });
 
+  it("finds a pilot by their account's email when the roster holds none", () => {
+    // The pilot who joined by uploading a track: an account, no roster email.
+    const joined = pilot({ linked: true, linked_email: "tom@account.example", email: null });
+    expect(matchesPilot(joined, "account.example")).toBe(true);
+  });
+
   it("finds a class by its name, so no class filter is needed", () => {
     expect(matchesPilot(pilot({ pilot_class: "sport" }), "Sport")).toBe(true);
   });
