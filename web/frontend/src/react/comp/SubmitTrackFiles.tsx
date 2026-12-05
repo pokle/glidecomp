@@ -18,7 +18,6 @@ import {
   SearchableChoiceList,
   type Choice,
 } from "@/react/rac/choice-list";
-import { Label } from "@/react/rac/field";
 import { useFormState } from "@/react/rac/form";
 import { Loading } from "@/react/rac/progress";
 import { formatTaskDate } from "../lib/format";
@@ -46,6 +45,9 @@ const fileList = (files: FileList | null): File[] => (files ? Array.from(files) 
 
 /** The kit-form field that says which competition the files are for. */
 export const COMPETITION_FIELD = "competition";
+
+/** The kit-form fields that say who a file's pilot is, on the file's card. */
+const WHO_FIELDS = [SUBMIT_FIELD.identifier, SUBMIT_FIELD.registration] as const;
 
 /** "Task 3 (sport)": a task's name, with the class its name leaves out. */
 function taskLabel(task: OpenTask): string {
@@ -363,6 +365,12 @@ function Refused({ refusal, alone }: { refusal: FileRefusal; alone?: boolean }) 
  * pilots. A submitter who can only submit for themselves has no row to
  * open: the pilot is a line.
  *
+ * Everything about the file's pilot is here, and nowhere else on the page
+ * (owner's decision, 5 December 2026): which roster entry a signed-in
+ * submitter is, who a signed-out one is, the pilot the file's logger
+ * proposes. Those were a card of their own under the files, "Who is the
+ * track for?", so a reader checking one file looked in two places.
+ *
  * Why the file would not go is here too, in the part that can fix it.
  */
 export function FileCard({
@@ -379,7 +387,8 @@ export function FileCard({
   pilot,
   canChoosePilot,
   pilotOptions,
-  pilotNote,
+  pilotBody,
+  asksWho,
   onPickPilot,
 }: {
   row: FileRow;
@@ -396,15 +405,22 @@ export function FileCard({
   taskName: string | null;
   note: TaskNote | null;
   onPickTask: (choice: TaskChoice) => void;
-  /** Null when one pilot is asked for all the files, below the cards. */
+  /** Null signed out, where `pilotBody` is all there is to say of the pilot. */
   pilot: FilePilot | null;
   /** False for a submitter who can only submit for themselves. */
   canChoosePilot: boolean;
   pilotOptions: Choice[];
-  /** What the page knows of the pilot's registration, said under the pilot. */
-  pilotNote: React.ReactNode;
+  /**
+   * Under the pilot: what the page knows of their registration, or what it
+   * has to ask. Something asked once for all the files is asked on the
+   * first card it is about, and the other cards point at that one.
+   */
+  pilotBody: React.ReactNode;
+  /** True on the card that holds what is asked once: who the pilot is. */
+  asksWho: boolean;
   onPickPilot: (value: string) => void;
 }) {
+  const { fieldErrors } = useFormState();
   const [taskOpened, setTaskOpened] = useState(false);
   const taskLabelId = useId();
   const taskPart = useRef<HTMLDivElement>(null);
@@ -421,6 +437,8 @@ export function FileCard({
   const answered = !!taskId && taskSource !== "default" && !taskOpened && about !== "task";
   const taskList = !answered && !!comp && tasks.length > 0;
   const hasTask = !!comp || !!taskId;
+  // A refusal under one of this card's own fields marks the card as well.
+  const whoRefused = asksWho && WHO_FIELDS.some((f) => fieldErrors[f]);
 
   // The row that was pressed is gone once the list is open, and focus with
   // it: put it on the list, at the task that is chosen.
@@ -432,7 +450,10 @@ export function FileCard({
   }, [taskOpened]);
 
   return (
-    <Card data-testid="file-card" className={refusal ? "border-destructive/40" : undefined}>
+    <Card
+      data-testid="file-card"
+      className={refusal || whoRefused ? "border-destructive/40" : undefined}
+    >
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
           <h2 className="min-w-0 text-lg leading-snug font-semibold break-all">{name}</h2>
@@ -444,7 +465,7 @@ export function FileCard({
       </div>
       {shown?.about === "file" ? <Refused refusal={shown} alone={!!refusal} /> : null}
 
-      {hasTask || pilot ? (
+      {hasTask || pilot || pilotBody ? (
         <div className="flex flex-col gap-4 border-t border-border pt-4">
           {hasTask ? (
             <div
@@ -501,13 +522,13 @@ export function FileCard({
             </div>
           ) : null}
 
-          {pilot ? (
+          {pilot || pilotBody ? (
             <div
               className="flex flex-col gap-2"
               data-invalid={about === "pilot" ? true : undefined}
             >
               {about === "pilot" && refusal ? <Refused refusal={refusal} /> : null}
-              {canChoosePilot ? (
+              {pilot && canChoosePilot ? (
                 <SearchableChoiceList
                   label={forFile(S.filePilot, name)}
                   description={pilot.fromLogger ? S.pilotFromLogger : undefined}
@@ -521,12 +542,14 @@ export function FileCard({
               ) : (
                 <>
                   <h3 className="text-sm font-medium">{forFile(S.filePilot, name)}</h3>
-                  <p className="text-sm font-medium">
-                    {pilotOptions.find((o) => o.value === pilot.value)?.label}
-                  </p>
+                  {pilot ? (
+                    <p className="text-sm font-medium">
+                      {pilotOptions.find((o) => o.value === pilot.value)?.label}
+                    </p>
+                  ) : null}
                 </>
               )}
-              {pilotNote}
+              {pilotBody}
             </div>
           ) : null}
         </div>
@@ -538,6 +561,7 @@ export function FileCard({
 /**
  * Signed out, and the file's logger has flown for a pilot of this
  * competition: the name, shown for the submitter to confirm by submitting.
+ * It is the pilot of the file's card, under the card's "Pilot".
  *
  * A proposal, said with its reason. Nothing is filed under it unless the
  * person presses Submit with the name on screen, and "Not …?" puts back the
@@ -546,21 +570,17 @@ export function FileCard({
  */
 export function LoggerProposal({
   pilot,
-  fileCount,
   onDismiss,
 }: {
   pilot: LoggerPilot;
-  /** How many files the proposal speaks for, so the sentence can say so. */
-  fileCount: number;
   onDismiss: () => void;
 }) {
   return (
     <div className="flex flex-col items-start gap-2" data-testid="logger-proposal">
-      <Label>{S.submittingFor}</Label>
-      <p className="text-sm">
-        <strong>{pilot.name}</strong> ({pilot.pilot_class})
+      <p className="text-sm font-medium">
+        {pilot.name} ({pilot.pilot_class})
       </p>
-      <p className="text-sm text-muted-foreground">{S.loggerReason(pilot.name, fileCount)}</p>
+      <p className="text-sm text-muted-foreground">{S.loggerReason(pilot.name)}</p>
       <Button variant="outline" size="sm" onPress={onDismiss}>
         {S.notThisPilot(pilot.name)}
       </Button>

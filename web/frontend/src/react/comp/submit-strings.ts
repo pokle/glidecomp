@@ -57,16 +57,10 @@ export const SUBMIT_STRINGS = {
   noTaskThatDay: (isoDay: string) => `No task that is open for tracks was flown on ${day(isoDay)}.`,
   /** What a screen reader is given for one file's task list. */
   taskForFile: (name: string) => `Task for ${name}`,
-  /** The name a screen reader is given for one file's Change button. */
-  changeTaskForFile: (name: string) => `Change the task for ${name}`,
 
   // ── Who ───────────────────────────────────────────────────────────────────
   /** Signed out: the logger's pilot, shown for the submitter to confirm. */
-  submittingFor: "Submitting for",
-  loggerReason: (name: string, fileCount = 1) =>
-    fileCount === 1
-      ? `The logger that recorded this file last flew for ${name}.`
-      : `The logger that recorded these files last flew for ${name}.`,
+  loggerReason: (name: string) => `The logger that recorded this file last flew for ${name}.`,
   notThisPilot: (name: string) => `Not ${name}?`,
   /** Signed in, choosing a registration: the entry the logger points at. */
   loggerMatchedEntry: "the logger that recorded your file last flew for this entry",
@@ -81,6 +75,11 @@ export const SUBMIT_STRINGS = {
   ofFile: (name: string) => ` for ${name}`,
   /** On a file's pilot row, before one is chosen. */
   choosePilot: "Choose a pilot",
+  /**
+   * Under "Pilot" on every card but the one that asks who the pilot is: the
+   * question is asked once, on the first file it is about.
+   */
+  samePilotAs: (fileName: string) => `The same pilot as ${fileName}.`,
 
   // ── The form's own refusals ───────────────────────────────────────────────
   chooseCompetition: "Choose a competition.",

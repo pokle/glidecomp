@@ -146,8 +146,6 @@ const SELF = "self";
 const TITLE = "Submit your track";
 
 /** The step that asks who, and the kit-form fields that answer it. */
-const WHO_TITLE = "Who is the track for?";
-const WHO_FIELDS = [SUBMIT_FIELD.identifier, SUBMIT_FIELD.registration] as const;
 
 /**
  * A refusal the form makes itself, with the code the server would have sent
@@ -415,7 +413,6 @@ export function SubmitTrackForm({
     }
     return { value: single || !actsAsAdmin ? SELF : "", fromLogger: false };
   };
-  const anySelf = rows.some((r) => pilotOf(r).value === SELF);
 
   // The class of the pilot a file is for, which settles which of two classes'
   // tasks flown the same day is theirs.
@@ -883,75 +880,98 @@ export function SubmitTrackForm({
     })),
   ];
 
-  // ── Who the track is for: what is ASKED once, however many files there
-  // are. Signed in, each file's pilot is on its own card, and the one thing
-  // left to ask is which unclaimed roster entry the submitter is, when a
-  // file is their own and the roster holds such entries. What the page
-  // merely knows of their registration (the entry they file under, that
-  // submitting adds them) is no question, so it is said under the pilot of
-  // their own file and this card is not drawn (owner's question, 5 December
-  // 2026: "why does it have that last card?").
-  const ownRegistration = !!user && anySelf && !!compId;
-  const selfNote = ownRegistration ? <RegistrationNote registration={registration} /> : null;
-  const who: React.ReactNode = user ? (
-    ownRegistration && registrationAsks(registration) ? (
-      <RegistrationPicker
-        registration={registration}
-        chosen={chosenRegistration}
-        onChoose={setChosenRegistration}
-        onIdentifier={setIdentifierOverride}
-        identifierOverride={identifierOverride}
-        accountEmail={user.email ?? ""}
-      />
-    ) : null
-  ) : proposal ? (
-    <LoggerProposal
-      pilot={proposal}
-      fileCount={rows.length}
-      onDismiss={() => setDismissedProposal(proposal.comp_pilot_id)}
-    />
-  ) : (
-    <div className="flex flex-col gap-3">
-      {/* Tops aligned, not bottoms: an error under the identifier would
-          otherwise lift it above the kind beside it. */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-        <div className="flex flex-col gap-2 sm:w-56">
-          <SearchableChoiceList
-            label="Identify yourself by"
-            value={identifierKind}
-            onChange={(v) => {
+  // ── Who each file's pilot is, said and asked on the file's own card
+  // (owner's decision, 5 December 2026: everything about a file is on its
+  // card). It was a card of its own under the files, "Who is the track
+  // for?".
+  //
+  // What is asked ONCE for all the files (who a signed-out pilot is, which
+  // unclaimed roster entry a signed-in one is) is asked on the first card it
+  // is about, and every other such card points at that one: the same
+  // question on three cards would be three answers to keep in step.
+  const askOn = user
+    ? (plan.files.find((f) => f.pilot === SELF)?.row.id ?? null)
+    : (rows[0]?.id ?? null);
+  const samePilot = (
+    <p className="text-sm text-muted-foreground">
+      {S.samePilotAs(rows.find((r) => r.id === askOn)?.file.name ?? "")}
+    </p>
+  );
+  const pilotBodyOf = (f: (typeof plan.files)[number]): React.ReactNode => {
+    const asks = f.row.id === askOn;
+    if (user) {
+      // A pilot picked from the roster already names an exact registration.
+      if (f.pilot !== SELF || !compId) return null;
+      // What the page merely knows (the entry they file under, that
+      // submitting adds them) is no question, and is true of every file.
+      if (!registrationAsks(registration)) return <RegistrationNote registration={registration} />;
+      return asks ? (
+        <RegistrationPicker
+          registration={registration}
+          chosen={chosenRegistration}
+          onChoose={setChosenRegistration}
+          onIdentifier={setIdentifierOverride}
+          identifierOverride={identifierOverride}
+          accountEmail={user.email ?? ""}
+        />
+      ) : (
+        samePilot
+      );
+    }
+    // A pilot is proposed only when every file's logger points at the same
+    // one, so the sentence is true on each card.
+    if (proposal) {
+      return (
+        <LoggerProposal
+          pilot={proposal}
+          onDismiss={() => setDismissedProposal(proposal.comp_pilot_id)}
+        />
+      );
+    }
+    if (!asks) return samePilot;
+    return (
+      <div className="flex flex-col gap-3">
+        {/* Tops aligned, not bottoms: an error under the identifier would
+            otherwise lift it above the kind beside it. */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+          <div className="flex flex-col gap-2 sm:w-56">
+            <SearchableChoiceList
+              label="Identify yourself by"
+              value={identifierKind}
+              onChange={(v) => {
+                setIdentityTyped(true);
+                setIdentifierKind(v as IdentifierKind);
+              }}
+              options={IDENTIFIER_KINDS}
+              searchLabel="Identify yourself by"
+            />
+          </div>
+          <TextField
+            className="flex-1"
+            label={IDENTIFIER_KINDS.find((k) => k.value === identifierKind)?.label}
+            name={SUBMIT_FIELD.identifier}
+            value={identifierValue}
+            autoComplete={identifierKind === "email" ? "email" : "off"}
+            inputMode={identifierKind === "email" ? "email" : "text"}
+            onChange={(next) => {
               setIdentityTyped(true);
-              setIdentifierKind(v as IdentifierKind);
+              setIdentifierValue(next);
+              setIdentifierKind((k) => inferIdentifierKind(next, k));
             }}
-            options={IDENTIFIER_KINDS}
-            searchLabel="Identify yourself by"
           />
         </div>
-        <TextField
-          className="flex-1"
-          label={IDENTIFIER_KINDS.find((k) => k.value === identifierKind)?.label}
-          name={SUBMIT_FIELD.identifier}
-          value={identifierValue}
-          autoComplete={identifierKind === "email" ? "email" : "off"}
-          inputMode={identifierKind === "email" ? "email" : "text"}
-          onChange={(next) => {
-            setIdentityTyped(true);
-            setIdentifierValue(next);
-            setIdentifierKind((k) => inferIdentifierKind(next, k));
-          }}
-        />
+        {registerFor === compId ? (
+          <RegisterInline
+            compName={compName}
+            identifier={{ kind: identifierKind, value: identifierValue }}
+            onRegistered={() => {
+              submitOnceResolved.current = true;
+            }}
+          />
+        ) : null}
       </div>
-      {registerFor === compId ? (
-        <RegisterInline
-          compName={compName}
-          identifier={{ kind: identifierKind, value: identifierValue }}
-          onRegistered={() => {
-            submitOnceResolved.current = true;
-          }}
-        />
-      ) : null}
-    </div>
-  );
+    );
+  };
   // Said BEFORE anything is sent, not after the fact. Both halves are true of
   // every submission that changes anything: the audit log is the
   // competition's public transparency record, and every upload emails the
@@ -1072,8 +1092,8 @@ export function SubmitTrackForm({
           fetched meanwhile, so they arrive answered. */}
       {rows.length === 0 ? null : (
         <>
-          {/* A card for each file, one or thirty: its flight, its task and,
-              when the submitter may submit for others, its pilot. */}
+          {/* A card for each file, one or thirty: its flight, its task and
+              its pilot. Nothing about a file is anywhere else on the page. */}
           {plan.files.map((f) => (
             <FileCard
               key={f.row.id}
@@ -1090,7 +1110,8 @@ export function SubmitTrackForm({
               pilot={user ? pilotOf(f.row) : null}
               canChoosePilot={canUploadOnBehalf}
               pilotOptions={pilotOptions}
-              pilotNote={f.pilot === SELF ? selfNote : null}
+              pilotBody={pilotBodyOf(f)}
+              asksWho={f.row.id === askOn}
               onPickPilot={(value) => {
                 fileRows.update((rs) =>
                   rs.map((r) => (r.id === f.row.id ? { ...r, handPilot: value } : r))
@@ -1099,19 +1120,7 @@ export function SubmitTrackForm({
               }}
             />
           ))}
-          {/* What is asked once for all the files: who a signed-out pilot
-              is, and which roster entry a signed-in one is. With nothing to
-              ask there is no card, and the notice stands alone. */}
-          {who ? (
-            <StepBox title={WHO_TITLE} fields={WHO_FIELDS}>
-              <div className="flex flex-col gap-3">
-                {who}
-                {notice}
-              </div>
-            </StepBox>
-          ) : (
-            notice
-          )}
+          {notice}
         </>
       )}
       </Page>
