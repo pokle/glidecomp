@@ -47,6 +47,8 @@ type CloudResponse = {
 export class PreferencesSync {
   private user: AuthUser | null = null;
   private hydrating = false;
+  private hydrated = false;
+  private readonly hydratedListeners = new Set<() => void>();
   private prefsTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly pagehideHandler = () => this.flushPending();
   private readonly storageHandler = (e: StorageEvent) => {
@@ -116,24 +118,81 @@ export class PreferencesSync {
    */
   async hydrate(user: AuthUser | null): Promise<void> {
     this.user = user;
-    if (!user) return;
+    try {
+      if (!user) return;
 
-    let cloud: CloudResponse;
+      let cloud: CloudResponse;
+      try {
+        const res = await fetch("/api/auth/preferences", {
+          credentials: "include",
+        });
+        if (!res.ok) return; // 401 / 5xx — stay local-only this session
+        cloud = (await res.json()) as CloudResponse;
+      } catch {
+        return; // network error — stay local-only
+      }
+
+      this.hydrating = true;
+      try {
+        await this.reconcile(cloud);
+      } finally {
+        this.hydrating = false;
+      }
+    } finally {
+      // Whatever happened, the account has had its say: what localStorage
+      // holds now is what this session will show.
+      this.hydrated = true;
+      for (const listener of this.hydratedListeners) listener();
+    }
+  }
+
+  /**
+   * Whether the account's preferences have been asked for and applied (or
+   * there is no account, or it could not be reached). Until then
+   * localStorage may hold another device's choices, or none: a page that
+   * EDITS preferences waits for this, or it would draw a choice the account
+   * is about to replace.
+   */
+  isHydrated(): boolean {
+    return this.hydrated;
+  }
+
+  /** Call `listener` when {@link isHydrated} turns true. Returns the unsubscribe. */
+  onHydrated(listener: () => void): () => void {
+    this.hydratedListeners.add(listener);
+    return () => this.hydratedListeners.delete(listener);
+  }
+
+  /**
+   * Send the preferences to the account now, and say whether it took them.
+   * For a page with a Save button, which must know. The debounced push
+   * (`schedulePush`) cannot say: it retries quietly and gives up quietly.
+   *
+   * "local" is no account to send to: the device has the change, and that is
+   * all there is.
+   */
+  async saveNow(): Promise<"saved" | "local" | "failed"> {
+    if (this.prefsTimer !== null) {
+      clearTimeout(this.prefsTimer);
+      this.prefsTimer = null;
+    }
+    if (!this.user) return "local";
+    const parsed = safeParse(localStorage.getItem(STORAGE_KEY_PREFS));
+    if (!isNonEmptyObject(parsed)) return "local";
     try {
       const res = await fetch("/api/auth/preferences", {
+        method: "PUT",
         credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prefs: stripLocalOnly(parsed) }),
       });
-      if (!res.ok) return; // 401 / 5xx — stay local-only this session
-      cloud = (await res.json()) as CloudResponse;
+      if (res.status === 401) {
+        this.user = null;
+        return "failed";
+      }
+      return res.ok ? "saved" : "failed";
     } catch {
-      return; // network error — stay local-only
-    }
-
-    this.hydrating = true;
-    try {
-      await this.reconcile(cloud);
-    } finally {
-      this.hydrating = false;
+      return "failed";
     }
   }
 
