@@ -13,7 +13,7 @@ import {
   scoreFlights,
   gapParamsForClass,
   scoreOpenDistanceFlights,
-  openDistanceForFlight,
+  openDistanceGeometryForFlight,
   toFlightScoringData,
   manualOpenDistanceGeometry,
   computeLeadingAggregate,
@@ -49,6 +49,7 @@ import type {
   CachedFlightAnalysis,
   ClassScore,
   ExcludedPilot,
+  FurthestPoint,
   ScoredTrackRow,
   TaskScoreResponse,
   TaskScoringConfig,
@@ -207,6 +208,21 @@ function numPresentIn(
 // Open distance
 // ---------------------------------------------------------------------------
 
+/** One track's stored open-distance result (track_analysis, variant "od"). */
+interface StoredOpenDistance {
+  distance: number;
+  /** Absent on a row written before the furthest point was kept. */
+  furthest?: FurthestPoint | null;
+}
+
+/** Five decimals is about a metre: all a drawing of the field can use. */
+function furthestPoint(latitude: number, longitude: number): FurthestPoint {
+  return {
+    latitude: Math.round(latitude * 1e5) / 1e5,
+    longitude: Math.round(longitude * 1e5) / 1e5,
+  };
+}
+
 /**
  * Score each pilot on how far they flew from the take-off cylinder exit.
  *
@@ -233,23 +249,36 @@ async function scoreOpenDistanceTask(
       if (isKnownWithheld(track, config.quality)) return null;
 
       const hit = stored.get(track.task_track_id);
+      // A row stored before the furthest point was kept has the distance and
+      // nothing to draw. It is read as a miss, so the track is opened once
+      // more and the row replaced.
+      const kept = canUseStored(track, config.quality, hit)
+        ? (JSON.parse(hit.payload_json) as StoredOpenDistance)
+        : null;
       let distance: number;
-      if (canUseStored(track, config.quality, hit)) {
-        distance = (JSON.parse(hit.payload_json) as { distance: number }).distance;
+      let furthest: FurthestPoint | null;
+      if (kept && kept.furthest !== undefined) {
+        distance = kept.distance;
+        furthest = kept.furthest;
       } else {
         const igc = await openTrackForScoring(r2, track, config.quality, writes);
         if (!igc) return null;
-        distance = openDistanceForFlight(config.xcTask, {
+        const geometry = openDistanceGeometryForFlight(config.xcTask, {
           pilotName: track.pilot_name,
           trackFile: track.igc_filename,
           fixes: igc.fixes,
         });
+        // The same figure openDistanceForFlight() returns: it is this call.
+        distance = geometry?.distance ?? 0;
+        furthest = geometry
+          ? furthestPoint(geometry.furthest.latitude, geometry.furthest.longitude)
+          : null;
         writes.push({
           task_track_id: track.task_track_id,
           variant: "od",
           geom_hash: geomHash,
           uploaded_at: track.uploaded_at,
-          payload_json: JSON.stringify({ distance }),
+          payload_json: JSON.stringify({ distance, furthest } satisfies StoredOpenDistance),
         });
       }
 
@@ -263,6 +292,7 @@ async function scoreOpenDistanceTask(
         pilot_class: track.pilot_class,
         penalty_points: track.penalty_points,
         penalty_reason: track.penalty_reason,
+        furthest_point: furthest,
         track,
       };
     }
@@ -291,6 +321,8 @@ async function scoreOpenDistanceTask(
       pilot_class: m.pilot_class,
       penalty_points: 0,
       penalty_reason: null,
+      // A landing inside the take-off cylinder scored nothing: no line.
+      furthest_point: od.distance > 0 ? furthestPoint(m.landing_lat, m.landing_lon) : null,
       track: null,
     });
   }

@@ -22,7 +22,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { Form } from "react-aria-components";
-import { type XCTask } from "@glidecomp/engine";
+import { isOpenDistanceTask, type WaypointFileRecord, type XCTask } from "@glidecomp/engine";
 import { Badge } from "@/react/rac/badge";
 import { Loading } from "@/react/rac/progress";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
@@ -61,11 +61,18 @@ import { CompNameProvider } from "../comp/comp-name-context";
 import { TaskScoresAdmin } from "../comp/TaskScoresAdmin";
 import { TurnpointsTable } from "../comp/TurnpointsTable";
 import { TaskDiagram } from "../comp/TaskDiagram";
+import { OpenDistanceDiagram } from "../comp/OpenDistanceDiagram";
+import type {
+  OpenDistanceFlight,
+  OpenDistanceWaypoint,
+} from "../comp/open-distance-diagram-layout";
 import { goalSummary, startConfigSummary } from "../comp/route";
 import {
+  fetchWithRetry,
   isPastCloseDate,
   type CompDetailData,
   type TaskDetailData,
+  type TaskScoreData,
 } from "../comp/types";
 import { useInitialData } from "../lib/initial-data";
 import { useMounted } from "../lib/use-mounted";
@@ -195,6 +202,72 @@ export function TaskDetail() {
   const wind = useMemo(
     () => taskWindFromWeather(weather.data?.weather ?? null),
     [weather.data]
+  );
+
+  // An open-distance task has no route to draw, so its diagram draws the
+  // country round the launch instead (OpenDistanceDiagram): the comp's
+  // waypoints as landmarks, and each scored flight's line. Both are extra to
+  // the page: the diagram is complete without either, so a failed fetch here
+  // costs the landmarks and nothing else.
+  const openDistance = !!task?.xctsk && isOpenDistanceTask(task.xctsk);
+  const [landmarks, setLandmarks] = useState<WaypointFileRecord[] | null>(
+    initial?.waypoints ?? null
+  );
+  useEffect(() => {
+    if (!openDistance || !compId) return;
+    if (initial?.waypoints && refresh === 0) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetchWithRetry(() =>
+          api.api.comp[":comp_id"].waypoints.$get({ param: { comp_id: compId } })
+        );
+        if (cancelled || !res.ok) return;
+        const body = (await res.json()) as unknown as { waypoints: WaypointFileRecord[] };
+        if (!cancelled) setLandmarks(body.waypoints);
+      } catch {
+        // No landmarks; the launch and the rings still draw.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // `initial` is stable for the life of the SSR'd URL.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openDistance, compId, refresh]);
+  // The score the results section below is showing, so the diagram draws the
+  // same flights the table lists.
+  const [publishedScore, setPublishedScore] = useState<TaskScoreData | null>(
+    initial?.score ?? null
+  );
+  const openDistanceWaypoints = useMemo<OpenDistanceWaypoint[]>(
+    () =>
+      (landmarks ?? []).map((w) => ({
+        // A landmark is known by its name; the code is for an instrument.
+        name: w.name || w.code,
+        lat: w.latitude,
+        lon: w.longitude,
+      })),
+    [landmarks]
+  );
+  const openDistanceFlights = useMemo<OpenDistanceFlight[]>(
+    () =>
+      (publishedScore?.class_scores ?? []).flatMap((c) =>
+        c.pilots.flatMap((p) =>
+          p.furthest_point && p.flown_distance > 0
+            ? [
+                {
+                  id: p.comp_pilot_id,
+                  name: p.pilot_name,
+                  distanceM: p.flown_distance,
+                  lat: p.furthest_point.latitude,
+                  lon: p.furthest_point.longitude,
+                },
+              ]
+            : []
+        )
+      ),
+    [publishedScore]
   );
 
   const [shareOpen, setShareOpen] = useState(false);
@@ -461,6 +534,11 @@ export function TaskDetail() {
         timezone={comp?.timezone ?? null}
         wind={wind}
         isAdmin={isAdmin}
+        openDistance={
+          openDistance
+            ? { waypoints: openDistanceWaypoints, flights: openDistanceFlights }
+            : null
+        }
       />
 
       {/* The day's weather — the organizer's notes plus the modelled
@@ -489,6 +567,7 @@ export function TaskDetail() {
           submitHref={canSubmit ? submitHref : undefined}
           refresh={scoresRefresh + resultsRefresh}
           onReplayAvailable={setReplayAvailable}
+          onScore={setPublishedScore}
           initialScore={initial && refresh === 0 ? (initial.score ?? undefined) : undefined}
           taskDate={task.task_date}
         />
@@ -580,6 +659,7 @@ function TurnpointsSection({
   timezone,
   wind,
   isAdmin,
+  openDistance,
 }: {
   xctsk: XCTask | null;
   taskDate: string;
@@ -589,6 +669,11 @@ function TurnpointsSection({
   wind: TaskWind | null;
   /** An organiser sees the section before there is a route to show. */
   isAdmin: boolean;
+  /**
+   * Set for an open-distance task, which has no route: the diagram draws the
+   * landmarks round the launch and the scored flights instead.
+   */
+  openDistance: { waypoints: OpenDistanceWaypoint[]; flights: OpenDistanceFlight[] } | null;
 }) {
   // Which turnpoint the reader is pointing at, shared by the diagram and the
   // table so the shape and the numbers stay tied together — either one can
@@ -601,7 +686,24 @@ function TurnpointsSection({
     <Card>
       {/* No button here: "Edit route" is in the bar's ⋯ (#863). */}
       <SectionHeader title="Route" />
-      {xctsk && xctsk.turnpoints.length > 0 ? (
+      {xctsk && xctsk.turnpoints.length > 0 && openDistance ? (
+        // One take-off and no route. The diagram is not paired with the
+        // listing as a route's is: the listing is one row, and the diagram
+        // has names to find room for, so it takes the card's width.
+        <div className="mt-3 flex flex-col gap-3">
+          <div className="flex justify-center rounded-lg bg-muted/20 p-2">
+            <OpenDistanceDiagram
+              task={xctsk}
+              waypoints={openDistance.waypoints}
+              flights={openDistance.flights}
+              wind={wind}
+              // Scales down on a phone; the viewBox keeps the drawing whole.
+              className="h-auto max-w-full"
+            />
+          </div>
+          <TurnpointsTable xctsk={xctsk} wind={wind} />
+        </div>
+      ) : xctsk && xctsk.turnpoints.length > 0 ? (
         <>
           <TaskSummaryHeader
             xctsk={xctsk}

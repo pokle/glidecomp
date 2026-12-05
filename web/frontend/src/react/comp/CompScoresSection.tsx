@@ -312,7 +312,10 @@ export function useScoresViews({
     onSelectionChange: (key: Key) => {
       const next = String(key) as ScoresView;
       if (next === view) return;
-      query.set({ view: next === "overall" ? null : next });
+      // Overall is the default, so it normally leaves the query. Beside a
+      // `?task=` it has to be spelt out: a bare `?task=` reads as "by task",
+      // and dropping `view` there put the reader back on the tab they left.
+      query.set({ view: next === "overall" && !query.task ? null : next });
     },
   };
 

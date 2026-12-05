@@ -40,6 +40,60 @@ const COMPS_ROOT = join(REPO_ROOT, 'web/samples/comps');
 // both tasks. Flat farmland, ~90 m AMSL; pilots are ground-towed aloft.
 const LAUNCH = { name: 'JILJIL', description: 'Jil Jil Farm', lat: -35.86, lon: 142.89, alt: 90 };
 
+/**
+ * The comp's waypoint set: landmarks round the launch. An open-distance comp
+ * has no turnpoints to fly, so its waypoints are the places pilots know where
+ * they are by, and the task page draws them round the launch
+ * (OpenDistanceDiagram). The names are the Mallee's own towns and lakes, so
+ * the fixture reads like a real set. The positions are approximate, placed by
+ * hand to the nearest hundredth of a degree: good for a diagram, not for
+ * navigation.
+ */
+const LANDMARKS: Array<[code: string, name: string, lat: number, lon: number]> = [
+  ['BIRCHI', 'Birchip', -35.98, 142.92],
+  ['SEALAK', 'Sea Lake', -35.50, 142.85],
+  ['WYCHEP', 'Wycheproof', -36.08, 143.23],
+  ['CHARLT', 'Charlton', -36.27, 143.35],
+  ['DONALD', 'Donald', -36.37, 142.98],
+  ['WARRAC', 'Warracknabeal', -36.25, 142.39],
+  ['HOPETO', 'Hopetoun', -35.73, 142.37],
+  ['WOOMEL', 'Woomelang', -35.68, 142.67],
+  ['BERRIW', 'Berriwillock', -35.63, 142.99],
+  ['CULGOA', 'Culgoa', -35.72, 143.10],
+  ['NULLAW', 'Nullawil', -35.85, 143.18],
+  ['QUAMBA', 'Quambatook', -35.85, 143.52],
+  ['KERANG', 'Kerang', -35.73, 143.92],
+  ['SWANHI', 'Swan Hill', -35.34, 143.55],
+  ['LAKEBO', 'Lake Boga', -35.46, 143.63],
+  ['BOORT', 'Boort', -36.12, 143.72],
+  ['WEDDER', 'Wedderburn', -36.42, 143.61],
+  ['STARNA', 'St Arnaud', -36.62, 143.26],
+  ['OUYEN', 'Ouyen', -35.07, 142.32],
+  ['MANANG', 'Manangatang', -35.05, 142.88],
+  ['LAKETY', 'Lake Tyrrell', -35.33, 142.83],
+  ['NYAH', 'Nyah', -35.17, 143.37],
+  ['LALBER', 'Lalbert', -35.67, 143.38],
+  ['ULTIMA', 'Ultima', -35.47, 143.27],
+  ['CHINKA', 'Chinkapook', -35.19, 142.94],
+  ['LAKEBU', 'Lake Buloke', -36.27, 142.95],
+  ['WATCHE', 'Watchem', -36.15, 142.86],
+  ['BEULAH', 'Beulah', -35.94, 142.42],
+  ['RAINBO', 'Rainbow', -35.90, 141.99],
+  ['MINYIP', 'Minyip', -36.46, 142.59],
+  ['PYRAMI', 'Pyramid Hill', -36.05, 144.12],
+  ['COHUNA', 'Cohuna', -35.81, 144.22],
+  ['BARHAM', 'Barham', -35.63, 144.13],
+  ['MOULAM', 'Moulamein', -35.09, 144.03],
+  ['TOOLEY', 'Tooleybuc', -35.03, 143.34],
+  ['MTJEFF', 'Mt Jeffcott', -36.33, 143.12],
+  ['WYPERF', 'Wyperfeld', -35.55, 142.05],
+  ['BALRAN', 'Balranald', -34.64, 143.56],
+  ['MYSTIC', 'Mystic Park', -35.56, 143.73],
+  ['WAKOOL', 'Wakool', -35.47, 144.40],
+  ['INGLEW', 'Inglewood', -36.57, 143.87],
+  ['LAKELA', 'Lake Lalbert', -35.62, 143.30],
+];
+
 // The open-distance take-off ("launch") cylinder. A big 5 km radius: pilots are
 // towed up inside it, and open-distance scoring measures from where each pilot
 // exits it. Short flights never leave the cylinder and score zero ("landed in
@@ -440,6 +494,7 @@ function main(): void {
     classes: ['open'],
     location: LAUNCH,
     synthetic: true,
+    landmarks: LANDMARKS.map(([code, name, latitude, longitude]) => ({ code, name, latitude, longitude })),
     tasks: TASKS.map((t) => ({
       pilot_class: 'open',
       name: t.name,

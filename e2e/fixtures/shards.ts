@@ -103,6 +103,7 @@ export const E2E_SHARDS = {
     "comp-analysis.spec.ts", // new — measure on its first CI run (chromium + mobile)
     "task-analysis-metric-chart.spec.ts", // new — measure on its first CI run (chromium + mobile)
     "task-weather-charts.spec.ts", // new (#860) — measure on its first CI run (chromium + mobile)
+    "open-distance-diagram.spec.ts", // new — measure on its first CI run (chromium + mobile)
     "analysis-charts.spec.ts", // new (#860) — measure on its first CI run (chromium + mobile)
     "kit-touch-targets.spec.ts", // new (#860) — measure on its first CI run (mobile only)
     "task-thermal-map.spec.ts", // new — measure on its first CI run (chromium + mobile)
