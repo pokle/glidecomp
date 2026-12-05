@@ -71,14 +71,14 @@ export function debriefFindings(
 /** One finding as a sentence — generic across metrics and units. */
 export function debriefSentence(f: DebriefFinding): string {
   const today = f.higherBetterToday
-    ? "higher values went with better ranks today"
-    : "higher values went with worse ranks today";
+    ? "higher values went with better ranks on this task"
+    : "higher values went with worse ranks on this task";
   const usually = f.higherBetterToday
     ? "they went with worse ranks"
     : "they went with better ranks";
   return (
-    `${f.label}: ${today} (ρ = ${formatShownRho(f.rho)}, n = ${f.n}). ` +
+    `${f.label}: ${today} (strength ${formatShownRho(f.rho)}, ${f.n} pilots). ` +
     `This is the opposite of the other tasks in this competition, where ` +
-    `${usually} on all ${f.otherCount} informative days.`
+    `${usually} on all ${f.otherCount} tasks that showed a pattern.`
   );
 }

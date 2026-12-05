@@ -637,4 +637,24 @@
 //     - The shapes of `place` are unchanged (the waypoint's name is in
 //       `turnpoint`), so every reader prints it as before. A race report is
 //       named as it was and recomputes to the same bytes.
-export const TASK_ANALYSIS_VERSION = 39;
+// 40: the WORDS a report carries are rewritten for a reader who is a pilot
+//     and not a statistician. No metric value, ρ, floor, verdict, group or
+//     neighbour moves; the bump rolls stored reports onto the new text.
+//     - Two labels now read the way their value runs:
+//       decision.altitude_floor is "How high the pilot stays between climbs"
+//       and climb.circle_smoothness is "How uneven the circles were" (short
+//       label "Uneven"). The ids are unchanged.
+//     - Every explanation that said "There is no expected direction. The
+//       sign of the correlation says…" now says "It can pay either way. The
+//       ranking shows … on the day."
+//     - Notation is spelt out in summary lines, table headings and notes:
+//       "90th percentile" for p90, "median (middle half)" for
+//       p25/median/p75, "8 pilots" for n=8, "Estimates" and "Climbs" for the
+//       count columns. "Acceptance by hour" is "Lift kept, by hour".
+//     - The clustering and similarity paragraphs say what is done in plain
+//       words and keep the method's name in brackets (Ward's method, mean
+//       silhouette); "z-score" and "cosine" are gone from them.
+//     - The race explanations keep the words "after the start", and the
+//       clustering paragraph keeps "the GAP ranks of its members", because
+//       the open-distance report is made by swapping those exact phrases.
+export const TASK_ANALYSIS_VERSION = 40;

@@ -50,8 +50,8 @@ import { consistencyWords } from "../ConsistencyChip";
  */
 const SHORT_LABELS = new Map(ALL_METRICS.map((m) => [m.id, m.shortLabel ?? m.label]));
 
-const X_TITLE = "per-day power — mean |ρ|";
-const Y_TITLE = "consistent separation — |mean ρ|";
+const X_TITLE = "average strength per task, direction ignored";
+const Y_TITLE = "average strength across tasks, direction kept";
 const ON_DIAGONAL = "same direction every task";
 const BELOW_DIAGONAL = "strong but day-dependent";
 const TICKS = [0, 0.25, 0.5, 0.75, 1];
@@ -66,8 +66,8 @@ interface MapPoint {
 function pointLabel(p: MapPoint): string {
   const s = p.metric.signSummary;
   return (
-    `${p.metric.label}: per-day power ${p.x.toFixed(2)}, ` +
-    `consistent separation ${p.y.toFixed(2)}, ` +
+    `${p.metric.label}: average strength ${p.x.toFixed(2)} with direction ignored, ` +
+    `${p.y.toFixed(2)} with direction kept, ` +
     // The table's words, not the engine's token — one vocabulary per page.
     `${consistencyWords(p.metric.consistency, s.negative + s.positive)}`
   );
@@ -154,10 +154,11 @@ export function ConsistencyMap({ metrics }: { metrics: CompMetricAggregate[] }) 
   });
 
   const caption =
-    "A dot on the diagonal separates the field the same way in every task. A dot " +
-    "far below the diagonal is strong on each day, but changes direction, so the " +
-    "payoff depended on the day. The table above shows the figure of each task " +
-    "for every behaviour.";
+    "A dot on the diagonal pulled the same way in every task. A dot far below " +
+    "the diagonal is strong on each day, but changes direction, so the payoff " +
+    "depended on the day. Both averages are weighted by the number of pilots " +
+    "measured on each task. The table above shows the figure of each task for " +
+    "every behaviour.";
 
   const pointer = nearestPointerProps({
     viewBoxWidth: W,

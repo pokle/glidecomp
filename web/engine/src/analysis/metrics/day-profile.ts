@@ -198,9 +198,10 @@ function rangeCell(fromMs: number, toMs: number): ReportCell {
 const WIND_METHOD_FOOTNOTE =
   'Each circle gives one wind estimate, from the drift of its centre. We do not use the ' +
   'change of ground speed around a circle: checked against 20,000 climbs, it read about 1.5 ' +
-  'times too high. The direction is the vector mean of the estimates, ' +
-  'in degrees the wind blows FROM (0° = north). The speed is the median of their magnitudes, ' +
-  'because the length of a vector mean falls toward zero when the directions scatter.';
+  'times too high. The direction is that of the estimates averaged as arrows, speed and ' +
+  'direction together (their vector mean), in degrees the wind blows FROM (0° = north). The ' +
+  'speed is the median of the estimates’ speeds. It is not the length of that averaged arrow, ' +
+  'which falls toward zero when the directions scatter.';
 
 const dayWind: MetricComputer = {
   id: 'day.wind',
@@ -214,14 +215,14 @@ const dayWind: MetricComputer = {
     'every pilot, from how far the centre of each circle drifts. We then ' +
     'combine the estimates two ways. The table by hour of day shows how the wind increased and ' +
     'changed direction through the day. The table by speed-section leg shows the wind on each ' +
-    'part of the course. This metric describes the day, so it has no value for each pilot.',
+    'part of the course. This describes the day, so it has no value for each pilot.',
   openDistanceCopy: {
     label: 'The day’s wind, hour by hour',
     explanation:
       'What the air did, read from the field itself. We estimate the wind from the circling of ' +
       'every pilot, from how far the centre of each circle drifts. We then combine the ' +
       'estimates by hour of day. The table shows how the wind increased and changed direction ' +
-      'through the day. This metric describes the day, so it has no value for each pilot.',
+      'through the day. This describes the day, so it has no value for each pilot.',
   },
   compute(field) {
     // ONE estimate per circle, centre drift only (collectCircleWinds) —
@@ -250,7 +251,7 @@ const dayWind: MetricComputer = {
         { header: 'Period', align: 'left' },
         { header: 'Speed (km/h)', align: 'right' },
         { header: 'Dir (°)', align: 'right' },
-        { header: 'n', align: 'right' },
+        { header: 'Estimates', align: 'right' },
       ],
       rows: hourRows,
       footnotes: [WIND_METHOD_FOOTNOTE, 'Hours are shown in the competition’s time zone.'],
@@ -338,7 +339,7 @@ const dayWind: MetricComputer = {
           { header: 'Circling', align: 'left' },
           { header: 'Speed (km/h)', align: 'right' },
           { header: 'Dir (°)', align: 'right' },
-          { header: 'n', align: 'right' },
+          { header: 'Estimates', align: 'right' },
           { header: 'From pilots', align: 'right' },
         ],
         rows: legRows,
@@ -413,7 +414,7 @@ const dayClimbByHour: MetricComputer = {
     'pilots by the hour in which each climb started, labelled in the time zone of the ' +
     'competition. The median and the 90th-percentile average climb rate for each hour show how ' +
     'the lift developed. The first row is the whole task, measured over every climb of the day ' +
-    'in one set, and not as an average of the hourly rows. This metric describes the day, so it ' +
+    'in one set, and not as an average of the hourly rows. This describes the day, so it ' +
     'has no value for each pilot.',
   compute(field) {
     const buckets = hourlyClimbBuckets(field);
@@ -451,8 +452,8 @@ const dayClimbByHour: MetricComputer = {
         // 'Period', not 'Hour': the leading row is the whole task.
         { header: 'Period', align: 'left' },
         { header: 'Median (m/s)', align: 'right' },
-        { header: 'p90 (m/s)', align: 'right' },
-        { header: 'n', align: 'right' },
+        { header: '90th percentile (m/s)', align: 'right' },
+        { header: 'Climbs', align: 'right' },
       ],
       rows,
       footnotes: [
@@ -620,10 +621,10 @@ const dayAirtimeQuality: MetricComputer = {
   },
   explanation:
     'How much of the flight was in air worth being in. The value is the share of the airborne ' +
-    'time of a pilot, on the shared grid, with a 30 s-smoothed vario at or above −0.5 m/s. The ' +
+    'time of a pilot in which their vario, smoothed over 30 s, read −0.5 m/s or better. The ' +
     'time they flew, the line they steered and the way the flight ended all feed this value. It ' +
-    'is therefore a reading of the day as much as of the pilot. There is no expected direction, ' +
-    'and the sign of the correlation is the finding. The timing table compares the window of ' +
+    'is therefore a reading of the day as much as of the pilot. It can pay either way, and ' +
+    'which way it went on the day is the finding. The timing table compares the window of ' +
     'the day’s best climbs against the time when the field launched.',
   compute(field) {
     const timing = launchTiming(field);

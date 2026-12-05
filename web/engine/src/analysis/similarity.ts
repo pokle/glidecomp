@@ -212,12 +212,11 @@ export interface FindSimilarPilotsOptions {
 }
 
 const EXPLANATION_GAP =
-  'You picked one behaviour, so this sheet is not a cosine similarity. GlideComp converts the ' +
-  'behaviour to a z-score inside this field: how many standard deviations above or below the ' +
-  'field average each pilot sat. It then lists the pilots by how close their z-score is to ' +
-  'yours, closest first. An angle between two lists needs at least two behaviours to mean ' +
-  'anything, so with one behaviour the honest answer is simply who sat nearest to you on it. ' +
-  'No score and no ranking is used.';
+  'You picked one behaviour, so this sheet has no similarity score. GlideComp restates the ' +
+  'behaviour as the number of standard deviations each pilot sat above or below the field ' +
+  'average. It then lists the pilots by how close that figure is to yours, closest first. A ' +
+  'similarity compares the pattern across behaviours, and one behaviour has no pattern, so the ' +
+  'honest answer is simply who sat nearest to you on it. No score and no ranking is used.';
 
 const EXPLANATION_COSINE_TAIL =
   ' Two pilots are then compared by how much their two lists overlap, measured against how much ' +
@@ -228,8 +227,8 @@ const EXPLANATION_COSINE_TAIL =
   'score and no ranking is used.';
 
 const EXPLANATION =
-  'GlideComp converts each selected behaviour to a z-score inside this field: how many standard ' +
-  'deviations above or below the field average the pilot sat. That removes the unit, so a speed ' +
+  'GlideComp restates each selected behaviour as the number of standard deviations the pilot ' +
+  'sat above or below the field average. That removes the unit, so a speed ' +
   'in kilometres per hour and a glide ratio can sit in one list without the larger numbers taking ' +
   'over, and it keeps the size of a gap rather than only the order. Each pilot becomes a list of ' +
   'those numbers, over the behaviours that both pilots have.' + EXPLANATION_COSINE_TAIL;

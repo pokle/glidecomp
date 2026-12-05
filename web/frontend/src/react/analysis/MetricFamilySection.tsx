@@ -106,7 +106,7 @@ export function MetricFamilySection({
       badge={
         best !== null ? (
           <Badge variant="outline">
-            best: {verdictWords(best.verdict)} ({best.absRho.toFixed(2)})
+            strongest: {verdictWords(best.verdict)} ({best.absRho.toFixed(2)})
           </Badge>
         ) : null
       }

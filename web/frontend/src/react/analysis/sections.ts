@@ -28,6 +28,13 @@
  * really exist.
  */
 
+/**
+ * The name of the page that holds every pilot's reading on every behaviour.
+ * ONE constant, because other pages quote it in a sentence ("…on the Metric
+ * details page"): a rename is this line and nothing else.
+ */
+export const METRIC_DETAILS_LABEL = "Metric details";
+
 interface SectionEntry {
   slug: string;
   /** Heading of the section's own page, and the box that leads to it. */
@@ -54,7 +61,7 @@ export const TASK_ANALYSIS_SECTIONS = [
   },
   {
     slug: "metrics",
-    label: "Metric details",
+    label: METRIC_DETAILS_LABEL,
     lede: "Every pilot's reading on every behaviour, family by family.",
   },
   {
@@ -72,7 +79,7 @@ export const TASK_ANALYSIS_SECTIONS = [
   {
     slug: "method",
     label: "How this was measured",
-    lede: "Who could not be analysed, how the field is compared, and what each metric means.",
+    lede: "Who could not be analysed, how the field is compared, and what each behaviour measures.",
   },
 ] as const satisfies readonly SectionEntry[];
 

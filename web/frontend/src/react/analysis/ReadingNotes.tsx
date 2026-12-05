@@ -36,15 +36,15 @@ export function VerdictLegend() {
     <>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         <dt className="font-medium">clear pattern</dt>
-        <dd>|ρ| ≥ 0.5</dd>
+        <dd>strength of 0.5 or more, in either direction</dd>
         <dt className="font-medium">some pattern</dt>
-        <dd>|ρ| ≥ 0.3</dd>
+        <dd>0.3 or more</dd>
         <dt className="font-medium">faint pattern</dt>
         <dd>below 0.3</dd>
         <dt className="font-medium">could be chance</dt>
         <dd>
-          shuffled ranks give a coefficient this big more than 5% of the time
-          (within noise)
+          with the ranks shuffled at random, a strength this big turns up more
+          than 5% of the time
         </dd>
         <dt className="font-medium">too few pilots</dt>
         <dd>fewer than {MIN_CORRELATION_N} with a value</dd>
@@ -67,8 +67,8 @@ export function RankDirectionNote() {
   return (
     <p>
       A behaviour where more of it went with doing well shows a{" "}
-      <strong>positive</strong> ρ, to the right of centre. Where less of it
-      went with doing well, ρ is negative, to the left.
+      <strong>positive</strong> strength, to the right of centre. Where less
+      of it went with doing well, the strength is negative, to the left.
     </p>
   );
 }
@@ -79,11 +79,12 @@ export function AcrossTasksNote() {
   return (
     <>
       <p>
-        Each badge is the coefficient of this behaviour on one task, and its
-        number is the number of the task. The table is in the order of their
-        average, weighted by n, with the signs kept. A behaviour that pulled
-        the same way every day comes first, because days that pull opposite
-        ways cancel each other there.
+        Each badge is the strength of this behaviour on one task, and its
+        number is the number of the task. The table is in the order of the
+        average of those strengths, with the signs kept, weighted by the
+        number of pilots measured on each task. A behaviour that pulled the
+        same way every day comes first, because days that pull opposite ways
+        cancel each other there.
       </p>
       <RankDirectionNote />
     </>
@@ -94,14 +95,14 @@ export function DayToDayNote() {
   return (
     <>
       <p>
-        Reads only the tasks whose coefficient cleared its own noise floor,
-        which are the solid badges. A <strong>hollow badge</strong> is a day
-        whose coefficient can be chance. A behaviour that depends on the day is a
-        finding, not a fault.
+        Reads only the tasks that showed a pattern, which are the solid
+        badges. A <strong>hollow badge</strong> is a day whose strength could
+        be chance. A behaviour that depends on the day is a finding, not a
+        fault.
       </p>
       <p>
-        A behaviour that keeps its sign and its size across every task tells you
-        about flying. A behaviour that changes between tasks tells you about the
+        A behaviour that keeps its direction and its strength across every task
+        tells you about flying. A behaviour that changes between tasks tells you about the
         weather on those days.
       </p>
     </>
@@ -111,24 +112,41 @@ export function DayToDayNote() {
 export function AgainstCompScoresNote() {
   return (
     <p>
-      A separate reading. It takes the average of each pilot for that behaviour
-      over the whole competition, and correlates it against their overall rank.
-      The verdict and the pilot count belong to that reading.
+      A separate reading. For each pilot, it takes their percentile in the
+      field on this behaviour on each task, and averages those over the tasks
+      they flew. It then compares the pilots&rsquo; order on that average with
+      their order in the overall results. The verdict and the pilot count
+      belong to that reading.
     </p>
   );
 }
 
 /* ── Task page columns ─────────────────────────────────────────────────── */
 
-export function StrengthNote() {
+/**
+ * What "strength" is. `named` adds the one line that names the statistic: it
+ * is said once, on "How this was measured", and nowhere a reader meets the
+ * figure first.
+ */
+export function StrengthNote({ named = false }: { named?: boolean }) {
   return (
     <>
       <p>
-        Spearman&rsquo;s rank correlation, ρ, between the behaviour and the
-        published ranks. A dot further from the centre means the behaviour
-        tracked the ranks more closely on this task.
+        How closely the pilots&rsquo; order on this behaviour matched their
+        order in the results on this task, from −1 to +1. At +1, the pilot
+        with the most of it placed first, the next placed second, and so on
+        down the field. At −1 the order is exactly reversed. Near 0 there is
+        no link between the two orders.
       </p>
       <RankDirectionNote />
+      {named ? (
+        <p>
+          The figure is Spearman&rsquo;s rank correlation (ρ) between the
+          behaviour and the published ranks, with its sign turned over so that
+          a positive figure means more of the behaviour went with better
+          ranks.
+        </p>
+      ) : null}
     </>
   );
 }
@@ -249,7 +267,7 @@ export function HowToReadFootnote({
       ) : (
         <>
           <NoteBlock title="Strength">
-            <StrengthNote />
+            <StrengthNote named={!printOnly} />
           </NoteBlock>
           <NoteBlock title="Pilots measured">
             <PilotsMeasuredNote />

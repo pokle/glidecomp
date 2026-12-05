@@ -102,8 +102,9 @@ function DebriefNote() {
   return (
     <>
       <p>
-        Each of these behaviours cleared its noise floor today, AND contradicts
-        a direction that every other informative task agreed on.
+        Each of these behaviours showed a pattern on this task, AND ran the
+        opposite way to every other task that showed one. There must be two or
+        more of those other tasks.
       </p>
       <p>
         A day that reverses a direction is a finding about the day, and not a

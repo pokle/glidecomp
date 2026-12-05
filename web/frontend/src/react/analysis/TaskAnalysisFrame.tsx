@@ -173,7 +173,7 @@ export function TaskAnalysisFrame({
   const heading = section?.label ?? TASK_ANALYSIS_LABEL;
   const lede =
     section?.lede ??
-    `${task?.name ?? "This task"} — how the field flew it, and which behaviours separated them.`;
+    `${task?.name ?? "This task"} — how the field flew it, and which behaviours went with better ranks.`;
 
   useEffect(() => {
     if (!task) return;

@@ -117,7 +117,7 @@ export function CompAnalysisBehaviour() {
             <ConsistencyChip metric={metric} />
             {metric.compRho ? (
               <span className="text-sm text-muted-foreground">
-                Against comp scores: {verdictWords(metric.compRho.verdict)}, ρ{" "}
+                Against comp scores: {verdictWords(metric.compRho.verdict)}, strength{" "}
                 <span className="tabular-nums">{formatShownRho(metric.compRho.rho)}</span>,{" "}
                 {metric.compRho.n} of {fieldSize} pilots
               </span>
@@ -127,7 +127,7 @@ export function CompAnalysisBehaviour() {
             <DotMeterAxis lower="less of it did well" higher="more of it did well" />
             <MultiDotMeter
               readings={taskReadings(metric, taskLabels)}
-              label={`${metric.label}: Spearman correlation with doing well, on each task`}
+              label={`${metric.label}: strength of its link with doing well, on each task`}
               valueLabel={taskReadingsWords(metric, taskLabels)}
             />
           </div>

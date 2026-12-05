@@ -220,8 +220,8 @@ export function CompAnalysis() {
   return (
     <Page width="wide" bar={bar} className="font-hyperlegible">
       <p className="text-sm text-muted-foreground">
-        {data?.comp_name ?? "This competition"} — which behaviours separated
-        the field, task by task.
+        {data?.comp_name ?? "This competition"} — which behaviours went with
+        better ranks, task by task.
       </p>
 
       {/* The report's masthead: when it was computed, then its chapters —
@@ -297,9 +297,12 @@ export function CompAnalysis() {
             />
             {uncorrelated.length > 0 ? (
               <p className="text-xs text-muted-foreground">
-                {uncorrelated.length} more metric
-                {uncorrelated.length === 1 ? "" : "s"} describe the day, not a
-                pilot, so they have no row here — see the glossary.
+                {uncorrelated.length} more measure
+                {uncorrelated.length === 1 ? " describes" : "s describe"} the
+                day, not a pilot, so{" "}
+                {uncorrelated.length === 1 ? "it has" : "they have"} no row
+                here. {uncorrelated.length === 1 ? "It is" : "They are"} in
+                the list at the foot of the page.
               </p>
             ) : null}
           </section>
@@ -405,15 +408,15 @@ export function CompAnalysis() {
               place this page states them at all. */}
           <MetricGlossary
             entries={glossaryEntries}
-            intro="How GlideComp measures every metric named above. These are the current method descriptions of the engine. The report of each task carries the same text beside its numbers."
+            intro="How GlideComp measures every behaviour named above. Each task analysis carries the same descriptions beside its numbers."
           />
         </div>
       ) : (
         <Alert className="mt-6">
-          <AlertTitle>Nothing to aggregate yet</AlertTitle>
+          <AlertTitle>No task analysed yet</AlertTitle>
           <AlertDescription>
-            No task in this competition has been analysed yet. To compute
-            one, open a task’s analysis.
+            No task in this competition has been analysed yet. To start one,
+            open a task’s analysis.
           </AlertDescription>
         </Alert>
       )}
@@ -535,7 +538,7 @@ function SeparationTable({
             <Cell className={cn(LIST.cell, "[grid-area:plot]")}>
               <MultiDotMeter
                 readings={taskReadings(m, taskLabels)}
-                label={`${m.label}: Spearman correlation with doing well, on each task`}
+                label={`${m.label}: strength of its link with doing well, on each task`}
                 valueLabel={taskReadingsWords(m, taskLabels)}
               />
             </Cell>
@@ -550,8 +553,9 @@ function SeparationTable({
             >
               {m.compRho ? (
                 <>
-                  {verdictWords(m.compRho.verdict)} · {m.compRho.n} of {fieldSize}
-                  <span className="sr-only"> pilots, ρ {formatShownRho(m.compRho.rho)}</span>
+                  overall: {verdictWords(m.compRho.verdict)} · {m.compRho.n} of {fieldSize}{" "}
+                  pilots
+                  <span className="sr-only">, strength {formatShownRho(m.compRho.rho)}</span>
                 </>
               ) : (
                 <Dash />

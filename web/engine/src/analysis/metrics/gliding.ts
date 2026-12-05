@@ -192,15 +192,13 @@ const glideSpeed: MetricComputer = {
   },
   explanation:
     'How fast the pilot moves down the course when they are on a glide. The value is the '
-    + 'duration-weighted mean ground speed over every glide after the start, which is the glide '
-    + 'distance divided by the glide time. A higher value means more ground covered in each '
-    + 'minute between climbs.',
+    + 'total distance of every glide after the start, divided by the total time those glides '
+    + 'took. A higher value means more ground covered in each minute between climbs.',
   openDistanceCopy: {
     explanation:
       'How fast the pilot covers ground when they are on a glide. The value is the '
-      + 'duration-weighted mean ground speed over every glide on task, which is the glide '
-      + 'distance divided by the glide time. A higher value means more ground covered in each '
-      + 'minute between climbs.',
+      + 'total distance of every glide on task, divided by the total time those glides took. '
+      + 'A higher value means more ground covered in each minute between climbs.',
   },
   compute(field) {
     const perPilot: PilotMetricValue[] = field.pilots.map((p) => {
@@ -226,7 +224,7 @@ const glideSpeed: MetricComputer = {
       sorted.length > 0
         ? [
             `Field glide speed: median ${percentile(sorted, 50).toFixed(1)} km/h · `
-              + `p90 ${percentile(sorted, 90).toFixed(1)} km/h (${sorted.length} pilots)`,
+              + `90th percentile ${percentile(sorted, 90).toFixed(1)} km/h (${sorted.length} pilots)`,
           ]
         : undefined;
     return { perPilot, fieldSummary };
@@ -337,11 +335,11 @@ const glideExtraDistance: MetricComputer = {
     + 'path length. Circling and searching contribute their entry-to-exit displacement instead. '
     + 'A climb or a search for lift therefore never reads as a wide line, because a pilot '
     + 'chooses a line only on glide. 0% is a real value that a pilot can reach: a pilot who '
-    + 'flies the line of the optimiser scores exactly zero. There is no expected direction, '
-    + 'and this metric changes sides with the day: on a day when most of the field completes '
+    + 'flies the line of the optimiser scores exactly zero. It can pay either way, '
+    + 'and it changes sides with the day: on a day when most of the field completes '
     + 'the course, flying wide costs you, but on a day when most of it lands out, the pilots '
-    + 'who leave the line to hunt for lift are the ones still in the air. Read the sign of the '
-    + 'correlation against how many pilots made goal.',
+    + 'who leave the line to hunt for lift are the ones still in the air. Read which way it '
+    + 'went against how many pilots made goal.',
   compute(field) {
     const sssIdx = Math.max(0, getEffectiveSSSIndex(field.task));
     const optimizedByLeg = new Map<number, number>();
@@ -423,8 +421,8 @@ const glideDolphinFraction: MetricComputer = {
   explanation:
     'Dolphin flying: how much of the height that the pilot gained came outside of circling. '
     + 'The value is the share of the altitude gain after the start, '
-    + 'smoothed over 10 s, that the pilot made while not circling. There is no expected '
-    + 'direction. The sign of the correlation shows whether dolphin flying paid on this day. '
+    + 'smoothed over 10 s, that the pilot made while not circling. It can pay either way. '
+    + 'The ranking shows whether dolphin flying paid on the day. '
     + 'We leave out a pilot whose instrument records a position less often than every 2 '
     + 'seconds. A track that coarse cannot show this detail, and the pilot would seem to fly '
     + 'differently when they do not.',

@@ -37,6 +37,7 @@ import { useMasterDetailSelection } from "@/react/components/use-master-detail-s
 import { cn } from "@/react/lib/utils";
 import { Explain } from "@/react/rac/explain";
 import { MetricExplanation } from "./MetricExplanation";
+import { METRIC_DETAILS_LABEL } from "./sections";
 import {
   OutcomeChecksNote,
   outcomeHeading,
@@ -154,8 +155,8 @@ export function SeparationRanking({
   if (ranked.length === 0 && outcomeRanked.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No metric produced a correlation. The field is too small, or too few
-        pilots had a usable value.
+        No behaviour could be compared with the ranks. The field is too small,
+        or too few pilots had a usable value.
       </p>
     );
   }
@@ -195,8 +196,8 @@ export function SeparationRanking({
 
       {ranked.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No behaviour produced a correlation. The field is too small, or too
-          few pilots had a usable value.
+          No behaviour could be compared with the ranks. The field is too
+          small, or too few pilots had a usable value.
         </p>
       ) : (
         <MasterDetail
@@ -319,9 +320,9 @@ export function SeparationRanking({
               <Explain label={outcomeHeading(openDistance)}>
                 <OutcomeChecksNote openDistance={openDistance} />
                 <p>
-                  {openDistance
-                    ? "Their per-pilot tables are in the Distance craft section below."
-                    : "Their per-pilot tables stay in the Race craft section below."}
+                  {`Their per-pilot tables are under ${
+                    openDistance ? "Distance craft" : "Race craft"
+                  }, on the "${METRIC_DETAILS_LABEL}" page.`}
                 </p>
               </Explain>
             </h3>
@@ -465,7 +466,7 @@ function RankingTable({
                 hollow={
                   correlation.verdict === "within noise" || correlation.verdict === "n too small"
                 }
-                label={`${metric.label}: Spearman correlation with doing well`}
+                label={`${metric.label}: strength of its link with doing well`}
                 valueLabel={formatShownRho(correlation.rho)}
               />
             </Cell>
@@ -557,7 +558,7 @@ function StrongMetricPrintCharts({
   return (
     <div className="hidden print:block print:break-before-page">
       <h3 className="text-base font-semibold">
-        Metrics with a clear pattern, plotted against rank
+        Behaviours with a clear pattern, plotted against rank
       </h3>
       {strong.map(({ metric }, i) => {
         const full = metrics.find((m) => m.id === metric.id);

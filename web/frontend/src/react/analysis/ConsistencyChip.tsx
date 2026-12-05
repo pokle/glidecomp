@@ -27,17 +27,17 @@ function ariaText(m: CompMetricAggregate): string {
   const s = m.signSummary;
   const informative = s.negative + s.positive;
   if (informative === 0) {
-    return "no clear task: the correlation of no task cleared its noise floor";
+    return "no pattern on any task";
   }
   const neg = `larger values went with better ranks on ${s.negative}`;
   const pos = `worse ranks on ${s.positive}`;
   switch (m.consistency) {
     case "split":
-      return `depended on the day: ${neg} of ${informative} tasks that cleared their noise floor and ${pos}`;
+      return `depended on the day: ${neg} of ${informative} tasks that showed a pattern and ${pos}`;
     case "quiet":
-      return `one clear task only: ${neg} and ${pos}. One task cleared its noise floor, which is too few to read a direction from`;
+      return `a pattern on one task only: ${neg} and ${pos}. One task showed a pattern, which is too few to read a direction from`;
     default:
-      return `${consistencyWords(m.consistency, informative)}: ${neg} and ${pos} of ${informative} tasks that cleared their noise floor`;
+      return `${consistencyWords(m.consistency, informative)}: ${neg} and ${pos} of ${informative} tasks that showed a pattern`;
   }
 }
 
