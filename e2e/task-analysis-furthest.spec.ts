@@ -255,7 +255,12 @@ test("a row is a finger-sized target", { tag: PHONE_ONLY }, async ({ page }) => 
   await open(page, `${analysisPath()}/furthest`);
   const list = rows(page);
   await expect(list).toBeVisible({ timeout: 60_000 });
+  // The list can be on the page a moment before its rows are links, and
+  // `count()` does not wait: it read 0 on CI's first try on master, and on
+  // both tries here. Wait for every row, as the test above does, then count.
+  await expect(list.getByRole("listitem")).toHaveCount(pilotCount);
   const links = list.getByRole("link");
+  await expect(links.first()).toBeVisible();
   const count = await links.count();
   expect(count).toBeGreaterThan(1);
   for (let i = 0; i < count; i++) {
