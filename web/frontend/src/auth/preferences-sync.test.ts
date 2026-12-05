@@ -469,3 +469,60 @@ async function flushMicrotasks(): Promise<void> {
     await Promise.resolve();
   }
 }
+
+describe("isHydrated", () => {
+  test("turns true once the account has answered, and tells listeners", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ prefs: SAMPLE_PREFS, updated_at: "x" }));
+    const heard = vi.fn();
+    sync.onHydrated(heard);
+    expect(sync.isHydrated()).toBe(false);
+    await sync.hydrate(USER);
+    expect(sync.isHydrated()).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    // The account's units are what is on the device now.
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY_PREFS)!)).toEqual(SAMPLE_PREFS);
+  });
+
+  test("turns true with no account, and when the account cannot be reached", async () => {
+    await sync.hydrate(null);
+    expect(sync.isHydrated()).toBe(true);
+
+    const other = new PreferencesSync();
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    await other.hydrate(USER);
+    expect(other.isHydrated()).toBe(true);
+    other.dispose();
+  });
+});
+
+describe("saveNow", () => {
+  test("sends the preferences at once and says the account took them", async () => {
+    await sync.hydrate(null);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ prefs: {}, updated_at: null }));
+    await sync.hydrate(USER);
+    localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(ALT_PREFS));
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+    expect(await sync.saveNow()).toBe("saved");
+    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    expect(url).toBe("/api/auth/preferences");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body)).toEqual({ prefs: ALT_PREFS });
+  });
+
+  test("says so when the account refuses or cannot be reached", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ prefs: {}, updated_at: null }));
+    await sync.hydrate(USER);
+    localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(ALT_PREFS));
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: "no" }, { status: 500 }));
+    expect(await sync.saveNow()).toBe("failed");
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    expect(await sync.saveNow()).toBe("failed");
+  });
+
+  test("is local when there is no account to send to", async () => {
+    await sync.hydrate(null);
+    localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(ALT_PREFS));
+    expect(await sync.saveNow()).toBe("local");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

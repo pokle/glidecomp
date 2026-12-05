@@ -15,6 +15,7 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_UNITS, TO_SI, formatCylinderRadius, type UnitPreferences } from "@glidecomp/engine";
 import { config } from "../../analysis/config";
+import { preferencesSync } from "../../auth/preferences-sync";
 
 export {
   formatSpeed,
@@ -50,6 +51,30 @@ function getServerSnapshot(): UnitPreferences {
 /** The current unit preferences, re-rendering on any change. */
 export function useUnits(): UnitPreferences {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
+/**
+ * Whether the unit preferences on screen are the account's own yet. False
+ * for the moment between the page loading and the account answering; true
+ * at once when signed out, and on the server, where nothing is edited.
+ */
+export function useUnitsReady(): boolean {
+  return useSyncExternalStore(
+    (callback) => preferencesSync.onHydrated(callback),
+    () => preferencesSync.isHydrated(),
+    () => true
+  );
+}
+
+/**
+ * Save a whole set of unit preferences, and say whether the account took
+ * them ("local" when signed out: the device has them).
+ */
+export async function saveUnits(units: UnitPreferences): Promise<"saved" | "local" | "failed"> {
+  for (const key of Object.keys(units) as (keyof UnitPreferences)[]) {
+    if (config.getUnits()[key] !== units[key]) config.setUnit(key, units[key]);
+  }
+  return preferencesSync.saveNow();
 }
 
 /** Persist one unit preference (localStorage + cloud sync when signed in). */
