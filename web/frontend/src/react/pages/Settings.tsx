@@ -8,8 +8,9 @@
  *   /settings/api-keys/new   the form that makes a key
  *
  * It was one page of eight cards, each with its own way of saving. Now a group
- * that is a form has Save in the bar (`SettingsForm`), a group that applies at
- * once says "Saved" where the change was made, and a list has + in the bar.
+ * that is a form has Save in the bar (`SettingsForm`), Appearance and Units
+ * included (#870: they applied each click at once until 2026-12), and a list
+ * has + in the bar.
  * The site admin pages (/admin/users, /admin/cache) hang under this index for
  * a super admin, and "Delete account" stays on it: an action, not a setting.
  *
@@ -24,6 +25,7 @@ import { CardGrid } from "@/react/rac/card";
 import { FieldGroup, TextField } from "@/react/rac/field";
 import {
   ActionErrorBanner,
+  refusal,
   useAction,
   type Refusal,
   type SubmitResponse,
@@ -43,7 +45,7 @@ import { SettingsForm } from "../components/SettingsForm";
 import { SettingsPage } from "../components/SettingsPage";
 import { useGoToSignIn, useUser } from "../lib/user";
 import { type ThemePreference, useTheme } from "../lib/theme";
-import { setUnit, useUnits, type UnitPreferences } from "../lib/units";
+import { saveUnits, useUnits, useUnitsReady, type UnitPreferences } from "../lib/units";
 import { ID_FIELDS, NAME_CONTACT_FIELDS, PROFILE_FIELDS } from "../../auth/account";
 
 /**
@@ -271,22 +273,30 @@ const THEME_OPTIONS: { value: ThemePreference; label: string; description: strin
 
 function AppearancePage() {
   const [theme, setTheme] = useTheme();
+  // What is chosen on this page, until Save. Every other settings page has
+  // Save in the bar; this one applied each click at once until 2026-12 (#870).
+  const [draft, setDraft] = useState<ThemePreference>(theme);
   const [savedNonce, setSavedNonce] = useState(0);
 
   return (
-    <SettingsPage
+    <SettingsForm
       crumbs={underSettings()}
       title={groupTitle("appearance")}
       description="How GlideComp looks on this device."
+      // Kept on the device: there is no request to send.
+      onSubmit={async () => setTheme(draft)}
+      onSuccess={() => setSavedNonce((n) => n + 1)}
+      dirty={draft !== theme}
+      guard={{
+        title: "Discard this change?",
+        message: "The theme you chose has not been saved. Leaving this page will discard it.",
+      }}
     >
       {/* RAC's Radio IS the label, so the card styling goes on the Radio
           itself rather than a wrapping <label> with htmlFor. */}
       <RadioGroup
-        value={theme}
-        onChange={(value) => {
-          setTheme(value as ThemePreference);
-          setSavedNonce((n) => n + 1);
-        }}
+        value={draft}
+        onChange={(value) => setDraft(value as ThemePreference)}
         aria-label="Theme"
         // Three short options side by side rather than stacked full-width —
         // they drop to one column on their own when the card gets narrow.
@@ -306,7 +316,7 @@ function AppearancePage() {
         ))}
       </RadioGroup>
       <SavedFlash nonce={savedNonce} />
-    </SettingsPage>
+    </SettingsForm>
   );
 }
 
@@ -360,15 +370,50 @@ const UNIT_GROUPS: {
   },
 ];
 
+const UNITS_DESCRIPTION =
+  "How speeds, altitudes, climb rates and distances are displayed. Synced to your account when you're signed in.";
+
 function UnitsPage() {
+  // The account's own units. Until it has answered, the device may hold
+  // another's choices, or the defaults: the page waits, where it used to
+  // draw what the device had and could change under the reader (#870).
+  const ready = useUnitsReady();
+  if (!ready) return <GroupLoading title={groupTitle("units")} />;
+  return <UnitsForm />;
+}
+
+function UnitsForm() {
   const units = useUnits();
+  // What is chosen on this page, until Save (#870).
+  const [draft, setDraft] = useState<UnitPreferences>(units);
   const [savedNonce, setSavedNonce] = useState(0);
+  // The device took a save and the account did not: Save stays live, so the
+  // reader can try again without changing something first.
+  const [unsynced, setUnsynced] = useState(false);
+  const dirty = UNIT_GROUPS.some((g) => draft[g.key] !== units[g.key]);
 
   return (
-    <SettingsPage
+    <SettingsForm
       crumbs={underSettings()}
       title={groupTitle("units")}
-      description="How speeds, altitudes, climb rates and distances are displayed. Synced to your account when you're signed in."
+      description={UNITS_DESCRIPTION}
+      onSubmit={async () => {
+        const outcome = await saveUnits(draft);
+        setUnsynced(outcome === "failed");
+        return outcome === "failed"
+          ? refusal(
+              "Your units are saved on this device, but could not be saved to your account. Try again."
+            )
+          : undefined;
+      }}
+      onSuccess={() => setSavedNonce((n) => n + 1)}
+      dirty={dirty}
+      canCommit={dirty || unsynced}
+      pendingLabel="Saving your units"
+      guard={{
+        title: "Discard these changes?",
+        message: "The units you chose have not been saved. Leaving this page will discard them.",
+      }}
     >
       <div className="grid gap-1">
         {UNIT_GROUPS.map((group) => (
@@ -376,11 +421,8 @@ function UnitsPage() {
           // and description slots now, so there is no aria-labelledby to wire.
           <RadioGroup
             key={group.key}
-            value={units[group.key]}
-            onChange={(value) => {
-              setUnit(group.key, value as UnitPreferences[typeof group.key]);
-              setSavedNonce((n) => n + 1);
-            }}
+            value={draft[group.key]}
+            onChange={(value) => setDraft((d) => ({ ...d, [group.key]: value }))}
             aria-label={group.label}
             // An iOS-style grouped row: label left, control right, hairline
             // between rows rather than a gap. The four rows then read as one
@@ -424,7 +466,7 @@ function UnitsPage() {
         ))}
       </div>
       <SavedFlash nonce={savedNonce} />
-    </SettingsPage>
+    </SettingsForm>
   );
 }
 
