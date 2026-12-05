@@ -26,18 +26,12 @@
  */
 import { describe, it, expect } from 'bun:test';
 import type { IGCFix } from '../src/igc-parser';
-import type { XCTask } from '../src/xctsk-parser';
-import type { PilotFlight } from '../src/gap-scoring';
 import type { TurnpointReaching } from '../src/turnpoint-sequence';
-import { scoreOpenDistance } from '../src/open-distance-scoring';
 import {
   ALL_METRICS,
-  buildFieldContext,
   evaluateField,
   renderTaskAnalysis,
   spearmanNoiseFloor,
-  type FieldContext,
-  type TaskAnalysisReport,
 } from '../src/analysis';
 import { openDistanceDeparture, openDistanceTaskWindow } from '../src/analysis/task-window';
 import {
@@ -51,10 +45,8 @@ import {
   makeTestField,
   straightFixes,
   circlingFixes,
-  createFix,
   BASE_TIME,
   TEST_ORIGIN,
-  DEG_LON_PER_M,
 } from './field-test-helpers';
 
 /** Seconds from BASE_TIME of a window bound. */

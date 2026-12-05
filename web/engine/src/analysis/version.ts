@@ -538,4 +538,36 @@
 //     5 pilots (five votes), and one label follows: decision.altitude_floor
 //     on the Corryong 2026 floaters, 'split' on the strength of a 3-pilot
 //     and a 5-pilot task, is now 'quiet'.
-export const TASK_ANALYSIS_VERSION = 34;
+// v35: open-distance tasks get their own metrics (stage 2). NO RACE REPORT
+//     MOVES: every metric below is marked `openDistance: 'only'` and is not
+//     run or listed on a race (evaluate.ts, metricsForFormat) — checked byte
+//     for byte over the bundled race comps, `--json` and text alike.
+//     - A new family, 'distance' ("Distance craft"), takes the place race
+//       craft has on a race report (metrics/distance.ts):
+//         dist.speed_made_good, dist.time_on_task — the scored distance
+//           taken apart (distance = speed × time), both `outcome`, with a
+//           summary of which part accounts for the spread in distance;
+//         dist.launch_time — minutes after the field's first take-off;
+//         dist.day_left — furthest fix → the end of the last hour holding
+//           20% or more of the busiest hour's climbs;
+//         dist.direction — scored line against straight downwind, on
+//           day.wind's own whole-task wind;
+//         dist.track_efficiency — straight line ÷ path flown, the path read
+//           every 10 s with each climb counted as entry → exit;
+//         dist.ring_time_behind, dist.band_time_lost — the horserace and the
+//           waterfall on rings of round distance from the cylinder's edge,
+//           emitted as the existing 'horserace' / 'waterfall' series with
+//           the new optional `xDistancesMeters`.
+//     - decision.low_saves (a count, which follows the length of the
+//       flight) is left out of an open-distance report; its sibling
+//       decision.low_save_rate (saves for each hour on task) is there
+//       instead. The race keeps the count, id and values unchanged.
+//     - decision.km_between_climbs on open distance divides the straight
+//       line across the task window, not the scored distance, which starts
+//       at a cylinder edge a pilot who took off outside it never flew from.
+//       It prints its own explanation there (openDistanceExplanation).
+//     - The comp aggregate carries `format: 'open-distance'` when every task
+//       does. Computed per request, so it needs no bump of its own.
+//     The bump rolls stored open-distance reports onto the new metrics; a
+//     race report recomputes to the same bytes.
+export const TASK_ANALYSIS_VERSION = 35;
