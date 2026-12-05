@@ -19,6 +19,7 @@ export {
   type AltitudeRepairRange,
 } from './altitude-cleaning';
 export { summariseFlight, type FlightSummary } from './flight-summary';
+export { igcLoggerId } from './logger-id';
 export {
   assessTrackQuality,
   EMPTY_TRACK_QUALITY_REPORT,
