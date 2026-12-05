@@ -180,6 +180,14 @@ export const COMP_SHELL_ROUTES: readonly CompShellRoute[] = [
       "One thermal's rose and map at the size of the screen (#816). PUBLIC, but there to show " +
       "a browser-only map; all it says about the thermal is server-rendered on the thermals section.",
   },
+  {
+    path: `/comp/:compId/task/:taskId/analysis/${section("furthest")}/pilot`,
+    admin: false,
+    why:
+      "One pilot against the furthest flight of an open-distance task, opened from a row of " +
+      "the section. PUBLIC, but a closer look at one row: the server-rendered section " +
+      "names every pilot and the distance each has in common with that flight.",
+  },
 ];
 
 /**

@@ -73,6 +73,8 @@ describe('buildBenchmark: who the benchmark is', () => {
     // The benchmark's whole flight: 30 km less the cylinder, in 3000 s less
     // the time to cross the cylinder.
     expect(b.whole.meters).toBeCloseTo(30_000 - CYLINDER_RADIUS, -2);
+    // The headline distance is the scorer's own, for the benchmark pilot.
+    expect(b.scoredMeters).toBe(field.pilots.find((p) => p.trackFile === b.trackFile)!.score.flownDistance);
     expect(Math.abs(b.whole.seconds - (3_000 - CYLINDER_RADIUS / 10))).toBeLessThanOrEqual(10);
   });
 

@@ -844,8 +844,12 @@ export interface TaskBenchmark {
   /** Other pilots with the same scored distance to 0.1 km. The benchmark is
    * the one of them who took the least time on task. */
   tiedWith?: string[];
+  /** The benchmark's scored distance: the figure the scores publish. It can
+   * be a little more than `whole.meters`, which stops where the flight was
+   * last in the air. */
+  scoredMeters: number;
   /** The benchmark's whole time on task, and how far it went in it (the
-   * furthest it was from the cylinder's edge). */
+   * furthest it was from the cylinder's edge while airborne). */
   whole: BenchmarkStretch & { meters: number };
   /** Every other pilot of the report, in the report's own pilot order. */
   rows: BenchmarkRow[];

@@ -68,6 +68,7 @@ interface ServedAnalysis {
       benchmark?: {
         kind: string;
         trackFile: string;
+        scoredMeters: number;
         whole: { meters: number; seconds: number };
         rows: Array<{
           trackFile: string;
@@ -458,6 +459,8 @@ describe("task analysis read path", () => {
     expect(bench.kind).toBe("furthest");
     expect(report.pilots.find((p) => p.trackFile === bench.trackFile)!.rank).toBe(1);
     expect(bench.whole.meters).toBeGreaterThan(0);
+    // The headline distance is the scored one: what the basis calls furthest.
+    expect(bench.scoredMeters).toBe(report.basis.distance!.furthestMeters);
     expect(bench.rows.map((r) => r.trackFile).sort()).toEqual(
       report.pilots
         .map((p) => p.trackFile)

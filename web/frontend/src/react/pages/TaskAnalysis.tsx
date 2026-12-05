@@ -62,6 +62,7 @@ import {
 import { rankMetrics } from "../analysis/SeparationRanking";
 import { EXCLUDED_PILOTS_ID } from "../analysis/Footnotes";
 import { fieldFact, thermalsFact, windFact } from "../analysis/basis-facts";
+import { benchmarkPilot, stretchDistance } from "../analysis/benchmark-view";
 import { useUnits } from "../lib/units";
 import type { MetricReport } from "../analysis/types";
 
@@ -105,6 +106,9 @@ export function TaskAnalysis() {
         // has no wind to report, and saying nothing beats reporting the
         // absence of a measurement as a calm day.
         const weather = windFact(bundle.dayMetrics, units);
+        // Who the yardstick is and how far they went: what a reader needs to
+        // know before choosing the box. Null on a race.
+        const furthest = benchmarkPilot(report);
 
         /** The one line of this-task fact each box carries under its name. */
         const facts: Partial<Record<TaskAnalysisSectionSlug, React.ReactNode>> = {
@@ -140,6 +144,11 @@ export function TaskAnalysis() {
           // Not the pilot count too: it is already on the strategies box, and
           // the same number twice in a list of seven is noise.
           metrics: <Facts>{report.metrics.length} behaviours</Facts>,
+          furthest: furthest ? (
+            <Facts>
+              {furthest.pilotName} · {stretchDistance(report.benchmark!.scoredMeters, units)}
+            </Facts>
+          ) : null,
           style: styleClusters ? <Facts>{styleClusters.k} groups</Facts> : null,
         };
 

@@ -25,8 +25,12 @@ import {
   compUrlId,
   taskAnalysisMetricPath,
   taskAnalysisSectionPath,
+  taskFurthestPilotPath,
   taskThermalMapPath,
 } from "../lib/slug";
+import { useUnits } from "../lib/units";
+import { FurthestFlightList } from "../analysis/FurthestFlight";
+import { PILOT_PARAM } from "../analysis/PilotPicker";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { TaskAnalysisFrame, reportViewState } from "../analysis/TaskAnalysisFrame";
 import { useTaskAnalysis } from "../analysis/use-task-report";
@@ -71,7 +75,7 @@ export function TaskAnalysisSection() {
   );
 
   // An unknown slug is a dead URL, not an empty section. The SSR Function's
-  // route pattern lists the six, so this is reachable only by a client-side
+  // route pattern lists them, so this is reachable only by a client-side
   // navigation to a typo'd path.
   if (!section) return <NotFound title="Task analysis section not found" />;
 
@@ -118,6 +122,8 @@ function SectionBody({
       return <ThermalsSection bundle={bundle} report={report} />;
     case "metrics":
       return <MetricsSection bundle={bundle} report={report} />;
+    case "furthest":
+      return <FurthestSection bundle={bundle} report={report} />;
     case "style":
       return <StyleSection bundle={bundle} report={report} />;
     case "method":
@@ -352,6 +358,34 @@ function MetricsSection({
       ))}
     </Card>
   );
+}
+
+/**
+ * Every pilot against the furthest flight (open distance only). Each row
+ * opens that pilot's own comparison: a page, named by `?pilot=`, the
+ * report's own pinned-pilot parameter.
+ */
+function FurthestSection({
+  bundle,
+  report,
+}: {
+  bundle: ReturnType<typeof useTaskAnalysis>;
+  report: FrameCtx["report"];
+}) {
+  const { compId, taskId, comp, task } = bundle;
+  const [searchParams] = useSearchParams();
+  const units = useUnits();
+  const hrefFor = (pilotName: string) => {
+    const query = new URLSearchParams(reportViewState(searchParams));
+    query.set(PILOT_PARAM, pilotName);
+    return `${taskFurthestPilotPath(
+      compUrlId(comp, compId),
+      comp?.name,
+      taskId,
+      task?.name
+    )}?${query}`;
+  };
+  return <FurthestFlightList report={report} units={units} hrefFor={hrefFor} />;
 }
 
 /** Pilots grouped by how alike they flew. */

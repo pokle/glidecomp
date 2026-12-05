@@ -295,6 +295,7 @@ export function buildBenchmark(field: FieldContext): TaskBenchmark | null {
     kind: 'furthest',
     trackFile: b.trackFile,
     ...(tied.length > 1 ? { tiedWith: tied.slice(1).map((pr) => pr.p.trackFile) } : {}),
+    scoredMeters: b.score.flownDistance,
     whole: {
       ...stretchFigures(field, b, bench.startMs, bench.endMs),
       meters: bench.maxMeters,

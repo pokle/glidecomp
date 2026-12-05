@@ -4,7 +4,7 @@
  * under it, the freshness line, and the four states the report can be in
  * before there is anything to show.
  *
- * The summary page and its six sections (and their leaf pages) are the same report seen from
+ * The summary page and its sections (and their leaf pages) are the same report seen from
  * different angles, so they must agree about all of that — a sub-page that
  * showed a different class, or forgot the stale-first freshness poll, would be
  * a different report wearing the same name. The body is a render prop, called
@@ -81,13 +81,17 @@ export interface TaskAnalysisFrameProps {
 
 /** A section the day left nothing in: no box on the contents page, no row in the menu. */
 export function isEmptySection(
-  bundle: Pick<TaskReportBundle, "styleClusters" | "hasWeatherSection" | "hasThermalsSection">,
+  bundle: Pick<
+    TaskReportBundle,
+    "styleClusters" | "hasWeatherSection" | "hasThermalsSection" | "hasBenchmarkSection"
+  >,
   slug: TaskAnalysisSectionSlug
 ): boolean {
   return (
     (slug === "style" && !bundle.styleClusters) ||
     (slug === "weather" && !bundle.hasWeatherSection) ||
-    (slug === "thermals" && !bundle.hasThermalsSection)
+    (slug === "thermals" && !bundle.hasThermalsSection) ||
+    (slug === "furthest" && !bundle.hasBenchmarkSection)
   );
 }
 

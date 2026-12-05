@@ -801,3 +801,83 @@ changed. No other field changed.
 Tests: "spearmanNoiseFloorFor" in `web/engine/tests/field-stats.test.ts`, which
 checks each decision against a p-value from brute force, and "aggregateComp and
 the tie-aware floor" in `comp-analysis.test.ts`.
+
+## Against the furthest flight (2026-12, analysis v38)
+
+After a distance day a pilot asks what the pilot who went furthest did that
+they did not. The ranking does not answer that: it reads the whole field. An
+open-distance report therefore also carries a **benchmark view**. It is a view
+beside the ranking. No correlation, floor or verdict reads it.
+
+**Whole flights are not compared.** The furthest flight flew longer, so it has
+more thermals and more of everything. Each pilot is compared with it **like
+for like, over the distance both flew**.
+
+**The shared stretch** (`web/engine/src/analysis/benchmark.ts`). Distance is
+measured from the edge of the take-off cylinder, as the scorer and the ring
+race measure it.
+
+- It starts at 0 when both pilots left the cylinder. When one of them took off
+  outside the cylinder, it starts at that pilot's distance at take-off.
+- It ends at the furthest distance that both reached while in the air. That is
+  the compared pilot's own furthest point, unless the two are tied.
+- Each pilot's part of it is from the first time they were at the near end to
+  the first time they were at the far end. The times come from fixes 10 s
+  apart, with the instant between two fixes interpolated.
+- It is compared by distance and never by the clock. A pilot who took off two
+  hours later is compared the same way.
+- Under 1 km in common (`BENCHMARK_MIN_SHARED_METERS`) there is no comparison.
+
+**The figures**, for each of the two flights over that stretch: the time
+taken, the thermals entered, the time spent climbing, gliding and searching
+(the partition that `decision.search_fraction` reads), the mean climb rate
+(height gained in those thermals ÷ time in them), the mean glide speed
+(distance of the glides begun there ÷ their time), and the lowest point as a
+percentage of the working band. Then the mean distance between the two tracks
+at 10 distances along the stretch, and what the benchmark did after the
+stretch: how much further it went, and in how much time.
+
+**Who the benchmark is.** The pilot with a time on task who was scored
+furthest. A manual flight has no tracklog and cannot be the benchmark; the
+page says so when the benchmark is not ranked first. A tie at the 0.1 km that
+the scores publish goes to the pilot with the least time on task, and
+`tiedWith` names the others. A field with fewer than two measured flights has
+no benchmark.
+
+**Where it is computed, and why there.** In the engine, when the report is
+computed, and stored on the report as the optional `benchmark`
+(`TaskBenchmark` in `types.ts`). The figures need the fixes, the thermals and
+the flight phases of two pilots. A page has none of those: it would have to
+download two tracklogs and run the detectors again, and its numbers could then
+differ from the report's. A stored view is also server-rendered and costs a
+reader nothing. A page that predates the field ignores it.
+
+**A race report does not carry it.** It recomputes to the same bytes under
+v38. The shape leaves room for a race: `kind` is `'furthest'` now and would be
+`'winner'`, with the stretch ending at a turnpoint.
+
+**The pages.** "Against the furthest flight" is a section
+(`/analysis/furthest`, in `sections.ts`), so it has a box on the contents page
+and a row in the title's menu, and both are left out when the report has no
+benchmark. The section names the furthest flight and lists every pilot. A row
+opens that pilot's page, `/analysis/furthest/pilot?pilot=<name>`
+(`pages/TaskAnalysisFurthestPilot.tsx`, a client-only shell like
+`/analysis/similar/pair`): a table of the two flights, what the furthest
+flight did after the shared distance, and how each figure is worked out. The
+furthest pilot's own row opens that flight's figures over its whole time on
+task. A pilot with nothing to compare has a row that says why and opens
+nothing.
+
+It is not the pilot-comparison page of the similarity tool. That page compares
+two pilots on whole-flight behaviours, each as a distance from the field's
+mean. These figures are of a different stretch of each flight and come from a
+different part of the report.
+
+**The headline distance is the scored one** (`scoredMeters`). The stretch
+figures stop where a flight was last in the air, which can be a little short
+of the scored distance.
+
+Tests: `web/engine/tests/field-benchmark.test.ts`, the open-distance and the
+race test of `web/workers/competition-api/test/analysis.test.ts`,
+`web/frontend/src/react/analysis/benchmark-view.test.ts` and
+`e2e/task-analysis-furthest.spec.ts` (desktop and phone).

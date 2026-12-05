@@ -74,6 +74,9 @@ export interface TaskReportBundle {
   /** Reconstructed thermals: absent on reports stored before v20, and on
    *  tasks where no thermal was shared by two pilots. */
   hasThermalsSection: boolean;
+  /** Every pilot against the furthest flight: on an open-distance report
+   *  from v38 with two or more measured flights, and on no other. */
+  hasBenchmarkSection: boolean;
   isAdmin: boolean;
   refreshing: boolean;
   refresh: () => Promise<void>;
@@ -270,6 +273,7 @@ export function useTaskAnalysis(): TaskReportBundle {
     weatherPending ||
     weather.data?.weather != null;
   const hasThermalsSection = (report?.thermals?.shapes.length ?? 0) > 0;
+  const hasBenchmarkSection = report?.benchmark !== undefined;
 
   async function refresh() {
     if (!compId || !taskId) return;
@@ -313,6 +317,7 @@ export function useTaskAnalysis(): TaskReportBundle {
     weatherPending,
     hasWeatherSection,
     hasThermalsSection,
+    hasBenchmarkSection,
     isAdmin,
     refreshing,
     refresh,
