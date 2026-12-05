@@ -21,7 +21,7 @@ const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 export const SUBMIT_STRINGS = {
   // ── Step 1: the file ──────────────────────────────────────────────────────
   /** Under the button, before anything is chosen. */
-  severalFilesHint: "Choose more than one file to submit several days at once.",
+  severalFilesHint: "You can choose several files at once.",
   addAnotherFile: "Add another file…",
   /** A row's button, and the name a screen reader is given for it. */
   remove: "Remove",
@@ -45,7 +45,9 @@ export const SUBMIT_STRINGS = {
     `${count} tasks were flown on ${day(isoDay)}. Choose the one you flew.`,
   noTaskThatDay: (isoDay: string) =>
     `Your file was flown on ${day(isoDay)}. No task that is open for tracks was flown that day. Check you chose the right file.`,
-  /** Several files: the heading of one file's task. */
+  /** Several files: the heading of one file's task, in that file's card. */
+  fileTask: "Task",
+  /** What a screen reader is given for one file's task list. */
   taskForFile: (name: string) => `Task for ${name}`,
   /** The name a screen reader is given for one file's Change button. */
   changeTaskForFile: (name: string) => `Change the task for ${name}`,
@@ -69,7 +71,13 @@ export const SUBMIT_STRINGS = {
   /** Submitting for others: one file's pilot, chosen by its logger. */
   pilotFromLogger: (name: string) =>
     `Chosen from the file's logger, which last flew for ${name}. Change it if that is wrong.`,
-  pilotForFile: (name: string) => `Pilot for ${name}`,
+  /** Several files: the heading of one file's pilot, in that file's card. */
+  filePilot: "Pilot",
+  /**
+   * Read out after "Task" and "Pilot" in a file's card, and not shown: the
+   * card's own heading is the file's name.
+   */
+  ofFile: (name: string) => ` for ${name}`,
   choosePilotForFile: "Choose the pilot this file is for.",
   /** On a file's pilot row, before one is chosen. */
   choosePilot: "Choose a pilot",

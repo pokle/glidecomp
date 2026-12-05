@@ -133,7 +133,8 @@ export function SearchableChoiceList({
   emptyLabel = "Not set",
   className,
 }: {
-  label: string;
+  /** A node, so a caller can add words that are read out and not shown. */
+  label: React.ReactNode;
   description?: React.ReactNode;
   value: string;
   onChange: (value: string) => void;

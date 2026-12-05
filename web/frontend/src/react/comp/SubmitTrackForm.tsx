@@ -20,8 +20,14 @@
  * rules are in submit-files.ts; this file holds what a person said and asks
  * those rules, on every render, what follows from it.
  *
- * Several files are several days, sent one after another to one competition,
- * each against the task of its own day.
+ * Several files are sent one after another to one competition, each against
+ * the task of its own day. They are several days of one pilot, or, from an
+ * organiser, a day's files for several pilots. Each file is then a card of
+ * its own, with its flight, its task and (for an organiser) its pilot in one
+ * place; only a question asked once for all of them is a step after the cards.
+ *
+ * Until a file is chosen, the file step is the only one on the page. The
+ * rest appears with it, answered where the file could answer it.
  *
  * A step that arrives answered shows its answer with a Change button rather
  * than disappearing: the commonest failure of a flow like this is filing a
@@ -104,8 +110,8 @@ import {
   TracksAccepted,
 } from "./SubmitTrackSteps";
 import {
-  FilePilotList,
-  FileTaskList,
+  CompetitionLine,
+  FileCard,
   IgcFilesField,
   LoggerProposal,
   TaskNoteLine,
@@ -134,6 +140,10 @@ const SELF = "self";
 
 /** The bar's title, and the page's `<h1>`. */
 const TITLE = "Submit your track";
+
+/** The step that asks who, and the kit-form fields that answer it. */
+const WHO_TITLE = "Who is the track for?";
+const WHO_FIELDS = [SUBMIT_FIELD.identifier, SUBMIT_FIELD.registration] as const;
 
 /**
  * A refusal the form makes itself, with the code the server would have sent
@@ -863,6 +873,118 @@ export function SubmitTrackForm({
     })),
   ];
 
+  // ── Who the track is for: what is asked ONCE, however many files there
+  // are. With several files and a submitter who may submit for others, each
+  // file's pilot is on its own card, and this is nothing — unless one of the
+  // files is the submitter's own, whose registration is theirs to confirm.
+  const perFilePilots = !single && canUploadOnBehalf;
+  const who: React.ReactNode = user ? (
+    perFilePilots && !(anySelf && compId) ? null : (
+      <div className="flex flex-col gap-4">
+        {/* A collapsed list, not a popover (#638): a roster runs to dozens of
+            pilots, and on a phone a floating list of them opens over the form
+            and can be covered by the keyboard the search box summons.
+            Collapsed it is one row either way. */}
+        {perFilePilots ? null : canUploadOnBehalf ? (
+          <SearchableChoiceList
+            label="Submitting for"
+            // The file's logger chose, and says so; a pick stands.
+            description={formPilot.fromLogger ? S.pilotFromLogger(formPilot.fromLogger) : undefined}
+            value={formPilot.value}
+            onChange={(v) => {
+              setOnBehalfOf(v || SELF);
+              setOnBehalfPicked(true);
+            }}
+            options={pilotOptions}
+            searchLabel="Search pilots"
+            searchPlaceholder="Type a pilot's name"
+          />
+        ) : (
+          // Nobody else to choose: a control with one option is a sentence
+          // pretending to be a choice.
+          <div className="flex flex-col gap-2">
+            <Label>Submitting for</Label>
+            <p className="text-sm text-muted-foreground">
+              {user.name ? `Myself (${user.name})` : "Myself"}
+            </p>
+          </div>
+        )}
+        {/* Only when submitting as themselves: a pilot picked from the roster
+            already names an exact registration. */}
+        {anySelf && compId ? (
+          <RegistrationPicker
+            registration={registration}
+            chosen={chosenRegistration}
+            onChoose={setChosenRegistration}
+            onIdentifier={setIdentifierOverride}
+            identifierOverride={identifierOverride}
+            accountEmail={user.email ?? ""}
+          />
+        ) : null}
+      </div>
+    )
+  ) : proposal ? (
+    <LoggerProposal
+      pilot={proposal}
+      fileCount={rows.length}
+      onDismiss={() => setDismissedProposal(proposal.comp_pilot_id)}
+    />
+  ) : (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-muted-foreground">
+        No account needed — we&rsquo;ll find you on the roster.
+      </p>
+      {/* Tops aligned, not bottoms: an error under the identifier would
+          otherwise lift it above the kind beside it. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+        <div className="flex flex-col gap-2 sm:w-56">
+          <SearchableChoiceList
+            label="Identify yourself by"
+            value={identifierKind}
+            onChange={(v) => {
+              setIdentityTyped(true);
+              setIdentifierKind(v as IdentifierKind);
+            }}
+            options={IDENTIFIER_KINDS}
+            searchLabel="Identify yourself by"
+          />
+        </div>
+        <TextField
+          className="flex-1"
+          label={IDENTIFIER_KINDS.find((k) => k.value === identifierKind)?.label}
+          name={SUBMIT_FIELD.identifier}
+          value={identifierValue}
+          autoComplete={identifierKind === "email" ? "email" : "off"}
+          inputMode={identifierKind === "email" ? "email" : "text"}
+          onChange={(next) => {
+            setIdentityTyped(true);
+            setIdentifierValue(next);
+            setIdentifierKind((k) => inferIdentifierKind(next, k));
+          }}
+        />
+      </div>
+      {registerFor === compId ? (
+        <RegisterInline
+          compName={compName}
+          identifier={{ kind: identifierKind, value: identifierValue }}
+          onRegistered={() => {
+            submitOnceResolved.current = true;
+          }}
+        />
+      ) : null}
+    </div>
+  );
+  // Said BEFORE anything is sent, not after the fact. Both halves are true of
+  // every submission that changes anything: the audit log is the
+  // competition's public transparency record, and every upload emails the
+  // registered pilot (see track-notice-email.ts). A file that was already on
+  // file changes nothing, so it does neither.
+  const notice = (
+    <p className="text-sm text-muted-foreground">
+      Submissions are logged publicly and emailed to the registered pilot.
+    </p>
+  );
+
   return (
     // The form wraps the page, because Submit is in the bar. `contents`, so
     // the bar still sticks to the page (components/SettingsForm.tsx).
@@ -936,200 +1058,124 @@ export function SubmitTrackForm({
       ) : null}
 
       <StepBox n={1} title="Your IGC file" fields={[SUBMIT_FIELD.file]}>
-        <IgcFilesField
-          rows={rows}
-          rowErrors={rowErrors}
-          timezone={selectedComp?.timezone ?? null}
-          onReplace={(files) => {
-            chosenByHand.current = true;
-            replaceFiles(files);
-          }}
-          onAdd={(files) => {
-            chosenByHand.current = true;
-            fileRows.add(files);
-          }}
-          onRemove={removeFile}
-        />
-      </StepBox>
-
-      <StepBox
-        n={2}
-        title="Which task did you fly?"
-        answered={
-          taskCollapsed ? taskLine(selectedComp, selectedTask, prefill, linkedNames) : null
-        }
-        onChange={prefilledComp && !openComps ? undefined : () => setTaskListPinned(true)}
-        note={taskNote}
-        fields={[SUBMIT_FIELD.task]}
-      >
-        {single ? (
-          <div className="flex flex-col gap-3">
-            {taskNote}
-            <TaskPicker
-              comps={openComps}
-              compId={compId}
-              taskId={taskId}
-              onPick={(nextComp, nextTask) => {
-                pickTask({ compId: nextComp, taskId: nextTask });
-                // Deliberately does NOT collapse the step. Picking a task is
-                // not finishing with it: a pilot who has just chosen wants to
-                // see the dates either side to confirm, and changing their
-                // mind should not cost a Change button. The list stays until
-                // they leave the page.
-                setTaskListPinned(true);
-              }}
-            />
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {keptTasksNote}
-            <FileTaskList
-              comps={comps}
-              comp={selectedComp}
-              routed={plan.files}
-              onPick={(rowId, choice) =>
-                fileRows.update((rs) =>
-                  rs.map((r) => (r.id === rowId ? { ...r, handTask: choice } : r))
-                )
-              }
-              onCompetition={(next) => {
-                // Another competition is another set of tasks: what was picked
-                // for a file in the first is not a pick in the second.
-                setBase({ compId: next, taskId: "", source: "default" });
-                setCompNamed(true);
-                fileRows.update((rs) => rs.map((r) => ({ ...r, handTask: null })));
-              }}
-            />
-          </div>
-        )}
-      </StepBox>
-
-      <StepBox
-        n={3}
-        title="Who is the track for?"
-        fields={[SUBMIT_FIELD.identifier, SUBMIT_FIELD.registration]}
-      >
-        {user ? (
-          <div className="flex flex-col gap-4">
-            {/* A collapsed list, not a popover (#638): a roster runs to
-                dozens of pilots, and on a phone a floating list of them opens
-                over the form and can be covered by the keyboard the search
-                box summons. Collapsed it is one row either way. */}
-            {canUploadOnBehalf ? (
-              single ? (
-                <SearchableChoiceList
-                  label="Submitting for"
-                  // The file's logger chose, and says so; a pick stands.
-                  description={
-                    formPilot.fromLogger ? S.pilotFromLogger(formPilot.fromLogger) : undefined
-                  }
-                  value={formPilot.value}
-                  onChange={(v) => {
-                    setOnBehalfOf(v || SELF);
-                    setOnBehalfPicked(true);
-                  }}
-                  options={pilotOptions}
-                  searchLabel="Search pilots"
-                  searchPlaceholder="Type a pilot's name"
-                />
-              ) : (
-                <FilePilotList
-                  files={rows.map((row) => ({
-                    rowId: row.id,
-                    fileName: row.file.name,
-                    ...pilotOf(row),
-                  }))}
-                  options={pilotOptions}
-                  onPick={(rowId, value) =>
-                    fileRows.update((rs) =>
-                      rs.map((r) => (r.id === rowId ? { ...r, handPilot: value } : r))
-                    )
-                  }
-                />
-              )
-            ) : (
-              // Nobody else to choose: a control with one option is a
-              // sentence pretending to be a choice.
-              <div className="flex flex-col gap-2">
-                <Label>Submitting for</Label>
-                <p className="text-sm text-muted-foreground">
-                  {user.name ? `Myself (${user.name})` : "Myself"}
-                </p>
-              </div>
-            )}
-            {/* Only when submitting as themselves: the on-behalf picker above
-                already names an exact registration. */}
-            {anySelf && compId ? (
-              <RegistrationPicker
-                registration={registration}
-                chosen={chosenRegistration}
-                onChoose={setChosenRegistration}
-                onIdentifier={setIdentifierOverride}
-                identifierOverride={identifierOverride}
-                accountEmail={user.email ?? ""}
-              />
-            ) : null}
-          </div>
-        ) : proposal ? (
-          <LoggerProposal
-            pilot={proposal}
-            fileCount={rows.length}
-            onDismiss={() => setDismissedProposal(proposal.comp_pilot_id)}
+        <div className="flex flex-col gap-4">
+          <IgcFilesField
+            rows={rows}
+            rowErrors={rowErrors}
+            timezone={selectedComp?.timezone ?? null}
+            onReplace={(files) => {
+              chosenByHand.current = true;
+              replaceFiles(files);
+            }}
+            onAdd={(files) => {
+              chosenByHand.current = true;
+              fileRows.add(files);
+            }}
           />
-        ) : (
-          <div className="flex flex-col gap-3">
-            <p className="text-sm text-muted-foreground">
-              No account needed — we&rsquo;ll find you on the roster.
-            </p>
-            {/* Tops aligned, not bottoms: an error under the identifier
-                would otherwise lift it above the kind beside it. */}
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-              <div className="flex flex-col gap-2 sm:w-56">
-                <SearchableChoiceList
-                  label="Identify yourself by"
-                  value={identifierKind}
-                  onChange={(v) => {
-                    setIdentityTyped(true);
-                    setIdentifierKind(v as IdentifierKind);
-                  }}
-                  options={IDENTIFIER_KINDS}
-                  searchLabel="Identify yourself by"
-                />
-              </div>
-              <TextField
-                className="flex-1"
-                label={IDENTIFIER_KINDS.find((k) => k.value === identifierKind)?.label}
-                name={SUBMIT_FIELD.identifier}
-                value={identifierValue}
-                autoComplete={identifierKind === "email" ? "email" : "off"}
-                inputMode={identifierKind === "email" ? "email" : "text"}
-                onChange={(next) => {
-                  setIdentityTyped(true);
-                  setIdentifierValue(next);
-                  setIdentifierKind((k) => inferIdentifierKind(next, k));
+          {/* Several files all go to one competition, said once, here. */}
+          {single ? null : (
+            <>
+              {keptTasksNote}
+              <CompetitionLine
+                comps={comps}
+                comp={selectedComp}
+                onCompetition={(next) => {
+                  // Another competition is another set of tasks: what was
+                  // picked for a file in the first is not a pick in the second.
+                  setBase({ compId: next, taskId: "", source: "default" });
+                  setCompNamed(true);
+                  fileRows.update((rs) => rs.map((r) => ({ ...r, handTask: null })));
+                }}
+              />
+            </>
+          )}
+        </div>
+      </StepBox>
+
+      {/* Until a file is chosen the file is the only question on the page
+          (owner's decision, 5 December 2026): everything below is answered
+          from it, so before it these are questions the pilot would read, and
+          maybe answer, only to see them change. What they need is still
+          fetched meanwhile, so they arrive answered. */}
+      {rows.length === 0 ? null : single ? (
+        <>
+          <StepBox
+            n={2}
+            title="Which task did you fly?"
+            answered={
+              taskCollapsed ? taskLine(selectedComp, selectedTask, prefill, linkedNames) : null
+            }
+            onChange={prefilledComp && !openComps ? undefined : () => setTaskListPinned(true)}
+            note={taskNote}
+            fields={[SUBMIT_FIELD.task]}
+          >
+            <div className="flex flex-col gap-3">
+              {taskNote}
+              <TaskPicker
+                comps={openComps}
+                compId={compId}
+                taskId={taskId}
+                onPick={(nextComp, nextTask) => {
+                  pickTask({ compId: nextComp, taskId: nextTask });
+                  // Deliberately does NOT collapse the step. Picking a task is
+                  // not finishing with it: a pilot who has just chosen wants to
+                  // see the dates either side to confirm, and changing their
+                  // mind should not cost a Change button. The list stays until
+                  // they leave the page.
+                  setTaskListPinned(true);
                 }}
               />
             </div>
-            {registerFor === compId ? (
-              <RegisterInline
-                compName={compName}
-                identifier={{ kind: identifierKind, value: identifierValue }}
-                onRegistered={() => {
-                  submitOnceResolved.current = true;
-                }}
-              />
-            ) : null}
-          </div>
-        )}
-        {/* Said BEFORE anything is sent, not after the fact. Both halves are
-            true of every submission that changes anything: the audit log is
-            the competition's public transparency record, and every upload
-            emails the registered pilot (see track-notice-email.ts). A file
-            that was already on file changes nothing, so it does neither. */}
-        <p className="mt-3 text-sm text-muted-foreground">
-          Submissions are logged publicly and emailed to the registered pilot.
-        </p>
-      </StepBox>
+          </StepBox>
+          <StepBox n={3} title={WHO_TITLE} fields={WHO_FIELDS}>
+            <div className="flex flex-col gap-3">
+              {who}
+              {notice}
+            </div>
+          </StepBox>
+        </>
+      ) : (
+        <>
+          {/* Several files: a card each, holding the file's flight, its task
+              and, when the submitter may submit for others, its pilot. */}
+          {plan.files.map((f) => (
+            <FileCard
+              key={f.row.id}
+              row={f.row}
+              timezone={selectedComp?.timezone ?? null}
+              error={rowErrors[f.row.id]}
+              onRemove={() => removeFile(f.row.id)}
+              comp={selectedComp}
+              taskId={f.taskId}
+              note={f.note}
+              onPickTask={(choice) =>
+                fileRows.update((rs) =>
+                  rs.map((r) => (r.id === f.row.id ? { ...r, handTask: choice } : r))
+                )
+              }
+              pilot={canUploadOnBehalf ? pilotOf(f.row) : null}
+              pilotOptions={pilotOptions}
+              onPickPilot={(value) =>
+                fileRows.update((rs) =>
+                  rs.map((r) => (r.id === f.row.id ? { ...r, handPilot: value } : r))
+                )
+              }
+            />
+          ))}
+          {/* What is asked once for all the files. With a pilot on every
+              card and none of them the submitter, nothing is left to ask. */}
+          {who ? (
+            <StepBox n={2} title={WHO_TITLE} fields={WHO_FIELDS}>
+              <div className="flex flex-col gap-3">
+                {who}
+                {notice}
+              </div>
+            </StepBox>
+          ) : (
+            notice
+          )}
+        </>
+      )}
       </Page>
     </Form>
   );
