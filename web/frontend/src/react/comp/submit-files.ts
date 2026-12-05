@@ -17,7 +17,14 @@
  * tested directly (submit-files.test.ts) and not through a rendered form.
  */
 import { todayInZone } from "../lib/format";
-import type { FlightSummaryWire, OpenComp, OpenTask, TaskChoice } from "./submit-track";
+import {
+  SUBMIT_FIELD,
+  type FlightSummaryWire,
+  type OpenComp,
+  type OpenTask,
+  type SubmitError,
+  type TaskChoice,
+} from "./submit-track";
 
 /** What `preflightIgc()` (submit-preflight.ts) read out of one file. */
 export interface FilePreflight {
@@ -209,23 +216,33 @@ export function decideTask(
 // The files
 // ---------------------------------------------------------------------------
 
-/** One chosen file, and what the form has worked out for it. */
+/**
+ * One chosen file, and what a person has said about it. Everything else the
+ * form shows for it — its task, the reason, its pilot — is worked out from
+ * these on every render ({@link routeFiles}), so nothing is stored twice and
+ * nothing can be left over from a file that has since been changed.
+ */
 export interface FileRow {
   id: string;
   file: File;
   /** Null while the browser is still reading it. */
   preflight: FilePreflight | null;
-  /** The task it is set against; "" when the pilot has to choose. */
+  /** The task the pilot picked for this file by hand. Null while its date decides. */
+  handTask: TaskChoice | null;
+  /**
+   * Only when one person is submitting for several pilots: the roster entry
+   * they picked for this file by hand. Null while its logger decides.
+   */
+  handPilot: string | null;
+}
+
+/** A file with the task the form has set it against, and why. */
+export interface RoutedRow {
+  row: FileRow;
+  /** "" when the pilot has to choose. */
   taskId: string;
   taskSource: TaskSource;
   note: TaskNote | null;
-  /**
-   * Only when one person is submitting for several pilots: the roster entry
-   * this file is for, "" until it is known.
-   */
-  pilot: string;
-  /** What named that pilot: the file's logger, or the person. */
-  pilotSource: "logger" | "hand" | "none";
 }
 
 /**
@@ -244,18 +261,82 @@ export function addFiles(rows: readonly FileRow[], picked: readonly File[], next
     const key = fileKey(file);
     if (have.has(key)) continue;
     have.add(key);
-    added.push({
-      id: nextId(),
-      file,
-      preflight: null,
-      taskId: "",
-      taskSource: "default",
-      note: null,
-      pilot: "",
-      pilotSource: "none",
-    });
+    added.push({ id: nextId(), file, preflight: null, handTask: null, handPilot: null });
   }
   return [...rows, ...added];
+}
+
+/**
+ * The competition the files are for, and each file's task in it.
+ *
+ * `base` is what the form holds before any file speaks: the task a link
+ * named, the one the pilot picked, or the form's own guess. `compNamed` says
+ * a person named the COMPETITION (its link, or a pick by hand), which no file
+ * may then move.
+ *
+ * ONE file is the pilot who has just landed. `base` is that file's task, to
+ * be kept or questioned by {@link decideTask}; and when nobody named the
+ * competition, the file may choose it.
+ *
+ * SEVERAL files are several days, and they all go to one competition: the one
+ * named, else the first that a file's date names, else the form's guess.
+ * Each file's task then comes from its own date. `base` names one task, and
+ * several files cannot all be for it, so it is not applied: a file no task
+ * was flown on the day of is left for the pilot to place.
+ *
+ * Pure, and the same for the same inputs, so the form calls it on every
+ * render and stores none of it.
+ */
+export function routeFiles(
+  comps: readonly OpenComp[],
+  rows: readonly FileRow[],
+  base: TaskSelection,
+  opts: {
+    compNamed?: boolean;
+    preferCompId?: string | null;
+    /** The class of the pilot a file is for, when that is known. */
+    pilotClassOf?: (row: FileRow) => string | null;
+  } = {}
+): { compId: string; rows: RoutedRow[] } {
+  const single = rows.length === 1;
+  let compId = base.compId;
+  if (!opts.compNamed) {
+    for (const row of rows) {
+      const match = matchTasksToFlight(comps, row.preflight?.summary ?? null, {
+        preferCompId: opts.preferCompId,
+      });
+      const named = new Set(
+        (match.kind === "one" ? [match.choice] : match.kind === "several" ? match.choices : []).map(
+          (c) => c.compId
+        )
+      );
+      // The first file whose day names exactly one competition decides.
+      if (named.size === 1) {
+        compId = [...named][0];
+        break;
+      }
+    }
+  }
+
+  const routed = rows.map((row): RoutedRow => {
+    const hand: TaskSelection | null =
+      row.handTask && row.handTask.compId === compId ? { ...row.handTask, source: "hand" } : null;
+    const current: TaskSelection =
+      hand ?? (single && base.compId === compId ? base : { compId, taskId: "", source: "default" });
+    if (!row.preflight) {
+      return { row, taskId: current.taskId, taskSource: current.source, note: null };
+    }
+    const match = matchTasksToFlight(comps, row.preflight.summary, {
+      // One file, and nobody named the competition: two competitions flying
+      // the same day are both offered. Otherwise only the files' competition.
+      onlyCompId: single && !opts.compNamed ? null : compId,
+      preferCompId: opts.preferCompId,
+      pilotClass: opts.pilotClassOf?.(row) ?? null,
+    });
+    const { selection, note } = decideTask(current, match);
+    return { row, taskId: selection.taskId, taskSource: selection.source, note };
+  });
+  return { compId, rows: routed };
 }
 
 /**
@@ -265,7 +346,7 @@ export function addFiles(rows: readonly FileRow[], picked: readonly File[], next
  * pilot has to settle before either is sent.
  */
 export function collidingRows(
-  rows: readonly Pick<FileRow, "id" | "taskId" | "pilot">[]
+  rows: readonly { id: string; taskId: string; pilot: string }[]
 ): Set<string> {
   const seen = new Map<string, string[]>();
   for (const row of rows) {
@@ -274,6 +355,37 @@ export function collidingRows(
     seen.set(key, [...(seen.get(key) ?? []), row.id]);
   }
   return new Set([...seen.values()].filter((ids) => ids.length > 1).flat());
+}
+
+/**
+ * Whether a refusal ends a batch of several files, or is only about its own.
+ *
+ * A refusal about WHO is submitting — an identifier nobody answers to, a
+ * sign-in the competition wants, a spent budget, a closed competition — would
+ * be given to every file after it, so the batch stops and the form shows it
+ * once, where one file's refusal goes. A refusal about the file or its task
+ * is that file's alone: it is shown on its row and the rest are still sent.
+ */
+export function stopsTheBatch(failure: Pick<SubmitError, "code" | "field">): boolean {
+  if (failure.field === SUBMIT_FIELD.identifier || failure.field === SUBMIT_FIELD.registration) {
+    return true;
+  }
+  switch (failure.code) {
+    case "bad_identifier":
+    case "no_pilot_match":
+    case "ambiguous_pilot_match":
+    case "logger_mismatch":
+    case "identity_ambiguous":
+    case "claim_rejected":
+    case "anonymous_not_permitted":
+    case "registration_closed":
+    case "comp_closed":
+    case "comp_not_found":
+    case "rate_limited":
+      return true;
+    default:
+      return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -296,11 +408,9 @@ export interface LoggerPilot {
 /** At most this many loggers per request (the route's own cap). */
 export const MAX_LOGGERS_PER_LOOKUP = 25;
 
-/** The distinct logger IDs of the files read so far, in lookup-sized groups. */
-export function loggerLookups(rows: readonly Pick<FileRow, "preflight">[]): string[][] {
-  const ids = [
-    ...new Set(rows.map((r) => r.preflight?.loggerId).filter((id): id is string => !!id)),
-  ];
+/** The given logger IDs, each once, in lookup-sized groups. */
+export function loggerLookups(loggerIds: readonly (string | null | undefined)[]): string[][] {
+  const ids = [...new Set(loggerIds.filter((id): id is string => !!id))];
   const groups: string[][] = [];
   for (let i = 0; i < ids.length; i += MAX_LOGGERS_PER_LOOKUP) {
     groups.push(ids.slice(i, i + MAX_LOGGERS_PER_LOOKUP));

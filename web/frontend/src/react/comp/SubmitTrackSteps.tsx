@@ -1,19 +1,19 @@
 /**
  * The pieces the submit-track flow is assembled from: one step of the form,
- * the registration and task pickers, the file field, the help a refusal
- * carries, and the receipt for an accepted track.
+ * the registration and task pickers, the help a refusal carries, and the
+ * receipt for an accepted track. What comes from the chosen files (the file
+ * field, a task's reason, the logger's pilot) is in SubmitTrackFiles.tsx.
  *
  * Split out of SubmitTrackForm, which carried all of them below the component
  * that uses them and ran to 1,180 lines. The flow's decisions still live in
  * submit-track.ts, DOM-free and directly tested; this is only the rendering.
  */
-import { useId, useState } from "react";
-import { FileTrigger } from "react-aria-components";
+import { useState } from "react";
 import { Button, LinkButton } from "@/react/rac/button";
 import { Card } from "@/react/rac/card";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
 import { Input, Label } from "@/react/rac/field";
-import { useFormState, useOptionalFormState } from "@/react/rac/form";
+import { useOptionalFormState } from "@/react/rac/form";
 import { Loading } from "@/react/rac/progress";
 import { Radio, RadioGroup } from "@/react/rac/radio-group";
 import { ChoiceList, SearchableChoiceList } from "@/react/rac/choice-list";
@@ -36,6 +36,7 @@ import {
   type RegistrationState,
   type SubmitError,
 } from "./submit-track";
+import { SUBMIT_STRINGS as S } from "./submit-strings";
 import type { SubmitTrackResult } from "./SubmitTrackForm";
 
 
@@ -48,6 +49,10 @@ import type { SubmitTrackResult } from "./SubmitTrackForm";
  *
  * `fields` are the kit-form fields that answer it: while one of them carries
  * an error, the step's border says so too.
+ *
+ * `note` is said under a collapsed step's answer: why the form chose it, or
+ * why it may be wrong. An open step says its own (the note sits over the
+ * list there), so it is not drawn twice.
  */
 export function StepBox({
   n,
@@ -55,6 +60,7 @@ export function StepBox({
   children,
   answered,
   onChange,
+  note,
   fields = [],
 }: {
   n: number;
@@ -62,6 +68,7 @@ export function StepBox({
   children: React.ReactNode;
   answered?: string | null;
   onChange?: () => void;
+  note?: React.ReactNode;
   fields?: readonly string[];
 }) {
   const fieldErrors = useOptionalFormState()?.fieldErrors;
@@ -86,7 +93,10 @@ export function StepBox({
         ) : null}
       </div>
       {answered ? (
-        <p className="text-sm">{answered}</p>
+        <div className="flex flex-col gap-2">
+          <p className="text-sm">{answered}</p>
+          {note}
+        </div>
       ) : (
         <div>{children}</div>
       )}
@@ -193,7 +203,14 @@ export function RegistrationPicker({
           ...candidates.map((cand) => ({
             value: cand.comp_pilot_id,
             label: cand.registered_pilot_name,
-            description: [cand.pilot_class, cand.notify_email_masked]
+            // The entry the file's logger last flew for is first, and says
+            // so. It is not chosen for them: a logger may propose, never
+            // dispose (docs/track-submission.md, "Which logger is this?").
+            description: [
+              cand.pilot_class,
+              cand.notify_email_masked,
+              cand.logger_match ? S.loggerMatchedEntry : null,
+            ]
               .filter(Boolean)
               .join(" · "),
           })),
@@ -366,58 +383,6 @@ export function TaskPicker({
 }
 
 /**
- * The IGC file: a button that opens the file picker, and the file chosen.
- *
- * A kit-form field by hand, because a file picker is not one of React Aria's
- * fields: the button carries the field's `name`, so a refusal naming the file
- * lands here, and it is marked invalid, so the kit focuses it; the message
- * sits under it, wired by `aria-describedby`. Choosing a file clears it.
- */
-export function IgcFileField({
-  file,
-  onPick,
-}: {
-  file: File | null;
-  onPick: (files: FileList | null) => void;
-}) {
-  const { fieldErrors, clearFieldError } = useFormState();
-  const error = fieldErrors[SUBMIT_FIELD.file];
-  const errorId = useId();
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <FileTrigger
-          acceptedFileTypes={[".igc"]}
-          onSelect={(files) => {
-            clearFieldError(SUBMIT_FIELD.file);
-            onPick(files);
-          }}
-        >
-          <Button
-            variant="outline"
-            size="sm"
-            name={SUBMIT_FIELD.file}
-            data-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            className={error ? "border-destructive" : undefined}
-          >
-            {file ? "Change file…" : "Choose IGC file…"}
-          </Button>
-        </FileTrigger>
-        {file ? (
-          <span className="truncate text-sm text-muted-foreground">{file.name}</span>
-        ) : null}
-      </div>
-      {error ? (
-        <p id={errorId} className="text-xs font-medium text-danger">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-/**
  * What a pilot can do about a refusal no field of the form can fix: sign in,
  * wait, or write to the organiser. Shown under the refusal's message beside
  * Submit (the kit form's `help`).
@@ -473,14 +438,50 @@ export function RefusalHelp({ failure }: { failure: SubmitError }) {
  * tracks, so this is the moment — and the only cheap one — at which a pilot
  * can notice they sent yesterday's file. Hence the times and the distance
  * rather than a bare tick.
+ *
+ * Several files were several submissions, and each gets its own receipt in
+ * the order it was sent: a pilot checking four days wants each day's facts
+ * beside that day's score card, not a count.
  */
-export function TrackAccepted({
-  result,
+export function TracksAccepted({
+  results,
   onAnother,
 }: {
-  result: SubmitTrackResult;
+  results: readonly SubmitTrackResult[];
   onAnother: () => void;
 }) {
+  return (
+    <div className="flex flex-col gap-4">
+      {results.length > 1 ? (
+        <h2 className="text-base font-semibold">{S.severalSubmitted(results.length)}</h2>
+      ) : null}
+      {results.map((result, i) =>
+        results.length > 1 ? (
+          <Card key={`${result.taskId}/${result.compPilotId}/${i}`}>
+            <TrackReceipt result={result} />
+          </Card>
+        ) : (
+          <TrackReceipt key="only" result={result} />
+        )
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {/* No "Go to the task" here. The report card is the answer to "what
+            did my track do", and the task page is one click on from it — a
+            second, equal-looking button next to it only asks the pilot to
+            choose between two things they cannot tell apart. */}
+        <Button variant="outline" onPress={onAnother}>
+          Submit another track
+        </Button>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Scores are provisional — they move as other pilots submit.
+      </p>
+    </div>
+  );
+}
+
+/** One accepted track: what it was filed as, the flight, and its score card. */
+function TrackReceipt({ result }: { result: SubmitTrackResult }) {
   const s = result.flightSummary;
   const findings = result.trackQuality.findings;
   const zone = result.timezone;
@@ -490,14 +491,21 @@ export function TrackAccepted({
     <div className="flex flex-col gap-4">
       <Alert>
         <AlertTitle>
-          {result.replaced ? "Track replaced" : "Track submitted"}
+          {result.duplicate
+            ? S.alreadySubmitted
+            : result.replaced
+              ? "Track replaced"
+              : "Track submitted"}
           {result.pilotName ? ` for ${result.pilotName}` : ""}
         </AlertTitle>
         <AlertDescription>
           <p>
             {result.taskName ? `${result.taskName}, ` : ""}
-            {result.compName ?? "your competition"}. Check this is the right
-            flight.
+            {result.compName ?? "your competition"}.{" "}
+            {/* A file already on file changed nothing, and says so in place of
+                asking the pilot to check a flight they checked the first
+                time. */}
+            {result.duplicate ? S.alreadySubmittedBody : "Check this is the right flight."}
           </p>
         </AlertDescription>
       </Alert>
@@ -543,6 +551,15 @@ export function TrackAccepted({
         </Alert>
       ) : null}
 
+      {/* The logger that wrote this file last flew for somebody else here. It
+          is on the public log too. Said to the submitter because they are the
+          one person who can tell a lent instrument from a mis-filed track. */}
+      {result.loggerLastFlewFor ? (
+        <p className="rounded-md border border-warning/50 bg-warning/10 p-3 text-sm">
+          {S.loggerLastFlewFor(result.loggerLastFlewFor)}
+        </p>
+      ) : null}
+
       {result.notified?.emailed ? (
         <p className="text-sm text-muted-foreground">
           We emailed {result.notified.masked_to} to tell them
@@ -551,9 +568,10 @@ export function TrackAccepted({
             : " a track was submitted for them."}
         </p>
       ) : null}
-      {/* "no address" only. The other reason — the address IS the submitter's
-          own — needs no line: telling somebody we did not email them about a
-          thing they just did would be noise. */}
+      {/* "no address" only. The other reasons — the address IS the submitter's
+          own, or the file was already on file and nothing changed — need no
+          line: telling somebody we did not email them about a thing they just
+          did would be noise. */}
       {result.notified &&
       !result.notified.emailed &&
       result.notified.reason === "no_registered_email" ? (
@@ -563,7 +581,7 @@ export function TrackAccepted({
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div>
         <LinkButton
           href={pilotPath(
             result.compId,
@@ -576,17 +594,7 @@ export function TrackAccepted({
         >
           View provisional score card
         </LinkButton>
-        {/* No "Go to the task" here. The report card is the answer to "what
-            did my track do", and the task page is one click on from it — a
-            second, equal-looking button next to it only asks the pilot to
-            choose between two things they cannot tell apart. */}
-        <Button variant="outline" onPress={onAnother}>
-          Submit another track
-        </Button>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Scores are provisional — they move as other pilots submit.
-      </p>
     </div>
   );
 }

@@ -8,7 +8,8 @@ import {
   flightDayIn,
   loggerLookups,
   matchTasksToFlight,
-  type FilePreflight,
+  routeFiles,
+  stopsTheBatch,
   type FileRow,
   type TaskSelection,
 } from "./submit-files";
@@ -286,7 +287,7 @@ describe("the chosen files", () => {
     expect(first.map((r) => r.id)).toEqual(["row-1", "row-2"]);
     const again = addFiles(first, [file("day2.igc"), file("day3.igc")], nextId);
     expect(again.map((r) => r.file.name)).toEqual(["day1.igc", "day2.igc", "day3.igc"]);
-    // The rows already there are the same rows: nothing worked out is lost.
+    // The rows already there are the same rows: nothing said of them is lost.
     expect(again[0]).toBe(first[0]);
   });
 
@@ -315,22 +316,185 @@ describe("the chosen files", () => {
   });
 });
 
-describe("loggerLookups", () => {
-  const read = (loggerId: string | null): Pick<FileRow, "preflight"> => ({
-    preflight: { isIgc: true, loggerId, pilotName: null, summary: null } satisfies FilePreflight,
+describe("routeFiles", () => {
+  const week = comp("big", [
+    { id: "d3", date: "2026-12-03" },
+    { id: "d4", date: "2026-12-04" },
+    { id: "d5", date: "2026-12-05" },
+  ]);
+  const elsewhere = comp("other", [{ id: "o4", date: "2026-12-04" }]);
+  const guess: TaskSelection = { compId: "big", taskId: "d5", source: "default" };
+
+  /** A row whose file was flown at this instant; null for one still being read. */
+  const row = (id: string, takeoffAt: string | null, extra: Partial<FileRow> = {}): FileRow => ({
+    id,
+    file: file(`${id}.igc`),
+    preflight:
+      takeoffAt === null
+        ? null
+        : { isIgc: true, loggerId: null, pilotName: null, summary: flight(takeoffAt) },
+    handTask: null,
+    handPilot: null,
+    ...extra,
+  });
+  const ON_THE_3RD = "2026-12-03T01:00:00.000Z";
+  const ON_THE_4TH = "2026-12-04T01:00:00.000Z";
+  const ON_THE_5TH = "2026-12-05T01:00:00.000Z";
+  const tasks = (routed: { rows: { taskId: string }[] }) => routed.rows.map((r) => r.taskId);
+
+  test("no file: the form's own selection, untouched", () => {
+    expect(routeFiles([week], [], guess)).toEqual({ compId: "big", rows: [] });
   });
 
+  test("one file takes the guessed task's place, and says why", () => {
+    const routed = routeFiles([week], [row("a", ON_THE_4TH)], guess);
+    expect(routed.compId).toBe("big");
+    expect(routed.rows[0]).toMatchObject({
+      taskId: "d4",
+      taskSource: "file",
+      note: { kind: "from-file", day: "2026-12-04" },
+    });
+  });
+
+  test("a file still being read keeps what the form had", () => {
+    expect(routeFiles([week], [row("a", null)], guess).rows[0]).toMatchObject({
+      taskId: "d5",
+      taskSource: "default",
+      note: null,
+    });
+  });
+
+  test("one file may move the form to the competition it was flown in", () => {
+    const fromOther: TaskSelection = { compId: "other", taskId: "o4", source: "default" };
+    const routed = routeFiles([elsewhere, week], [row("a", ON_THE_5TH)], fromOther);
+    expect(routed.compId).toBe("big");
+    expect(tasks(routed)).toEqual(["d5"]);
+  });
+
+  test("a competition somebody named is never left, whatever the file's date", () => {
+    const linked: TaskSelection = { compId: "other", taskId: "o4", source: "link" };
+    const routed = routeFiles([elsewhere, week], [row("a", ON_THE_5TH)], linked, {
+      compNamed: true,
+    });
+    expect(routed.compId).toBe("other");
+    // The linked task stands; the file is only said to disagree.
+    expect(routed.rows[0]).toMatchObject({
+      taskId: "o4",
+      taskSource: "link",
+      note: { kind: "disagrees", day: "2026-12-05", suggestion: null },
+    });
+  });
+
+  test("a task picked by hand for the file stands over the file's date", () => {
+    const picked = row("a", ON_THE_4TH, { handTask: { compId: "big", taskId: "d5" } });
+    expect(routeFiles([week], [picked], guess).rows[0]).toMatchObject({
+      taskId: "d5",
+      taskSource: "hand",
+      note: { kind: "disagrees", suggestion: { compId: "big", taskId: "d4" } },
+    });
+  });
+
+  test("two competitions flying that day: one file asks which", () => {
+    const routed = routeFiles([elsewhere, week], [row("a", ON_THE_4TH)], guess);
+    expect(routed.compId).toBe("big");
+    expect(routed.rows[0]).toMatchObject({ taskId: "", note: { kind: "pick-one" } });
+  });
+
+  test("several files are each set against the task of their own day", () => {
+    const routed = routeFiles(
+      [week],
+      [row("a", ON_THE_3RD), row("b", ON_THE_4TH), row("c", ON_THE_5TH)],
+      guess
+    );
+    expect(tasks(routed)).toEqual(["d3", "d4", "d5"]);
+    expect(routed.rows.every((r) => r.taskSource === "file")).toBe(true);
+  });
+
+  test("several files: a linked task is not handed to every one of them", () => {
+    const linked: TaskSelection = { compId: "big", taskId: "d5", source: "link" };
+    const routed = routeFiles([week], [row("a", ON_THE_4TH), row("b", ON_THE_5TH)], linked, {
+      compNamed: true,
+    });
+    // Had the link stood for both, they would collide and neither could go.
+    expect(tasks(routed)).toEqual(["d4", "d5"]);
+  });
+
+  test("several files: one from a day nothing was flown is left for the pilot", () => {
+    const routed = routeFiles([week], [row("a", ON_THE_5TH), row("b", "2026-11-20T01:00:00.000Z")], guess);
+    expect(routed.rows[1]).toMatchObject({
+      taskId: "",
+      note: { kind: "no-task-that-day", day: "2026-11-20" },
+    });
+  });
+
+  test("several files all go to the competition the first datable one names", () => {
+    const fromOther: TaskSelection = { compId: "other", taskId: "o4", source: "default" };
+    const routed = routeFiles(
+      [elsewhere, week],
+      // The first is flown on a day both competitions flew, so it cannot say.
+      [row("a", ON_THE_4TH), row("b", ON_THE_5TH)],
+      fromOther
+    );
+    expect(routed.compId).toBe("big");
+    expect(tasks(routed)).toEqual(["d4", "d5"]);
+  });
+
+  test("a hand pick made for another competition is dropped, not carried over", () => {
+    const stale = row("a", ON_THE_4TH, { handTask: { compId: "other", taskId: "o4" } });
+    const routed = routeFiles([elsewhere, week], [stale, row("b", ON_THE_5TH)], guess, {
+      compNamed: true,
+    });
+    expect(tasks(routed)).toEqual(["d4", "d5"]);
+  });
+
+  test("the pilot's class picks between two classes' tasks, per file", () => {
+    const twoClasses = comp("c", [
+      { id: "open5", date: "2026-12-05", classes: ["open"] },
+      { id: "sport5", date: "2026-12-05", classes: ["sport"] },
+    ]);
+    const base: TaskSelection = { compId: "c", taskId: "open5", source: "default" };
+    const rows = [row("a", ON_THE_5TH)];
+    expect(tasks(routeFiles([twoClasses], rows, base))).toEqual([""]);
+    expect(tasks(routeFiles([twoClasses], rows, base, { pilotClassOf: () => "sport" }))).toEqual([
+      "sport5",
+    ]);
+  });
+
+  test("routing what was routed changes nothing", () => {
+    const rows = [row("a", ON_THE_3RD), row("b", ON_THE_4TH)];
+    const once = routeFiles([week], rows, guess);
+    expect(routeFiles([week], rows, guess)).toEqual(once);
+  });
+});
+
+describe("stopsTheBatch", () => {
+  test("a refusal about who is submitting ends the batch", () => {
+    expect(stopsTheBatch({ code: "no_pilot_match" })).toBe(true);
+    expect(stopsTheBatch({ code: "rate_limited" })).toBe(true);
+    expect(stopsTheBatch({ code: "anonymous_not_permitted" })).toBe(true);
+    // Whatever the code, the server said which field: the identifier's.
+    expect(stopsTheBatch({ field: "identifier" })).toBe(true);
+  });
+
+  test("a refusal about one file or its task is that file's alone", () => {
+    expect(stopsTheBatch({ code: "invalid_file" })).toBe(false);
+    expect(stopsTheBatch({ code: "submissions_closed", field: "task" })).toBe(false);
+    expect(stopsTheBatch({ code: "task_pilot_limit" })).toBe(false);
+    expect(stopsTheBatch({})).toBe(false);
+  });
+});
+
+describe("loggerLookups", () => {
   test("asks about each logger once, and about nothing for files with none", () => {
-    expect(
-      loggerLookups([read("XCT:a1"), read(null), read("XCT:a1"), read("XFM:123"), { preflight: null }])
-    ).toEqual([["XCT:a1", "XFM:123"]]);
-    expect(loggerLookups([read(null)])).toEqual([]);
+    expect(loggerLookups(["XCT:a1", null, "XCT:a1", "XFM:123", undefined])).toEqual([
+      ["XCT:a1", "XFM:123"],
+    ]);
+    expect(loggerLookups([null])).toEqual([]);
   });
 
   test("splits a big drop into requests the route accepts", () => {
-    const rows = Array.from({ length: MAX_LOGGERS_PER_LOOKUP + 3 }, (_, i) => read(`XFM:${1000 + i}`));
-    const groups = loggerLookups(rows);
-    expect(groups.map((g) => g.length)).toEqual([MAX_LOGGERS_PER_LOOKUP, 3]);
+    const many = Array.from({ length: MAX_LOGGERS_PER_LOOKUP + 3 }, (_, i) => `XFM:${1000 + i}`);
+    expect(loggerLookups(many).map((g) => g.length)).toEqual([MAX_LOGGERS_PER_LOOKUP, 3]);
   });
 });
 

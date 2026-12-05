@@ -399,9 +399,11 @@ test.describe("submitting a track without an account", () => {
 
   test("a pilot can submit through the page itself, and is shown the flight", async ({
     page,
-  }) => {
+  }, testInfo) => {
     // The one test that exercises what a pilot actually does: pick the task,
-    // say who they are, choose a file, press the button. Everything else in
+    // say who they are, choose a file, press the button. (The form asks for
+    // the file first now; any order works, and submit-file-first.spec.ts
+    // takes the steps in the form's own.) Everything else in
     // this file tests a layer underneath, and a layer underneath can be
     // perfectly correct while the form is wired to nothing.
     await page.goto(`${BASE_URL}/submit`);
@@ -414,10 +416,15 @@ test.describe("submitting a track without an account", () => {
 
     // FileTrigger keeps a real (hidden) input, which is the only handle a
     // synthetic click cannot fake but setInputFiles can drive.
+    //
+    // A file of its own, one more header line than the API test above sent
+    // and another on a retry: the same bytes twice are answered "already
+    // submitted" (docs/track-submission.md, "Sending the same file twice"),
+    // and this test is about a submission that is stored.
     await page.locator('input[type="file"]').setInputFiles({
       name: "forged.igc",
       mimeType: "application/octet-stream",
-      buffer: Buffer.from(PLAIN_IGC),
+      buffer: Buffer.from(`${PLAIN_IGC}HFGIDGLIDERID:PAGE-${testInfo.retry}\r\n`),
     });
     await expect(page.getByText("forged.igc")).toBeVisible();
 

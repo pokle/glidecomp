@@ -23,13 +23,14 @@ export const SUBMIT_STRINGS = {
   /** Under the button, before anything is chosen. */
   severalFilesHint: "Choose more than one file to submit several days at once.",
   addAnotherFile: "Add another file…",
-  /** A row's button, named for its file. */
+  /** A row's button, and the name a screen reader is given for it. */
+  remove: "Remove",
   removeFile: (name: string) => `Remove ${name}`,
   readingFile: "Reading the file…",
   /** A file with no flight the browser could read. It may still be sent. */
   noFlightInFile:
     "We could not read a flight in this file. You can still submit it, and the organiser will see it as it is.",
-  notATracklog: "This is not an IGC tracklog. Remove it, then choose the file your logger saved.",
+  notATracklog: "This is not an IGC tracklog. Choose the file your logger saved.",
   /** The line that opens a row's facts. */
   flownOn: (isoDay: string) => `Flown ${day(isoDay)}`,
 
@@ -46,6 +47,8 @@ export const SUBMIT_STRINGS = {
     `Your file was flown on ${day(isoDay)}. No task that is open for tracks was flown that day. Check you chose the right file.`,
   /** Several files: the heading of one file's task. */
   taskForFile: (name: string) => `Task for ${name}`,
+  /** The name a screen reader is given for one file's Change button. */
+  changeTaskForFile: (name: string) => `Change the task for ${name}`,
   chooseTaskForFile: "Choose the task this file is for.",
   changeCompetition: "Change competition",
   competitionLabel: "Competition",
@@ -53,8 +56,10 @@ export const SUBMIT_STRINGS = {
   // ── Step 3: who ───────────────────────────────────────────────────────────
   /** Signed out: the logger's pilot, shown for the submitter to confirm. */
   submittingFor: "Submitting for",
-  loggerReason: (name: string) =>
-    `The logger that recorded this file last flew for ${name}. Submitting confirms that this is ${name}'s track.`,
+  loggerReason: (name: string, fileCount = 1) =>
+    fileCount === 1
+      ? `The logger that recorded this file last flew for ${name}. Submitting confirms that this is ${name}'s track.`
+      : `The logger that recorded these files last flew for ${name}. Submitting confirms that these are ${name}'s tracks.`,
   notThisPilot: (name: string) => `Not ${name}?`,
   /** Signed in, choosing a registration: the entry the logger points at. */
   loggerMatchedEntry: "the logger that recorded your file last flew for this entry",
@@ -63,6 +68,8 @@ export const SUBMIT_STRINGS = {
     `Chosen from the file's logger, which last flew for ${name}. Change it if that is wrong.`,
   pilotForFile: (name: string) => `Pilot for ${name}`,
   choosePilotForFile: "Choose the pilot this file is for.",
+  /** On a file's pilot row, before one is chosen. */
+  choosePilot: "Choose a pilot",
 
   // ── The form's own refusals ───────────────────────────────────────────────
   chooseEveryTask: "Choose the task for each file.",
