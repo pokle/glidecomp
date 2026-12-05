@@ -938,9 +938,20 @@ is still there to try again. (Owner's decision, 5 December 2026.)
   and the pilot are answered from the file, so before it they were questions
   the pilot read, and sometimes answered, only to see them change.
 - Each file is then **a card of its own**, titled with the file's name: its
-  flight, its task and, for somebody who may submit for other pilots, its
-  pilot. What is asked once for all the files (the competition, who a
-  signed-out pilot is) is asked once, outside the cards.
+  flight, its task and its pilot. **Everything about a file is on its card,
+  and nowhere else on the page.** Who the pilot is was a card of its own
+  under the files, so a reader checking one file looked in two places. Only
+  the competition, which every file goes to, is said outside the cards.
+- **The card draws what the file says apart from what the reader is to
+  check.** What the file says (the day flown, the times, the track length)
+  is small, under the file's name. What the form chose from it, the task and
+  the pilot, is under one rule, and the two are the same control: a label
+  over a row that holds the choice and opens. A card whose parts all had the
+  same weight did not say which of them was the reader's to check.
+- **What is asked once for several files is asked on the first card it is
+  about**, and every other such card points at that one: who a signed-out
+  pilot is, which roster entry a signed-in one is. The same question on
+  three cards is three answers to keep in step.
 - **The page is the same for one file and for thirty.** An organiser with a
   day's files and a pilot with one do not learn two forms.
 - The cards carry no step numbers. A count of steps does not describe a page
@@ -959,6 +970,11 @@ is still there to try again. (Owner's decision, 5 December 2026.)
   were reading, and the whole 44px row is the target.
 - A control that chooses what to **look at** stays a popover select. A
   filter drawn as a card of rows pushes what it filters off the screen.
+- A list too long to leave open is **a row that holds the value and opens in
+  flow** (`SearchableChoiceList`; the row alone is `ChoiceRow`). The row's
+  name is its label and its value, so a screen reader hears what is chosen
+  and not only what the choice is called. A long value wraps and is never
+  cut off: the end of a name is lost at 320px and at 200% zoom.
 
 ### 5.7 Lists
 
@@ -1065,6 +1081,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | The commit button and its words ([5.6](#56-forms)) | `components/SettingsForm.tsx` | `e2e/comp-settings-pages.spec.ts` for "live only when changed". `src/react/interaction-guide.test.ts` for the words |
 | A refused save ([5.6](#56-forms)) | `rac/form.tsx` | `rac/form.test.ts`, `e2e/forms.spec.ts` |
 | Submit track: the file first, then a card for each file ([5.6](#56-forms)) | `comp/SubmitTrackForm.tsx` for the page, `FileCard` in `comp/SubmitTrackFiles.tsx` for a file | `e2e/submit-file-first.spec.ts`, `e2e/track-submission.spec.ts` |
+| A choice too long to leave open: a row that holds the value and opens in flow ([5.6](#56-forms)) | `ChoiceRow` and `SearchableChoiceList` in `rac/choice-list.tsx` | `e2e/track-submission.spec.ts` for the row's name and for focus when it opens. `e2e/comp-detail.spec.ts` for the timezone |
 | A track kept to send later ([5.6](#56-forms)) | `src/outbox.ts` for what is kept and when, `comp/SubmitOutbox.tsx` for the list, `lib/outbox-sender.ts` for the sending | `src/outbox.test.ts`, `e2e/submit-outbox.spec.ts` on a phone and a desktop |
 | One kit ([3.12](#312-name-role-value-and-status)) | `src/react/rac/` | `src/react/one-kit.test.ts` |
 | A row's body ([5.7](#57-lists)) | `RowContent` in `rac/grid-list.tsx` | `src/react/interaction-guide.test.ts` |

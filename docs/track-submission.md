@@ -37,12 +37,13 @@ from it where it can be ([The file answers first](#the-file-answers-first)):
    is not live yet.
 2. **Each file is then a card of its own**, titled with the file's name. The
    card holds the flight the browser read in the file, the **task** it goes
-   to (from `GET /api/comp/open-now`: the file's date chooses it), and, for
-   somebody who may submit for other pilots, its **pilot**.
-3. **What is asked once for all the files**: the competition, in the first
-   card, and who the track is for — an identifier the organiser already
-   registered, or the pilot the file's logger has flown for
-   ([Which logger is this?](#which-logger-is-this)).
+   to (from `GET /api/comp/open-now`: the file's date chooses it) and its
+   **pilot**: an identifier the organiser already registered, or the pilot
+   the file's logger has flown for
+   ([Which logger is this?](#which-logger-is-this)). Nothing about a file is
+   anywhere else on the page.
+3. **The competition** is the one thing said outside the files' cards, in the
+   first card: every file goes to it.
 
 The page is the same for one file and for thirty
 ([One layout](#one-layout-for-one-file-and-for-thirty)).
@@ -59,8 +60,8 @@ renders it. Every other way in is a **link** to that page, built by
 
 - The **task page** (`pages/TaskDetail.tsx`, and the Scores section inside it,
   `comp/TaskScoresPublic.tsx`) links to `/submit?comp=<id>&task=<id>`. The task
-  is already known, so the file's card shows it as one line, with a
-  **Change** button.
+  is already known, so the file's card shows it as one row, which opens the
+  list of tasks.
 - The **comp page** (`pages/CompDetail.tsx`) links to `/submit?comp=<id>`.
   From a comp page the task is still an open question, and the file's date
   answers it.
@@ -140,7 +141,7 @@ rule:
 
 | The task on the form came from | The file was flown on another day |
 |---|---|
-| the form's own guess (today's task, or where the pilot submitted last) | The file's task takes its place. The card shows the task as one line with its date, under the day the file was flown, and **Change**. No sentence says that the form chose it: the two dates, one over the other, are the reason. |
+| the form's own guess (today's task, or where the pilot submitted last) | The file's task takes its place. The card shows the task as one row with its date, under the day the file was flown. No sentence says that the form chose it: the two dates, one over the other, are the reason. |
 | a link (`?task=`), or the pilot's own pick | The task stays. A caution names the file's day and offers **Switch to …**. The link may be yesterday's poster, or the file may be yesterday's flight, and only the pilot knows which. |
 
 Other cases:
@@ -176,7 +177,7 @@ still be sent: the form keeps its guess, and the server reads the file again.
 
 The page does not change shape with the number of files (owner's decision,
 5 December 2026). A pilot with one file and an organiser with a day's files
-see the same three things, in the same order.
+see the same two things, in the same order.
 
 - **The first card, "Your IGC file(s)".** Until a file is chosen it holds one
   button, **Choose IGC file…**, and the page holds nothing else. The picker
@@ -186,23 +187,57 @@ see the same three things, in the same order.
   name is a list to choose from.
 - **A card for each file** (`FileCard` in `SubmitTrackFiles.tsx`), titled
   with the file's name, with **Remove** beside it. It holds the flight, the
-  file's **task** and, for somebody who may submit for other pilots, its
-  **pilot**. An organiser answers each file where its flight and the pilot
-  named in it are on screen.
-- **What is asked once**: who the track is for. Signed out, the identifier or
-  the pilot the files' logger names. Signed in, the pilot's own registration.
-  When every file has its pilot on its card and none is the submitter's own,
-  nothing is left to ask, and only the notice about the public log and the
-  email stands there.
+  file's **task** and its **pilot**. An organiser answers each file where
+  its flight and the pilot named in it are on screen.
+
+Under the cards is one line: that a submission is logged publicly and
+emailed to the registered pilot.
 
 There is no button to change a file: the pilot removes it and adds another.
 Removing the last file takes the page back to the one button.
 
-The task on a card is **one line** when it is an answer to check: a link
-named it, the pilot picked it, or the file's date chose it. It is **an open
-list** when it is a question: the form's own guess, a day two tasks were
-flown, a file the form could not place. A closed row would hide that a
-question is being asked.
+#### The file's card
+
+**Everything about a file is on its card, and nowhere else on the page**
+(owner's decision, 5 December 2026). Who the pilot is was a card of its own
+under the files, "Who is the track for?". A reader checking one file looked
+in two places, and for a signed-in pilot the second place asked nothing.
+
+The card is in two parts, drawn apart, because the reader is there to do one
+thing: check what the form chose before pressing Submit.
+
+- **What the file says**, small, under the file's name: the day it was
+  flown, take-off, landing, time airborne, track length, and the pilot named
+  in the file. This is what the reader checks against. As a grid of four
+  figures across the card it was the card's largest part.
+- **What the form chose**, under one rule: the **task** and the **pilot**.
+  They are the same control, a label over a row that holds the choice and
+  opens (`ChoiceRow` in `rac/choice-list.tsx`), so they read as two answers
+  of one kind. They were a line of text with a **Change** button and a
+  select, each under its own rule.
+
+The task on a card is **one row** when it is an answer to check: a link
+named it, the pilot picked it, or the file's date chose it. Pressing the row
+opens the list, and focus goes to the chosen task. It is **an open list**
+when it is a question: the form's own guess, a day two tasks were flown, a
+file the form could not place. A closed row would hide that a question is
+being asked.
+
+The pilot depends on who is submitting:
+
+| Who is submitting | Under "Pilot" on the card |
+|---|---|
+| Signed out | The fields that ask who the pilot is (an identifier the organiser registered). When the file's logger names a pilot, that pilot, the reason and **Not Name?** stand there instead. |
+| Signed in, for themselves | "Myself (Name)" as a line, and what the page knows of their registration: the entry the track is filed under, or that submitting adds them. When the roster holds entries nobody has claimed, the question "Which of these is you?" is there instead. |
+| Signed in, may submit for others | A row that opens the roster. When the pilot chosen is the submitter, the same line about their registration, or the same question. |
+
+**What is asked once for several files is asked on the first card it is
+about.** Who a signed-out pilot is, and which roster entry a signed-in one
+is, have one answer for all of that person's files. The first such card
+asks. Every other such card says "The same pilot as *file*." The same
+question on three cards would be three answers to keep in step. A pilot the
+logger proposes is said on every card, because the form proposes one only
+when every file's logger names the same pilot.
 
 Several files are several days of one pilot, or one day of several pilots:
 
@@ -228,6 +263,8 @@ Several files are several days of one pilot, or one day of several pilots:
   the submitter's own. For an organiser with several, any other file has no
   pilot until they choose one: "Myself" as a default would put a pilot's
   track under the organiser without a word.
+- Somebody who submits only for themselves answers who they are once
+  ([The file's card](#the-files-card)).
 
 **The page says little.** It carries no instructions that a control already
 gives: nothing tells the reader that several files can be chosen, or to
@@ -326,10 +363,10 @@ Each task names its pilot class **only when its own title doesn't**
 (`unnamedClasses()`): "Task 1 (Open)" repeats nothing, but a task called
 "Boosfy" gives the pilot no way to see which field they are filing into.
 
-**Choosing does not close the list.** The task is a line with a **Change**
-button when it is an answer to check, not a question: a link named it (the
-task page's link, where the pilot has just been looking at that task and a
-list is noise), or the chosen file's date named it
+**Choosing does not close the list.** The task is one row that opens when
+it is an answer to check, not a question: a link named it (the task page's
+link, where the pilot has just been looking at that task and a list is
+noise), or the chosen file's date named it
 ([The file answers first](#the-file-answers-first)). The form's own guess is
 a question, so the list is open for it. A list that is open stays open after
 the pilot picks in it. Selecting a task is not finishing with it: confirming
@@ -716,9 +753,9 @@ who cannot see it.
 
 | Who is submitting | What the logger does |
 |---|---|
-| Signed out | The form shows "Submitting for **Name**" in place of the identifier fields, with the reason and **Not Name?**. Submitting confirms the name ([by logger](#by-logger-with-no-identifier)). When several files are chosen, a pilot is proposed only if every file's logger points at the same one. |
+| Signed out | The file's card shows the pilot's name under "Pilot", in place of the identifier fields, with the reason and **Not Name?**. Submitting confirms the name ([by logger](#by-logger-with-no-identifier)). When several files are chosen, a pilot is proposed only if every file's logger points at the same one, and each card names them. |
 | Signed in, for themselves, and the roster holds unclaimed entries | `registration/resolve` takes the logger ID. The entry the logger last flew for is listed first and says so. **It is not selected**: the pilot still picks. |
-| Signed in, may submit for others | "Submitting for" opens on the logger's pilot and says so. A pick by hand stands. |
+| Signed in, may submit for others | The card's "Pilot" opens on the logger's pilot and says so. A pick by hand stands. |
 
 **A logger may propose, never dispose.** This is the same rule as for names
 ([Names may propose, never dispose](#names-may-propose-never-dispose)), and
@@ -1086,8 +1123,9 @@ places, by what can fix it:
   form's `shownOnPage`: the page shows the refusal on its own rows, and the
   kit only moves focus to the first of them.
 - **A refusal about who is submitting** is shown under the field that asks
-  (`identifier`, `registration`), which is focused and scrolled into view,
-  and the card's border turns red. Editing the field clears it.
+  (`identifier`, `registration`), on the card of the first file it is about.
+  The field is focused and scrolled into view, and that card's border turns
+  red. Editing the field clears it.
 - **A refusal no field can fix** — a sign-in, a wait, a duplicated roster row, a
   closed comp — is in the banner under the bar, under "We could not accept
   that track", with its help: *Sign in to submit*, when to try again, and the

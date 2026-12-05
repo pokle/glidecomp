@@ -124,9 +124,12 @@ async function chooseFile(
     mimeType: "application/octet-stream",
     buffer: Buffer.from(file.text),
   });
-  // The file's own card appears, and what is asked once for all the files.
+  // The file's own card appears, with who its pilot is on it: nothing about
+  // a file is anywhere else on the page.
   await expect(page.getByRole("heading", { name: file.name, exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Who is the track for?" })).toBeVisible();
+  await expect(
+    page.getByTestId("file-card").getByRole("heading", { name: `Pilot for ${file.name}` })
+  ).toBeVisible();
 }
 
 interface Fixture {
@@ -314,17 +317,23 @@ test.describe("submitting a track without an account", () => {
     await expect(card.getByText(/^Today's Task \(open\)/)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(`Competition: ${fixture.compName}`)).toBeVisible();
     await expect(page.getByText("Selected task")).toHaveCount(0);
-    // A task a person named is an answer to check: one line, no list.
+    // A task a person named is an answer to check: one row, no list. The
+    // row says what it holds, to a screen reader as well.
     await expect(taskList(page)).toHaveCount(0);
+    const row = card.getByRole("button", { name: /^Task for forged\.igc/ });
+    await expect(row).toHaveAccessibleName(/Today's Task \(open\)/);
 
-    // And Change opens a list that has actually loaded. It used to sit on
+    // And the row opens a list that has actually loaded. It used to sit on
     // "Finding competitions flying now…" for good, because the prefill made
     // the fetch return early.
-    await card.getByRole("button", { name: "Change the task for forged.igc" }).click();
+    await row.click();
     const group = taskList(page);
     await expect(group.getByRole("radio", { name: /Today's Task/ })).toBeVisible({
       timeout: 20_000,
     });
+    // The row that was pressed is gone, so focus goes to the list, at the
+    // task that is chosen.
+    await expect(group.getByRole("radio", { name: /Today's Task/ })).toBeFocused();
     await expect(page.getByText("Finding competitions flying now")).toHaveCount(0);
   });
 
@@ -372,9 +381,9 @@ test.describe("submitting a track without an account", () => {
 
     await pickTask(page, "Yesterday's Task");
 
-    // Still on screen, with no Change button standing between the pilot and it.
+    // Still on screen, with no closed row standing between the pilot and it.
     await expect(group.getByRole("radio", { name: /Today's Task/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Change the task/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Task for / })).toHaveCount(0);
 
     // And changing your mind is one tap, not two.
     await pickTask(page, "Today's Task");

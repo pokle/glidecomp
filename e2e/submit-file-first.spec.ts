@@ -7,7 +7,8 @@
  *  - its A record says which logger wrote it, so on day two the form names
  *    the pilot that logger flew for, and nothing has to be typed;
  *  - every file, one or several, is a card of its own, with the file's
- *    flight, its task and, for an organiser, its pilot;
+ *    flight, its task and its pilot, and nothing about a file is anywhere
+ *    else on the page;
  *  - the same file sent twice is answered once.
  *
  * Until a file is chosen, the file is the only card on the page.
@@ -17,7 +18,13 @@
  * own pilot and its own logger, so no test's tracks decide another's
  * proposal, and none spends another's six submissions a day.
  */
-import { test, expect, type APIRequestContext, type Page } from "./fixtures/test";
+import {
+  test,
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from "./fixtures/test";
 import { gzipSync } from "node:zlib";
 import { E2E_ORGANISER, FRONTEND_URL, SUPER_ADMIN, e2eCompName } from "./fixtures/stack";
 
@@ -152,6 +159,15 @@ async function signIn(page: Page, who: { email: string; name?: string }): Promis
 }
 
 const fileInput = (page: Page) => page.locator('input[type="file"]').first();
+/**
+ * A file's task once it is answered: the row on its card that holds the
+ * choice, with the task's own date under its name.
+ */
+const taskRow = (scope: Page | Locator, task: string, isoDay: string) =>
+  scope
+    .getByRole("button", { name: /^Task for / })
+    .filter({ hasText: task })
+    .filter({ hasText: saidDay(isoDay) });
 const submit = (page: Page) => page.getByRole("button", { name: "Submit", exact: true });
 
 test.describe("the submit form asks for the file first", () => {
@@ -173,7 +189,7 @@ test.describe("the submit form asks for the file first", () => {
     await admin.dispose();
   });
 
-  test("the file is the only card until one is chosen, then the file's card, then who", async ({
+  test("the file is the only card until one is chosen, then the file's card", async ({
     page,
   }, testInfo) => {
     await page.goto(`${FRONTEND_URL}/submit?comp=${fixture.compId}`);
@@ -189,9 +205,13 @@ test.describe("the submit form asks for the file first", () => {
     await fileInput(page).setInputFiles(
       asFile("today.igc", flightIgc(TODAY, loggerFor("steps", testInfo.retry)))
     );
-    // One file is a card of its own, as each of several is.
-    await expect(cards).toHaveText(["Your IGC file(s)", "today.igc", "Who is the track for?"]);
-    await expect(page.getByTestId("file-card")).toHaveCount(1);
+    // One file is a card of its own, as each of several is, and everything
+    // about the file is on it: who its pilot is, too. No card comes after.
+    await expect(cards).toHaveText(["Your IGC file(s)", "today.igc"]);
+    const card = page.getByTestId("file-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByRole("heading", { name: "Pilot for today.igc" })).toBeVisible();
+    await expect(card.getByRole("textbox", { name: "Email address" })).toBeVisible();
     // The button now adds, and the competition is said beside it.
     await expect(page.getByRole("button", { name: "Add another file…" })).toBeVisible();
     await expect(page.getByText(`Competition: ${fixture.compName}`)).toBeVisible();
@@ -213,14 +233,14 @@ test.describe("the submit form asks for the file first", () => {
     await expect(card.getByText(`Flown ${saidDay(YESTERDAY)}`)).toBeVisible();
     await expect(card.getByText("Pilot named in the file:")).toContainText("E2E Pilot");
 
-    // The guess gave way to the file: one line under the day it was flown,
-    // carrying the task's own date, and a way out. No list to read.
+    // The guess gave way to the file: one row, carrying the task's own date
+    // under the day the file was flown, and it opens. No list to read.
     await expect(
-      card.getByText(`Yesterday's Task (open) · ${saidDay(YESTERDAY)}`)
+      taskRow(card, "Yesterday's Task (open)", YESTERDAY)
     ).toBeVisible();
     await expect(page.getByRole("radiogroup", { name: "Task for yesterday.igc" })).toHaveCount(0);
     await expect(
-      card.getByRole("button", { name: "Change the task for yesterday.igc" })
+      card.getByRole("button", { name: /^Task for yesterday\.igc/ })
     ).toBeVisible();
 
     await page.getByRole("textbox", { name: "Email address" }).fill(emailOf("Task"));
@@ -247,13 +267,13 @@ test.describe("the submit form asks for the file first", () => {
       `This file was flown on ${saidDay(YESTERDAY)}, the day of Yesterday's Task (open).`
     );
     await expect(caution).toBeVisible();
-    await expect(page.getByText(`Today's Task (open) · ${saidDay(TODAY)}`)).toBeVisible();
+    await expect(taskRow(page, "Today's Task (open)", TODAY)).toBeVisible();
 
     // The class is said with the name, as the list says it: the task's own
     // name does not carry it.
     await page.getByRole("button", { name: "Switch to Yesterday's Task (open)" }).click();
     await expect(
-      page.getByText(`Yesterday's Task (open) · ${saidDay(YESTERDAY)}`)
+      taskRow(page, "Yesterday's Task (open)", YESTERDAY)
     ).toBeVisible();
     // The pilot chose it, and the file agrees: nothing left to say.
     await expect(caution).toHaveCount(0);
@@ -299,7 +319,9 @@ test.describe("the submit form asks for the file first", () => {
     await expect(proposal).toContainText(
       `The logger that recorded this file last flew for ${nameOf("Known")}.`
     );
-    // In place of the fields that ask who the track is for.
+    // On the file's card, under its Pilot, in place of the fields that ask
+    // who the track is for.
+    await expect(page.getByTestId("file-card").getByTestId("logger-proposal")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Email address" })).toHaveCount(0);
     // And the pilot is still told what a submission does.
     await expect(
@@ -364,25 +386,27 @@ test.describe("the submit form asks for the file first", () => {
     await expect(cards).toHaveCount(2);
     const dayOne = cards.filter({ has: page.getByRole("heading", { name: "day-one.igc" }) });
     await expect(dayOne.getByText(`Flown ${saidDay(YESTERDAY)}`)).toBeVisible();
-    await expect(dayOne.getByText(`Yesterday's Task (open) · ${saidDay(YESTERDAY)}`)).toBeVisible();
+    await expect(taskRow(dayOne, "Yesterday's Task (open)", YESTERDAY)).toBeVisible();
     await expect(dayOne.getByRole("button", { name: "Remove day-one.igc" })).toBeVisible();
     await expect(
-      dayOne.getByRole("button", { name: "Change the task for day-one.igc" })
+      dayOne.getByRole("button", { name: /^Task for day-one\.igc/ })
     ).toBeVisible();
     const dayTwo = cards.filter({ has: page.getByRole("heading", { name: "day-two.igc" }) });
-    await expect(dayTwo.getByText(`Today's Task (open) · ${saidDay(TODAY)}`)).toBeVisible();
+    await expect(taskRow(dayTwo, "Today's Task (open)", TODAY)).toBeVisible();
 
-    // One pilot flew them all, so who is asked once, after the cards. No
-    // card asks for a pilot.
+    // One pilot flew them all, so who is asked once: on the first file's
+    // card, and the second points at it. No card comes after the files, and
+    // neither has a roster to choose from.
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
       "Your IGC file(s)",
       "day-one.igc",
       "day-two.igc",
-      "Who is the track for?",
     ]);
     await expect(cards.getByRole("button", { name: /^Pilot for / })).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Email address" })).toHaveCount(1);
+    await expect(dayTwo.getByText("The same pilot as day-one.igc.")).toBeVisible();
 
-    await page.getByRole("textbox", { name: "Email address" }).fill(emailOf("Several"));
+    await dayOne.getByRole("textbox", { name: "Email address" }).fill(emailOf("Several"));
     await submit(page).click();
 
     await expect(page.getByRole("heading", { name: "2 files submitted" })).toBeVisible({
@@ -429,8 +453,8 @@ test.describe("the submit form asks for the file first", () => {
     const bravo = cards.filter({ has: page.getByRole("heading", { name: "bravo.igc" }) });
 
     // Both files are for one task, which is no clash: they are two pilots'.
-    await expect(alpha.getByText(`Today's Task (open) · ${saidDay(TODAY)}`)).toBeVisible();
-    await expect(bravo.getByText(`Today's Task (open) · ${saidDay(TODAY)}`)).toBeVisible();
+    await expect(taskRow(alpha, "Today's Task (open)", TODAY)).toBeVisible();
+    await expect(taskRow(bravo, "Today's Task (open)", TODAY)).toBeVisible();
 
     // A file whose logger is known arrives with its pilot, and says why.
     const alphaPilot = alpha.getByRole("button", { name: "Pilot for alpha.igc" });
@@ -456,8 +480,12 @@ test.describe("the submit form asks for the file first", () => {
     // Answered, so the card stops asking.
     await expect(bravo.getByRole("alert")).toHaveCount(0);
 
-    // Every file has its pilot on its card, so nothing is asked after them.
-    await expect(page.getByRole("heading", { name: /Who is the track for/ })).toHaveCount(0);
+    // Every file has its pilot on its card, and no card comes after them.
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+      "Your IGC file(s)",
+      "alpha.igc",
+      "bravo.igc",
+    ]);
     await expect(
       page.getByText("Submissions are logged publicly and emailed to the registered pilot.")
     ).toBeVisible();
