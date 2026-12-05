@@ -31,6 +31,9 @@ export {
   type TrackQualityFinding,
   type TrackQualityReport,
   type TrackQualitySeverity,
+  judgeTrackDay,
+  calendarDayIn,
+  type TrackDayVerdict,
 } from './track-quality';
 export {
   detectFlight,

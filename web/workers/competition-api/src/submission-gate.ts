@@ -259,6 +259,9 @@ export type SubmitRefusalBody = {
   close_date?: string | null;
   organisers?: Organiser[];
   reason?: string;
+  /** On `wrong_day`: the day the file was flown and the task's, "YYYY-MM-DD". */
+  flight_day?: string;
+  task_day?: string;
 };
 
 /** A refusal, with the status every route answers it with. */
@@ -340,7 +343,8 @@ export async function taskClosedRefusal(
 
 /**
  * The pipeline refused the file (`ingestTrackSubmission`). A bad file names
- * the file field; a full task is the organiser's to fix, so it names no field
+ * the file field; a file flown on another day names the task, because the
+ * task of its own day is where it goes; a full task is the organiser's to fix, so it names no field
  * and says who they are. The organisers are looked up only on that path.
  */
 export async function uploadRejection(
@@ -354,6 +358,25 @@ export async function uploadRejection(
     return {
       status: 409,
       body: { error: rejection.message, code: "logger_mismatch", field: SUBMIT_FIELD.identifier },
+    };
+  }
+  if (rejection.kind === "wrong_day") {
+    // The task is the repair: the flight belongs on the task of its own day.
+    return {
+      status: 409,
+      body: {
+        error: rejection.message,
+        code: "wrong_day",
+        field: SUBMIT_FIELD.task,
+        flight_day: rejection.flight_day,
+        task_day: rejection.task_day,
+      },
+    };
+  }
+  if (rejection.kind === "no_flight_date" || rejection.kind === "on_another_task") {
+    return {
+      status: rejection.kind === "no_flight_date" ? 400 : 409,
+      body: { error: rejection.message, code: rejection.kind, field: SUBMIT_FIELD.file },
     };
   }
   return {

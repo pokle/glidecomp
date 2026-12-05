@@ -122,7 +122,8 @@ and read in the browser before anything is sent
 The tracks pilots had submitted to glidecomp.com by December 2026 are the
 evidence. The local date of the flight named the right task for every one of
 them. Two were on file against the wrong day, because nothing had compared the
-file's date with the task's before the upload.
+file's date with the task's before the upload. The server refuses such a file
+now: [A track is filed on the day it was flown](#a-track-is-filed-on-the-day-it-was-flown).
 
 The rules are in `src/react/comp/submit-files.ts`. They are DOM-free and
 tested directly (`submit-files.test.ts`). The form stores only what a person
@@ -136,24 +137,24 @@ took off at 10:30 in Corryong on 5 December is dated 4 December by its file.
 `flightDayIn()` reads the take-off (or else the first fix) in the
 competition's zone. It uses the header's date only when no fix carried a time.
 
-**A file proposes. It does not overrule a person.** `decideTask()` holds the
-rule:
+**The file's day decides the task.** `decideTask()` holds the rule (owner's
+decision, 5 December 2026). The server refuses a track on any task of
+another day, for everyone
+([A track is filed on the day it was flown](#a-track-is-filed-on-the-day-it-was-flown)),
+so a task that a link named or a pilot picked can be right only when it is a
+task of the file's day. Until then such a task stood, the form said the file
+disagreed, and it offered **Switch to …**: a pilot could keep a choice that
+the server now refuses.
 
-| The task on the form came from | The file was flown on another day |
+| The file's day, in the competition | The card shows under "Task" |
 |---|---|
-| the form's own guess (today's task, or where the pilot submitted last) | The file's task takes its place. The card shows the task as one row with its date, under the day the file was flown. No sentence says that the form chose it: the two dates, one over the other, are the reason. |
-| a link (`?task=`), or the pilot's own pick | The task stays. A caution names the file's day and offers **Switch to …**. The link may be yesterday's poster, or the file may be yesterday's flight, and only the pilot knows which. |
+| has one open task | That task, as a line: "Day 4 · Thu, 3 Dec 2026". It is not a control and nothing opens. A task from a link, a pick or the form's guess gives way to it without a sentence. |
+| has two or more open tasks (two classes) | A list of **those** tasks, and the pilot chooses. The pilot's class settles it without a question when the form knows who the pilot is. A link or a pick that names one of them stands. |
+| has no open task | "This track was flown on Mon, 30 Nov 2026. Big K 2026 has no task open for that day." There is nothing to choose, and Submit says the same sentence as its refusal. |
+| could not be read (a file with no flight, or the reader did not load) | What the form had: the task from a link as one row, else the form's guess in an open list. The server reads the file again. |
 
 Other cases:
 
-- **Two tasks of the competition were flown that day** (two classes). The
-  form's guess is withdrawn and the pilot chooses, in a list that is open on
-  the card. The pilot's class settles it without a question when the form
-  knows who the pilot is.
-- **No open task was flown that day.** The guess stays, in an open list, with
-  a caution that says the file's day. The pilot may have chosen an old file.
-- **No file names a task** (a file with no flight in it). The form's guess is
-  a question, not an answer, so its list is open.
 - **A competition that a person named is never left.** A pilot who followed
   one competition's link is not moved to another because the dates match.
   When nobody named the competition, the first file whose day names exactly
@@ -164,9 +165,11 @@ Other cases:
   open competition) is no ground to choose between two, and a task chosen
   "from the file" in the wrong competition would look like an answer.
 
-The check before the upload is on the **date** only. The server still checks
-the place (track quality, wrong-place), and that result is on the receipt as
-before.
+The check before the upload is on the **date** only, and it is a courtesy:
+the server makes the same check and refuses
+([A track is filed on the day it was flown](#a-track-is-filed-on-the-day-it-was-flown)).
+The server still checks the place (track quality, wrong-place), and that
+result is on the receipt as before.
 
 **The reader is a separate chunk.** The parser is most of its size, so
 `submit-preflight.ts` is fetched with `import()` when the page mounts, and is
@@ -216,12 +219,12 @@ thing: check what the form chose before pressing Submit.
   of one kind. They were a line of text with a **Change** button and a
   select, each under its own rule.
 
-The task on a card is **one row** when it is an answer to check: a link
-named it, the pilot picked it, or the file's date chose it. Pressing the row
-opens the list, and focus goes to the chosen task. It is **an open list**
-when it is a question: the form's own guess, a day two tasks were flown, a
-file the form could not place. A closed row would hide that a question is
-being asked.
+The task on a card is **a line** once the file's day has named it: the
+task's name and date, with nothing to open
+([The file answers first](#the-file-answers-first)). It is **a list of that
+day's tasks** when two were flown, and a sentence when none was. Only a file
+whose day could not be read is treated as before: a task a link named is one
+row that opens, and the form's own guess is an open list.
 
 The pilot depends on who is submitting:
 
@@ -243,10 +246,8 @@ Several files are several days of one pilot, or one day of several pilots:
 
 - They all go to **one competition**: the one a person named, else the first
   one that a file's date names.
-- Each file is set against **the task of its own day**. A task from a link
-  names one task, and several files cannot all be for it, so the link's task
-  stands for one file and is not given to each of several. A file that no
-  task was flown on the day of is left for the pilot to place.
+- Each file is set against **the task of its own day**. A file that no task
+  is open for on its day has no task, and its card says so.
 - **Two files for one task and one pilot are refused before anything is
   sent** (`collidingRows()`). Only the last one sent would stand. This is
   usually a logger that split one flight into two files.
@@ -343,32 +344,34 @@ tries, and still hands the pilot a bare 400 for the case that actually happens.
 Both call sites go through `tooLargeReason(rawBytes, compressedBytes)` in
 `submit-track.ts`, which names the limit and says what to do about it.
 
-The grid shares one more thing: `describeUploadOutcome()`. A wrong-day or
-wrong-place track is **stored and then withheld from scoring**, so announcing
+The grid shares one more thing: `describeUploadOutcome()`. A wrong-place
+track is **stored and then withheld from scoring** (a wrong-day one is
+refused, and the grid shows the refusal), so announcing
 "Track uploaded" over the top of that says the opposite of what happened — and
 on this screen the pilot whose track it is never sees the message, so the
 organiser is the only person who could act on it.
 
 ### Picking the task
 
-The list on a file's card is a `ChoiceList` (radio semantics, full-width
-rows), not a row of buttons and not a `Select`. While the task is a question
+A list appears on a file's card only when there is something to choose:
+two tasks flown on the file's day, or a file whose day could not be read
+([The file answers first](#the-file-answers-first)). It is a `ChoiceList`
+(radio semantics, full-width rows), not a row of buttons and not a `Select`. While the task is a question
 it is one choice out of a small set that must stay **visible**: seeing the
 date under each task is how a pilot avoids filing today's flight against
 yesterday's task. Radio semantics also carry arrow-key navigation and
-"3 of 7" for free. The list holds the tasks of the files' competition; the
-competition itself is chosen in the first card.
+"3 of 7" for free. The list holds the tasks flown that day, or all the
+competition's open tasks when the day is not known; the competition itself is
+chosen in the first card.
 
 Each task names its pilot class **only when its own title doesn't**
 (`unnamedClasses()`): "Task 1 (Open)" repeats nothing, but a task called
 "Boosfy" gives the pilot no way to see which field they are filing into.
 
-**Choosing does not close the list.** The task is one row that opens when
-it is an answer to check, not a question: a link named it (the task page's
-link, where the pilot has just been looking at that task and a list is
-noise), or the chosen file's date named it
-([The file answers first](#the-file-answers-first)). The form's own guess is
-a question, so the list is open for it. A list that is open stays open after
+**Choosing does not close the list.** When the file's day is not known, a
+task a link named is one row that opens (the pilot has just been looking at
+that task, and a list is noise), and the form's own guess is a question, so
+the list is open for it. A list that is open stays open after
 the pilot picks in it. Selecting a task is not finishing with it: confirming
 the choice against the dates either side is the entire reason the dates are
 printed, and a control that answers once and shuts turns a glance into two
@@ -927,6 +930,106 @@ When there is no address, the upload still stands — refusing it would punish
 exactly the pilots whose organiser did the least data entry — and the audit log
 says so, because it is then the only record.
 
+## A track is filed on the day it was flown
+
+`web/workers/competition-api/src/track-day.ts`. The owner's decision,
+5 December 2026: a tracklog on the wrong day of a competition must be
+impossible, for everyone, with no exception.
+
+What prompted it was Big K 2026. A pilot's Day 1 and Day 2 flights were
+uploaded to Day 4 and Day 5. The server flagged both and scored them 0, but
+it **stored** them, as it then stored every readable file. So Day 4, which
+nobody else had a track for, showed a pilot. A third file, one day out, was
+scored outright until its pilot replaced it, because one day out was only a
+flag.
+
+The server now refuses, before anything is stored:
+
+| The file | Answer | Says |
+|---|---|---|
+| Took off on another day of the competition's calendar | `409 wrong_day` | "This track was flown on Mon 30 Nov 2026. Day 4 is Thu 3 Dec 2026. A track can only be filed on the day it was flown." |
+| Has no readable date header | `400 no_flight_date` | "This file does not say which day it was flown, so we cannot accept it." |
+| Is already on file for another task of this competition | `409 on_another_task` | "This track is already on file for Day 1. One flight cannot count for two days." |
+
+- **Nobody passes it.** Not a comp admin, not a super admin, not an API key.
+  A closed task and a task whose day has not come are things an organiser
+  bypasses; this is not one of them.
+- **There is no exception for a logger with the wrong date.** Every tracker
+  takes its date from GPS. An organiser who must record such a flight enters
+  a manual flight.
+- **The day is the engine's rule**, `judgeTrackDay()`, the same function
+  track quality uses when it scores
+  ([track-quality.md](track-quality.md#the-day)). An upload cannot be accepted
+  here and then called "from a different day" there.
+- **The second refusal needs no dates.** It compares the file's SHA-256 with
+  the active tracks of the competition's other tasks, whoever they are filed
+  for. Two tasks on one day (two classes) both pass the date; this is what
+  stops one flight sitting on both.
+- **A re-send is still a re-send.** The same file for the same pilot and task
+  answers `duplicate: true`, and is asked before either refusal
+  ([Sending the same file twice](#sending-the-same-file-twice)).
+- **A refusal is a 4xx**, so the outbox never keeps it to send later.
+
+### Every door
+
+A track is on a task because a `task_track` row says so. Two files write
+that, and both ask `trackPlacementRefusal()`:
+
+| Door | Route | Where the rule is asked |
+|---|---|---|
+| A pilot's own upload | `POST …/igc` | `ingestTrackSubmission()` |
+| An upload for another pilot (an organiser, or a pilot when `open_igc_upload` is on) | `POST …/igc/:comp_pilot_id` | the same |
+| An anonymous submission, by identifier or by logger | `POST …/igc/open-submit` | the same |
+| An API key | the three routes above | the same |
+| Moving a track to another task | `POST …/igc/:comp_pilot_id/move` | the route, against the target task |
+
+`test/track-day.test.ts` has a test for each. `test/track-day-doors.test.ts`
+reads the worker's source and fails when any other file inserts a
+`task_track` row or sets one's `task_id`, so a new route cannot forget.
+
+Not doors:
+
+- **Restore** (`…/restore`) puts back a track the task already held.
+- **An assistant** cannot upload: no track route is in the MCP fence.
+- **Copying a competition or cloning a task** copies no tracks
+  ([comp-copy.md](comp-copy.md)).
+- **The seed and import scripts** (`web/scripts/seed-sample-comp.ts`,
+  dev-router's `/dev/import-comp`) write rows straight into a database an
+  operator controls. They are how an archive comp with a mis-dated file
+  arrives; the scorer then withholds it.
+
+Two things can still leave a track on the wrong day without a file arriving:
+an organiser **changing a task's date**, or a competition's time zone, under
+tracks that are on file. Neither is refused. The scorer withholds those
+tracks (seated at 0, with the reason), and the script below lists them.
+
+### Tracks that were already on file
+
+`bun run find-misfiled-tracks` reads every track of one competition, or of
+all of them, through the public API and applies the same engine rule. It
+changes nothing unless told to.
+
+```
+bun run find-misfiled-tracks                       # every listed competition
+bun run find-misfiled-tracks -- --comp <id>        # one
+bun run find-misfiled-tracks -- --comp <id> --move <task>/<pilot> --to <task>
+bun run find-misfiled-tracks -- --comp <id> --delete <task>/<pilot>
+```
+
+For each misfiled track it says which task the flight belongs on and prints
+the command that repairs it: **move** when that task has no track for the
+pilot, **delete** when it already has one. `--move` and `--delete` need an
+organiser's API key in `GLIDECOMP_API_KEY`. They call the ordinary organiser
+routes, so each change is checked by the server, written to the public audit
+log, and re-scores the tasks it touches.
+
+**Moving a track** (`POST …/igc/:comp_pilot_id/move`, body
+`{ to_task_id }`, admins only) takes the row, its file and its penalty to
+another task of the same competition. The scorekeeper's quality override does
+not go with it: that was a ruling about the other task. The target must not
+already hold a track for the pilot, and the file must have been flown on the
+target's day. There is no button for it yet.
+
 ## Closing a task for submissions
 
 `task.submissions_closed` (migration 0028). The competition already had
@@ -1026,7 +1129,8 @@ That is a deliberate choice for low-stakes competitions, and the same posture
   not only suspicious ones (see "Telling the pilot" below);
 - the superseded track is retained; `POST …/igc/:comp_pilot_id/restore` already
   exists for admins;
-- track quality still withholds a wrong-day or wrong-place file from scoring;
+- a file not flown on the task's day is refused, and track quality still
+  withholds a wrong-place file from scoring;
 - budgets (below) bound how much of any of this is possible.
 
 Residual risk this does **not** cover: somebody who uploads a plausible but
@@ -1156,6 +1260,9 @@ is still on the page says why.
 | `submissions_closed` | 403 | `task` | Re-picking the task — yesterday's is probably still open — or asking the organiser |
 | `task_not_started` | 403 | `task` | Re-picking the task: this one's day has not come |
 | `logger_mismatch` | 409 | `identifier` | Saying who the track is for: the form puts the identifier fields back |
+| `wrong_day` | 409 | `task` | The task of the day the file was flown. The message names both days |
+| `no_flight_date` | 400 | `file` | Another file: this one's header names no day |
+| `on_another_task` | 409 | `file` | Nothing here: the flight is already another task's track |
 | `identity_ambiguous` | 409 | `registration` | Saying which registration is theirs |
 | `claim_rejected` | 409 | `registration` | Picking another, or the organiser |
 
@@ -1172,10 +1279,12 @@ address so the form can render a `mailto:` — the same thing the public comp
 page already does (`CompDetail.tsx`). A hidden `test` comp answers exactly as a
 missing one, so this is never how somebody discovers one exists.
 
-**Track quality is not an error.** A wrong-day or wrong-place HARD verdict still
-returns 201/200 and still stores the file; it is presented as a loud warning
-with a "submit the right file" action. Do not merge the two concerns —
-`igc-validation.ts` rejects, `track-quality.ts` informs.
+**Track quality is not an error, with one exception.** A wrong-place HARD
+verdict still returns 201/200 and still stores the file; it is presented as a
+loud warning with a "submit the right file" action. `igc-validation.ts`
+rejects, `track-quality.ts` informs. The exception is the day: a file not
+flown on the task's day is refused by `track-day.ts`, which asks the engine's
+own rule, so the two cannot disagree.
 
 ## Feedback
 
@@ -1296,8 +1405,9 @@ leaves the cylinder: scored nothing, and flagged `never-left-takeoff` (SOFT) for
 it rather than withheld.
 
 `--sabotage day` / `place` (the dropdown in the dialog) deliberately breaks one
-check. Those files are still VALID — they upload fine and are then withheld
-from scoring, which is the state nobody can otherwise reach on demand.
+check. A wrong-place file is still VALID: it uploads and is then withheld
+from scoring, which is the state nobody can otherwise reach on demand. A
+wrong-day file is for testing the refusal.
 
 **Who can see the dialog:** any admin of the competition — `useAdminView()`,
 the same check every other manage action on the task page uses, so the button
@@ -1335,6 +1445,8 @@ everyone else's bundle.
 | Budgets | `web/workers/competition-api/src/rate-limit.ts` |
 | Submission notice email | `web/workers/competition-api/src/track-notice-email.ts` |
 | Registration resolve | `web/workers/competition-api/src/routes/registration.ts` |
+| The day rule, and one file on two tasks | `web/workers/competition-api/src/track-day.ts` (the rule itself: `judgeTrackDay()` in `web/engine/src/track-quality.ts`) |
+| Finding and repairing tracks already misfiled | `web/scripts/find-misfiled-tracks.ts` |
 | Closed-task and not-started gate | `web/workers/competition-api/src/submission-gate.ts` |
 | Hidden-comp gate | `web/workers/competition-api/src/comp-visibility.ts` (`hiddenFromCaller`) |
 | Open competitions | `web/workers/competition-api/src/routes/open-comps.ts` |
@@ -1342,4 +1454,4 @@ everyone else's bundle.
 | Forging a test tracklog | `web/engine/src/forge-igc.ts` |
 | IGC Forge page | `src/react/pages/TaskTestIgcPage.tsx`, `src/react/comp/ForgeIgcForm.tsx` |
 | IGC Forge CLI | `web/scripts/forge-igc.ts` |
-| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `test/task-not-started.test.ts`, `test/track-logger.test.ts`, `e2e/track-submission.spec.ts`, `e2e/submit-file-first.spec.ts`, `e2e/submit-outbox.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts`, `src/react/comp/submit-files.test.ts`, `src/outbox.test.ts`, `src/submit-shell.test.ts` |
+| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `test/task-not-started.test.ts`, `test/track-day.test.ts`, `test/track-day-doors.test.ts`, `test/track-logger.test.ts`, `e2e/track-submission.spec.ts`, `e2e/submit-file-first.spec.ts`, `e2e/submit-outbox.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts`, `src/react/comp/submit-files.test.ts`, `src/outbox.test.ts`, `src/submit-shell.test.ts` |

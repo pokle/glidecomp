@@ -255,12 +255,23 @@ test("a row is a finger-sized target", { tag: PHONE_ONLY }, async ({ page }) => 
   await open(page, `${analysisPath()}/furthest`);
   const list = rows(page);
   await expect(list).toBeVisible({ timeout: 60_000 });
-  const links = list.getByRole("link");
-  const count = await links.count();
-  expect(count).toBeGreaterThan(1);
-  for (let i = 0; i < count; i++) {
-    const box = await links.nth(i).boundingBox();
-    expect(box!.height, `row ${i}`).toBeGreaterThanOrEqual(44);
-    expect(box!.width, `row ${i}`).toBeGreaterThanOrEqual(44);
-  }
+  // The page draws the list more than once as it settles, so a row read one
+  // at a time can be gone before it is measured, and `count()` does not
+  // wait: on master's own CI run this test failed its first try and passed
+  // on the retry. Measure every row in ONE read of the page, and try again
+  // until the list holds still.
+  await expect(list.getByRole("listitem")).toHaveCount(pilotCount);
+  await expect(async () => {
+    const boxes = await list.getByRole("link").evaluateAll((links) =>
+      links.map((link) => {
+        const rect = link.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      })
+    );
+    expect(boxes.length).toBeGreaterThan(1);
+    boxes.forEach((box, i) => {
+      expect(box.height, `row ${i}`).toBeGreaterThanOrEqual(44);
+      expect(box.width, `row ${i}`).toBeGreaterThanOrEqual(44);
+    });
+  }).toPass({ timeout: 15_000 });
 });

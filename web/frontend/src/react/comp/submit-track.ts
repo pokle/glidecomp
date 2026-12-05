@@ -141,8 +141,8 @@ export interface TrackQualityWire {
 /**
  * What to say once an upload has been accepted.
  *
- * A stored track is not the same as a scored one: a wrong-day or wrong-place
- * file is kept, audited and then WITHHELD from scoring
+ * A stored track is not the same as a scored one: a wrong-place file (and a
+ * wrong-day one from before the server refused them) is kept, audited and then WITHHELD from scoring
  * (docs/track-quality.md). Announcing a bare "Track uploaded" over the top of
  * that tells the uploader the opposite of what happened, and on the admin grid
  * it is worse — the pilot whose track it is never sees this screen, so the one
@@ -344,6 +344,13 @@ export type SubmitErrorCode =
   | "submissions_closed"
   /** The task's day has not come: nobody has flown it yet. */
   | "task_not_started"
+  /** The file was not flown on this task's day. Nobody may file it there:
+   *  the repair is the task of the day it was flown. */
+  | "wrong_day"
+  /** The file's header names no day, so it can be shown to belong to none. */
+  | "no_flight_date"
+  /** The same file is already another task's track in this competition. */
+  | "on_another_task"
   /** The server will not guess which registration a signed-in pilot is. The
    *  form normally settles this before a file is chosen, so this arrives only
    *  from a stale bundle — but it must still be repairable in place. */
@@ -648,6 +655,8 @@ export function repairStepFor(code: SubmitErrorCode | undefined): SubmitStep | n
     case "claim_rejected":
       return "identity";
     case "invalid_file":
+    case "no_flight_date":
+    case "on_another_task":
       return "file";
     case "comp_not_found":
     case "task_not_found":
@@ -657,6 +666,8 @@ export function repairStepFor(code: SubmitErrorCode | undefined): SubmitStep | n
     // The same repair: the pilot meant an earlier task than the one still to
     // come.
     case "task_not_started":
+    // The file belongs on the task of the day it was flown.
+    case "wrong_day":
       return "task";
     // An ambiguous roster, a closed comp, a comp that wants a sign-in, a full
     // task, a spent budget: none of these are repairable by trying again.

@@ -44,6 +44,7 @@ import { validateAndDecompressIgc, IgcValidationException } from "./igc-validati
 import { noticeOnUpload, type NoticeSubmitter } from "./track-notice-email";
 import { organisersOf } from "./submission-gate";
 import { findLoggerPilot, loggerIdForStorage, NO_LOGGER_ID } from "./track-logger";
+import { trackPlacementRefusal, type TrackPlacementRefusal } from "./track-day";
 
 /** Above this a task stops being a competition and starts being a denial of service. */
 export const MAX_PILOTS_PER_TASK = 250;
@@ -242,9 +243,11 @@ export async function igcSha256Hex(igcText: string): Promise<string> {
  * already there.
  *
  * The caller is still responsible for `bumpAndRevalidateScores()` and
- * `audit()`. See this module's header for why.
+ * `audit()`. See this module's header for why. Not exported: the one caller
+ * is `ingestTrackSubmission`, which has asked `trackPlacementRefusal()`
+ * first, and nothing may store a track that has not.
  */
-export async function storeUploadedTrack(
+async function storeUploadedTrack(
   db: D1Database,
   r2: R2Bucket,
   opts: {
@@ -458,7 +461,10 @@ export interface TrackSubmissionResult {
 export type TrackSubmissionRejection =
   | { kind: "invalid_file"; message: string; reason: string }
   | { kind: "task_pilot_limit"; message: string }
-  | { kind: "logger_mismatch"; message: string };
+  | { kind: "logger_mismatch"; message: string }
+  // The file may not sit on this task (track-day.ts): flown another day,
+  // naming no day, or already another task's track.
+  | TrackPlacementRefusal;
 
 /**
  * This pilot's track for this task, if it is already exactly these bytes.
@@ -517,7 +523,9 @@ export function loggerAuditLine(pilotName: string, lastFlewFor: string): string 
  * The steps, in the order they have to happen: decompress (SEC-11 caps
  * both compressed and decompressed size and rejects non-gzip blobs before
  * touching R2) → parse ONCE → assess data quality → stop here if these exact
- * bytes are already this pilot's track (`alreadySubmitted()`) → store → mark
+ * bytes are already this pilot's track (`alreadySubmitted()`) → REFUSE a file
+ * that was not flown on this task's day, or is another task's track
+ * (`trackPlacementRefusal()`, for every caller) → store → mark
  * scores stale → audit the upload → audit any quality finding, and a logger
  * that last flew for somebody else → set the pilot's status → email the
  * registered pilot → answer.
@@ -604,6 +612,11 @@ export async function ingestTrackSubmission(
       },
     };
   }
+
+  // A track is filed on the day it was flown, and one flight is one task's.
+  // Nobody passes this: not an organiser, not an API key (track-day.ts).
+  const misplaced = await trackPlacementRefusal(db, { compId, taskId, igc, igcSha256 });
+  if (misplaced) return { ok: false, rejection: misplaced };
 
   // Who this logger last flew for here, asked BEFORE the store: afterwards the
   // newest track is this one, and the answer is always "this pilot".

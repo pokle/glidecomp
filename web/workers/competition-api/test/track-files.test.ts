@@ -10,23 +10,18 @@ import {
   clearCompData,
   createComp,
   createTask,
+  gzipIgc,
   uploadRequest,
 } from "./helpers";
 
-/** A minimal gzip IGC payload (same as igc-routes.test.ts). */
-function fakeIgcPayload(): Uint8Array {
-  return new Uint8Array([
-    0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x73, 0x8c,
-    0x70, 0x0e, 0x31, 0x30, 0x30, 0x0c, 0x49, 0x2d, 0x2e, 0xe1, 0xe5, 0xf2,
-    0x70, 0x73, 0x09, 0x71, 0x35, 0x30, 0x34, 0x30, 0x34, 0x32, 0xe3, 0xe5,
-    0x02, 0x00, 0x19, 0xac, 0x90, 0xbb, 0x1a, 0x00, 0x00, 0x00,
-  ]);
-}
-
+/** Each upload is its own file: one file cannot be two tasks' track
+ * (track-day.ts), and these tests are about the files, not their content. */
+let uploads = 0;
 async function upload(compId: string, taskId: string): Promise<void> {
+  const text = `AXCT001Test\r\nHFDTE050126\r\nLTEST upload ${++uploads}\r\n`;
   const res = await uploadRequest(
     `/api/comp/${compId}/task/${taskId}/igc`,
-    fakeIgcPayload(),
+    await gzipIgc(text),
     { user: "user-1" }
   );
   expect(res.status).toBeLessThan(300);

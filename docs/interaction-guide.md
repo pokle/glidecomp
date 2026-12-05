@@ -948,6 +948,13 @@ is still there to try again. (Owner's decision, 5 December 2026.)
   the pilot, is under one rule, and the two are the same control: a label
   over a row that holds the choice and opens. A card whose parts all had the
   same weight did not say which of them was the reader's to check.
+- **The task is not a choice once the file's day is known.** (Owner's
+  decision, 5 December 2026.) The server takes a track only on the task of
+  the day it was flown, so the card shows that task as a line of text, with
+  its date. A control that offered the other tasks offered only refusals.
+  The pilot chooses when two tasks were flown that day, and then between
+  those two only. When no task is open for the day, the card says so and
+  there is nothing to choose.
 - **What is asked once for several files is asked on the first card it is
   about**, and every other such card points at that one: who a signed-out
   pilot is, which roster entry a signed-in one is. The same question on

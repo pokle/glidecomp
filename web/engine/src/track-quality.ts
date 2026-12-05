@@ -27,10 +27,12 @@
  * Hence two severities:
  *
  *   HARD — the file is not this flight. `wrong-day` and `wrong-place` are
- *          statements about identity, not airmanship, and both are decided
- *          with margins so large (days, thousands of kilometres) that no
- *          honest entry can reach them. The caller withholds the track from
- *          scoring and from task analysis.
+ *          statements about identity, not airmanship. `wrong-place` is
+ *          decided with a margin no honest entry can reach; `wrong-day` has
+ *          no margin, because a track counts only for the day it took off
+ *          (see `judgeTrackDay`), and the upload routes refuse such a file
+ *          before it is stored. The caller withholds the track from scoring
+ *          and from task analysis.
  *   SOFT — the file is plausibly this flight but something about it deserves
  *          a human's eye. Never changes a score. These fire routinely on
  *          legitimate 0-scoring tracks (blown launches, top-landings), so
@@ -52,7 +54,7 @@ import { detectTakeoffLandingIndices } from './takeoff-landing-detector';
 import { km, type KmOptions } from './format-distance';
 import { DEFAULT_THRESHOLDS } from './thresholds';
 import type { XCTask } from './xctsk-parser';
-import { nextDayISO, zonedDayStartMs } from './zone-offset';
+import { nextDayISO, zonedDayStartMs, zoneOffsetMs } from './zone-offset';
 
 const HOUR_MS = 3_600_000;
 
@@ -75,50 +77,13 @@ export type TrackQualitySeverity = 'hard' | 'soft';
 // ---------------------------------------------------------------------------
 
 /**
- * How far outside the task's LOCAL calendar day a fix may lie and still count
- * as "on the day".
- *
- * The check fires only when EVERY fix is outside the padded window, so this
- * pad matters only for a flight that shares no instant at all with the task's
- * day. It must stay well under 12 h: at 12 h the padded windows of adjacent
- * days touch, and a genuinely wrong-by-one-day track — yesterday's task's
- * file, the likeliest real mistake — would pass. 4 h widens the accepted span
- * to 20:00 local the day before through 04:00 local the day after.
- */
-const TASK_DAY_TOLERANCE_MS = 4 * HOUR_MS;
-
-/**
  * The pad used when no competition time zone is known and the task's day is
  * taken as UTC. Wide enough to cover every civil offset (UTC−12 … UTC+14), so
- * a missing zone can only weaken this check, never produce a false HARD
- * failure on a pilot.
+ * a missing zone can only weaken this check, never withhold an honest pilot.
+ * A competition gets its zone from its first located route, so this is the
+ * rule only for a task that has no route yet.
  */
 const TASK_DAY_NO_ZONE_TOLERANCE_MS = 14 * HOUR_MS;
-
-/**
- * How far beyond the padded task day a track must fall before "wrong day"
- * becomes HARD rather than a soft flag.
- *
- * A logger with its date set one day out is a REAL AND RECURRING FAULT, not a
- * misfiled track: across the 5,112-track archive, Bright Open 2020 task 1 has
- * three pilots whose files are stamped the following day while the other 77
- * are correct. Those three launched inside the field's own launch window, at
- * the task's site, flew the task, and AirScore scored them normally — one of
- * them came 4th, in goal, with 675 points. Hard-failing a one-day offset
- * would have zeroed him.
- *
- * Two days or more cannot be a date-entry slip in the same way, and is the
- * signature of a file from another flight entirely (the New Zealand track
- * that prompted this module is ten days out). So: ≤ 1 day beyond the window
- * is reported for a human to check; more than that is withheld.
- *
- * The cost of this line is that a pilot who uploads YESTERDAY's task file
- * gets a soft flag, not an exclusion. That is accepted deliberately — from
- * the tracklog alone it is indistinguishable from the Bright case, the wrong
- * route scores badly on its own, and a genuinely different site is caught by
- * `wrong-place` regardless of the date.
- */
-const TASK_DAY_HARD_MS = 24 * HOUR_MS;
 
 /**
  * No fix within this distance of ANY task turnpoint centre ⇒ the track is not
@@ -228,9 +193,14 @@ export type TrackQualityEvidence =
       lastFixMs: number;
       headerDateMs: number | null;
       /** True when the file carried no parseable HFDTE, so the fix times are
-       * the PARSE day (see igc-parser's baseDate fallback) and the finding is
-       * downgraded to soft. */
+       * the PARSE day (see igc-parser's baseDate fallback) and the file names
+       * no day at all. */
       headerDateMissing: boolean;
+      /** The day the track took off, on the competition's calendar. Null when
+       * the file has no date. Absent on a report stored before 2026-12. */
+      flightDay?: string | null;
+      /** The task's day, "YYYY-MM-DD". Absent on a report stored before 2026-12. */
+      taskDay?: string;
       windowStartMs: number;
       windowEndMs: number;
       timeZone: string | null;
@@ -417,7 +387,7 @@ export function assessTrackQuality(
   const firstFixMs = times[0];
   const lastFixMs = times[times.length - 1];
 
-  run('wrong-day', () => checkWrongDay(times, header, context));
+  run('wrong-day', () => checkWrongDay(fixes, header, context));
   run('wrong-place', () => checkWrongPlace(fixes, context));
 
   const hardFailed = findings.some((f) => f.severity === 'hard');
@@ -456,86 +426,134 @@ export function assessTrackQuality(
 // ---------------------------------------------------------------------------
 
 /**
- * Compare the FIX TIMESTAMPS against the task's local calendar day, not the
- * HFDTE header.
+ * Which day a track was flown, set against the task's day. ONE rule, used by
+ * the scorer here and by the upload routes, which refuse a file this would
+ * flag (competition-api `track-day.ts`). Neither can disagree with the other
+ * because neither has a copy.
  *
- * The header is already the base every fix time is built from (see parseTime
- * in igc-parser), so checking the fixes is strictly stronger: it also sees
- * the parser's no-date fallback, absorbs the 18:00→06:00 midnight-rollover
- * heuristic, and matches S7A §4.4.2, which speaks of POINTS occurring at
- * reasonable times.
+ * The rule: a track belongs to the calendar day, IN THE COMPETITION'S ZONE,
+ * on which it took off (the first fix when no take-off is detected). That day
+ * must be the task's day. There is no tolerance and no second tier.
  *
- * The window is the task's day in the COMPETITION's zone, padded. Using the
- * local day rather than the UTC day is what makes this safe in Australia,
- * where an honest task flies 00:09–04:13 UTC on its own local day — a naive
- * UTC-date comparison would flag an entire Corryong field.
+ * Until 2026-12 a track up to one day out was only flagged and still scored,
+ * because a logger with its date set a day out was held to be a real fault:
+ * on Bright Open 2020 task 1, three files of 80 are stamped the following
+ * day. The owner withdrew that allowance (5 December 2026): every tracker
+ * takes its date from GPS, and from the tracklog alone a clock a day out
+ * cannot be told from yesterday's flight, which is the mistake pilots do
+ * make. Big K 2026 had a Day 2 flight scored on Day 1 under the old rule.
  *
- * The check fires only when EVERY fix is outside the padded window, so a
- * logger left running overnight, a flight that crosses local midnight, or a
- * dawn launch cannot trip it: one fix inside the day is enough to pass.
+ * The local day, never the UTC day: an Australian task flies 00:09–04:13 UTC
+ * on its own local day, and a dawn launch there is the UTC day before.
+ *
+ * Take-off, never "any fix": a logger left on overnight after yesterday's
+ * flight has fixes today, and a logger switched on at breakfast has none
+ * before today. Only the take-off says which day the flight was.
+ *
+ * A file with no usable HFDTE has no day at all: the parser stamps its fixes
+ * with the day it was READ, so on the task's own day such a file would look
+ * right. It is its own verdict.
  */
+export type TrackDayVerdict =
+  /** Flown on the task's day, or there is no task day to hold it to. */
+  | { kind: 'ok' }
+  | { kind: 'skip'; reason: string }
+  | {
+      kind: 'no-date' | 'wrong-day';
+      /** The day the track was flown, "YYYY-MM-DD" on the competition's
+       * calendar (UTC without a zone). Null when the file has no date. */
+      flightDay: string | null;
+      taskDay: string;
+      takeoffMs: number;
+      windowStartMs: number;
+      windowEndMs: number;
+      timeZone: string | null;
+    };
+
+/** The calendar day of an instant in `timeZone` ("YYYY-MM-DD"), UTC when the
+ * zone is null or unknown to the runtime. */
+export function calendarDayIn(atMs: number, timeZone: string | null): string {
+  let offset = 0;
+  if (timeZone !== null) {
+    try {
+      offset = zoneOffsetMs(atMs, timeZone);
+    } catch {
+      offset = 0;
+    }
+  }
+  return new Date(atMs + offset).toISOString().slice(0, 10);
+}
+
+export function judgeTrackDay(
+  fixes: IGCFix[],
+  header: IGCHeader,
+  context: Pick<TrackQualityContext, 'taskDate' | 'timeZone'>
+): TrackDayVerdict {
+  if (!context.taskDate) return { kind: 'skip', reason: 'the task has no date' };
+  if (fixes.length === 0) return { kind: 'skip', reason: 'the track has no fixes' };
+  const taskDay = context.taskDate.slice(0, 10);
+  const zone = context.timeZone ?? null;
+  const dayStart = zonedDayStartMs(taskDay, zone);
+  if (dayStart === null) return { kind: 'skip', reason: `unrecognised task date "${taskDay}"` };
+  const dayEnd = zonedDayStartMs(nextDayISO(taskDay), zone) ?? dayStart + 24 * HOUR_MS;
+
+  const takeoffIndex =
+    detectTakeoffLandingIndices(fixes, DEFAULT_THRESHOLDS).takeoff?.fixIndex ?? 0;
+  const takeoffMs = (fixes[takeoffIndex] ?? fixes[0]).time.getTime();
+
+  const pad = zone === null ? TASK_DAY_NO_ZONE_TOLERANCE_MS : 0;
+  const base = {
+    taskDay,
+    takeoffMs,
+    windowStartMs: dayStart - pad,
+    windowEndMs: dayEnd + pad,
+    timeZone: zone,
+  };
+
+  const headerDateMissing = !(header.date instanceof Date) || Number.isNaN(header.date.getTime());
+  if (headerDateMissing) return { kind: 'no-date', flightDay: null, ...base };
+
+  const flightDay = calendarDayIn(takeoffMs, zone);
+  if (zone !== null) {
+    return flightDay === taskDay ? { kind: 'ok' } : { kind: 'wrong-day', flightDay, ...base };
+  }
+  // No zone: the task's day cannot be placed on the globe, so a track is
+  // wrong only when no fix at all can be on that day anywhere.
+  for (const f of fixes) {
+    const t = f.time.getTime();
+    if (t >= base.windowStartMs && t <= base.windowEndMs) return { kind: 'ok' };
+  }
+  return { kind: 'wrong-day', flightDay, ...base };
+}
+
 function checkWrongDay(
-  times: number[],
+  fixes: IGCFix[],
   header: IGCHeader,
   context: TrackQualityContext
 ): TrackQualityFinding | null | { skip: string } {
-  const { taskDate, timeZone } = context;
-  if (!taskDate) return { skip: 'the task has no date' };
+  const verdict = judgeTrackDay(fixes, header, context);
+  if (verdict.kind === 'skip') return { skip: verdict.reason };
+  if (verdict.kind === 'ok') return null;
 
-  const zone = timeZone ?? null;
-  const dayStart = zonedDayStartMs(taskDate, zone);
-  if (dayStart === null) return { skip: `unrecognised task date "${taskDate}"` };
-  const dayEnd = zonedDayStartMs(nextDayISO(taskDate), zone) ?? dayStart + 24 * HOUR_MS;
+  const firstFixMs = fixes[0].time.getTime();
+  const lastFixMs = fixes[fixes.length - 1].time.getTime();
+  const { taskDay, timeZone: zone, windowStartMs, windowEndMs, takeoffMs } = verdict;
+  const offsetMs = takeoffMs < windowStartMs ? takeoffMs - windowStartMs : takeoffMs - windowEndMs;
+  const headerDateMissing = verdict.kind === 'no-date';
+  const where = zone ? ` (${zone})` : '';
 
-  const tolerance = zone === null ? TASK_DAY_NO_ZONE_TOLERANCE_MS : TASK_DAY_TOLERANCE_MS;
-  const windowStartMs = dayStart - tolerance;
-  const windowEndMs = dayEnd + tolerance;
-
-  for (const t of times) {
-    if (t >= windowStartMs && t <= windowEndMs) return null;
-  }
-
-  const firstFixMs = times[0];
-  const lastFixMs = times[times.length - 1];
-  const offsetMs =
-    firstFixMs < windowStartMs ? firstFixMs - windowStartMs : firstFixMs - windowEndMs;
-  const offsetHours = offsetMs / HOUR_MS;
-
-  // A file with no parseable HFDTE has fix times stamped with the PARSE day
-  // (igc-parser's baseDate fallback), so "wrong day" would be a statement
-  // about the scoring machine's clock. Report it, never hard-fail on it.
-  const headerDateMissing = !(header.date instanceof Date) || Number.isNaN(header.date.getTime());
-
-  // A one-day offset is a logger with its date set wrong — see
-  // TASK_DAY_HARD_MS. Only a larger gap is treated as a different flight.
-  const beyondWindowMs = Math.abs(offsetMs);
-  const severity: TrackQualitySeverity =
-    headerDateMissing || beyondWindowMs <= TASK_DAY_HARD_MS ? 'soft' : 'hard';
-
-  const away = describeGap(beyondWindowMs);
-  const taskDay = `${taskDate}${zone ? ` (${zone})` : ''}`;
   const detail = headerDateMissing
-    ? `The tracklog carries no usable date header, so its fixes were timestamped ` +
-      `with the date they were read (${formatUtcDate(firstFixMs)}) rather than the date ` +
-      `they were flown. The task's day is ${taskDay}. ` +
-      `Check the logger's date before relying on this track.`
-    : severity === 'soft'
-      ? `The fixes run ${formatUtcDateTime(firstFixMs)} to ${formatUtcDateTime(lastFixMs)} UTC, ` +
-        `just outside the task's day of ${taskDay}. That is usually a recorder with its ` +
-        `date set a day out rather than the wrong flight, so the track is still scored — ` +
-        `check it against the launch marshal's record.`
-      : `The fixes run ${formatUtcDateTime(firstFixMs)} to ${formatUtcDateTime(lastFixMs)} UTC, ` +
-        `${away} outside the task's day of ${taskDay}. ` +
-        `No point in this track was recorded on the day the task was flown.`;
+    ? `The tracklog carries no usable date header, so nothing in it says which day it ` +
+      `was flown: its fixes were timestamped with the date they were read ` +
+      `(${formatUtcDate(firstFixMs)}). The task's day is ${taskDay}${where}.`
+    : `The flight took off on ${verdict.flightDay}${where}: its fixes run ` +
+      `${formatUtcDateTime(firstFixMs)} to ${formatUtcDateTime(lastFixMs)} UTC. ` +
+      `The task's day is ${taskDay}. A track counts only for the day it was flown.`;
 
   return {
     id: 'wrong-day',
-    severity,
-    title: headerDateMissing
-      ? 'Track carries no date header'
-      : severity === 'soft'
-        ? 'Track is dated a day out'
-        : 'Track is from a different day',
+    severity: 'hard',
+    title: headerDateMissing ? 'Track carries no date header' : 'Track is from a different day',
     detail,
     evidence: {
       id: 'wrong-day',
@@ -546,18 +564,12 @@ function checkWrongDay(
       windowStartMs,
       windowEndMs,
       timeZone: zone,
-      toleranceHours: tolerance / HOUR_MS,
-      offsetHours,
+      toleranceHours: zone === null ? TASK_DAY_NO_ZONE_TOLERANCE_MS / HOUR_MS : 0,
+      offsetHours: offsetMs / HOUR_MS,
+      flightDay: verdict.flightDay,
+      taskDay,
     },
   };
-}
-
-/** "9 days", "6 hours", "40 minutes" — the size of a time gap, for prose. */
-function describeGap(ms: number): string {
-  const hours = ms / HOUR_MS;
-  if (hours >= 48) return `${Math.round(hours / 24)} days`;
-  if (hours >= 1.5) return `${Math.round(hours)} hours`;
-  return `${Math.max(1, Math.round(ms / 60_000))} minutes`;
 }
 
 function formatUtcDate(ms: number): string {

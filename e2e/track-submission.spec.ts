@@ -30,9 +30,8 @@ import {
  * airScore-generated and carry none) is silently not assessed at all, and a
  * test written against one would pass no matter what the code did.
  *
- * Flown 12 December 2020 at Unungra. Uploading it against a task dated
- * yesterday is the same place on the wrong day, which is exactly one HARD
- * finding and nothing else.
+ * Flown 12 December 2020 at Unungra. Uploading it against a task of any
+ * other day is the same place on the wrong day, which the server refuses.
  */
 const SAMPLES = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -929,22 +928,24 @@ test.describe("submitting a track without an account", () => {
       expect(posted, "the file must not have been sent").toBe(0);
     });
 
-    test("a track that will not be scored is not announced as a success", async ({
+    test("a track flown on another day is refused here, and nothing is announced", async ({
       page,
     }) => {
       await openGrid(page);
 
-      // A real tracklog with B records, flown on 5 January — the fixture task
-      // is dated today, so track quality HARD fails it on the wrong day and
-      // the file is stored but withheld from scoring. The pilot it belongs to
-      // is not on this screen, so the organiser is the only person who can
-      // notice, and "Track uploaded" alone tells them the opposite.
+      // A real tracklog with B records, flown on 12 December 2020. The
+      // fixture task is dated today, and the organiser is bound by the day
+      // rule like everyone else (track-day.ts): the file is refused, not
+      // stored and withheld as it was until 2026-12. The pilot it belongs to
+      // is not on this screen, so the refusal has to be said here.
       await page.locator('input[type="file"]').setInputFiles(SAMPLE_IGC);
 
-      await expect(page.getByText(/will not be scored/)).toBeVisible({
-        timeout: 30_000,
+      const refusal = page.getByRole("alert").filter({
+        hasText: "A track can only be filed on the day it was flown.",
       });
-      await expect(page.getByText(/Track uploaded for Jane E2E$/)).toHaveCount(0);
+      await expect(refusal).toBeVisible({ timeout: 30_000 });
+      await expect(refusal).toContainText("This track was flown on Sat 12 Dec 2020.");
+      await expect(page.getByText(/Track uploaded for Jane E2E/)).toHaveCount(0);
     });
   });
 

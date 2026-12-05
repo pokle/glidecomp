@@ -160,14 +160,12 @@ async function signIn(page: Page, who: { email: string; name?: string }): Promis
 
 const fileInput = (page: Page) => page.locator('input[type="file"]').first();
 /**
- * A file's task once it is answered: the row on its card that holds the
- * choice, with the task's own date under its name.
+ * A file's task once its day has named it: a line on its card, the task's
+ * name and date. Not a control: the day decides, and there is nothing to
+ * open.
  */
 const taskRow = (scope: Page | Locator, task: string, isoDay: string) =>
-  scope
-    .getByRole("button", { name: /^Task for / })
-    .filter({ hasText: task })
-    .filter({ hasText: saidDay(isoDay) });
+  scope.getByText(`${task} · ${saidDay(isoDay)}`);
 const submit = (page: Page) => page.getByRole("button", { name: "Submit", exact: true });
 
 test.describe("the submit form asks for the file first", () => {
@@ -233,15 +231,14 @@ test.describe("the submit form asks for the file first", () => {
     await expect(card.getByText(`Flown ${saidDay(YESTERDAY)}`)).toBeVisible();
     await expect(card.getByText("Pilot named in the file:")).toContainText("E2E Pilot");
 
-    // The guess gave way to the file: one row, carrying the task's own date
-    // under the day the file was flown, and it opens. No list to read.
+    // The file's day names the task, and the server takes it on no other:
+    // the task is a line to read, with its date. Nothing opens, and there is
+    // no list.
     await expect(
-      taskRow(card, "Yesterday's Task (open)", YESTERDAY)
+      card.getByText(`Yesterday's Task (open) · ${saidDay(YESTERDAY)}`)
     ).toBeVisible();
     await expect(page.getByRole("radiogroup", { name: "Task for yesterday.igc" })).toHaveCount(0);
-    await expect(
-      card.getByRole("button", { name: /^Task for yesterday\.igc/ })
-    ).toBeVisible();
+    await expect(card.getByRole("button", { name: /^Task for yesterday\.igc/ })).toHaveCount(0);
 
     await page.getByRole("textbox", { name: "Email address" }).fill(emailOf("Task"));
     await submit(page).click();
@@ -252,34 +249,25 @@ test.describe("the submit form asks for the file first", () => {
     await expect(page.getByText(new RegExp(`Yesterday's Task, ${fixture.compName}`))).toBeVisible();
   });
 
-  test("a linked task stands, and the file's disagreement is offered", async ({
-    page,
-  }, testInfo) => {
+  test("a link's task gives way to the task of the file's day", async ({ page }, testInfo) => {
     const logger = loggerFor("link", testInfo.retry);
     await page.goto(
       `${FRONTEND_URL}/submit?comp=${fixture.compId}&task=${fixture.todayTask}`
     );
     await fileInput(page).setInputFiles(asFile("yesterday.igc", flightIgc(YESTERDAY, logger)));
 
-    // The link named the task, so it is still the task. The file is only
-    // said to disagree, and the switch is one press away.
-    const caution = page.getByText(
-      `This file was flown on ${saidDay(YESTERDAY)}, the day of Yesterday's Task (open).`
-    );
-    await expect(caution).toBeVisible();
-    await expect(taskRow(page, "Today's Task (open)", TODAY)).toBeVisible();
-
-    // The class is said with the name, as the list says it: the task's own
-    // name does not carry it.
-    await page.getByRole("button", { name: "Switch to Yesterday's Task (open)" }).click();
+    // The link named today's task. The file was flown yesterday, and the
+    // server refuses it on any other day, so yesterday's task it is. Nothing
+    // offers a switch, because there is nothing to switch to.
+    const card = page.getByTestId("file-card");
     await expect(
-      taskRow(page, "Yesterday's Task (open)", YESTERDAY)
+      card.getByText(`Yesterday's Task (open) · ${saidDay(YESTERDAY)}`)
     ).toBeVisible();
-    // The pilot chose it, and the file agrees: nothing left to say.
-    await expect(caution).toHaveCount(0);
+    await expect(card.getByText(/Today's Task/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Switch to/ })).toHaveCount(0);
   });
 
-  test("a file from a day nobody flew keeps the guess, and says so", async ({
+  test("a file from a day with no open task has no task, and says so", async ({
     page,
   }, testInfo) => {
     const logger = loggerFor("old", testInfo.retry);
@@ -287,10 +275,12 @@ test.describe("the submit form asks for the file first", () => {
     await fileInput(page).setInputFiles(asFile("old.igc", flightIgc("2026-01-01", logger)));
 
     await expect(
-      page.getByText("No task that is open for tracks was flown on Thu, 1 Jan 2026.")
-    ).toBeVisible();
-    // The form's own guess, today's task, in a list left open to answer.
-    await expect(page.getByRole("radio", { name: /Today's Task/ })).toBeChecked({ timeout: 15_000 });
+      page.getByText(
+        `This track was flown on Thu, 1 Jan 2026. ${fixture.compName} has no task open for that day.`
+      )
+    ).toBeVisible({ timeout: 15_000 });
+    // Nothing to choose between: no list, and no task guessed.
+    await expect(page.getByRole("radio", { name: /Task/ })).toHaveCount(0);
   });
 
   test("on day two the logger names the pilot, and nothing is typed", async ({
@@ -388,9 +378,7 @@ test.describe("the submit form asks for the file first", () => {
     await expect(dayOne.getByText(`Flown ${saidDay(YESTERDAY)}`)).toBeVisible();
     await expect(taskRow(dayOne, "Yesterday's Task (open)", YESTERDAY)).toBeVisible();
     await expect(dayOne.getByRole("button", { name: "Remove day-one.igc" })).toBeVisible();
-    await expect(
-      dayOne.getByRole("button", { name: /^Task for day-one\.igc/ })
-    ).toBeVisible();
+    await expect(dayOne.getByRole("button", { name: /^Task for day-one\.igc/ })).toHaveCount(0);
     const dayTwo = cards.filter({ has: page.getByRole("heading", { name: "day-two.igc" }) });
     await expect(taskRow(dayTwo, "Today's Task (open)", TODAY)).toBeVisible();
 
