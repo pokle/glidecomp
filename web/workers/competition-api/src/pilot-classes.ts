@@ -65,12 +65,22 @@ export function classRefusal(
 /**
  * Whether a task's pilot classes are all the competition's. A task is flown
  * by some of the competition's classes, never by one it does not have.
+ *
+ * One exception, for a save of a task that exists: a class the task ALREADY
+ * carries may stay, even when the competition has since dropped it
+ * (`alreadyOnTask`). Without it, a task left with a dropped class could not be
+ * renamed or stopped until the organiser also decided who it scores — and the
+ * form that hid the class dropped it for them, without a word. Keeping what is
+ * there is not adding it: a class the task does not carry is still refused.
  */
 export function taskClassRefusal(
   compClasses: readonly string[],
-  taskClasses: readonly string[]
+  taskClasses: readonly string[],
+  alreadyOnTask: readonly string[] = []
 ): ClassRefusal | null {
-  const unknown = taskClasses.filter((cls) => !compClasses.includes(cls));
+  const unknown = taskClasses.filter(
+    (cls) => !compClasses.includes(cls) && !alreadyOnTask.includes(cls)
+  );
   if (unknown.length === 0) return null;
   return { error: `${notAmong(unknown, compClasses)}.`, field: "pilot_classes" };
 }

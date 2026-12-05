@@ -342,6 +342,46 @@ describe("PATCH /api/comp/:comp_id/task/:task_id", () => {
     expect(res.status).toBe(400);
   });
 
+  test("keeps a class the task already carries after the comp dropped it", async () => {
+    // The task's settings list the dropped class, ticked. A save for anything
+    // else must not have to decide who the task scores, so what is already
+    // there may stay; unticking it is how it goes.
+    const compId = await createComp({
+      pilot_classes: ["open", "floater"],
+      default_pilot_class: "open",
+    });
+    const taskId = await createTask(compId, { pilot_classes: ["open", "floater"] });
+    // Written directly: the comp's own save now takes the class off its tasks.
+    await env.DB.prepare(`UPDATE comp SET pilot_classes = '["open"]' WHERE comp_id = ?`)
+      .bind(decodeId(ALPHABET, compId)!)
+      .run();
+
+    const kept = await authRequest("PATCH", `/api/comp/${compId}/task/${taskId}`, {
+      name: "Renamed",
+      pilot_classes: ["open", "floater"],
+    });
+    expect(kept.status).toBe(200);
+    const keptBody = (await kept.json()) as { pilot_classes: string[] };
+    expect([...keptBody.pilot_classes].sort()).toEqual(["floater", "open"]);
+
+    const removed = await authRequest("PATCH", `/api/comp/${compId}/task/${taskId}`, {
+      pilot_classes: ["open"],
+    });
+    expect(removed.status).toBe(200);
+
+    // Once it is off the task it is a class the comp does not have, like any
+    // other: keeping is not adding.
+    const added = await authRequest("PATCH", `/api/comp/${compId}/task/${taskId}`, {
+      pilot_classes: ["open", "floater"],
+    });
+    expect(added.status).toBe(400);
+    const addedBody = (await added.json()) as { error: string; field?: string };
+    expect(addedBody.error).toBe(
+      `"floater" is not one of this competition's pilot classes (open).`
+    );
+    expect(addedBody.field).toBe("pilot_classes");
+  });
+
   // Stopped tasks (issue #264, S7F §13.4)
   test("sets and clears the task stop announcement time, audit-logged and score-bumping", async () => {
     const compId = await createComp();

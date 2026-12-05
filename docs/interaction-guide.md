@@ -791,7 +791,10 @@ this [More] menu if you really need it."
   one, each with its own glyph; the plus is the first.
 - **An action stays on the page only when its place says something**: "Add
   turnpoint" under the list, and the one destructive action at the foot of a
-  form. `SectionHeader` carries an action on the same condition.
+  form. `SectionHeader` carries an action on the same condition. So does the
+  button under a warning that the button settles: "Remove floater from 6
+  tasks" is under the task warnings that name those tasks
+  (`comp/RemoveDroppedClasses.tsx`; owner's decision, 5 December 2026).
 - **A page whose content is its actions keeps them on the page**, as rows
   with a line each (`rac/nav-list.tsx`), and its bar has no ⋯. One pilot on
   one task, for the organiser, is the example (`pages/TaskPilotPage.tsx`).
@@ -852,6 +855,16 @@ Cancel is on the left. A failed save is never a toast and never an alert.
   the form.
 - Where the commit produces a result (Submit track, a new API key), the
   result appears on the page.
+- **A form shows every value its save writes.** A task's settings list a
+  class the task still carries after the competition dropped it, ticked,
+  with a line that says so (`comp/settings/TaskSettings.tsx`). The class
+  was hidden, so a task that scores two classes looked like a task that
+  scores one, and the next save took the class off without a word.
+- **A save that changes something the form does not show asks first.**
+  Removing a class in Pilot classes also takes it off the tasks that carry
+  it, so that save asks, and says how many tasks
+  (`comp/settings/ClassesSettings.tsx`, with its words in
+  `comp/dropped-classes.ts`). (Owner's decision, 5 December 2026.)
 - On a page with no bar and in a dialog's footer, the primary button is
   last.
 
@@ -906,6 +919,11 @@ editable grid.
   each list writes out.
 - **A row that opens a page is a target across its whole width**, with a
   chevron. A row that opens nothing has no chevron.
+- **A row is one thing, and no two rows of a list open the same page.** The
+  competition's task list has one row for each task, with the task's classes
+  on its second line (`comp/task-list.ts`). It had a row for each class of
+  each task, and two rows that opened one task read as two tasks. (Owner's
+  decision, 5 December 2026.)
 - **There is no editable grid.** An editable collection is a list of rows
   that each open a page: pilots, waypoints, a task's pilots. Work shaped
   like a spreadsheet goes to a real spreadsheet through CSV export and
@@ -996,6 +1014,8 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | A refused save ([5.6](#56-forms)) | `rac/form.tsx` | `rac/form.test.ts`, `e2e/forms.spec.ts` |
 | One kit ([3.12](#312-name-role-value-and-status)) | `src/react/rac/` | `src/react/one-kit.test.ts` |
 | A row's body ([5.7](#57-lists)) | `RowContent` in `rac/grid-list.tsx` | `src/react/interaction-guide.test.ts` |
+| One row for each task ([5.7](#57-lists)) | `comp/task-list.ts` | `comp/task-list.test.ts`, `e2e/comp-settings-pages.spec.ts` |
+| A dropped class is shown and asked about ([5.6](#56-forms)) | `comp/dropped-classes.ts` | `comp/dropped-classes.test.ts`, `e2e/comp-settings-pages.spec.ts` |
 | Tab reaches a row's controls ([3.5](#35-keyboard)) | `rac/grid-list.tsx`, `rac/tree.tsx` | `e2e/user-files-upload.spec.ts` for the tree |
 | No editable grid ([5.7](#57-lists)) | No component exists to build one, and no grid library is installed | `src/react/interaction-guide.test.ts`: no grid library is installed or imported |
 | Waiting ([5.8](#58-waiting)) | `rac/progress.tsx` | `rac/progress.test.ts` |

@@ -3,12 +3,19 @@
  * stay together because the server validates them jointly (the default must
  * be one of the classes). Copy carried over verbatim from the old settings
  * dialog.
+ *
+ * A class that comes off the competition comes off its tasks in the same save
+ * (competition-api task-classes.ts): the scorer reads a task's own classes, so
+ * leaving them would go on scoring and publishing a class the competition no
+ * longer lists. That changes scores, so the save asks first.
  */
 import { useState } from "react";
 import { SettingsForm } from "@/react/components/SettingsForm";
 import { api } from "@/comp/api";
 import { underCompSettings } from "@/react/lib/crumbs";
 import { ChoiceList } from "@/react/rac/choice-list";
+import { useConfirm } from "@/react/lib/confirm";
+import { classRemoval, saveRemovalQuestion } from "../dropped-classes";
 import { PilotClassesField } from "../fields";
 import {
   SETTINGS_GROUP_TITLES,
@@ -17,6 +24,7 @@ import {
 } from "./CompSettingsIndex";
 
 export function ClassesSettings({ compId, comp, onSaved }: SettingsGroupProps) {
+  const confirm = useConfirm();
   const savedText = comp.pilot_classes.join(", ");
   const [pilotClassesText, setPilotClassesText] = useState(savedText);
   const [defaultClass, setDefaultClass] = useState(comp.default_pilot_class);
@@ -46,16 +54,29 @@ export function ClassesSettings({ compId, comp, onSaved }: SettingsGroupProps) {
       validate={() => ({
         pilot_classes: classes.length === 0 && "At least one pilot class is required",
       })}
-      onSubmit={() =>
-        api.api.comp[":comp_id"].$patch({
+      onSubmit={async () => {
+        const removal = classRemoval(comp.tasks, classes);
+        if (removal) {
+          const confirmed = await confirm({
+            ...saveRemovalQuestion(removal),
+            confirmLabel: "Remove",
+            destructive: true,
+          });
+          // No answer from the server means nothing was sent: see onSuccess.
+          if (!confirmed) return undefined;
+        }
+        return api.api.comp[":comp_id"].$patch({
           param: { comp_id: compId },
           json: {
             pilot_classes: classes,
             default_pilot_class: effectiveDefault,
           },
-        })
-      }
-      onSuccess={onSaved}
+        });
+      }}
+      // A save the organiser declined stays on the page, with its changes.
+      onSuccess={(res) => {
+        if (res) onSaved();
+      }}
     >
       {/* Named as the API names them, so a refusal lands under its field. */}
       <PilotClassesField

@@ -476,3 +476,140 @@ test("the whole journey fits a phone: no horizontal overflow", { tag: PHONE_ONLY
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   await expectNoSidewaysScroll(page, "the settings index after saving");
 });
+
+/**
+ * A class that comes off the competition comes off its tasks in the same save,
+ * and the save asks first, because it changes something the form does not
+ * show (docs/interaction-guide.md 5.6). Until 2026-12 the class stayed on every
+ * task, still scored and still published; the task settings hid it, and their
+ * next save dropped it without a word.
+ *
+ * A task with no other class keeps it: the task list warns, and that task's
+ * settings show the class, ticked, with a line that says what it is.
+ *
+ * Also holds 5.7 on the way: a task flown by two classes is ONE row of the
+ * competition's task list.
+ *
+ * Its own competition, made and deleted here: it reshapes classes and tasks,
+ * which every other test in this file reads.
+ */
+test("removing a pilot class asks first, takes it off the tasks, and warns where it could not", async ({
+  page,
+}) => {
+  await devLogin(page, ADMIN_USER);
+  const created = await page.request.post("/api/comp", {
+    data: {
+      name: e2eCompName("Dropped Class"),
+      category: "hg",
+      pilot_classes: ["open", "floater"],
+      test: false,
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const ownComp = ((await created.json()) as { comp_id: string }).comp_id;
+
+  try {
+    const newTask = async (name: string, task_date: string, pilot_classes: string[]) => {
+      const res = await page.request.post(`/api/comp/${ownComp}/task`, {
+        data: { name, task_date, pilot_classes },
+      });
+      expect(res.ok(), await res.text()).toBe(true);
+      return ((await res.json()) as { task_id: string }).task_id;
+    };
+    const shared = await newTask("Shared Day", "2020-12-01", ["open", "floater"]);
+    const floaterOnly = await newTask("Floater Day", "2020-12-02", ["floater"]);
+
+    // One row for the task both classes fly, with both on its second line.
+    await page.goto(`/comp/${ownComp}`);
+    const sharedRow = page.locator(`#tasks a[href$="-${shared}"]`);
+    await expect(sharedRow).toHaveCount(1);
+    await expect(sharedRow).toContainText("open, floater");
+
+    await page.goto(`/comp/${ownComp}/settings/classes`);
+    const classes = page.getByLabel("Pilot classes", { exact: true });
+    await classes.fill("open");
+    const save = page.getByRole("button", { name: "Save" });
+    await save.click();
+
+    // It counts the task it will change, not the one it will leave alone.
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog.getByText("Remove floater?")).toBeVisible();
+    await expect(dialog).toContainText(
+      "floater is scored on 1 task. Removing it also removes it from that task. " +
+        "Pilots in floater will no longer be scored on it. Their tracks are kept."
+    );
+
+    // Declined: nothing is sent, and the page keeps the change.
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(classes).toHaveValue("open");
+    await expect(
+      page.getByRole("heading", { name: "Pilot classes", exact: true })
+    ).toBeVisible();
+
+    await save.click();
+    const [patch] = await Promise.all([
+      page.waitForRequest((r) => r.method() === "PATCH" && r.url().includes("/api/comp/")),
+      dialog.getByRole("button", { name: "Remove" }).click(),
+    ]);
+    expect((patch.postDataJSON() as Record<string, unknown>).pilot_classes).toEqual(["open"]);
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+
+    // The shared task lost the class. The task with no other class kept it,
+    // and the task list says so, with nothing the button could remove.
+    await page.goto(`/comp/${ownComp}`);
+    await expect(sharedRow).toHaveCount(1);
+    await expect(sharedRow).not.toContainText("floater");
+    await page.getByRole("button", { name: /Task warnings/ }).click();
+    const warning = page
+      .locator("#tasks li")
+      .filter({ hasText: "scores a class this competition no longer has: floater" });
+    await expect(warning).toBeVisible();
+    await expect(warning).toContainText("Floater Day");
+    await expect(page.getByRole("button", { name: /^Remove floater from/ })).toHaveCount(0);
+
+    // The button under the warning is for a competition that dropped a class
+    // before a save cleared it. The API can no longer make that state, so the
+    // page is shown one: the shared task, still carrying floater.
+    const compRoute = `**/api/comp/${ownComp}`;
+    await page.route(compRoute, async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const res = await route.fetch();
+      const body = (await res.json()) as {
+        tasks: Array<{ task_id: string; pilot_classes: string[] }>;
+      };
+      for (const t of body.tasks) {
+        if (t.task_id === shared) t.pilot_classes = ["open", "floater"];
+      }
+      await route.fulfill({ response: res, json: body });
+    });
+    await page.goto(`/comp/${ownComp}`);
+    await page.getByRole("button", { name: /Task warnings/ }).click();
+    const remove = page.getByRole("button", { name: "Remove floater from 1 task" });
+    await remove.click();
+    await expect(dialog.getByText("Remove floater from 1 task?")).toBeVisible();
+    await expect(dialog).toContainText(
+      "Pilots in floater will no longer be scored on this task. Their tracks are kept."
+    );
+    // It sends the classes as they stand, then reads the competition again:
+    // the real one, where the task no longer carries the class.
+    await page.unroute(compRoute);
+    const [sent] = await Promise.all([
+      page.waitForRequest((r) => r.method() === "PATCH" && r.url().includes("/api/comp/")),
+      dialog.getByRole("button", { name: "Remove" }).click(),
+    ]);
+    expect(sent.postDataJSON()).toEqual({ pilot_classes: ["open"] });
+    await expect(remove).toHaveCount(0);
+    await expect(warning).toBeVisible();
+
+    // Its settings list the class, ticked, and say what it is.
+    await page.goto(`/comp/${ownComp}/task/${floaterOnly}/settings`);
+    await expect(page.getByRole("checkbox", { name: /^floater/ })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "open", exact: true })).not.toBeChecked();
+    await expect(page.getByRole("main")).toContainText(
+      "This competition no longer has this class. Untick it to stop scoring it on this task."
+    );
+  } finally {
+    await page.request.delete(`/api/comp/${ownComp}`);
+  }
+});

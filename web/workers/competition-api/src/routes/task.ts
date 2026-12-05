@@ -431,9 +431,12 @@ export const taskRoutes = new Hono<AuthedEnv>()
 
         if (!comp) return c.json({ error: "Competition not found" }, 404);
 
+        // A class the task already carries may stay, even one the comp has
+        // dropped since: see taskClassRefusal.
         const classProblem = taskClassRefusal(
           JSON.parse(comp.pilot_classes) as string[],
-          body.pilot_classes
+          body.pilot_classes,
+          currentClasses
         );
         if (classProblem) return c.json(classProblem, 400);
       }
