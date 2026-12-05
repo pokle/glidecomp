@@ -71,9 +71,10 @@ function main(): void {
     return { id: pilotIdFromFilename(file), name, igc: text };
   });
 
-  // The shared pipeline parses, scores (GAP), and packs — identical to the Worker.
+  // The shared pipeline parses, finds turnpoint crossings, and packs — identical
+  // to the Worker. It ranks nothing: a rank is the published scores' to state.
   const { manifest, data } = packTracksFromIgc({ pilots, taskXctsk, timezone });
-  const ranked = manifest.pilots.filter((p) => p.rank != null).length;
+  const timed = manifest.pilots.filter((p) => p.reached != null).length;
   const skipped = pilots.length - manifest.pilots.length;
 
   mkdirSync(outDir, { recursive: true });
@@ -84,7 +85,7 @@ function main(): void {
 
   const durationMin = ((manifest.t1 - manifest.t0) / 60).toFixed(1);
   console.log(`\n3D replay asset written to ${outDir}`);
-  console.log(`  pilots:    ${manifest.pilots.length} (${skipped} skipped, no fixes; ${ranked} ranked)`);
+  console.log(`  pilots:    ${manifest.pilots.length} (${skipped} skipped, no fixes; ${timed} with turnpoint times)`);
   console.log(`  vertices:  ${manifest.vertexCount.toLocaleString()}`);
   console.log(`  task span: ${durationMin} min  (alt ${manifest.altMin.toFixed(0)}–${manifest.altMax.toFixed(0)} m AGL-rel)`);
   console.log(`  turnpoints:${manifest.task ? ' ' + manifest.task.turnpoints.length : ' none'}`);

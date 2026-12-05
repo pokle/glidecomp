@@ -15,6 +15,7 @@
 import { packTracksFromIgc, type GAPParameters, type PilotIgc } from "@glidecomp/engine";
 import { timezoneForXctsk } from "@glidecomp/engine/timezone";
 import { mapWithConcurrency } from "./lib/concurrency";
+import { encodeId } from "./sqids";
 import {
   hardFindingTitles,
   mergeStoredGapParamsJson,
@@ -101,18 +102,26 @@ export async function compute3dvisCacheKey(
   // bundles packed before the fields existed.
   // v4: tracks withheld by a HARD data-quality check are no longer packed, so
   // every bundle cut before this still carries them.
-  return `3dvis:v4:${taskId}:${hex}`;
+  // v5: the bundle no longer ranks or scores the field (the viewer reads the
+  // published scores), and a pilot's id is the public comp_pilot id the score
+  // API carries, which is what the viewer pairs the two by.
+  return `3dvis:v5:${taskId}:${hex}`;
 }
 
 /**
  * Build the 3D-replay bundle for a task: fetch every track's IGC from R2,
- * decompress, pack (with GAP scoring for legend order), and frame the manifest
- * + gzipped vertex data into one binary blob.
+ * decompress, pack, and frame the manifest + gzipped vertex data into one
+ * binary blob.
+ *
+ * The bundle holds no rank and no score: the viewer reads the task's
+ * published scores and pairs them to the tracks by pilot id, so `alphabet`
+ * is here to spell that id the way the score route does.
  */
 export async function buildTask3dvisBundle(
   taskId: number,
   db: D1Database,
-  r2: R2Bucket
+  r2: R2Bucket,
+  alphabet: string
 ): Promise<Uint8Array> {
   const t0 = performance.now();
   const taskRow = await db
@@ -158,8 +167,7 @@ export async function buildTask3dvisBundle(
               tt.igc_filename,
               tt.quality_override,
               cp.comp_pilot_id,
-              cp.registered_pilot_name AS pilot_name,
-              cp.registered_pilot_civl_id AS civl_id
+              cp.registered_pilot_name AS pilot_name
        FROM task_track tt
        JOIN comp_pilot cp ON tt.comp_pilot_id = cp.comp_pilot_id
        WHERE tt.task_id = ?
@@ -172,7 +180,6 @@ export async function buildTask3dvisBundle(
       quality_override: number | null;
       comp_pilot_id: number;
       pilot_name: string;
-      civl_id: string | null;
     }>();
   console.log(
     `[3dvis] task ${taskId}: found ${tracks.results.length} track rows in ${(performance.now() - tTracksStart).toFixed(0)}ms`
@@ -227,7 +234,7 @@ export async function buildTask3dvisBundle(
           `(${compressed.byteLength}B gz → ${igc.length}B igc) in ${(performance.now() - tTrackStart).toFixed(0)}ms`
       );
       return {
-        id: track.civl_id ?? String(track.comp_pilot_id),
+        id: encodeId(alphabet, track.comp_pilot_id),
         name: track.pilot_name,
         igc,
       };
