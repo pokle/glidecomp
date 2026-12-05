@@ -272,6 +272,9 @@ const timeOnTask: MetricComputer = {
 // dist.launch_time
 // ---------------------------------------------------------------------------
 
+/** Half the span of take-off times that counts as one flying day. */
+const LAUNCH_DAY_HALF_SPAN_MS = 12 * 3_600_000;
+
 const launchTime: MetricComputer = {
   id: 'dist.launch_time',
   label: 'Take-off time after the first pilot',
@@ -289,6 +292,7 @@ const launchTime: MetricComputer = {
   explanation:
     'When the pilot took off. The value is the minutes between the first take-off among the ' +
     'analysed pilots and the take-off of this pilot, so the first pilot in the air reads 0. ' +
+    'A pilot who took off more than 12 hours from the rest of the field has no value. ' +
     'There is no expected direction. An early take-off gives a longer day, and a late one can ' +
     'meet better lift. The sign of the correlation says which paid on this day.',
   compute(field): MetricOutput {
@@ -298,12 +302,31 @@ const launchTime: MetricComputer = {
       if (fix) takeoffMs.set(p.trackFile, fix.time.getTime());
     }
     if (takeoffMs.size === 0) return { perPilot: allNullPerPilot(field) };
-    const first = Math.min(...takeoffMs.values());
+    // A track from another day (a pilot who sent in the wrong file) would
+    // make itself "the first pilot" and put the whole field days behind it.
+    // So the field's day is the take-offs within 12 hours of the median
+    // one, and a take-off outside it has no value.
+    const sorted = [...takeoffMs.values()].sort((a, b) => a - b);
+    const median = sorted[Math.floor((sorted.length - 1) / 2)];
+    const sameDay = (ms: number) => Math.abs(ms - median) <= LAUNCH_DAY_HALF_SPAN_MS;
+    const first = Math.min(...sorted.filter(sameDay));
+    const otherDay = sorted.filter((ms) => !sameDay(ms)).length;
     return {
       perPilot: field.pilots.map((p): PilotMetricValue => {
         const ms = takeoffMs.get(p.trackFile);
-        return ms === undefined ? na(p) : { trackFile: p.trackFile, value: (ms - first) / 60_000 };
+        return ms === undefined || !sameDay(ms)
+          ? na(p)
+          : { trackFile: p.trackFile, value: (ms - first) / 60_000 };
       }),
+      ...(otherDay > 0
+        ? {
+            fieldSummary: [
+              `${otherDay === 1 ? 'One pilot' : `${otherDay} pilots`} took off more than 12 hours ` +
+                `from the rest of the field and ${otherDay === 1 ? 'has' : 'have'} no value. ` +
+                `Such a track is probably from another day.`,
+            ],
+          }
+        : {}),
     };
   },
 };
@@ -484,7 +507,8 @@ const direction: MetricComputer = {
         bearings.length === 1
           ? `The one scored line of 5 km or more ran on ${bearingText(spread.mean)}.`
           : `The ${bearings.length} scored lines of 5 km or more ran on a mean bearing of ` +
-              `${bearingText(spread.mean)}, all inside an arc of ${Math.round(spread.arc)}°.`,
+              `${bearingText(spread.mean)}, all inside an arc of ` +
+              `${Math.round(spread.arc) < 1 ? 'less than 1' : Math.round(spread.arc)}°.`,
       );
     }
     if (downwind !== null && wind !== null) {
@@ -768,8 +792,10 @@ const ringTimeBehind: MetricComputer = {
     const fieldSummary =
       valueRing >= 0
         ? [
-            `The value is read at the ${xLabels[valueRing]} ring, which ${reached[valueRing]} of ` +
-              `${field.pilots.length} pilots reached.`,
+            `The value is read at the ${xLabels[valueRing]} ring, which ` +
+              (field.pilots.length === 1
+                ? 'the one pilot reached.'
+                : `${reached[valueRing]} of ${field.pilots.length} pilots reached.`),
           ]
         : ['No ring was reached by half of the pilots, so there is no value for each pilot.'];
 

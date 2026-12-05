@@ -662,7 +662,7 @@ the same report before and after v35, byte for byte.
 |---|---|---|
 | `dist.speed_made_good` | Scored distance ÷ time on task, km/h | `outcome`. No value under 10 minutes on task. |
 | `dist.time_on_task` | Length of the task window, minutes | `outcome`. |
-| `dist.launch_time` | Take-off, minutes after the first take-off of the field | No expected direction. |
+| `dist.launch_time` | Take-off, minutes after the first take-off of the field | No expected direction. A take-off more than 12 hours from the median take-off has no value and is not the first: such a track is from another day. |
 | `dist.day_left` | Minutes from the furthest fix to the end of the day's lift | The lift ends with the last UTC hour that has 20% or more of the climbs of the busiest hour (`hourlyClimbBuckets`, the same buckets as `day.best_hour`). |
 | `dist.direction` | Angle between the scored line and straight downwind, degrees | Wind is `wholeTaskWind()`, the whole-task row of `day.wind`. No value when it is under 5 km/h or has fewer than 10 circle estimates, or when the pilot scored less than 5 km. |
 | `dist.track_efficiency` | Straight line of the window ÷ path flown, per cent | Path read every 10 s, with each climb counted as one line from entry to exit. Uses `coarseLoggerGate()`. |

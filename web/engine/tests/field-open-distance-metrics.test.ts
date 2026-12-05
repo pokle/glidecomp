@@ -226,6 +226,25 @@ describe('dist.launch_time', () => {
     expect(valueFor(report, 'dist.launch_time', 'third')!).toBeCloseTo(25, 0);
     expect(metric(report, 'dist.launch_time').direction).toBe('neutral');
   });
+
+  it('does not let a track from another day be the first pilot', () => {
+    // Three days early: the wrong file sent in for this task.
+    const threeDays = 3 * 86_400;
+    const field = openDistanceField([
+      { name: 'first', fixes: along(outEast(10, 1_200, 0)) },
+      { name: 'second', fixes: along(outEast(10, 2_400, 600)) },
+      { name: 'third', fixes: along(outEast(10, 3_000, 1_500)) },
+      { name: 'wrongday', fixes: along(outEast(10, 1_200, -threeDays)) },
+    ]);
+    const report = evaluateField(field);
+    expect(valueFor(report, 'dist.launch_time', 'wrongday')).toBeNull();
+    expect(valueFor(report, 'dist.launch_time', 'first')).toBe(0);
+    expect(valueFor(report, 'dist.launch_time', 'second')!).toBeCloseTo(10, 0);
+    expect(metric(report, 'dist.launch_time').fieldSummary).toEqual([
+      'One pilot took off more than 12 hours from the rest of the field and has no value. ' +
+        'Such a track is probably from another day.',
+    ]);
+  });
 });
 
 // ---------------------------------------------------------------------------
