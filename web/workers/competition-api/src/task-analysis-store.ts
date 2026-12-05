@@ -404,7 +404,7 @@ export async function revalidateTaskAnalysis(
  * fresh is simply whether inputs_rev still equals rev, and the guard stops a
  * slow writer from regressing a newer result.
  *
- * A TaskAnalysisUnsupported task (open distance, no tracks, too many tracks)
+ * A TaskAnalysisUnsupported task (no tracks, too many tracks)
  * is not an error to retry: it stores an EMPTY row carrying the explanation,
  * marked computed at this revision, so the endpoint can say why instead of
  * recomputing the same refusal on every read.

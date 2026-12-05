@@ -25,6 +25,7 @@ import { buildTimeGrid } from './resample';
 import { clusterSharedThermals } from './shared-thermals';
 import { partitionPhases } from './phase-partition';
 import { estimateWorkingBand } from './working-band';
+import { openDistanceTaskWindow, type TaskWindow } from './task-window';
 import type { FieldContext, LegInfo, PilotAnalysisContext } from './types';
 
 export interface BuildFieldContextOptions {
@@ -59,13 +60,14 @@ export function buildFieldContext(
   const flightByTrack = new Map<string, PilotFlight>();
   for (const f of flights) flightByTrack.set(f.trackFile, f);
   const rankedScores = [...scoreResult.pilotScores].sort((a, b) => a.rank - b.rank);
+  const openDistance = scoreResult.format === 'open-distance';
 
   // --- per-pilot detector pass (indices offset back to the full fix array) ---
   const analysed: Omit<PilotAnalysisContext, 'track'>[] = [];
   for (const score of rankedScores) {
     const flight = flightByTrack.get(score.trackFile);
     if (!flight || flight.fixes.length === 0) continue;
-    analysed.push(analysePilot(flight, score, analysed.length));
+    analysed.push(analysePilot(flight, score, analysed.length, openDistance ? task : null));
   }
 
   const { grid, tracks } = buildTimeGrid(
@@ -83,7 +85,7 @@ export function buildFieldContext(
   const gaggles = detectGaggles(
     grid.frames,
     { ...DEFAULT_GAGGLE_PARAMS, stepSeconds },
-    { startCylinder: startCylinderFor(task, origin) },
+    { startCylinder: startCylinderFor(task, origin, openDistance) },
   );
 
   const sharedThermals = clusterSharedThermals(pilots);
@@ -110,10 +112,15 @@ export function buildFieldContext(
   };
 }
 
+/**
+ * `openDistanceTask` is the task when the field was scored as open distance
+ * and null for a race: it is what decides which window the pilot gets.
+ */
 function analysePilot(
   flight: PilotFlight,
   score: PilotScore,
   pilotIndex: number,
+  openDistanceTask: XCTask | null,
 ): Omit<PilotAnalysisContext, 'track'> {
   const { fixes } = flight;
 
@@ -165,6 +172,16 @@ function analysePilot(
 
   const phases = partitionPhases(fixes, thermals, circles, takeoffIndex, landingIndex);
 
+  const sssMs = score.turnpointResult.sssReaching?.time.getTime() ?? null;
+  // A race window is the old `sssMs` test under another name: it opens at
+  // the start and runs to the landing, which every fix index a metric holds
+  // is already inside. So nothing a race report says can move.
+  const taskWindow: TaskWindow | null = openDistanceTask
+    ? openDistanceTaskWindow(openDistanceTask, fixes, takeoffIndex, landingIndex)
+    : sssMs !== null
+      ? { startMs: sssMs, endMs: fixes[landingIndex].time.getTime() }
+      : null;
+
   return {
     pilotName: score.pilotName,
     trackFile: score.trackFile,
@@ -177,22 +194,28 @@ function analysePilot(
     phases,
     takeoffIndex,
     landingIndex,
-    sssMs: score.turnpointResult.sssReaching?.time.getTime() ?? null,
+    sssMs,
     essMs: score.turnpointResult.essReaching?.time.getTime() ?? null,
+    taskWindow,
     fixIntervalSeconds: medianInterval(fixes, takeoffIndex, landingIndex),
   };
 }
 
 /**
- * The SSS cylinder in grid ENU, for detectGaggles' pre-start exclusion
- * (everyone loiters together in the start cylinder — that's not a gaggle).
+ * The cylinder the field loiters in before it is on task, in grid ENU, for
+ * detectGaggles' exclusion (everyone waits together there — that's not a
+ * gaggle). A race: the SSS cylinder. Open distance: the take-off cylinder,
+ * which is always the first turnpoint whatever else the task file holds —
+ * the same turnpoint the scorer measures from — so crowding over launch is
+ * not counted as gaggle flying.
  * Frame convention: x = east, z = south = −north.
  */
 function startCylinderFor(
   task: XCTask,
   origin: { lat: number; lon: number },
+  openDistance: boolean,
 ): StartCylinder | null {
-  const sssIndex = getEffectiveSSSIndex(task);
+  const sssIndex = openDistance ? 0 : getEffectiveSSSIndex(task);
   if (sssIndex < 0) return null;
   const tp = task.turnpoints[sssIndex];
   const { east, north } = localEastNorth(origin.lat, origin.lon, tp.waypoint.lat, tp.waypoint.lon);

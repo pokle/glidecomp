@@ -8,7 +8,7 @@
  * deserve refinement.
  */
 
-import { spearman, spearmanNoiseFloor } from './stats';
+import { median, spearman, spearmanNoiseFloor } from './stats';
 import { ALL_METRICS } from './registry';
 import type { FlightPhase } from './phase-partition';
 import { extractThermalShapes, summariseThermalShape } from './thermal-shape';
@@ -29,8 +29,18 @@ import type {
   PilotMetricValue,
 } from './types';
 
-/** Below this many paired values a correlation is shown but not trusted. */
-export const MIN_CORRELATION_N = 8;
+/**
+ * Below this many paired values a correlation is shown but gets no verdict.
+ *
+ * Five is not a taste: it is the smallest field in which ANY order can clear
+ * the α = 0.05 noise floor (stats.ts, spearmanNoiseFloor). With four pilots
+ * a perfect order turns up in 2 of 24 shuffles. At five, only a perfect
+ * order passes; the exact floor does the rest of the work from there, so
+ * this limit and the floor agree instead of the limit hiding a floor that
+ * was too low. It was 8 until analysis v34, when the floor below 19 pilots
+ * was an approximation that let too much through.
+ */
+export const MIN_CORRELATION_N = 5;
 
 /**
  * The verdict on a correlation of |ρ| = absRho over n pairs. The magnitude
@@ -39,6 +49,9 @@ export const MIN_CORRELATION_N = 8;
  * "strong"-sized coefficients, and calling those strong would present luck
  * as a finding. One function so every surface (per-task eval, comp
  * aggregate) judges identically.
+ *
+ * Everything that clears the floor at n ≤ 14 is 'strong': the floor there is
+ * above 0.5. That is what a small field can say — a clear pattern, or none.
  */
 export function correlationVerdict(absRho: number, n: number): CorrelationVerdict {
   if (n < MIN_CORRELATION_N) return 'n too small';
@@ -56,7 +69,12 @@ export function evaluateField(
     rank: p.score.rank,
   }));
 
-  const reports: MetricReport[] = metrics.map((m) => {
+  // An open-distance task has no course, so the metrics that need one are
+  // not run and not listed — see MetricComputer.needsCourse.
+  const openDistance = field.scoreResult.format === 'open-distance';
+  const applicable = openDistance ? metrics.filter((m) => !m.needsCourse) : metrics;
+
+  const reports: MetricReport[] = applicable.map((m) => {
     let output: MetricOutput | null = null;
     let error: string | undefined;
     try {
@@ -90,6 +108,9 @@ export function evaluateField(
 
   const thermals = buildThermals(field);
   return {
+    // Written only when it is not GAP, so a race report is byte-for-byte
+    // what it was — see TaskAnalysisReport.format.
+    ...(openDistance ? { format: 'open-distance' as const } : {}),
     basis: buildBasis(field),
     pilots,
     metrics: reports,
@@ -266,9 +287,46 @@ function buildAnalysisWindow(field: FieldContext): { from: string; to: string } 
   return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
 }
 
+/**
+ * How far the analysed field flew: the furthest and the median scored open
+ * distance. Undefined for a field of no pilots.
+ */
+function buildDistance(field: FieldContext): TaskAnalysisBasis['distance'] {
+  const distances = field.pilots.map((p) => p.score.flownDistance);
+  if (distances.length === 0) return undefined;
+  return { furthestMeters: Math.max(...distances), medianMeters: median(distances) };
+}
+
 function buildBasis(field: FieldContext): TaskAnalysisBasis {
   const analysisWindow = buildAnalysisWindow(field);
+  // An open-distance task has no goal, so the day is stated in distance and
+  // the goal facts are left OUT rather than published as zeroes: "0 of 5
+  // made goal" would read as the hardest day there is, on a day that may
+  // have been a personal best for the whole field.
+  if (field.scoreResult.format === 'open-distance') {
+    const distance = buildDistance(field);
+    return {
+      ...buildMeasurementBasis(field),
+      ...(analysisWindow ? { analysisWindow } : {}),
+      ...(distance ? { distance } : {}),
+    };
+  }
   const airtimeSplitByGoal = buildAirtimeSplitByGoal(field);
+  return {
+    ...buildMeasurementBasis(field),
+    ...(analysisWindow ? { analysisWindow } : {}),
+    ...(airtimeSplitByGoal ? { airtimeSplitByGoal } : {}),
+    // Always stated, zero included: "0 of 44 made goal" is the day's loudest
+    // fact, not a missing measurement. Over the ANALYSED field (`pilots`, not
+    // `scoreResult.pilotScores`) so the share stays checkable against this
+    // report's own tables — see TaskAnalysisBasis.goalCount, which also
+    // records where that parts company with the sweep's bands.
+    goalCount: field.pilots.filter((p) => p.score.madeGoal).length,
+  };
+}
+
+/** The basis facts every format states: what was measured, and over what. */
+function buildMeasurementBasis(field: FieldContext) {
   return {
     pilotCount: field.pilots.length,
     gridStepSeconds: field.grid.stepSeconds,
@@ -278,13 +336,5 @@ function buildBasis(field: FieldContext): TaskAnalysisBasis {
     workingBandCeiling: field.workingBand.ceilingMeters,
     workingBandFallback: field.workingBand.usedFallback,
     airtimeSplit: buildAirtimeSplit(field),
-    ...(analysisWindow ? { analysisWindow } : {}),
-    ...(airtimeSplitByGoal ? { airtimeSplitByGoal } : {}),
-    // Always stated, zero included: "0 of 44 made goal" is the day's loudest
-    // fact, not a missing measurement. Over the ANALYSED field (`pilots`, not
-    // `scoreResult.pilotScores`) so the share stays checkable against this
-    // report's own tables — see TaskAnalysisBasis.goalCount, which also
-    // records where that parts company with the sweep's bands.
-    goalCount: field.pilots.filter((p) => p.score.madeGoal).length,
   };
 }

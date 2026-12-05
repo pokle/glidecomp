@@ -406,9 +406,7 @@ function CompDetailView({
             label="Waypoints"
             value={comp.waypoint_count}
           />
-          {comp.scoring_format !== "open_distance" ? (
-            <NavRow to={compAnalysisPath(urlId, comp.name)} label={COMP_ANALYSIS_LABEL} />
-          ) : null}
+          <NavRow to={compAnalysisPath(urlId, comp.name)} label={COMP_ANALYSIS_LABEL} />
         </NavList>
       </nav>
 

@@ -40,6 +40,21 @@ function sampleIgcEntries(): Array<[string, string]> {
   return Object.entries(files).sort(([a], [b]) => a.localeCompare(b));
 }
 
+/** A single-take-off open-distance task from the sample task's launch. */
+function openDistanceXctskFromSample(): string {
+  const sample = JSON.parse(env.SAMPLE_TASK_XCTSK) as {
+    turnpoints: Array<{ waypoint: unknown }>;
+  };
+  return JSON.stringify({
+    taskType: "OPEN-DISTANCE",
+    version: 1,
+    earthModel: "WGS84",
+    turnpoints: [
+      { type: "TAKEOFF", radius: 400, waypoint: sample.turnpoints[0].waypoint },
+    ],
+  });
+}
+
 interface ServedAnalysis {
   task_id: string;
   computed_at: string | null;
@@ -49,7 +64,12 @@ interface ServedAnalysis {
   classes: Array<{
     pilot_class: string;
     report: {
-      basis: { pilotCount: number };
+      format?: "open-distance";
+      basis: {
+        pilotCount: number;
+        goalCount?: number;
+        distance?: { furthestMeters: number; medianMeters: number };
+      };
       pilots: Array<{ trackFile: string; pilotName: string; rank: number }>;
       metrics: Array<{
         id: string;
@@ -88,7 +108,7 @@ interface SeededTask {
  * Does NOT compute the analysis — each test decides when that happens.
  */
 async function seedTask(
-  opts: { scoringFormat?: string; nTracks?: number } = {}
+  opts: { scoringFormat?: string; nTracks?: number; xctsk?: string } = {}
 ): Promise<SeededTask> {
   const nTracks = opts.nTracks ?? TRACK_COUNT;
   const now = "2026-01-01T00:00:00Z";
@@ -109,7 +129,7 @@ async function seedTask(
     `INSERT INTO task (comp_id, name, task_date, creation_date, xctsk)
      VALUES (?, 'Task 1', '2026-01-05', ?, ?)`
   )
-    .bind(compIdNum, now, env.SAMPLE_TASK_XCTSK)
+    .bind(compIdNum, now, opts.xctsk ?? env.SAMPLE_TASK_XCTSK)
     .run();
   const taskIdNum = task.meta.last_row_id;
   await env.DB.prepare(
@@ -342,17 +362,110 @@ describe("task analysis read path", () => {
   });
 
   test("an unsupported task stores its reason and serves it instead of retrying forever", async () => {
-    const t = await seedTask({ scoringFormat: "open_distance" });
+    const t = await seedTask({ nTracks: 0 });
     const stored = await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
     expect(stored.report).toBeNull();
-    expect(stored.error).toMatch(/open-distance/i);
+    expect(stored.error).toMatch(/needs tracks/i);
 
     const res = await adminGet(t.path);
     expect(res.status).toBe(200);
     const data = (await res.json()) as ServedAnalysis;
     expect(data.pending).toBe(false);
-    expect(data.error).toMatch(/open-distance/i);
+    expect(data.error).toMatch(/needs tracks/i);
     expect(data.classes).toEqual([]);
+  });
+
+  /**
+   * Refused until analysis v33. An open-distance task has no start gate and
+   * no goal, so its report measures each pilot from their last departure from
+   * the take-off cylinder to their furthest fix, says which kind of report it
+   * is, and leaves out the behaviours that need a course.
+   */
+  test("an open-distance task is analysed, and its report says what it is", async () => {
+    const t = await seedTask({
+      scoringFormat: "open_distance",
+      xctsk: openDistanceXctskFromSample(),
+    });
+    const stored = await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
+    expect(stored.error).toBe("");
+
+    const data = (await (await adminGet(t.path)).json()) as ServedAnalysis;
+    expect(data.error).toBeNull();
+    expect(data.classes).toHaveLength(1);
+    const cls = data.classes[0];
+    const report = cls.report;
+    expect(report.format).toBe("open-distance");
+
+    // How far the field went stands where the goal share does on a race.
+    expect(report.basis.goalCount).toBeUndefined();
+    expect(report.basis.distance).toBeDefined();
+    expect(report.basis.distance!.furthestMeters).toBeGreaterThan(0);
+    expect(report.basis.distance!.furthestMeters).toBeGreaterThanOrEqual(
+      report.basis.distance!.medianMeters
+    );
+
+    // No course, so no race craft and no course-line or start-gate metric:
+    // left out, not carried as rows of nothing.
+    expect(report.metrics.some((m) => m.family === "racecraft")).toBe(false);
+    const ids = report.metrics.map((m) => m.id);
+    expect(ids).not.toContain("glide.extra_distance");
+    expect(ids).not.toContain("gaggle.departure_winrate");
+    // The window-scoped behaviours read the departure-to-furthest window.
+    for (const id of ["glide.speed", "decision.low_saves", "climb.selectivity"]) {
+      const metric = report.metrics.find((m) => m.id === id)!;
+      expect(metric, id).toBeDefined();
+      expect(metric.correlation, id).not.toBeNull();
+      expect(metric.correlation!.n, id).toBeGreaterThan(0);
+    }
+
+    // The official-rank overlay holds for this format too: ranks and totals
+    // are the published scores', paired by track file.
+    const scores = (await (
+      await adminGet(`/api/comp/${t.compId}/task/${t.taskId}/score`)
+    ).json()) as {
+      scoring_format: string;
+      class_scores: Array<{
+        pilots: Array<{ comp_pilot_id: string; rank: number; total_score: number }>;
+      }>;
+    };
+    expect(scores.scoring_format).toBe("open_distance");
+    const totalByTrackFile = new Map(
+      cls.totals.map((x) => [x.trackFile, x.totalScore])
+    );
+    let paired = 0;
+    for (const official of scores.class_scores[0].pilots) {
+      const idx = t.pilotIdNums.findIndex(
+        (n) => encodeId(env.SQIDS_ALPHABET, n) === official.comp_pilot_id
+      );
+      const trackFile = t.trackKeys[idx];
+      const analysed = report.pilots.find((p) => p.trackFile === trackFile);
+      if (!analysed) continue;
+      paired++;
+      expect(analysed.rank).toBe(official.rank);
+      expect(totalByTrackFile.get(trackFile)).toBe(official.total_score);
+    }
+    expect(paired).toBe(report.basis.pilotCount);
+    expect(paired).toBeGreaterThan(1);
+
+    // The comp analysis collects it like any other task: before v33 every
+    // task of an open-distance comp was a refusal, and the page had nothing.
+    const comp = (await (await adminGet(t.compPath)).json()) as {
+      task_labels: string[];
+      pending_task_count: number;
+      classes: Array<{
+        aggregate: {
+          pilots: Array<{ key: string }>;
+          metrics: Array<{ id: string; family: string; perTaskRho: (number | null)[] }>;
+        };
+      }>;
+    };
+    expect(comp.task_labels).toEqual(["T1"]);
+    expect(comp.pending_task_count).toBe(0);
+    expect(comp.classes).toHaveLength(1);
+    const agg = comp.classes[0].aggregate;
+    expect(agg.pilots.length).toBe(report.basis.pilotCount);
+    expect(agg.metrics.map((m) => m.id)).toEqual(ids);
+    expect(agg.metrics.some((m) => m.family === "racecraft")).toBe(false);
   });
 
   test("a task with no route is 422", async () => {

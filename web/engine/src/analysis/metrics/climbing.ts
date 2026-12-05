@@ -20,6 +20,7 @@ import {
   THERMAL_EDGE_MAX_INTERVAL_S,
   coarseLoggerGate,
   fixMs,
+  inTaskWindow,
   na,
 } from './util';
 
@@ -269,8 +270,7 @@ const selectivity: MetricComputer = {
     const hourly = new Map<number, number[]>();
 
     const perPilot = field.pilots.map((p): PilotMetricValue => {
-      if (p.sssMs === null) return na(p);
-      const sssMs = p.sssMs;
+      if (p.taskWindow === null) return na(p);
 
       let encounters = 0;
       let accepted = 0;
@@ -280,7 +280,7 @@ const selectivity: MetricComputer = {
         const end = p.fixes[seg.endIndex];
         if (!start || !end) continue;
         const startMs = fixMs(start);
-        if (startMs < sssMs) continue;
+        if (!inTaskWindow(p, startMs)) continue;
         if ((fixMs(end) - startMs) / 1000 < MIN_ENCOUNTER_SECONDS) continue;
 
         const isAccepted = p.thermals.some(
@@ -367,21 +367,21 @@ const departureBand: MetricComputer = {
     const band = field.workingBand;
 
     const perPilot = field.pilots.map((p): PilotMetricValue => {
-      if (p.sssMs === null) return na(p);
+      if (p.taskWindow === null) return na(p);
 
       const exits: number[] = [];
       for (const t of p.thermals) {
         const startMs = thermalStartMs(p.fixes, t);
-        if (startMs === null || startMs < p.sssMs) continue;
+        if (startMs === null || !inTaskWindow(p, startMs)) continue;
         exits.push(100 * band.bandFraction(t.endAltitude));
       }
       if (exits.length === 0) return na(p);
 
-      // Note: the pilot's mean altitude on course (post-start), as band %.
+      // Note: the pilot's mean altitude on course (inside the task window), as band %.
       const onCourse: number[] = [];
       for (let i = p.takeoffIndex; i <= p.landingIndex; i += ON_COURSE_FIX_STRIDE) {
         const f = p.fixes[i];
-        if (!f || fixMs(f) < p.sssMs) continue;
+        if (!f || !inTaskWindow(p, fixMs(f))) continue;
         onCourse.push(100 * band.bandFraction(fixAlt(f)));
       }
       return {

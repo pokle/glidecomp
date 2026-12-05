@@ -16,6 +16,7 @@ import type { ThermalSegment, GlideSegment } from '../event-types';
 import type { CircleDetectionResult } from '../circle-detector';
 import type { GaggleResult } from '../cluster-detector';
 import type { PilotScore, TaskScoreResult } from '../gap-scoring';
+import type { TaskWindow } from './task-window';
 import type { TimeGrid, ResampledTrack } from './resample';
 import type { SharedThermal } from './shared-thermals';
 import type { PhaseInterval } from './phase-partition';
@@ -49,10 +50,24 @@ export interface PilotAnalysisContext {
   phases: PhaseInterval[];
   takeoffIndex: number;
   landingIndex: number;
-  /** SSS reaching time (epoch ms), null when the pilot never started. */
+  /**
+   * SSS reaching time (epoch ms), null when the pilot never started — and
+   * for every pilot of an open-distance task, which has no start. Read this
+   * only for what genuinely means the RACE start (the race-craft family, the
+   * wind by leg); a metric that means "the flying that counted" reads
+   * {@link taskWindow}.
+   */
   sssMs: number | null;
   /** ESS reaching time (epoch ms), null when not reached. */
   essMs: number | null;
+  /**
+   * When the pilot was on task — what the window-scoped metrics measure
+   * (task-window.ts). A race: the SSS reaching → landing, so `startMs` IS
+   * {@link sssMs}. Open distance: the final departure from the take-off
+   * cylinder → the furthest fix. Null for a pilot who never started, or
+   * never left the cylinder.
+   */
+  taskWindow: TaskWindow | null;
   /**
    * Median gap between fixes over takeoff..landing, in seconds — how often
    * the logger recorded. Null for a track too short to tell. Metrics that
@@ -75,12 +90,20 @@ export interface LegInfo {
 export interface FieldContext {
   task: XCTask;
   category: 'hg' | 'pg';
+  /**
+   * Its `format` is how the engine knows which kind of task this is: what
+   * the field was actually scored as, never a guess from the task's shape.
+   */
   scoreResult: TaskScoreResult;
   /** Sorted by score.rank ascending. */
   pilots: PilotAnalysisContext[];
   /** Shared time grid + per-step cluster-detector frames. */
   grid: TimeGrid;
-  /** detectGaggles over the grid frames, start-cylinder excluded. */
+  /**
+   * detectGaggles over the grid frames, with the cylinder the field loiters
+   * in before it is on task excluded: the start cylinder of a race, the
+   * take-off cylinder of an open-distance task.
+   */
   gaggles: GaggleResult;
   /** Cross-pilot thermal clusters, singletons included, ascending by start. */
   sharedThermals: SharedThermal[];
@@ -364,6 +387,21 @@ export interface MetricComputer {
    */
   outcome?: true;
   /**
+   * True for a metric that means nothing without a COURSE — legs between
+   * turnpoints, a speed section, a goal: the race-craft family, flying wide
+   * of the course line, and whether leaving a gaggle won the race to the
+   * next turnpoint.
+   *
+   * An open-distance task has one take-off cylinder and no course, so such
+   * a metric is LEFT OUT of an open-distance report rather than carried as
+   * a row of blanks: a report that lists "Time behind the leader at ESS"
+   * with no values reads as a measurement that failed, when there was never
+   * anything to measure. Every consumer (the ranking, the family tables,
+   * the glossary, the comp aggregate) then needs no rule of its own.
+   * Absent = measurable on any task.
+   */
+  needsCourse?: true;
+  /**
    * The label rewritten as the winning behaviour, per sign of ρ. Absent on a
    * metric no surface ever claims a direction for (the outcome checks, and
    * the two day metrics with no per-pilot value).
@@ -399,8 +437,18 @@ export interface MetricCorrelation {
   n: number;
   /**
    * The α = 0.05 two-tailed critical |ρ| for this n ({@link
-   * spearmanNoiseFloor}): below it, shuffled ranks do this well 5% of the
-   * time. Optional so reports stored before the field existed still parse.
+   * spearmanNoiseFloor}): below it, shuffled ranks do this well more than 5%
+   * of the time. Optional so reports stored before the field existed still
+   * parse.
+   *
+   * For n < 5 it is UNREACHABLE_NOISE_FLOOR, a number above 1: no order of
+   * so few pilots can clear the floor, and `absRho >= noiseFloor` then says
+   * so by itself. It is a number, not Infinity, because a report is stored
+   * as JSON. Do not print it as a critical value.
+   *
+   * A STORED report can carry an older, lower value. Anything that decides
+   * "did it clear the floor?" across reports of different ages takes the
+   * floor from n (aggregateComp does), not from this field.
    */
   noiseFloor?: number;
   verdict: CorrelationVerdict;
@@ -561,6 +609,22 @@ export interface TaskAnalysisBasis {
    * consumer must test for `undefined`, never for falsiness.
    */
   goalCount?: number;
+  /**
+   * How far the field flew — an OPEN-DISTANCE report's day line, in place of
+   * {@link goalCount}. Nobody makes goal on a task that has none, so "0 of 5
+   * made goal" would be a false statement about the day rather than a
+   * reading of it; the furthest and the median flight say how big the day
+   * was in the terms the format scores.
+   *
+   * Scored open distance in metres (take-off cylinder edge → furthest fix),
+   * over the ANALYSED field — the same population as {@link pilotCount}, for
+   * the reason `goalCount` gives. The consumer renders the unit.
+   *
+   * Present only on an open-distance report ({@link
+   * TaskAnalysisReport.format}), which in turn never carries `goalCount` or
+   * `airtimeSplitByGoal`. Absent for a field of no pilots.
+   */
+  distance?: { furthestMeters: number; medianMeters: number };
 }
 
 /**
@@ -593,10 +657,29 @@ export interface FieldThermalsSummary {
 }
 
 export interface TaskAnalysisReport {
+  /**
+   * What the task was scored as, when that is not GAP. ABSENT MEANS GAP: a
+   * race report does not carry the field at all, so every report stored
+   * before TASK_ANALYSIS_VERSION 33 (all of them races — open distance was
+   * refused until then) reads correctly without it, and a race report is
+   * byte-for-byte what it was.
+   *
+   * An open-distance report differs in what it CAN say: the field is ranked
+   * by distance, there is no goal, no speed section and no legs, so the
+   * metrics that need a course ({@link MetricComputer.needsCourse}: the
+   * race-craft family, `glide.extra_distance`, `gaggle.departure_winrate`)
+   * are not in it, and `day.wind` has no leg view. The window-scoped metrics
+   * measure from the final departure from the take-off cylinder to the
+   * furthest fix (task-window.ts).
+   */
+  format?: 'open-distance';
   basis: TaskAnalysisBasis;
   /** Rank order — every perPilot array is aligned to this. */
   pilots: { trackFile: string; pilotName: string; rank: number }[];
-  /** Registry order. */
+  /**
+   * Registry order. An open-distance report leaves out the metrics that need
+   * a course ({@link MetricComputer.needsCourse}).
+   */
   metrics: MetricReport[];
   /**
    * Optional: added in TASK_ANALYSIS_VERSION 20, and stored reports from
@@ -633,7 +716,10 @@ export interface CompMetricAggregate {
   /**
    * Per-task correlation summary, parallel to taskLabels (null = no
    * correlation on that task). noiseFloor is the α = 0.05 critical |ρ| for
-   * that task's n — a task is "informative" when |rho| clears it.
+   * that task's n — a task is "informative" when |rho| clears it. It is
+   * computed from n when the comp is aggregated, never copied from the
+   * stored task report, and for n < 5 it is a number above 1 that no |rho|
+   * clears.
    */
   perTaskCorrelation: ({ rho: number; n: number; noiseFloor: number } | null)[];
   /** n-weighted mean |ρ| across tasks; null when no task produced one. */

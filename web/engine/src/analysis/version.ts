@@ -475,4 +475,67 @@
 //     turnpoints (FieldThermalShape.place, thermal-place.ts): in a cylinder,
 //     near one, between two, or a distance and bearing from the nearest.
 //     No metric moves.
-export const TASK_ANALYSIS_VERSION = 32;
+// v33: open-distance tasks are analysed (stage 1). Until now the server
+//     refused them, and the engine gave eleven "after the start" metrics no
+//     value at all, because each tested the start-of-speed-section crossing
+//     and an open-distance task has no start to cross.
+//     - Each pilot gains a format-neutral TASK WINDOW (task-window.ts) and
+//       the window-scoped metrics read it in place of `sssMs`. A race window
+//       is the start → the landing, which is the old test under another
+//       name, so NO RACE REPORT MOVES — checked byte for byte over the
+//       bundled comps (14 GAP tasks, `--json` and text alike).
+//     - An open-distance window is the pilot's FINAL departure from the
+//       take-off cylinder → their furthest fix (the fix that scored). A
+//       pilot who never leaves the cylinder has none, like a race pilot who
+//       never starts. The eleven metrics measure inside it.
+//     - A pilot whose TAKE-OFF fix is outside the cylinder is measured from
+//       take-off instead, whatever the track does afterwards: the cylinder
+//       is not a turnpoint and need not be tagged, so drifting through it
+//       on the way out is not a departure. (Big K 2026: the launch moved
+//       7.8 km from a 5 km cylinder on two days, and the last-exit rule
+//       alone opened those windows 20 to 29 minutes into the flight.)
+//     - glide.ld_vs_field treats that window as the one "leg" every pilot
+//       shares. Gaggle detection excludes the take-off cylinder as it
+//       excludes a race's start cylinder.
+//     - Left out of an open-distance report, because they need a course
+//       (MetricComputer.needsCourse): the race-craft family,
+//       glide.extra_distance and gaggle.departure_winrate. day.wind keeps
+//       its hourly view and has no leg view.
+//     - The report gains `format` (written only as 'open-distance'; absent
+//       means GAP) and its basis `distance` (furthest and median flight),
+//       which replaces `goalCount` on a task that has no goal.
+//     The bump rolls stored reports; an open-distance task had no stored
+//     report to roll. On the open-distance work alone a race report
+//     recomputes to the same bytes.
+// v34: a verdict from 5 pilots, on an EXACT noise floor. This one DOES
+//     change race reports, in `verdict` and `noiseFloor` only. It has its
+//     own number, apart from v33, so a store that already holds v33 reports
+//     (a dev machine that ran this branch between the two) recomputes them:
+//     the verdict inside a stored report is never rewritten in place.
+//     - MIN_CORRELATION_N is 5, down from 8, so a small competition gets a
+//       verdict at all (Big K 2026 has five pilots).
+//     - That is only honest because the floor is now exact for n = 5..18:
+//       the smallest attainable |ρ| that shuffled, tie-free ranks reach no
+//       more than 5% of the time, derived by counting every ordering
+//       (stats.ts, spearmanNoiseFloor). The t-approximation it replaces was
+//       too low at every one of those n: 0.877 at n = 5, where the true
+//       floor is 1 and |ρ| = 0.9 turns up in 8.3% of shuffles; 0.707 against
+//       0.738 at n = 8. From 19 pilots the approximation stays (0.4555
+//       against an exact 0.4596 at 19).
+//     - Below 5 pilots nothing can pass, and `noiseFloor` says so with a
+//       number above 1 (UNREACHABLE_NOISE_FLOOR), which survives the JSON a
+//       report is stored as. aggregateComp now takes every task's floor from
+//       its n and never from the stored report, so a 3- or 4-pilot task can
+//       no longer vote on the sign, whatever its report's age (engine review
+//       2026-10-20, 5.2).
+//     - Ties: the exact floor assumes none, and no correction is made.
+//     Measured over the bundled race comps (14 task reports, 4 comp
+//     aggregates): no ρ, n or metric value moves. 45 verdicts change (43 on
+//     a task, 2 on a comp-level ρ), every one from 'n too small' at
+//     n = 5..7: 39 to 'within noise', 6 to 'strong' (|ρ| 0.786 to 1.0). No
+//     verdict at n ≥ 8 changes, though the stored floor does at every n up
+//     to 18. Four comp-aggregate sign counts lose the votes of tasks of 3 to
+//     5 pilots (five votes), and one label follows: decision.altitude_floor
+//     on the Corryong 2026 floaters, 'split' on the strength of a 3-pilot
+//     and a 5-pilot task, is now 'quiet'.
+export const TASK_ANALYSIS_VERSION = 34;

@@ -365,14 +365,14 @@ export function TaskDetail() {
         to: `/replay?comp=${encodeURIComponent(compId)}&task=${encodeURIComponent(taskId)}`,
       });
     }
-    // Task analysis: meaningless without a route or on an open-distance task
-    // (which has no legs or speed section to measure against). Requires comp
-    // to be LOADED — `comp?.scoring_format !== …` would fail open to a
-    // dead-end refusal page whenever the non-critical comp fetch degrades.
+    // Task analysis: meaningless without a route. An open-distance task has
+    // one (its take-off cylinder), and is analysed from each pilot's last
+    // departure from it to their furthest point. Requires comp to be LOADED,
+    // because the link is built from its name.
     //
     // The task analysis is a page of its own under this task; the comp
     // analysis collects every task's, and is a sibling link from there.
-    if (task.xctsk && comp && comp.scoring_format !== "open_distance") {
+    if (task.xctsk && comp) {
       share.push({
         id: "analysis",
         label: TASK_ANALYSIS_LABEL,

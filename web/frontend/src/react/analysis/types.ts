@@ -96,7 +96,7 @@ export interface TaskAnalysisData {
   /** No report stored yet — one is being computed in the background. */
   pending: boolean;
   /** Why there is no report and never will be for this task as it stands
-   * (open distance, no tracks, too many tracks). */
+   * (no tracks, too many tracks). */
   error: string | null;
 }
 
