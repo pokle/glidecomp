@@ -277,6 +277,13 @@ export interface TaskDetailLoaderData {
   comp: CompDetailData | null;
   /** null when scores are unavailable. */
   score: TaskScoreData | null;
+  /**
+   * The comp's waypoint set, for an open-distance comp only: its task page
+   * draws them as landmarks round the launch (OpenDistanceDiagram). Absent for
+   * every other comp, and empty when the fetch failed: the diagram is
+   * complete without them.
+   */
+  waypoints?: WaypointFileRecord[];
 }
 
 export async function loadTaskDetail(
@@ -293,7 +300,13 @@ export async function loadTaskDetail(
   ]);
   const comp = compRes.ok ? ((await compRes.json()) as CompDetailData) : null;
   const score = scoreRes.ok ? ((await scoreRes.json()) as TaskScoreData) : null;
-  return { task, comp, score };
+  if (comp?.scoring_format !== "open_distance") return { task, comp, score };
+  // One more request, and only for the comps whose diagram draws them.
+  const wpRes = await f(`/api/comp/${cid}/waypoints`);
+  const waypoints = wpRes.ok
+    ? ((await wpRes.json()) as { waypoints: WaypointFileRecord[] }).waypoints
+    : [];
+  return { task, comp, score, waypoints };
 }
 
 // ── /comp/:compId/task/:taskId/pilot/:pilotId ────────────────────────────────

@@ -557,6 +557,12 @@ interface CompManifest {
    * synthetic Big Chip comp sets them to seed a second, open-distance comp.
    */
   comp_name?: string;
+  /**
+   * Waypoints the comp holds beyond its tasks' turnpoints. An open-distance
+   * comp's tasks have one turnpoint between them (the take-off), and its
+   * waypoint set is the landmarks round it, which the task page draws.
+   */
+  landmarks?: Array<{ code: string; name: string; latitude: number; longitude: number }>;
   category?: string;
   scoring_format?: 'gap' | 'open_distance';
   /**
@@ -1010,12 +1016,18 @@ async function seed(store: SeedStore, where: string, ref: CompRef): Promise<void
   //     scoring input (tasks froze their own turnpoints), so no score bump.
   //     The reseed wipe above cleared any stale row; upsert covers new comps.
   const waypoints = unionTaskWaypoints(tasks);
+  // Then the manifest's own landmarks, where a task has not named the code.
+  for (const landmark of manifest.landmarks ?? []) {
+    // A waypoint record carries a default cylinder radius; a landmark is
+    // never flown as a turnpoint here, so it takes the usual 400 m.
+    if (!waypoints.some((w) => w.code === landmark.code)) waypoints.push({ ...landmark, radius: 400 });
+  }
   await store.exec(
     `INSERT INTO comp_waypoints (comp_id, waypoints, updated_at)
      VALUES (${compId}, ${q(JSON.stringify(waypoints))}, ${q(now)})
      ON CONFLICT(comp_id) DO UPDATE SET waypoints = excluded.waypoints, updated_at = excluded.updated_at;`,
   );
-  console.log(`  seeded ${waypoints.length} competition waypoints (union of task turnpoints)`);
+  console.log(`  seeded ${waypoints.length} competition waypoints (task turnpoints, then the manifest's landmarks)`);
 
   // 2) comp_pilot rows: insert only the registrations that have no row yet
   //    (matched ones kept their comp_pilot_id — and with it their URL, and any

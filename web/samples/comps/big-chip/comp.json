@@ -17,6 +17,260 @@
     "alt": 90
   },
   "synthetic": true,
+  "landmarks": [
+    {
+      "code": "BIRCHI",
+      "name": "Birchip",
+      "latitude": -35.98,
+      "longitude": 142.92
+    },
+    {
+      "code": "SEALAK",
+      "name": "Sea Lake",
+      "latitude": -35.5,
+      "longitude": 142.85
+    },
+    {
+      "code": "WYCHEP",
+      "name": "Wycheproof",
+      "latitude": -36.08,
+      "longitude": 143.23
+    },
+    {
+      "code": "CHARLT",
+      "name": "Charlton",
+      "latitude": -36.27,
+      "longitude": 143.35
+    },
+    {
+      "code": "DONALD",
+      "name": "Donald",
+      "latitude": -36.37,
+      "longitude": 142.98
+    },
+    {
+      "code": "WARRAC",
+      "name": "Warracknabeal",
+      "latitude": -36.25,
+      "longitude": 142.39
+    },
+    {
+      "code": "HOPETO",
+      "name": "Hopetoun",
+      "latitude": -35.73,
+      "longitude": 142.37
+    },
+    {
+      "code": "WOOMEL",
+      "name": "Woomelang",
+      "latitude": -35.68,
+      "longitude": 142.67
+    },
+    {
+      "code": "BERRIW",
+      "name": "Berriwillock",
+      "latitude": -35.63,
+      "longitude": 142.99
+    },
+    {
+      "code": "CULGOA",
+      "name": "Culgoa",
+      "latitude": -35.72,
+      "longitude": 143.1
+    },
+    {
+      "code": "NULLAW",
+      "name": "Nullawil",
+      "latitude": -35.85,
+      "longitude": 143.18
+    },
+    {
+      "code": "QUAMBA",
+      "name": "Quambatook",
+      "latitude": -35.85,
+      "longitude": 143.52
+    },
+    {
+      "code": "KERANG",
+      "name": "Kerang",
+      "latitude": -35.73,
+      "longitude": 143.92
+    },
+    {
+      "code": "SWANHI",
+      "name": "Swan Hill",
+      "latitude": -35.34,
+      "longitude": 143.55
+    },
+    {
+      "code": "LAKEBO",
+      "name": "Lake Boga",
+      "latitude": -35.46,
+      "longitude": 143.63
+    },
+    {
+      "code": "BOORT",
+      "name": "Boort",
+      "latitude": -36.12,
+      "longitude": 143.72
+    },
+    {
+      "code": "WEDDER",
+      "name": "Wedderburn",
+      "latitude": -36.42,
+      "longitude": 143.61
+    },
+    {
+      "code": "STARNA",
+      "name": "St Arnaud",
+      "latitude": -36.62,
+      "longitude": 143.26
+    },
+    {
+      "code": "OUYEN",
+      "name": "Ouyen",
+      "latitude": -35.07,
+      "longitude": 142.32
+    },
+    {
+      "code": "MANANG",
+      "name": "Manangatang",
+      "latitude": -35.05,
+      "longitude": 142.88
+    },
+    {
+      "code": "LAKETY",
+      "name": "Lake Tyrrell",
+      "latitude": -35.33,
+      "longitude": 142.83
+    },
+    {
+      "code": "NYAH",
+      "name": "Nyah",
+      "latitude": -35.17,
+      "longitude": 143.37
+    },
+    {
+      "code": "LALBER",
+      "name": "Lalbert",
+      "latitude": -35.67,
+      "longitude": 143.38
+    },
+    {
+      "code": "ULTIMA",
+      "name": "Ultima",
+      "latitude": -35.47,
+      "longitude": 143.27
+    },
+    {
+      "code": "CHINKA",
+      "name": "Chinkapook",
+      "latitude": -35.19,
+      "longitude": 142.94
+    },
+    {
+      "code": "LAKEBU",
+      "name": "Lake Buloke",
+      "latitude": -36.27,
+      "longitude": 142.95
+    },
+    {
+      "code": "WATCHE",
+      "name": "Watchem",
+      "latitude": -36.15,
+      "longitude": 142.86
+    },
+    {
+      "code": "BEULAH",
+      "name": "Beulah",
+      "latitude": -35.94,
+      "longitude": 142.42
+    },
+    {
+      "code": "RAINBO",
+      "name": "Rainbow",
+      "latitude": -35.9,
+      "longitude": 141.99
+    },
+    {
+      "code": "MINYIP",
+      "name": "Minyip",
+      "latitude": -36.46,
+      "longitude": 142.59
+    },
+    {
+      "code": "PYRAMI",
+      "name": "Pyramid Hill",
+      "latitude": -36.05,
+      "longitude": 144.12
+    },
+    {
+      "code": "COHUNA",
+      "name": "Cohuna",
+      "latitude": -35.81,
+      "longitude": 144.22
+    },
+    {
+      "code": "BARHAM",
+      "name": "Barham",
+      "latitude": -35.63,
+      "longitude": 144.13
+    },
+    {
+      "code": "MOULAM",
+      "name": "Moulamein",
+      "latitude": -35.09,
+      "longitude": 144.03
+    },
+    {
+      "code": "TOOLEY",
+      "name": "Tooleybuc",
+      "latitude": -35.03,
+      "longitude": 143.34
+    },
+    {
+      "code": "MTJEFF",
+      "name": "Mt Jeffcott",
+      "latitude": -36.33,
+      "longitude": 143.12
+    },
+    {
+      "code": "WYPERF",
+      "name": "Wyperfeld",
+      "latitude": -35.55,
+      "longitude": 142.05
+    },
+    {
+      "code": "BALRAN",
+      "name": "Balranald",
+      "latitude": -34.64,
+      "longitude": 143.56
+    },
+    {
+      "code": "MYSTIC",
+      "name": "Mystic Park",
+      "latitude": -35.56,
+      "longitude": 143.73
+    },
+    {
+      "code": "WAKOOL",
+      "name": "Wakool",
+      "latitude": -35.47,
+      "longitude": 144.4
+    },
+    {
+      "code": "INGLEW",
+      "name": "Inglewood",
+      "latitude": -36.57,
+      "longitude": 143.87
+    },
+    {
+      "code": "LAKELA",
+      "name": "Lake Lalbert",
+      "latitude": -35.62,
+      "longitude": 143.3
+    }
+  ],
   "tasks": [
     {
       "pilot_class": "open",

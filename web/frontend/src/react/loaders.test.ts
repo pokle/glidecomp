@@ -180,6 +180,34 @@ describe("loadTaskDetail", () => {
     expect(data.score).not.toBeNull();
   });
 
+  it("asks for the waypoints of an open-distance comp, and of no other", async () => {
+    const wp = { code: "SEALAK", name: "Sea Lake", latitude: -35.5, longitude: 142.85 };
+    const table = (scoring_format: string) => ({
+      "/api/comp/abc/task/t1": { body: { task_id: "t1", name: "Task 1" } },
+      "/api/comp/abc": { body: { comp_id: "abc", name: "Big Chip", scoring_format } },
+      "/api/comp/abc/task/t1/score": { body: { task_id: "t1", classes: [] } },
+      "/api/comp/abc/waypoints": { body: { waypoints: [wp] } },
+    });
+    const open = fakeFetch(table("open_distance"));
+    expect((await loadTaskDetail(open.fetch, "abc", "t1")).waypoints).toEqual([wp]);
+
+    const gap = fakeFetch(table("gap"));
+    expect((await loadTaskDetail(gap.fetch, "abc", "t1")).waypoints).toBeUndefined();
+    expect(gap.calls).not.toContain("/api/comp/abc/waypoints");
+  });
+
+  it("renders an open-distance task without its waypoints when that fetch fails", async () => {
+    const { fetch } = fakeFetch({
+      "/api/comp/abc/task/t1": { body: { task_id: "t1", name: "Task 1" } },
+      "/api/comp/abc": { body: { comp_id: "abc", scoring_format: "open_distance" } },
+      "/api/comp/abc/task/t1/score": { status: 503 },
+      "/api/comp/abc/waypoints": { status: 503 },
+    });
+    const data = await loadTaskDetail(fetch, "abc", "t1");
+    expect(data.waypoints).toEqual([]);
+    expect(data.task.name).toBe("Task 1");
+  });
+
   it("throws NotFoundError when the task is missing", async () => {
     const { fetch } = fakeFetch({
       "/api/comp/abc/task/t1": { status: 404 },

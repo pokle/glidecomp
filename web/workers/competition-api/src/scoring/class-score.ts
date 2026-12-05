@@ -16,6 +16,7 @@ import type {
   ClassScore,
   ClassValidityInputs,
   ExcludedPilot,
+  FurthestPoint,
   PilotScoreEntry,
 } from "./types";
 
@@ -156,6 +157,8 @@ export interface PilotMeta {
   comp_pilot_id: number;
   penalty_points: number;
   penalty_reason: string | null;
+  /** Open distance only — see PilotScoreEntry.furthest_point. */
+  furthest_point?: FurthestPoint | null;
 }
 
 /**
@@ -174,6 +177,7 @@ export function pilotMetaByTrackFile(
         comp_pilot_id: p.comp_pilot_id,
         penalty_points: p.penalty_points,
         penalty_reason: p.penalty_reason,
+        ...(p.furthest_point !== undefined ? { furthest_point: p.furthest_point } : {}),
       },
     ])
   );
@@ -215,6 +219,7 @@ export function buildClassScore(
       comp_pilot_id: pilot.comp_pilot_id,
       penalty_points: pilot.penalty_points,
       penalty_reason: pilot.penalty_reason,
+      furthest_point: pilot.furthest_point,
       finalScore: Math.max(0, Math.round(penalised * 10) / 10),
     };
   });
@@ -260,6 +265,8 @@ export function buildClassScore(
     arrival_position: p.pilotScore.arrivalPosition ?? null,
     ess_time_ms: p.pilotScore.essTimeMs ?? null,
     track_excluded: null,
+    // Only the open-distance path supplies one; a GAP body keeps its shape.
+    ...(p.furthest_point !== undefined ? { furthest_point: p.furthest_point } : {}),
   }));
 
   // Withheld pilots all score 0, so they share the one rank below the field.

@@ -88,6 +88,7 @@ whose download failed than a real cancellation, and the line is how you tell.
 | `comp_name` | the D1 comp name; defaults to the fixed Corryong `SAMPLE_COMP_NAME` |
 | `category` | |
 | `scoring_format` | `gap` \| `open_distance`; default `gap` |
+| `landmarks` | waypoints the comp holds beyond its tasks' turnpoints (`code`, `name`, `latitude`, `longitude`). An open-distance comp's task page draws them round the launch |
 | `hidden` | seeds with D1 `test=1` → excluded from the public list, anonymous visitors 404. Default public |
 | `history` | see back-catalogue above |
 
@@ -167,6 +168,11 @@ again, land when the altitude runs out — so distance falls out of how many
 thermals a pilot connects with (a bell curve over thermal count: the bulk make
 about half the field's best, with thin tails). Open-distance scoring measures
 from the cylinder exit, so short flights that never leave it score 0.
+
+The manifest also holds 42 `landmarks`, the comp's waypoint set, which the task
+page draws round the launch ([open-distance-diagram.md](open-distance-diagram.md)).
+They carry the names of real towns and lakes of the region at approximate
+positions: good for a diagram, not for navigation.
 
 Fully fabricated by `bun web/scripts/generate-big-chip.ts` (deterministic seeded
 PRNG → byte-stable output; re-run and commit).

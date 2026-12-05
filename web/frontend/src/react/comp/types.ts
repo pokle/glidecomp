@@ -219,6 +219,13 @@ export interface PilotScoreEntry {
    * scoring: they hold a place in the scores at 0 rather than vanishing.
    * Null/absent for every normally-scored pilot. */
   track_excluded?: { reasons: string[] } | null;
+  /**
+   * Open distance only: where the scored line ends (the furthest fix, or a
+   * manual flight's landing point). Null for a pilot who never left the
+   * take-off cylinder; absent on a GAP score and on a body stored before the
+   * field existed, so every reader must do without it.
+   */
+  furthest_point?: { latitude: number; longitude: number } | null;
 }
 
 /** The numbers behind a class's validity factors and weight split — see the
