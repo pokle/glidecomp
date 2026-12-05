@@ -100,7 +100,7 @@ test("comp analysis: the column notes are behind their headers' ⓘ", async ({
 
   // Out of the reading flow. Hidden, not absent: the print mirror holds it.
   await expect(
-    page.getByText(/A behaviour that keeps its sign and its size/).first()
+    page.getByText(/A behaviour that keeps its direction and its strength/).first()
   ).toBeHidden();
 
   // One click away: one ⓘ above the rows holds the note for each of a row's
@@ -109,7 +109,7 @@ test("comp analysis: the column notes are behind their headers' ⓘ", async ({
   await howToRead.click();
   const popover = page.getByRole("dialog");
   await expect(popover).toContainText("Day to day");
-  await expect(popover).toContainText("A behaviour that keeps its sign and its size");
+  await expect(popover).toContainText("A behaviour that keeps its direction and its strength");
   await expect(popover).toContainText("hollow badge");
   // The verdict thresholds are with the part of the row that holds the verdict.
   await expect(popover).toContainText("Against comp scores");
