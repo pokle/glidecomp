@@ -80,3 +80,24 @@ export function draftProblems(
   }
   return problems;
 }
+
+/**
+ * The Contact section's first line for a pilot whose roster entry is linked
+ * to an account, or null when it is not.
+ *
+ * It names the account's email address, because the Email field under it is
+ * the roster's own and is empty for a pilot who joined by uploading a track:
+ * without the address here, the page read as a pilot with no email at all.
+ *
+ * Plain text, not a link: `/u/:username` shows the VIEWER's own flights
+ * whatever name is in it, so there is no page of the account's to link to.
+ */
+export function linkedAccountLine(pilot: CompPilot): string | null {
+  if (!pilot.linked) return null;
+  const parts = [
+    pilot.linked_username ? `@${pilot.linked_username}` : null,
+    pilot.linked_email,
+  ].filter((v): v is string => !!v);
+  if (parts.length === 0) return "Linked to a GlideComp account";
+  return `Linked to the GlideComp account ${parts.join(" · ")}`;
+}

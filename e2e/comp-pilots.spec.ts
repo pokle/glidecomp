@@ -507,6 +507,44 @@ test("a refusal lands under the field it is about, focused and in view", async (
   expect((await rosterOf(compId)).some((p) => p.name === "Moosh")).toBe(true);
 });
 
+test("a pilot with an account shows its email on their row and their page", async ({ page }) => {
+  // The bug: a pilot who joined by uploading a track has an account and an
+  // empty roster Email field. Their row said "@username" and their page had
+  // an empty Email field, so the organiser read them as having no email.
+  const profile = await api.patch("/api/comp/pilot", { data: { name: TEST_USER.name } });
+  expect(profile.ok(), await profile.text()).toBe(true);
+  const me = await api.get("/api/auth/me");
+  const { user } = (await me.json()) as { user: { username: string } };
+  const compId = await makeComp([
+    { registered_pilot_name: "Org Self", registered_pilot_email: TEST_USER.email, pilot_class: "open" },
+    { registered_pilot_name: "Ana Müller", pilot_class: "sport" },
+  ]);
+  await openPage(page, compId);
+
+  // The row names the account's address. A pilot with no account, and no
+  // email, still says so.
+  const self = rows(page).filter({ hasText: "Org Self" });
+  await expect(self).toContainText(TEST_USER.email);
+  await expect(self).not.toContainText(`@${user.username}`);
+  await expect(rows(page).filter({ hasText: "Ana Müller" })).toContainText("no email");
+
+  // Their page names the account: its username and its address.
+  await self.click();
+  const sheet = await editorFor(page, "Org Self");
+  await expect(sheet).toContainText(
+    `Linked to the GlideComp account @${user.username} · ${TEST_USER.email}`
+  );
+  await expect(sheet).toContainText("Their account already connects them to their tracks.");
+
+  // A pilot with no account keeps the field's own explanation.
+  await page.goBack();
+  await backOnList(page);
+  await rows(page).filter({ hasText: "Ana Müller" }).click();
+  const other = await editorFor(page, "Ana Müller");
+  await expect(other).toContainText("The address they sign in with");
+  await expect(other).not.toContainText("Linked to");
+});
+
 test("Add test pilots: a refusal shows under the bar, never in a toast", async ({ page }) => {
   // A menu item has no field for a refusal to go under, so it goes in the
   // kit's one fixed place beside what was pressed (#808): the ⋯ menu hangs

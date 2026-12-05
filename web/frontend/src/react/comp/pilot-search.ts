@@ -6,9 +6,9 @@
  * licence, a glider. So:
  *
  *   - **Every field an organiser might have in hand is searched**: name,
- *     email, the linked account's @username, glider, class, team, driver and
- *     all seven sporting-body IDs. Typing "sport" finds the Sport class, which
- *     is why the page has no separate class filter.
+ *     email, the linked account's email and @username, glider, class, team,
+ *     driver and all seven sporting-body IDs. Typing "sport" finds the Sport
+ *     class, which is why the page has no separate class filter.
  *   - **Words match in any order, each anywhere.** "smi tom" finds Tom Smith,
  *     and "tom open" finds the Toms flying Open.
  *   - **Case and accents are ignored**, so "muller" finds Müller. An
@@ -50,6 +50,7 @@ function haystack(p: CompPilot): string {
   return [
     p.name,
     p.email,
+    p.linked_email,
     p.linked_username ? `@${p.linked_username}` : null,
     p.glider,
     p.pilot_class,

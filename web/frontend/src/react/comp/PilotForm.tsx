@@ -47,7 +47,14 @@ import { underCompPilots } from "../lib/crumbs";
 import { toast } from "../lib/toast";
 import { formatRankingMonth, listLabel } from "./civl-rankings";
 import { emptyRow, normalizeRow, pilotToRow, type CompPilot, type ParsedRow } from "./csv";
-import { createBody, draftProblems, isBlankDraft, isDirtyDraft, patchBody } from "./pilot-edit";
+import {
+  createBody,
+  draftProblems,
+  isBlankDraft,
+  isDirtyDraft,
+  linkedAccountLine,
+  patchBody,
+} from "./pilot-edit";
 import { TeamField } from "./TeamField";
 import { matchTeam, teamKey, type RosterTeam } from "./team-names";
 
@@ -237,6 +244,7 @@ function PilotFields({
         : { ...d, [key]: value }
     );
   const text = (key: DraftKey) => (draft[key] ?? "") as string;
+  const account = pilot ? linkedAccountLine(pilot) : null;
 
   async function remove() {
     if (!pilot) return;
@@ -307,12 +315,12 @@ function PilotFields({
         </FormSection>
 
         <FormSection title="Contact">
-          {pilot?.linked ? (
-            <p className="text-sm text-muted-foreground">
-              {pilot.linked_username
-                ? `Linked to @${pilot.linked_username}`
-                : "Linked to a GlideComp account"}
-            </p>
+          {/* A linked pilot's address is the ACCOUNT's, and it is said here:
+              the field below is the roster's own, and is empty for a pilot
+              who joined by uploading a track. `break-words` because an
+              address has no space to wrap at on a narrow phone. */}
+          {account ? (
+            <p className="text-sm break-words text-muted-foreground">{account}</p>
           ) : null}
           <TextField
             label="Email"
@@ -322,7 +330,11 @@ function PilotFields({
             autoComplete="off"
             value={text("email")}
             onChange={(v) => set("email", v)}
-            description="The address they sign in with — it's how their tracks find them."
+            description={
+              account
+                ? "Leave empty unless you hold a different address for them. Their account already connects them to their tracks."
+                : "The address they sign in with — it's how their tracks find them."
+            }
           />
         </FormSection>
 
