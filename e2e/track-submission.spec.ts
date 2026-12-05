@@ -339,7 +339,7 @@ test.describe("submitting a track without an account", () => {
 
   test("preselects the task flying today", async ({ page }) => {
     await page.goto(`${BASE_URL}/submit`);
-    await expect(page.getByRole("heading", { name: "Submit your track" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Submit your track", exact: true })).toBeVisible();
     // One of the places the app starts from, and a form: the main menu where
     // a form under another page has Cancel, and Submit in the bar — live only
     // once there is a file to send.

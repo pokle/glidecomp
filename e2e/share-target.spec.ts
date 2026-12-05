@@ -90,7 +90,7 @@ test.describe("sharing a track to the installed app", () => {
     await share(page, [{ name: "ilinov_19362_121220.igc", body: igc, type: "application/igc" }]);
 
     await page.waitForURL(/\/submit\?shared=1$/);
-    await expect(page.getByRole("heading", { name: "Submit your track" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Submit your track", exact: true })).toBeVisible();
     // Chosen: a card of its own, titled with the file's name, with the way to
     // take it away and the pilot the file itself names — read from the
     // shared bytes.
@@ -198,7 +198,7 @@ test.describe("sharing a track to the installed app", () => {
       // Handed in, so it must not come back chosen the next time the page is
       // opened from history.
       await page.goto(`${FRONTEND_URL}/submit?shared=1`);
-      await expect(page.getByRole("heading", { name: "Submit your track" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Submit your track", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Choose IGC file…" })).toBeVisible();
       await expect(page.getByText("shared.igc")).toHaveCount(0);
     });

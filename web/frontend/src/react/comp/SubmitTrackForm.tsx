@@ -23,17 +23,18 @@
  * The page is the same for one file and for thirty (owner's decision, 5
  * December 2026). Until a file is chosen, the file is the only question on
  * it. Each file chosen is then a card of its own, with its flight, its task
- * and (for somebody who may submit for other pilots) its pilot in one place.
- * The competition they all go to is said once, in the first card, and so is
- * anything else asked once for all of them: who a signed-out pilot is, which
- * registration a signed-in one is.
+ * and its pilot in one place: nothing about a file is anywhere else on the
+ * page. Only the competition they all go to is said outside the files'
+ * cards, in the first card. What is asked once for all of them (who a
+ * signed-out pilot is, which registration a signed-in one is) is asked on
+ * the first file's card it is about.
  *
  * Several files are sent one after another to one competition, each against
  * the task of its own day. They are several days of one pilot, or, from an
  * organiser, a day's files for several pilots.
  *
- * A task that arrives answered shows its answer with a Change button rather
- * than disappearing: the commonest failure of a flow like this is filing a
+ * A task that arrives answered shows its answer, in a row that opens,
+ * rather than disappearing: the commonest failure of a flow like this is filing a
  * track against yesterday's task without ever being shown which task it was.
  *
  * Which endpoint gets used is decided in one place, by whether there is a

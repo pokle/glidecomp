@@ -39,9 +39,9 @@ import { SUBMIT_STRINGS as S } from "./submit-strings";
 
 
 /**
- * One card of the form that asks something once for all the files: the files
- * themselves, and who they are for. Each file is a card of its own
- * (SubmitTrackFiles.tsx, FileCard).
+ * The card of the form that is about all the files at once: the button that
+ * chooses them, and the competition they go to. Each file is a card of its
+ * own, with everything else (SubmitTrackFiles.tsx, FileCard).
  *
  * The steps carried numbers until 5 December 2026. Only the file step is on
  * the page at first, and each file is then a card of its own, so a count of
