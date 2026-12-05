@@ -77,7 +77,10 @@ describe("debriefFindings", () => {
       metric(id, [informative(0.62), informative(-0.5), informative(-0.55), null]);
     const agg = report([
       metric("outcome", [informative(0.9), informative(-0.9), informative(-0.9), null], true),
-      metric("small-n", [informative(0.9, 5), informative(-0.9), informative(-0.9), null]),
+      // Under MIN_CORRELATION_N (5). The engine hands such a task a floor no
+      // coefficient clears; this one carries a floor it would clear, so the
+      // test is of the n gate itself.
+      metric("small-n", [informative(0.9, 4), informative(-0.9), informative(-0.9), null]),
       flip("a"),
       flip("b"),
       flip("c"),
@@ -86,5 +89,28 @@ describe("debriefFindings", () => {
     const findings = debriefFindings(agg, 0);
     expect(findings.length).toBe(3);
     expect(findings.every((f) => !["outcome", "small-n"].includes(f.metricId))).toBe(true);
+  });
+
+  it("gives no say to a task of fewer than five pilots, today or on another day", () => {
+    // What the engine hands the page for n < 5: a floor above 1.
+    const tiny = (rho: number, n: number) => ({ rho, n, noiseFloor: 2 });
+    // Today is a perfect order of four: not a finding.
+    const today = report([
+      metric("m", [tiny(1, 4), informative(-0.5), informative(-0.55), null]),
+    ]);
+    expect(debriefFindings(today, 0)).toEqual([]);
+    // Two perfect orders of three and four do not make a consensus.
+    const others = report([
+      metric("m", [informative(0.62), tiny(-1, 3), tiny(-1, 4), null]),
+    ]);
+    expect(debriefFindings(others, 0)).toEqual([]);
+  });
+
+  it("hears a field of five that is in perfect order", () => {
+    const five = (rho: number) => ({ rho, n: 5, noiseFloor: 1 });
+    const agg = report([metric("m", [five(1), informative(-0.5), informative(-0.55), null])]);
+    expect(debriefFindings(agg, 0).length).toBe(1);
+    const oneSwap = report([metric("m", [five(0.9), informative(-0.5), informative(-0.55), null])]);
+    expect(debriefFindings(oneSwap, 0)).toEqual([]);
   });
 });

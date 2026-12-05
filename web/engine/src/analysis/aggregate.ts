@@ -149,9 +149,14 @@ export function aggregateComp(
       perTaskRho.push(m?.correlation?.rho ?? null);
       if (m?.correlation) {
         const c = m.correlation;
-        // Reports stored before the noise floor existed lack it; recompute
-        // from n so sign-informativeness never depends on report age.
-        const noiseFloor = c.noiseFloor ?? spearmanNoiseFloor(c.n);
+        // The floor is a function of n alone, so it is ALWAYS taken from n
+        // and never from the stored report. A report stored before analysis
+        // v33 carries the old, lower floor (0.95 at n = 4, where nothing can
+        // pass; 0.88 at n = 5, where only a perfect order can), and one
+        // stored before v8 carries none. Read from n, a task votes on the
+        // sign by today's rule whatever its report's age, and the floor this
+        // hands the pages (perTaskCorrelation) is today's too.
+        const noiseFloor = spearmanNoiseFloor(c.n);
         perTaskCorrelation.push({ rho: c.rho, n: c.n, noiseFloor });
         weightedAbs += c.absRho * c.n;
         weightedSigned += c.rho * c.n;

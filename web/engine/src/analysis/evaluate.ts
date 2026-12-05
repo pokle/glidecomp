@@ -29,8 +29,18 @@ import type {
   PilotMetricValue,
 } from './types';
 
-/** Below this many paired values a correlation is shown but not trusted. */
-export const MIN_CORRELATION_N = 8;
+/**
+ * Below this many paired values a correlation is shown but gets no verdict.
+ *
+ * Five is not a taste: it is the smallest field in which ANY order can clear
+ * the α = 0.05 noise floor (stats.ts, spearmanNoiseFloor). With four pilots
+ * a perfect order turns up in 2 of 24 shuffles. At five, only a perfect
+ * order passes; the exact floor does the rest of the work from there, so
+ * this limit and the floor agree instead of the limit hiding a floor that
+ * was too low. It was 8 until analysis v33, when the floor below 19 pilots
+ * was an approximation that let too much through.
+ */
+export const MIN_CORRELATION_N = 5;
 
 /**
  * The verdict on a correlation of |ρ| = absRho over n pairs. The magnitude
@@ -39,6 +49,9 @@ export const MIN_CORRELATION_N = 8;
  * "strong"-sized coefficients, and calling those strong would present luck
  * as a finding. One function so every surface (per-task eval, comp
  * aggregate) judges identically.
+ *
+ * Everything that clears the floor at n ≤ 14 is 'strong': the floor there is
+ * above 0.5. That is what a small field can say — a clear pattern, or none.
  */
 export function correlationVerdict(absRho: number, n: number): CorrelationVerdict {
   if (n < MIN_CORRELATION_N) return 'n too small';

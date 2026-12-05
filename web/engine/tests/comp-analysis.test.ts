@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import { aggregateComp, signConsistency } from '../src/analysis/aggregate';
+import { spearmanNoiseFloor, UNREACHABLE_NOISE_FLOOR } from '../src/analysis/stats';
 import type {
   CompTaskResult,
   TaskAnalysisBasis,
@@ -86,7 +87,9 @@ describe('aggregateComp sign-consistency aggregation', () => {
     expect(m.consistency).toBe('consistent');
     expect(m.perTaskCorrelation.length).toBe(4);
     expect(m.perTaskCorrelation[3]).toBeNull();
-    expect(m.perTaskCorrelation[0]).toEqual({ rho: -0.6, n: 20, noiseFloor: 0.444 });
+    // The floor handed on is the one for n, not the stored figure.
+    expect(m.perTaskCorrelation[0]).toEqual({ rho: -0.6, n: 20, noiseFloor: spearmanNoiseFloor(20) });
+    expect(m.perTaskCorrelation[2]!.noiseFloor).toBe(spearmanNoiseFloor(10));
     // (−0.6·20 − 0.5·20 + 0.55·10) / 50 — flip-flops cancel, unlike meanAbsRho.
     expect(m.meanSignedRho!).toBeCloseTo(-0.33, 6);
     expect(m.meanAbsRho!).toBeCloseTo(0.55, 6);
@@ -115,6 +118,58 @@ describe('aggregateComp sign-consistency aggregation', () => {
     expect(m.signSummary).toEqual({ negative: 0, positive: 0, quiet: 2 });
     expect(m.consistency).toBe('quiet');
     expect(m.perTaskCorrelation[0]!.noiseFloor).toBeGreaterThan(0.6);
+  });
+
+  /**
+   * Engine review 2026-10-20, 5.2: tiny tasks voted on the sign. A report
+   * stored before analysis v33 carries the old approximate floor, which a
+   * perfect order of 3 or 4 pilots cleared (0.997, 0.950) and which was too
+   * low at 5 to 7. The aggregate takes the floor from n, so those stored
+   * figures cannot vote.
+   */
+  it('gives no vote to a task of fewer than 5 pilots, whatever floor its report stored', () => {
+    const agg = aggregateComp([
+      mkTask('T1', { rho: 1, n: 3, noiseFloor: 0.997, verdict: 'n too small' }),
+      mkTask('T2', { rho: -1, n: 4, noiseFloor: 0.95, verdict: 'n too small' }),
+      // A report from today's engine stores the unreachable floor.
+      mkTask('T3', { rho: 1, n: 4, noiseFloor: UNREACHABLE_NOISE_FLOOR, verdict: 'n too small' }),
+      // …and one from before v8 stores none.
+      mkTask('T4', { rho: 1, n: 3 }),
+    ]);
+    const m = agg.metrics[0];
+    expect(m.signSummary).toEqual({ negative: 0, positive: 0, quiet: 4 });
+    expect(m.consistency).toBe('quiet');
+    for (const c of m.perTaskCorrelation) {
+      expect(c!.noiseFloor).toBe(UNREACHABLE_NOISE_FLOOR);
+      // The two tests the pages make (comp-behaviour.ts, debrief.ts).
+      expect(Math.abs(c!.rho) >= c!.noiseFloor).toBe(false);
+      expect(Math.abs(c!.rho) < c!.noiseFloor).toBe(true);
+    }
+    // The coefficients still count toward the means: they were measured.
+    expect(m.perTaskRho).toEqual([1, -1, 1, 1]);
+    // After the round trip a stored comp report makes, the answer holds.
+    const stored = JSON.parse(JSON.stringify(m.perTaskCorrelation)) as typeof m.perTaskCorrelation;
+    expect(stored.every((c) => Math.abs(c!.rho) < c!.noiseFloor)).toBe(true);
+  });
+
+  it('lets a task of 5 to 7 pilots vote only past the exact floor, not the stored one', () => {
+    const agg = aggregateComp([
+      // n = 5: only a perfect order passes. The old floor was 0.877.
+      mkTask('T1', { rho: -1, n: 5, noiseFloor: 0.877, verdict: 'n too small' }),
+      mkTask('T2', { rho: -0.9, n: 5, noiseFloor: 0.877, verdict: 'n too small' }),
+      // n = 6: 0.886 passes, 0.829 does not. The old floor was 0.811.
+      mkTask('T3', { rho: -31 / 35, n: 6, noiseFloor: 0.811, verdict: 'n too small' }),
+      mkTask('T4', { rho: 29 / 35, n: 6, noiseFloor: 0.811, verdict: 'n too small' }),
+      // n = 7: 0.786 passes, 0.75 does not. The old floor was 0.754.
+      mkTask('T5', { rho: -22 / 28, n: 7, noiseFloor: 0.754, verdict: 'n too small' }),
+      mkTask('T6', { rho: 0.76, n: 7, noiseFloor: 0.754, verdict: 'n too small' }),
+    ]);
+    const m = agg.metrics[0];
+    expect(m.signSummary).toEqual({ negative: 3, positive: 0, quiet: 3 });
+    expect(m.consistency).toBe('consistent');
+    expect(m.perTaskCorrelation.map((c) => Math.abs(c!.rho) >= c!.noiseFloor)).toEqual([
+      true, false, true, false, true, false,
+    ]);
   });
 });
 

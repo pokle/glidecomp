@@ -9,6 +9,7 @@ import {
   spearmanNoiseFloor,
   correlationVerdict,
   roundPercentagesToHundred,
+  MIN_CORRELATION_N,
 } from '../src/analysis';
 import {
   combineWindEstimates,
@@ -436,7 +437,48 @@ describe('correlationVerdict', () => {
     expect(correlationVerdict(0.15, 100)).toBe('within noise');
   });
   it('small samples stay "n too small" regardless of ρ', () => {
-    expect(correlationVerdict(0.95, 7)).toBe('n too small');
+    expect(MIN_CORRELATION_N).toBe(5);
+    expect(correlationVerdict(1, 4)).toBe('n too small');
+    expect(correlationVerdict(1, 3)).toBe('n too small');
+    expect(correlationVerdict(0, 4)).toBe('n too small');
+  });
+
+  /**
+   * From 5 pilots a verdict is given, and the exact floor decides it. Each
+   * pair is the smallest attainable |ρ| that passes and the next one down.
+   * The old approximate floor passed the second of every pair but n = 7's.
+   */
+  it('gives a verdict from n = 5, on the exact floor', () => {
+    // n = 5: only a perfect order (2 of 120 orderings).
+    expect(correlationVerdict(1, 5)).toBe('strong');
+    expect(correlationVerdict(0.9, 5)).toBe('within noise');
+    // n = 6: 31/35 = 0.886 passes, 29/35 = 0.829 does not.
+    expect(correlationVerdict(spearmanNoiseFloor(6), 6)).toBe('strong');
+    expect(correlationVerdict(0.886, 6)).toBe('strong');
+    expect(correlationVerdict(0.829, 6)).toBe('within noise');
+    // n = 7: 22/28 = 0.786 passes, 21/28 = 0.75 does not.
+    expect(correlationVerdict(spearmanNoiseFloor(7), 7)).toBe('strong');
+    expect(correlationVerdict(0.786, 7)).toBe('strong');
+    expect(correlationVerdict(0.75, 7)).toBe('within noise');
+    // n = 8: 62/84 = 0.738 passes, 60/84 = 0.714 does not.
+    expect(correlationVerdict(spearmanNoiseFloor(8), 8)).toBe('strong');
+    expect(correlationVerdict(0.739, 8)).toBe('strong');
+    expect(correlationVerdict(0.714, 8)).toBe('within noise');
+  });
+
+  it('judges real samples of five: a perfect order passes, one swap does not', () => {
+    const ranks = [1, 2, 3, 4, 5];
+    const perfect = spearman([10, 20, 30, 40, 50], ranks);
+    expect(correlationVerdict(Math.abs(perfect), 5)).toBe('strong');
+    const reversed = spearman([50, 40, 30, 20, 10], ranks);
+    expect(correlationVerdict(Math.abs(reversed), 5)).toBe('strong');
+    const oneSwap = spearman([10, 30, 20, 40, 50], ranks);
+    expect(oneSwap).toBeCloseTo(0.9, 12);
+    expect(correlationVerdict(Math.abs(oneSwap), 5)).toBe('within noise');
+    // The table assumes no ties. A tied sample of five cannot reach 1.
+    const tied = spearman([10, 20, 20, 40, 50], ranks);
+    expect(Math.abs(tied)).toBeLessThan(1);
+    expect(correlationVerdict(Math.abs(tied), 5)).toBe('within noise');
   });
 });
 

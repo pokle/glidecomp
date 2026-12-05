@@ -504,6 +504,35 @@
 //     - The report gains `format` (written only as 'open-distance'; absent
 //       means GAP) and its basis `distance` (furthest and median flight),
 //       which replaces `goalCount` on a task that has no goal.
-//     The bump rolls stored reports, though a race report recomputes to the
-//     same bytes; an open-distance task had no stored report to roll.
+//     The bump rolls stored reports; an open-distance task had no stored
+//     report to roll. On the open-distance work alone a race report
+//     recomputes to the same bytes. The next paragraph is what moves one.
+//
+//     Also in v33: a verdict from 5 pilots, on an EXACT noise floor. This
+//     one DOES change race reports, in `verdict` and `noiseFloor` only.
+//     - MIN_CORRELATION_N is 5, down from 8, so a small competition gets a
+//       verdict at all (Big K 2026 has five pilots).
+//     - That is only honest because the floor is now exact for n = 5..18:
+//       the smallest attainable |ρ| that shuffled, tie-free ranks reach no
+//       more than 5% of the time, derived by counting every ordering
+//       (stats.ts, spearmanNoiseFloor). The t-approximation it replaces was
+//       too low at every one of those n: 0.877 at n = 5, where the true
+//       floor is 1 and |ρ| = 0.9 turns up in 8.3% of shuffles; 0.707 against
+//       0.738 at n = 8. From 19 pilots the approximation stays (0.4555
+//       against an exact 0.4596 at 19).
+//     - Below 5 pilots nothing can pass, and `noiseFloor` says so with a
+//       number above 1 (UNREACHABLE_NOISE_FLOOR), which survives the JSON a
+//       report is stored as. aggregateComp now takes every task's floor from
+//       its n and never from the stored report, so a 3- or 4-pilot task can
+//       no longer vote on the sign, whatever its report's age (engine review
+//       2026-10-20, 5.2).
+//     - Ties: the exact floor assumes none, and no correction is made.
+//     Measured over the bundled race comps (15 task reports, 4 comp
+//     aggregates): no ρ, n or metric value moves. 45 verdicts change, every
+//     one from 'n too small' at n = 5..7: 39 to 'within noise', 6 to
+//     'strong' (|ρ| 0.786 to 1.0). No verdict at n ≥ 8 changes, though the
+//     stored floor does at every n up to 18. Four comp-aggregate sign counts
+//     lose a vote from a task of 3 to 5 pilots, and one label follows:
+//     decision.altitude_floor on the Corryong 2026 floaters, 'split' on the
+//     strength of a 3-pilot and a 5-pilot task, is now 'quiet'.
 export const TASK_ANALYSIS_VERSION = 33;

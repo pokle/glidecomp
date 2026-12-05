@@ -437,8 +437,18 @@ export interface MetricCorrelation {
   n: number;
   /**
    * The α = 0.05 two-tailed critical |ρ| for this n ({@link
-   * spearmanNoiseFloor}): below it, shuffled ranks do this well 5% of the
-   * time. Optional so reports stored before the field existed still parse.
+   * spearmanNoiseFloor}): below it, shuffled ranks do this well more than 5%
+   * of the time. Optional so reports stored before the field existed still
+   * parse.
+   *
+   * For n < 5 it is UNREACHABLE_NOISE_FLOOR, a number above 1: no order of
+   * so few pilots can clear the floor, and `absRho >= noiseFloor` then says
+   * so by itself. It is a number, not Infinity, because a report is stored
+   * as JSON. Do not print it as a critical value.
+   *
+   * A STORED report can carry an older, lower value. Anything that decides
+   * "did it clear the floor?" across reports of different ages takes the
+   * floor from n (aggregateComp does), not from this field.
    */
   noiseFloor?: number;
   verdict: CorrelationVerdict;
@@ -706,7 +716,10 @@ export interface CompMetricAggregate {
   /**
    * Per-task correlation summary, parallel to taskLabels (null = no
    * correlation on that task). noiseFloor is the α = 0.05 critical |ρ| for
-   * that task's n — a task is "informative" when |rho| clears it.
+   * that task's n — a task is "informative" when |rho| clears it. It is
+   * computed from n when the comp is aggregated, never copied from the
+   * stored task report, and for n < 5 it is a number above 1 that no |rho|
+   * clears.
    */
   perTaskCorrelation: ({ rho: number; n: number; noiseFloor: number } | null)[];
   /** n-weighted mean |ρ| across tasks; null when no task produced one. */
