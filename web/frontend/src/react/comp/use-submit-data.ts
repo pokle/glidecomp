@@ -14,6 +14,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../comp/api";
+import { KEPT_HEADER } from "../../submit-shell";
 import { fetchWithRetry, type PilotListEntry } from "./types";
 import {
   addFiles,
@@ -39,6 +40,10 @@ type Session = object | null;
  * The open competitions — what the task picker lists — and the form's first
  * guess at the task, handed to `onGuess` once the list is in.
  *
+ * With no connection the service worker answers with the list it kept
+ * (`keptFrom` says from when), so the form can still read a file's date
+ * against the tasks.
+ *
  * Fetched even when the caller already named a task. It used to return early
  * in that case, which broke the picker for exactly the callers that have a
  * prefill: pressing Change opened a list whose data had never been asked
@@ -48,8 +53,11 @@ type Session = object | null;
 export function useOpenComps(
   named: { compId?: string; taskId?: string },
   onGuess: (pick: TaskChoice) => void
-): OpenComp[] | null {
+): { openComps: OpenComp[] | null; keptFrom: string | null } {
   const [openComps, setOpenComps] = useState<OpenComp[] | null>(null);
+  // The list is the service worker's kept copy (public/sw.js): when it was
+  // made, ISO 8601. Null for a list the server has just answered with.
+  const [keptFrom, setKeptFrom] = useState<string | null>(null);
   const guess = useRef(onGuess);
   guess.current = onGuess;
   useEffect(() => {
@@ -64,6 +72,13 @@ export function useOpenComps(
         const data = (await res.json()) as OpenCompsResponse;
         if (cancelled) return;
         setOpenComps(data.comps);
+        // No connection, and this is the list as it was when it was kept. It
+        // is still what the file's date is read against, and the form says
+        // how old it is. It is no ground for a guess: "today's task" on an
+        // old list is some other day's.
+        const kept = res.headers.get(KEPT_HEADER) === "1";
+        setKeptFrom(kept ? data.generated_at : null);
+        if (kept) return;
         // A caller who named a task has already answered this. Re-deciding
         // would let the list overrule the URL somebody scanned off a poster.
         if (named.taskId) return;
@@ -83,7 +98,7 @@ export function useOpenComps(
       cancelled = true;
     };
   }, [named.compId, named.taskId]);
-  return openComps;
+  return { openComps, keptFrom };
 }
 
 /** What a task named by id alone is called, and whose it is. */

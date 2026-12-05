@@ -35,9 +35,9 @@ import {
   type OpenComp,
   type RegistrationState,
   type SubmitError,
+  type SubmitTrackResult,
 } from "./submit-track";
 import { SUBMIT_STRINGS as S } from "./submit-strings";
-import type { SubmitTrackResult } from "./SubmitTrackForm";
 
 
 /**
@@ -442,6 +442,9 @@ export function RefusalHelp({ failure }: { failure: SubmitError }) {
  * Several files were several submissions, and each gets its own receipt in
  * the order it was sent: a pilot checking four days wants each day's facts
  * beside that day's score card, not a count.
+ *
+ * There may be none yet: a track that got no answer is kept on the device
+ * (SubmitOutbox.tsx says so above this), and its receipt arrives when it goes.
  */
 export function TracksAccepted({
   results,
@@ -473,9 +476,11 @@ export function TracksAccepted({
           Submit another track
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Scores are provisional — they move as other pilots submit.
-      </p>
+      {results.length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Scores are provisional — they move as other pilots submit.
+        </p>
+      ) : null}
     </div>
   );
 }

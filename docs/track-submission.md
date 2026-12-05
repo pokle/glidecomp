@@ -205,7 +205,8 @@ How a share gets there ([#800](https://github.com/pokle/glidecomp/issues/800)):
    first share arrives. The SPA and the analysis page both register it
    (`src/register-sw.ts`), because the app may have been installed from any page
    that links the manifest. Static routing sends every other request straight
-   to the network without waking it.
+   to the network without waking it, except the few that open `/submit` with
+   no connection ([When there is no signal](#when-there-is-no-signal)).
 3. The worker stashes the files in Cache Storage and redirects. One file that
    is not a task goes to `/submit?shared=1`. A task (`.xctsk`) or several files
    go to the analysis page, which needs an account.
@@ -331,6 +332,10 @@ Decided in one place, by whether there is a session:
 The first two are unchanged, so open registration and the existing on-behalf
 rights keep working exactly as they did.
 
+Which of them a given person can actually reach, and what each competition
+setting does to that, is the matrix in
+[What is possible, and when](#what-is-possible-and-when).
+
 ### Sending the same file twice
 
 All three routes answer a file that is **already this pilot's track for this
@@ -347,10 +352,6 @@ safe, which is also what lets the outbox send again without asking
 
 A duplicate is charged to no damage budget on the anonymous route. It is
 charged to the per-IP effort budget, like every request that stores nothing.
-
-Which of them a given person can actually reach, and what each competition
-setting does to that, is the matrix in
-[What is possible, and when](#what-is-possible-and-when).
 
 ### Open registration
 
@@ -678,6 +679,124 @@ Two things record it:
   recorded by the logger that last flew for Bob Brown in this competition.";
 - the receipt says the same to the submitter, who is the one person who can
   tell a lent instrument from a mis-filed track.
+
+## When there is no signal
+
+A pilot who has just landed is often where a phone has one bar. Before this,
+a Submit that got no answer said "Could not reach GlideComp" and left the
+pilot to try again until it worked. Now the track is kept on the device and
+sent later.
+
+### What "no answer" means
+
+Submit got **no answer** when the request was dropped, ran out of time
+(30 seconds), or the server answered 5xx. The form tries twice before it
+decides. A 4xx is an answer: it is shown as it always was, under the step
+that can fix it or in the banner, and nothing is kept.
+
+This is the rule in [CLAUDE.md](../CLAUDE.md), "A failure to ask is not an
+answer", applied to a write. A dropped request is not "refused", and it is
+not "sent" either.
+
+### What the pilot sees
+
+The page says **"Saved, not sent yet"** in place of a receipt, and says that
+the track has not reached the organiser. Under it is the list **"Not sent
+yet"**, with one row for each kept track:
+
+| The row is here because | It says | It offers |
+|---|---|---|
+| No answer came | "Saved on this device. Waiting for a connection." | Send now, Remove |
+| The server refused it later | "Not accepted:" and the server's reason | Open it in the form, Remove |
+| It was made under another account | Which account must send it | Remove |
+
+The list is at the top of `/submit` for as long as anything is kept, on this
+visit and on later ones. "Open it in the form" puts the file back in the
+form with its task and the server's reason, so the pilot can change what was
+refused. They do not have to find the file a second time.
+
+"Remove" takes a track out of the list. The file is still wherever the
+logger saved it.
+
+### When a kept track is sent
+
+`useOutboxSender()` (`src/react/lib/outbox-sender.ts`) runs once for the
+whole app, on every page. It tries to send:
+
+- when GlideComp is opened;
+- when the browser says a connection is back;
+- when the tab is looked at again;
+- on a timer while a track waits: after 5, 15 and 30 seconds, then once a
+  minute.
+
+The timer is the one that matters most. A phone with one unusable bar says
+it is online the whole time, so it never fires the event that says the
+connection came back.
+
+When a track goes, `/submit` shows its receipt. Any other page shows a toast,
+"Your saved track for Task 3 has been sent." When the server refuses a kept
+track, the toast only points at `/submit`. The reason is on that page, in the
+flow, because a refusal is never only a toast
+([interaction guide, 5.6](interaction-guide.md#56-forms)).
+
+**A track is sent only while GlideComp is open.** There is no Background
+Sync: an iPhone has none, and one behaviour on every phone is easier to
+explain on a hill than two. The "Saved, not sent yet" message says so.
+
+### What is kept, and why it is safe to send again
+
+`src/outbox.ts` keeps the request as it was made: its path, its headers and
+its gzipped body, in a Cache Storage bucket (`submit-outbox`). To send it
+later is to send it again.
+
+That is safe because of [Sending the same file twice](#sending-the-same-file-twice).
+A request can arrive when only its answer was lost. The second copy is then
+answered `duplicate: true` and changes nothing: no second audit line and no
+second email.
+
+Three more rules:
+
+- **A track is sent only as the person who submitted it.** A request made
+  signed in uses that account's session, so it waits until that account is
+  signed in again. A signed-out request carries its own identifier and is
+  sent whoever is signed in.
+- **A refused track is not sent again by itself.** It waits for the pilot.
+- **One pilot has one track for a task.** A second file kept for the same
+  request takes the place of the first, as it would on the server.
+
+If the browser cannot keep the track (a private window, or no room), the
+page says the track is **not** saved. It never says "saved" about a track it
+does not hold.
+
+### Opening the form with no connection
+
+The service worker (`public/sw.js`) keeps what `/submit` needs to open
+offline:
+
+- the page itself;
+- the build files it runs on, which include the reader for a chosen file
+  (`src/submit-shell.ts` tells the worker which ones);
+- the last list of open competitions.
+
+The copy is replaced as a whole on each visit that has a connection. Nothing
+else on the site is cached. The worker asks the network first and uses its
+copy only when no answer comes, or after 6 seconds on a slow connection. The
+exception is a build file under `/assets/`: its name carries a content hash,
+so the kept copy is the same bytes and is used straight away.
+
+Offline, the form works like this:
+
+- **The pilot is signed out**, whatever they were before, because nobody can
+  be asked. They type their email or ID as an anonymous pilot does, and the
+  track is kept as a signed-out request.
+- **The list of tasks is the kept copy and says how old it is**: "We could
+  not reach GlideComp. These are the tasks as they were on Sat, 5 Dec 2026."
+  The file's date is still read against it. The form does not guess a task
+  from an old list, because "today's task" on an old list is another day's.
+- **Nobody is proposed from the logger.** That needs the server.
+
+The fonts and the theme script are not kept, so an offline page uses the
+system font. That is a known gap, and a small one.
 
 ## Telling the pilot
 
@@ -1091,6 +1210,9 @@ everyone else's bundle.
 | Admin per-row upload | `src/react/comp/TaskScoresAdmin.tsx` |
 | The page | `src/react/pages/SubmitTrack.tsx` |
 | Share target (Android) | `public/manifest.webmanifest`, `public/sw.js`, `src/share-target.ts`, `src/register-sw.ts` |
+| Tracks kept to send later | `src/outbox.ts`, `src/react/comp/SubmitOutbox.tsx`, `src/react/lib/outbox-sender.ts` |
+| The form with no connection | `public/sw.js`, `src/submit-shell.ts` |
+| The form's data fetching | `src/react/comp/use-submit-data.ts` |
 | Anonymous route | `web/workers/competition-api/src/routes/igc-anon.ts` |
 | Shared upload half | `web/workers/competition-api/src/track-upload.ts` |
 | Roster matcher | `web/workers/competition-api/src/pilot-linker.ts` |
@@ -1104,4 +1226,4 @@ everyone else's bundle.
 | Forging a test tracklog | `web/engine/src/forge-igc.ts` |
 | IGC Forge page | `src/react/pages/TaskTestIgcPage.tsx`, `src/react/comp/ForgeIgcForm.tsx` |
 | IGC Forge CLI | `web/scripts/forge-igc.ts` |
-| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `test/task-not-started.test.ts`, `e2e/track-submission.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts` |
+| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `test/task-not-started.test.ts`, `test/track-logger.test.ts`, `e2e/track-submission.spec.ts`, `e2e/submit-file-first.spec.ts`, `e2e/submit-outbox.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts`, `src/react/comp/submit-files.test.ts`, `src/outbox.test.ts`, `src/submit-shell.test.ts` |

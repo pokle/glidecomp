@@ -50,6 +50,9 @@ export const SUBMIT_STRINGS = {
   /** The name a screen reader is given for one file's Change button. */
   changeTaskForFile: (name: string) => `Change the task for ${name}`,
   chooseTaskForFile: "Choose the task this file is for.",
+  /** No connection: the task list is the copy kept on the device. */
+  tasksKept: (isoDay: string) =>
+    `We could not reach GlideComp. These are the tasks as they were on ${day(isoDay)}.`,
   changeCompetition: "Change competition",
   competitionLabel: "Competition",
 
@@ -87,15 +90,15 @@ export const SUBMIT_STRINGS = {
   someNotAccepted: (refused: number, total: number) =>
     `${refused} of ${total} tracks ${refused === 1 ? "was" : "were"} not accepted. ${refused === 1 ? "It is" : "They are"} still below, with the reason.`,
 
-  // ── A track that could not be sent ────────────────────────────────────────
+  // ── A track that got no answer (src/outbox.ts) ────────────────────────────
   outboxTitle: "Not sent yet",
   /** Right after Submit, when no answer came back. */
   savedNotSent: "Saved, not sent yet",
   savedNotSentBody:
-    "There was no connection, so your track is saved on this device. It has not reached the organiser. We will send it when GlideComp is open and there is a connection.",
+    "We could not reach GlideComp, so your track is saved on this device. It has not reached the organiser. We will send it when GlideComp is open and there is a connection.",
   outboxWaiting: "Saved on this device. Waiting for a connection.",
-  outboxSending: "Sending…",
   sendNow: "Send now",
+  sendingNow: "Sending",
   removeSaved: (name: string) => `Remove ${name}`,
   /** A saved track the server answered with a refusal. */
   outboxRefused: (reason: string) => `Not accepted: ${reason}`,
@@ -103,12 +106,12 @@ export const SUBMIT_STRINGS = {
   /** Saved under one account, and another is signed in now. */
   outboxOtherAccount:
     "Saved while another account was signed in. Sign in to that account to send it, or remove it.",
-  outboxSignIn: "Sign in to send it.",
+  outboxSignIn: "Saved while you were signed in. Sign in to send it.",
   /** A toast, on whatever page the pilot is on when a saved track goes. */
   sentInBackground: (taskName: string | null) =>
     taskName ? `Your saved track for ${taskName} has been sent.` : "Your saved track has been sent.",
   /** A toast that only points at /submit, where the reason is. */
-  refusedInBackground: "A saved track was not accepted. Open Submit to see why.",
+  refusedInBackground: "A saved track was not accepted. Open Submit your track to see why.",
   viewScoreCard: "View score card",
   cannotSaveForLater:
     "Could not reach GlideComp, and this browser cannot keep the track to send later. Check your connection, then try again.",

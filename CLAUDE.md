@@ -167,9 +167,31 @@ These are the standing imperatives. Each links to the reference that explains it
     the pilot's own entry is first. Nothing branches on it, and the decision to
     ask involves no names at all. `pilot-linker.ts` and `pilot-resolver.ts`
     still refuse to auto-link on a name, and must keep refusing.
+  - **A logger may propose, never dispose** either. A track's A record names
+    the instrument that wrote it (`igcLoggerId()` in
+    `web/engine/src/logger-id.ts`, stored as `task_track.logger_id`), and the
+    form uses "the pilot this logger last flew for" to save typing. It names
+    the pilot and waits: nothing is filed under anyone unless a person saw the
+    name and pressed Submit. There is no table of loggers to keep right —
+    the answer is a query over the newest active tracks
+    (`findLoggerPilots()`), so a track filed under a different pilot IS the
+    correction.
   - **Every submission emails the registered pilot** (`track-notice-email.ts`),
     and the submit form promises that upfront. A route that skipped it would
-    make the copy a lie. See [docs/track-submission.md](docs/track-submission.md).
+    make the copy a lie. The one exception is a file that is already this
+    pilot's track for this task: it answers `duplicate: true` and writes
+    nothing — no audit line, no score bump, no email — so a re-send on a
+    weak connection is safe. See
+    [docs/track-submission.md](docs/track-submission.md).
+  - **Only a submission that got NO ANSWER is kept to send later**
+    (`src/outbox.ts`): a dropped request, a timeout or a 5xx. A 4xx is the
+    server's answer and is shown, never queued, and a kept track the server
+    later refuses waits for the pilot rather than being sent again. The page
+    says "saved, not sent" for as long as that is true. The service worker
+    keeps `/submit`, the open-competitions list and the page's hashed build
+    files so the form opens with no connection, and nothing else. A kept
+    answer is marked (`X-GlideComp-Kept`), and the form says how old its task
+    list is and guesses no task from it.
 - **A team is one name, spelt the roster's way.** Teams are scored by their
   exact name (`aggregateTeams()` in `src/scores-views.ts`, and the results
   record), so "Alpha Gliders" and "alpha  gliders" published two teams with

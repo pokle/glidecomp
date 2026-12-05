@@ -491,6 +491,59 @@ export interface SubmitAcceptedWire {
   logger_last_flew_for?: { comp_pilot_id: string; name: string };
 }
 
+/** One accepted track, as the receipt shows it. */
+export interface SubmitTrackResult {
+  compId: string;
+  taskId: string;
+  compPilotId: string;
+  compName: string | null;
+  taskName: string | null;
+  pilotName: string | null;
+  replaced: boolean;
+  /** These exact bytes were already this pilot's track: nothing changed. */
+  duplicate: boolean;
+  /** The file's logger last flew for this other pilot of the competition. */
+  loggerLastFlewFor: string | null;
+  flightSummary: FlightSummaryWire | null;
+  trackQuality: TrackQualityWire;
+  notified?: { emailed: boolean; reason?: string; masked_to?: string };
+  timezone: string | null;
+}
+
+/**
+ * The receipt for an accepted upload: the server's answer, with the names the
+ * form knew when the track was sent. One reading for a track sent now and for
+ * one kept and sent later (src/outbox.ts), so the two receipts cannot differ.
+ */
+export function resultFromAccepted(
+  data: SubmitAcceptedWire,
+  about: {
+    compId: string;
+    taskId: string;
+    compName: string | null;
+    taskName: string | null;
+    timezone: string | null;
+    /** The submitter's own name, for an answer that names no pilot. */
+    submitterName?: string | null;
+  }
+): SubmitTrackResult {
+  return {
+    compId: about.compId,
+    taskId: about.taskId,
+    compPilotId: data.comp_pilot_id,
+    compName: about.compName,
+    taskName: about.taskName,
+    pilotName: data.pilot_name ?? about.submitterName ?? null,
+    replaced: !!data.replaced,
+    duplicate: !!data.duplicate,
+    loggerLastFlewFor: data.logger_last_flew_for?.name ?? null,
+    flightSummary: data.flight_summary ?? null,
+    trackQuality: data.track_quality ?? { hard_failed: false, findings: [] },
+    notified: data.notified,
+    timezone: about.timezone,
+  };
+}
+
 /** The sentence for a refusal whose body said nothing a person could read. */
 export const SUBMIT_REFUSED_MESSAGE = "We could not accept that track.";
 

@@ -900,6 +900,24 @@ would hide that. (Owner's decision, 24 November 2026.)
 Why: every form did this by hand, and on an iPhone the reason for a failed
 save was at the top of a body the reader had scrolled past.
 
+**Submit track keeps a save that got no answer, and sends it later**
+(`src/outbox.ts`, [track-submission.md](track-submission.md#when-there-is-no-signal)).
+No other form does this.
+
+- The page says the track is saved and **not sent**, where the receipt would
+  be. It never says "saved" about a track it does not hold.
+- The track stays in a list at the top of `/submit`, in the flow, until it is
+  sent or the pilot removes it. Each row says why it is still there.
+- A refusal is an answer, so a refused track is not kept. It lands under its
+  step, as on every form.
+- When a kept track is sent or refused while the pilot is on another page, a
+  toast says so. For a refusal the toast only points at `/submit`. The reason
+  is on that page, in the list, so it is never only in a toast.
+
+Why: a pilot who has landed with one bar cannot stand there and press Submit
+until it works. A form that edits keeps what was typed, because its reader
+is still there to try again. (Owner's decision, 5 December 2026.)
+
 **Choosing one of several**
 
 - A value in a form the reader will Save is a **list in flow**
@@ -1012,6 +1030,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | One icon, one meaning ([5.5](#55-every--row-has-an-icon)) | The table of icons, labels and meanings in `src/react/interaction-guide.test.ts` | `src/react/interaction-guide.test.ts` |
 | The commit button and its words ([5.6](#56-forms)) | `components/SettingsForm.tsx` | `e2e/comp-settings-pages.spec.ts` for "live only when changed". `src/react/interaction-guide.test.ts` for the words |
 | A refused save ([5.6](#56-forms)) | `rac/form.tsx` | `rac/form.test.ts`, `e2e/forms.spec.ts` |
+| A track kept to send later ([5.6](#56-forms)) | `src/outbox.ts` for what is kept and when, `comp/SubmitOutbox.tsx` for the list, `lib/outbox-sender.ts` for the sending | `src/outbox.test.ts`, `e2e/submit-outbox.spec.ts` on a phone and a desktop |
 | One kit ([3.12](#312-name-role-value-and-status)) | `src/react/rac/` | `src/react/one-kit.test.ts` |
 | A row's body ([5.7](#57-lists)) | `RowContent` in `rac/grid-list.tsx` | `src/react/interaction-guide.test.ts` |
 | One row for each task ([5.7](#57-lists)) | `comp/task-list.ts` | `comp/task-list.test.ts`, `e2e/comp-settings-pages.spec.ts` |

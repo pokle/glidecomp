@@ -62,6 +62,7 @@ import { pilotPath } from "../lib/slug";
 import { useAdminView, useUser } from "../lib/user";
 import { compressIgc } from "./types";
 import { clearSharedFiles, readSharedFiles } from "../../share-target";
+import { keepSubmitShell } from "../../submit-shell";
 import {
   collidingRows,
   routeFiles,
@@ -80,18 +81,18 @@ import {
   offersRegistration,
   readLastSubmission,
   refusalField,
+  resultFromAccepted,
   submissionRequest,
   submitErrorFrom,
   taskLine,
   tooLargeReason,
   unnamedClasses,
   writeLastSubmission,
-  type FlightSummaryWire,
   type IdentifierKind,
   type SubmitAcceptedWire,
   type SubmitAs,
+  type SubmitTrackResult,
   type TaskChoice,
-  type TrackQualityWire,
   type SubmitError,
   SUBMIT_FIELD,
 } from "./submit-track";
@@ -110,6 +111,16 @@ import {
   TaskNoteLine,
 } from "./SubmitTrackFiles";
 import { RegisterInline } from "./SubmitTrackRegister";
+import { OutboxPanel, useOutboxItems } from "./SubmitOutbox";
+import {
+  postTrack,
+  readOutboxFile,
+  removeFromOutbox,
+  saveToOutbox,
+  subscribeOutbox,
+  type OutboxDraft,
+  type OutboxItem,
+} from "../../outbox";
 import {
   useFileRows,
   useLinkedNames,
@@ -140,23 +151,8 @@ export interface SubmitTrackPrefill {
   taskName?: string;
 }
 
-export interface SubmitTrackResult {
-  compId: string;
-  taskId: string;
-  compPilotId: string;
-  compName: string | null;
-  taskName: string | null;
-  pilotName: string | null;
-  replaced: boolean;
-  /** These exact bytes were already this pilot's track: nothing changed. */
-  duplicate: boolean;
-  /** The file's logger last flew for this other pilot of the competition. */
-  loggerLastFlewFor: string | null;
-  flightSummary: FlightSummaryWire | null;
-  trackQuality: TrackQualityWire;
-  notified?: { emailed: boolean; reason?: string; masked_to?: string };
-  timezone: string | null;
-}
+// The receipt's shape lives with the flow's other rules; kept importable here.
+export type { SubmitTrackResult };
 
 // Lives in submit-track.ts with the rest of the flow's rules; kept
 // importable from here.
@@ -221,8 +217,9 @@ export function SubmitTrackForm({
   // The open competitions, and the form's first guess at the task. A guess,
   // and kept as one: a chosen file's date replaces it. A task the pilot picked
   // while the list was loading is theirs and stands.
-  const openComps = useOpenComps({ compId: prefill?.compId, taskId: prefill?.taskId }, (pick) =>
-    setBase((b) => (b.source === "default" ? { ...pick, source: "default" } : b))
+  const { openComps, keptFrom } = useOpenComps(
+    { compId: prefill?.compId, taskId: prefill?.taskId },
+    (pick) => setBase((b) => (b.source === "default" ? { ...pick, source: "default" } : b))
   );
   // Names looked up for a task the caller gave by id alone (a QR code, a
   // poster).
@@ -233,8 +230,10 @@ export function SubmitTrackForm({
   const rows = fileRows.rows;
   // Several files: why the server would not take one of them, on its row.
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
-  // Several files: the ones accepted so far, while another still needs fixing.
-  const [sentSoFar, setSentSoFar] = useState<SubmitTrackResult[]>([]);
+  // Every track accepted since the form was opened: by this form, or from
+  // the tracks kept on the device (src/outbox.ts). A line each while the form
+  // is still in use, and the full receipts once it is done.
+  const [receipts, setReceipts] = useState<SubmitTrackResult[]>([]);
 
   // ── Who it is for
   const [identifierKind, setIdentifierKind] = useState<IdentifierKind>("email");
@@ -269,9 +268,13 @@ export function SubmitTrackForm({
   const formAnchor = useRef<HTMLSpanElement>(null);
 
   // ── Outcome
-  const [results, setResults] = useState<SubmitTrackResult[] | null>(null);
-  // What the last submit had accepted, read by the form's onSuccess.
-  const accepted = useRef<SubmitTrackResult[]>([]);
+  // Everything chosen has gone, or is kept to send later: the page shows what
+  // came of it in place of the form.
+  const [done, setDone] = useState(false);
+  // This press kept a track on the device: the page must say it is NOT sent.
+  const [justSaved, setJustSaved] = useState(false);
+  // The tracks kept on this device, from this visit or an earlier one.
+  const outbox = useOutboxItems();
 
   // The pilot typed who the track is for. Their words then stand over
   // anything remembered or proposed.
@@ -481,6 +484,23 @@ export function SubmitTrackForm({
     setRowErrors(({ [rowId]: _gone, ...rest }) => rest);
   }
 
+  // Once the reader for a chosen file is on the device too, the service
+  // worker is told what this page runs on, so that /submit still opens where
+  // there is no signal (src/submit-shell.ts). Not when the reader failed to
+  // arrive: an incomplete list would take the place of a complete one.
+  useEffect(() => {
+    let stopped = false;
+    void import("./submit-preflight").then(
+      () => {
+        if (!stopped) keepSubmitShell();
+      },
+      () => {}
+    );
+    return () => {
+      stopped = true;
+    };
+  }, []);
+
   // A track shared from another app (Android's share sheet) arrives already
   // chosen. Unless the pilot has chosen one by hand in the meantime: theirs
   // wins over the share.
@@ -500,13 +520,22 @@ export function SubmitTrackForm({
 
   /**
    * Send one file. Its own checks first, each answered as a refusal (see
-   * ownRefusal); then the upload. A throw is a request that never got an
-   * answer.
+   * ownRefusal); then the upload.
+   *
+   * `unsent` is a request that got NO ANSWER — dropped, out of time, or a
+   * 5xx — handed back whole, for upload() to keep and send later
+   * (src/outbox.ts). `offline` skips the attempt: an earlier file of the
+   * same press has just found there is nobody to answer.
    */
   async function sendFile(
     toComp: string,
-    item: { row: FileRow; taskId: string; pilot: string }
-  ): Promise<{ refused: SubmitResponse } | { accepted: SubmitTrackResult }> {
+    item: { row: FileRow; taskId: string; pilot: string },
+    offline: boolean
+  ): Promise<
+    | { refused: SubmitResponse }
+    | { accepted: SubmitTrackResult }
+    | { unsent: { draft: OutboxDraft; body: ArrayBuffer } }
+  > {
     const file = item.row.file;
     // A file the browser cannot read is the file's problem, not the
     // connection's: it goes under the file, in its own words.
@@ -535,36 +564,36 @@ export function SubmitTrackForm({
       : proposal && loggerId
         ? { kind: "anonymous-logger", loggerId, compPilotId: proposal.comp_pilot_id }
         : { kind: "anonymous", identifierKind, identifierValue };
-    const { path: url, headers } = submissionRequest(toComp, item.taskId, as);
+    const request = submissionRequest(toComp, item.taskId, as);
 
-    const res = await fetch(url, {
-      method: "POST",
-      credentials: "include",
-      headers,
-      body: compressed,
-    });
+    const comp = comps.find((c) => c.comp_id === toComp) ?? null;
+    const task = comp?.tasks.find((t) => t.task_id === item.taskId) ?? null;
+    const about = {
+      compId: toComp,
+      taskId: item.taskId,
+      compName: comp?.name ?? prefill?.compName ?? linkedNames?.compName ?? null,
+      taskName: task?.name ?? prefill?.taskName ?? linkedNames?.taskName ?? null,
+      timezone: comp?.timezone ?? null,
+    };
+
+    // One quick second try absorbs a blip. The same bytes twice are safe: the
+    // server answers a file it already holds without changing anything.
+    const res =
+      offline || navigator.onLine === false
+        ? null
+        : await postTrack(request, compressed, { attempts: 2 });
+    if (!res) {
+      return {
+        unsent: {
+          draft: { ...request, ...about, fileName: file.name, ownerUserId: user?.id ?? null },
+          body: compressed,
+        },
+      };
+    }
     if (!res.ok) return { refused: res };
 
     const data = (await res.json()) as SubmitAcceptedWire;
-    const comp = comps.find((c) => c.comp_id === toComp) ?? null;
-    const task = comp?.tasks.find((t) => t.task_id === item.taskId) ?? null;
-    return {
-      accepted: {
-        compId: toComp,
-        taskId: item.taskId,
-        compPilotId: data.comp_pilot_id,
-        compName: comp?.name ?? prefill?.compName ?? linkedNames?.compName ?? null,
-        taskName: task?.name ?? prefill?.taskName ?? linkedNames?.taskName ?? null,
-        pilotName: data.pilot_name ?? user?.name ?? null,
-        replaced: !!data.replaced,
-        duplicate: !!data.duplicate,
-        loggerLastFlewFor: data.logger_last_flew_for?.name ?? null,
-        flightSummary: data.flight_summary ?? null,
-        trackQuality: data.track_quality ?? { hard_failed: false, findings: [] },
-        notified: data.notified,
-        timezone: comp?.timezone ?? null,
-      },
-    };
+    return { accepted: resultFromAccepted(data, { ...about, submitterName: user?.name }) };
   }
 
   /**
@@ -578,6 +607,10 @@ export function SubmitTrackForm({
    * is submitting would meet every file after it, so it ends the batch and is
    * shown once (stopsTheBatch). Files that went are taken out of the form, so
    * pressing Submit again sends only what is left.
+   *
+   * A file that got no answer is kept on this device to be sent later, and
+   * the page says so in place of a receipt ("Saved, not sent yet"). Once one
+   * file has met silence the rest of the press are kept without being tried.
    */
   async function upload(): Promise<SubmitResponse | undefined> {
     setRowErrors({});
@@ -627,32 +660,44 @@ export function SubmitTrackForm({
     if (clash.size > 0) return refusal(S.sameTaskTwice);
 
     const went: SubmitTrackResult[] = [];
-    const wentRows = new Set<string>();
+    // Rows the form is finished with: accepted, or kept to send later.
+    const doneRows = new Set<string>();
     const refusedRows: Record<string, string> = {};
+    let kept = 0;
+    let lastTaskId = "";
     /** Keep what has gone, whatever happens to the rest. */
     const settle = () => {
-      if (went.length === 0) return;
+      if (went.length === 0 && kept === 0) return;
       if (shared) void clearSharedFiles();
       if (!user) {
         writeLastSubmission(storage, {
           compId: sending.compId,
-          taskId: went[went.length - 1].taskId,
+          taskId: lastTaskId,
           identifierKind,
           identifierValue: identifierValue.trim(),
         });
       }
-      if (several) {
-        fileRows.update((rs) => rs.filter((r) => !wentRows.has(r.id)));
-        setSentSoFar((prev) => [...prev, ...went]);
-      }
+      if (several) fileRows.update((rs) => rs.filter((r) => !doneRows.has(r.id)));
+      if (went.length > 0) setReceipts((prev) => [...prev, ...went]);
+      if (kept > 0) setJustSaved(true);
     };
 
     try {
       for (const item of sending.files) {
-        const outcome = await sendFile(sending.compId, item);
+        const outcome = await sendFile(sending.compId, item, kept > 0);
         if ("accepted" in outcome) {
           went.push(outcome.accepted);
-          wentRows.add(item.row.id);
+          doneRows.add(item.row.id);
+          lastTaskId = item.taskId;
+          continue;
+        }
+        if ("unsent" in outcome) {
+          const saved = await saveToOutbox(outcome.unsent.draft, outcome.unsent.body);
+          // Nowhere to keep it: the track is NOT saved, and the page says so.
+          if (!saved) return refusal(S.cannotSaveForLater);
+          kept++;
+          doneRows.add(item.row.id);
+          lastTaskId = item.taskId;
           continue;
         }
         // One file: the kit form reads the refusal and places it.
@@ -662,8 +707,6 @@ export function SubmitTrackForm({
         refusedRows[item.row.id] = failure.error;
       }
     } finally {
-      // A throw (no answer) is the kit form's to report; what went before it
-      // has still gone.
       settle();
     }
 
@@ -672,8 +715,7 @@ export function SubmitTrackForm({
       setRowErrors(refusedRows);
       return refusal(S.someNotAccepted(refusedCount, sending.files.length));
     }
-    // Everything went: the receipts, with any accepted on an earlier press.
-    accepted.current = several ? [...sentSoFar, ...went] : went;
+    // Everything went, or is kept: the receipts, and what is still to send.
     return undefined;
   }
 
@@ -706,32 +748,92 @@ export function SubmitTrackForm({
     };
   }
 
+  // A track kept on this device has gone: sent by the app when a connection
+  // came back, or by Send now. Its receipt joins the others.
+  const session = useRef(user);
+  session.current = user;
+  useEffect(
+    () =>
+      subscribeOutbox((event) => {
+        if (event.type !== "sent") return;
+        const data = event.data as SubmitAcceptedWire | null;
+        if (!data || typeof data.comp_pilot_id !== "string") return;
+        const { item } = event;
+        const me = session.current;
+        const receipt = resultFromAccepted(data, {
+          compId: item.compId,
+          taskId: item.taskId,
+          compName: item.compName,
+          taskName: item.taskName,
+          timezone: item.timezone,
+          submitterName: item.ownerUserId !== null && item.ownerUserId === me?.id ? me.name : null,
+        });
+        setReceipts((prev) => [...prev, receipt]);
+      }),
+    []
+  );
+
+  /** The form, empty, as it was before anything was chosen. */
+  function startAgain() {
+    setDone(false);
+    setJustSaved(false);
+    setReceipts([]);
+    setRowErrors({});
+    fileRows.clear();
+  }
+
+  /**
+   * A kept track the server refused, put back in the form with its task and
+   * the server's reason, so the pilot can change what was refused without
+   * finding the file a second time.
+   */
+  async function openInForm(item: OutboxItem) {
+    const file = await readOutboxFile(item);
+    if (!file) return;
+    setDone(false);
+    setJustSaved(false);
+    setBase({ compId: item.compId, taskId: item.taskId, source: "hand" });
+    setCompNamed(true);
+    chosenByHand.current = true;
+    fileRows.replace([file]);
+    const row = fileRows.current()[0];
+    setRowErrors(item.refused && row ? { [row.id]: S.outboxRefused(item.refused.error) } : {});
+    await removeFromOutbox(item.id);
+  }
+
   // The result is at the top of the page it replaced the form on: take the
   // reader there. Its first line is an alert, so it is read out as well.
   const resultRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!results) return;
+    if (!done) return;
     resultRef.current?.scrollIntoView({ block: "start" });
     resultRef.current?.focus({ preventScroll: true });
-  }, [results]);
+  }, [done]);
+
+  const outboxPanel = (
+    <OutboxPanel
+      items={outbox}
+      userId={user?.id ?? null}
+      justSaved={justSaved}
+      onOpenInForm={(item) => void openInForm(item)}
+    />
+  );
 
   // ── The result replaces the form, and stays until the pilot leaves. Its
   // first action goes to what was made — the pilot's provisional score card.
-  // Nothing is left to submit, so the bar has no commit button.
-  if (results) {
+  // Nothing is left to submit, so the bar has no commit button. A track that
+  // got no answer is first: "Saved, not sent yet" must not be read as done.
+  if (done) {
     return (
       <Page bar={<PageBar title={TITLE} />}>
         {/* The margin clears the bar the page scrolls under. */}
-        <div ref={resultRef} tabIndex={-1} className="scroll-mt-20 outline-none">
-          <TracksAccepted
-            results={results}
-            onAnother={() => {
-              setResults(null);
-              setSentSoFar([]);
-              setRowErrors({});
-              fileRows.clear();
-            }}
-          />
+        <div
+          ref={resultRef}
+          tabIndex={-1}
+          className="flex scroll-mt-20 flex-col gap-6 outline-none"
+        >
+          {outboxPanel}
+          <TracksAccepted results={receipts} onAnother={startAgain} />
         </div>
       </Page>
     );
@@ -741,8 +843,17 @@ export function SubmitTrackForm({
   // an answer to check, with Change beside it. The form's own guess, or
   // nothing chosen, is a question, and the list is open to answer it.
   const taskCollapsed = single && !taskListPinned && !!taskId && taskSource !== "default";
+  // No connection: the tasks are the copy kept on this device, and say so.
+  const keptTasksNote = keptFrom ? (
+    <p role="status" className="text-sm text-muted-foreground" data-testid="tasks-kept">
+      {S.tasksKept(keptFrom.slice(0, 10))}
+    </p>
+  ) : null;
   const taskNote = (
-    <TaskNoteLine note={only?.note ?? null} nameOf={taskNameOf} onSwitch={pickTask} />
+    <>
+      {keptTasksNote}
+      <TaskNoteLine note={only?.note ?? null} nameOf={taskNameOf} onSwitch={pickTask} />
+    </>
   );
   const pilotOptions = [
     { value: SELF, label: user?.name ? `Myself (${user.name})` : "Myself" },
@@ -759,7 +870,7 @@ export function SubmitTrackForm({
       className="contents"
       onSubmit={upload}
       shapeRefusal={shapeRefusal}
-      onSuccess={() => setResults(accepted.current)}
+      onSuccess={() => setDone(true)}
     >
       <Page
         bar={
@@ -786,13 +897,17 @@ export function SubmitTrackForm({
       <FormErrorBanner title="We could not accept that track" />
       <span ref={formAnchor} hidden />
 
-      {/* Several files, and some have gone while one still needs fixing: what
-          went, so nobody wonders whether to send it again. */}
-      {sentSoFar.length > 0 ? (
+      {/* Tracks kept on this device because Submit got no answer. */}
+      {outboxPanel}
+
+      {/* What has gone while the form is still in use — some of several
+          files, or a kept track sent meanwhile — so nobody wonders whether to
+          send it again. */}
+      {receipts.length > 0 ? (
         <Card data-testid="sent-so-far">
-          <h2 className="text-sm font-semibold">{S.severalSubmitted(sentSoFar.length)}</h2>
+          <h2 className="text-sm font-semibold">{S.severalSubmitted(receipts.length)}</h2>
           <ul className="flex flex-col gap-2">
-            {sentSoFar.map((r, i) => (
+            {receipts.map((r, i) => (
               <li
                 key={`${r.taskId}/${r.compPilotId}/${i}`}
                 className="flex flex-wrap items-center justify-between gap-2 text-sm"
@@ -866,21 +981,26 @@ export function SubmitTrackForm({
             />
           </div>
         ) : (
-          <FileTaskList
-            comps={comps}
-            comp={selectedComp}
-            routed={plan.files}
-            onPick={(rowId, choice) =>
-              fileRows.update((rs) => rs.map((r) => (r.id === rowId ? { ...r, handTask: choice } : r)))
-            }
-            onCompetition={(next) => {
-              // Another competition is another set of tasks: what was picked
-              // for a file in the first is not a pick in the second.
-              setBase({ compId: next, taskId: "", source: "default" });
-              setCompNamed(true);
-              fileRows.update((rs) => rs.map((r) => ({ ...r, handTask: null })));
-            }}
-          />
+          <div className="flex flex-col gap-3">
+            {keptTasksNote}
+            <FileTaskList
+              comps={comps}
+              comp={selectedComp}
+              routed={plan.files}
+              onPick={(rowId, choice) =>
+                fileRows.update((rs) =>
+                  rs.map((r) => (r.id === rowId ? { ...r, handTask: choice } : r))
+                )
+              }
+              onCompetition={(next) => {
+                // Another competition is another set of tasks: what was picked
+                // for a file in the first is not a pick in the second.
+                setBase({ compId: next, taskId: "", source: "default" });
+                setCompNamed(true);
+                fileRows.update((rs) => rs.map((r) => ({ ...r, handTask: null })));
+              }}
+            />
+          </div>
         )}
       </StepBox>
 
