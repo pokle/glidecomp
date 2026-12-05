@@ -51,12 +51,13 @@ const sharedPercentile: MetricComputer = {
   },
   explanation:
     'When this pilot and other pilots were in the SAME thermal, who climbed faster? In every ' +
-    'thermal that two pilots or more used, we rank each use by its average climb rate. The ' +
-    'percentile of a use is the share of uses that were strictly slower. The value is the ' +
-    'duration-weighted mean percentile over the shared climbs of the pilot. 50% is exactly ' +
-    'average. 80% means they climbed faster than four in five of the pilots they shared lift ' +
-    'with. The shared thermal is what separates centring skill from thermal selection: a pilot ' +
-    'who only found better air gets no higher value here.',
+    'thermal that two pilots or more used, we rank each climb by its average climb rate. The ' +
+    'percentile of a climb is the share of the other climbs in that thermal that were strictly ' +
+    'slower. The value is the mean of those percentiles over the shared climbs of the pilot, ' +
+    'with each climb weighted by how long it lasted. 50% is exactly average. 80% means that, ' +
+    'on average, four in five of the other climbs in a shared thermal were slower than theirs. ' +
+    'The shared thermal is what separates centring skill from thermal selection: a pilot who ' +
+    'only found better air gets no higher value here.',
   compute(field) {
     const n = field.pilots.length;
     const weightedSum = new Array<number>(n).fill(0);
@@ -145,9 +146,9 @@ const timeToCore: MetricComputer = {
     'How long the pilot takes to get into the best lift after they arrive in a thermal. For ' +
     'each thermal of 60 s or more, we measure the seconds from the entry until the 30 s rolling ' +
     'climb rate first reaches 90% of its peak in that thermal. The value is the median across ' +
-    'the thermals of the pilot. There is no expected direction. Time spent working into the ' +
-    'core is not lost if the pilot ends up in the better lift, so the sign of the correlation ' +
-    'says whether the hunt paid on this day. We leave out a pilot whose instrument records a ' +
+    'the thermals of the pilot. It can pay either way. Time spent working into the core is ' +
+    'not lost if the pilot ends up in the better lift, so the ranking shows whether the hunt ' +
+    'paid on the day. We leave out a pilot whose instrument records a ' +
     'position only every 5 seconds or less often. A track that coarse cannot show this ' +
     'detail, and the pilot would seem to fly differently when they do not.',
   compute(field) {
@@ -214,11 +215,11 @@ const exitDecay: MetricComputer = {
     'A low value means they stay in a climb until nothing is left. ' +
     'This is an absolute rate, so read it against the day: compare it with the ' +
     'median climb in "How strong the day’s climbs were". A pilot who leaves at 1.5 m/s leaves a ' +
-    'good climb on a 1 m/s day, and takes the worst lift available on a 4 m/s day. There is no ' +
-    'expected direction, but the day decides how much this matters: across the archive, ' +
+    'good climb on a 1 m/s day, and takes the worst lift available on a 4 m/s day. It can pay ' +
+    'either way, and the day decides how much this matters: across the archive, ' +
     'leaving lift that still works goes with a better result on days when most of the field ' +
     'completes the course, and makes no measurable difference on days when most of it lands ' +
-    'out. The sign of the correlation says which behaviour paid on this task.',
+    'out. The ranking shows which behaviour paid on the day.',
   compute(field) {
     return {
       perPilot: field.pilots.map((p): PilotMetricValue => {
@@ -264,7 +265,7 @@ const selectivity: MetricComputer = {
     'or more after the start counts as lift that the pilot sampled. If the period overlaps a ' +
     'detected thermal, the pilot kept that lift. If it does not, they turned a few circles and ' +
     'left it. The value is the percentage kept. A low value means they are selective. A high ' +
-    'value means they keep almost every climb they turn in. There is no expected direction: ' +
+    'value means they keep almost every climb they turn in. It can pay either way: ' +
     'selection wins on a strong day and wastes time on a weak one.',
   compute(field) {
     // hour bucket (epoch ms) → per-pilot acceptance percentages in that hour.
@@ -322,14 +323,17 @@ const selectivity: MetricComputer = {
         ]);
       extraTables = [
         {
-          title: 'Acceptance by hour',
+          title: 'Lift kept, by hour',
           columns: [
             { header: 'Hour', align: 'left' },
-            { header: 'Median accepted (%)', align: 'right' },
-            { header: 'pilots', align: 'right' },
+            { header: 'Median kept (%)', align: 'right' },
+            { header: 'Pilots', align: 'right' },
           ],
           rows,
-          footnotes: ['Median per-pilot acceptance %, bucketed by the hour (competition time zone).'],
+          footnotes: [
+            'For each hour, the median over the pilots of the share of lift each kept as a climb. '
+              + 'Hours are in the competition’s time zone.',
+          ],
         },
       ];
     }
@@ -362,7 +366,7 @@ const departureBand: MetricComputer = {
     'Does the pilot climb to the top of every thermal, or leave with lift still above them? We ' +
     'take the altitude where they left each thermal after the start, as a percentage of the ' +
     'day’s working band. 0% is the floor of the field and 100% is its ceiling. The value is the ' +
-    'median. There is no expected direction: a climb to the top buys height in reserve, and an ' +
+    'median. It can pay either way: a climb to the top buys height in reserve, and an ' +
     'early departure buys time.',
   compute(field) {
     const band = field.workingBand;
@@ -399,7 +403,8 @@ const departureBand: MetricComputer = {
       perPilot,
       fieldSummary: band.usedFallback
         ? [
-            'Working band fell back to fix altitudes (too few field thermals) — band percentages are approximate.',
+            'The field had too few thermals to set the working band from climbs, so it is set from '
+              + 'the altitudes the pilots flew at. Band percentages are approximate.',
           ]
         : undefined,
     };
@@ -414,8 +419,8 @@ const MIN_CIRCLES = 10;
 
 const circleSmoothness: MetricComputer = {
   id: 'climb.circle_smoothness',
-  label: 'How round and consistent the circles were',
-  shortLabel: 'Round',
+  label: 'How uneven the circles were',
+  shortLabel: 'Uneven',
   unit: 'ratio',
   family: 'climbing',
   direction: 'neutral',
@@ -426,12 +431,13 @@ const circleSmoothness: MetricComputer = {
     less: 'Thermalling perfect circles',
   },
   explanation:
-    'Whether the pilot flies clean, repeatable circles, or moves around the thermal. We fit ' +
-    'each detected circle by least squares. The RMS fit error divided by the fitted radius ' +
-    'measures how round the turn was. The value is the median over all of the circles of the ' +
-    'pilot. A lower value means smoother and more consistent turns. There is no expected ' +
-    'direction: a rough trace can be a pilot chasing a drifting or broken core rather than a ' +
-    'pilot circling badly. We leave out a pilot whose instrument records a position less ' +
+    'Whether the pilot flies clean, repeatable circles, or moves around the thermal. For each ' +
+    'detected circle, we find the true circle that fits the track best (a least-squares fit). ' +
+    'We measure how far the fixes sit from that circle (their root-mean-square distance), and ' +
+    'divide by its radius. The value is the median over all of the circles of the pilot. A ' +
+    'higher value means more uneven turns. A lower value means smoother and more consistent ' +
+    'turns. It can pay either way: a rough trace can be a pilot chasing a drifting or broken ' +
+    'core rather than a pilot circling badly. We leave out a pilot whose instrument records a position less ' +
     'often than every 2 seconds. A track that coarse cannot show this detail, and the pilot ' +
     'would seem to fly differently when they do not.',
   compute(field) {

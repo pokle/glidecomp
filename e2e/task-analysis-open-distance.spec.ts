@@ -114,7 +114,7 @@ test("the basis states how far the field went, and no goal share", async ({ page
 
 test("race craft is not on the page: no heading, no table, no glossary entry", async ({ page }) => {
   await open(page, analysisPath());
-  const box = page.getByRole("link", { name: /Metric details/ });
+  const box = page.getByRole("link", { name: /How each pilot flew/ });
   await expect(box).toBeVisible({ timeout: 60_000 });
   const count = Number((await box.innerText()).match(/(\d+) behaviours/)?.[1]);
   expect(count).toBeGreaterThan(0);
@@ -127,7 +127,7 @@ test("race craft is not on the page: no heading, no table, no glossary entry", a
   // The glossary on the method page describes the behaviours of this report
   // and no others: a race-craft entry there would explain a row nobody has.
   await open(page, `${analysisPath()}/method`);
-  await expect(page.getByRole("heading", { name: "Metric glossary" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "What each behaviour measures" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Glide speed between climbs").first()).toBeVisible();
   await expect(page.getByText("Race time behind the leader at ESS")).toHaveCount(0);
   await expect(page.getByText("Race craft", { exact: true })).toHaveCount(0);
@@ -183,7 +183,7 @@ test("the format's own family is on the page, with the ring race as chart and ta
 
   // The glossary names the new behaviours, and low saves as a rate.
   await open(page, `${analysisPath()}/method`);
-  await expect(page.getByRole("heading", { name: "Metric glossary" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "What each behaviour measures" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Speed made good over the scored distance").first()).toBeVisible();
   await expect(page.getByText("Straight-line distance as a share of the path flown").first()).toBeVisible();
   await expect(page.getByText("Distance craft", { exact: true }).first()).toBeVisible();
@@ -229,7 +229,7 @@ test("no page of the report or of the comp analysis is worded for a race", async
   const pages: Array<[string, RegExp | string]> = [
     [`${analysisPath()}/strategies`, "The score taken apart"],
     [`${analysisPath()}/metrics`, /Distance craft/],
-    [`${analysisPath()}/method`, "Metric glossary"],
+    [`${analysisPath()}/method`, "What each behaviour measures"],
     [`${analysisPath()}/weather`, /wind/i],
     [`${analysisPath()}/style`, /./],
     [`${analysisPath()}/thermals`, /./],

@@ -232,9 +232,9 @@ const legTimeLost: MetricComputer = {
     'For each completed speed-section leg, we compare the leg time of the pilot with the mean ' +
     'of the top 10 pilots by rank who completed that leg. Only the losses count, and we add ' +
     'them together. The sum of the leg times is the race time, and the rank defines the ' +
-    'reference, so this metric follows the result by construction. Read the waterfall table, ' +
-    'which shows every leg against the task winner, for the diagnosis. Do not read the ' +
-    'correlation as a finding.',
+    'reference, so this measure is built from the result and always follows it. Read the ' +
+    'waterfall table, which shows every leg against the task winner, to see where the time ' +
+    'went. Do not read its strength as a finding.',
   compute(field): MetricOutput {
     const sssIdx = getEffectiveSSSIndex(field.task);
     const essIdx = getEffectiveESSIndex(field.task);
@@ -324,8 +324,9 @@ const legTimeLost: MetricComputer = {
         'Each cell is the leg time of this pilot minus the leg time of the winner. A + value is ' +
           'slower than the winner, and a − value is faster. A — means that the pilot or the ' +
           'winner did not complete the leg.',
-        `The scalar metric instead adds the losses against the mean of the top ${top.length} ` +
-          'pilots who completed each leg. A leg flown faster than that reference contributes 0.',
+        'The single figure for each pilot is worked out differently: it adds the losses against ' +
+          `the mean of the top ${top.length} pilots who completed each leg. A leg flown faster ` +
+          'than that reference contributes 0.',
       ],
     };
 
@@ -367,8 +368,9 @@ const timeBehind: MetricComputer = {
   explanation:
     'At each speed-section turnpoint, we compare the elapsed race time of the pilot, which is ' +
     'the reaching time minus their own start, with the fastest pilot to that turnpoint. The ' +
-    'value is the minutes behind at ESS. It follows the final rank almost exactly, because this ' +
-    'metric is the sanity check of the evaluation.',
+    'value is the minutes behind at ESS. It follows the final rank almost exactly, because it ' +
+    'is the result itself. It is here as a check on the analysis: if it did not follow the ' +
+    'ranks, the numbers would be wrong.',
   compute(field): MetricOutput {
     const sssIdx = getEffectiveSSSIndex(field.task);
     const essIdx = getEffectiveESSIndex(field.task);
@@ -513,7 +515,9 @@ const essMargin: MetricComputer = {
         (topSet.has(trackFile) ? topVals : restVals).push(m);
       }
       const part = (label: string, vals: number[]) =>
-        vals.length > 0 ? `${label} median ${Math.round(median(vals))} m (n=${vals.length})` : null;
+        vals.length > 0
+          ? `${label} median ${Math.round(median(vals))} m (${vals.length} pilot${vals.length === 1 ? '' : 's'})`
+          : null;
       const parts = [part(`top-${top.length}`, topVals), part('rest', restVals)].filter(
         (s): s is string => s !== null,
       );
@@ -653,7 +657,7 @@ const finalGlideInit: MetricComputer = {
     'glide ratio they committed to. 8 means they left and needed 8:1 to make goal. The value ' +
     'counts only when that climb ended within 1.5 times the length of the last course leg ' +
     'longer than 1 km from goal — when ESS and goal share a waypoint, the zero-length hop ' +
-    'between them is not that leg. There is no expected direction: a marginal glide wins if ' +
+    'between them is not that leg. It can pay either way: a marginal glide wins if ' +
     'it connects, and loses if it does not. We also give the ratio through the air. The ' +
     'pilot’s own last climb measured the wind, and we remove its effect over the time the ' +
     'glide took. A tailwind makes the glide easier than the number over the ground, and a ' +

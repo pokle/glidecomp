@@ -15,8 +15,8 @@
  * An hour is selected by touch, mouse or keyboard (HourColumns.tsx) and its
  * figures print in the legend row, which also names the marks that have no
  * room for a label in the plot and states the takeoff spread. The Climb by
- * hour and Day timing tables below remain the exact, screen-reader-navigable
- * reading.
+ * hour and Day timing tables, on "How each pilot flew", remain the exact,
+ * screen-reader-navigable reading.
  *
  * Geometry comes from the stack's `ChartFrame`, and every height here is a
  * multiple of its type size — see frame.ts.
@@ -27,6 +27,7 @@ import { formatTimeRange, hhmmInZone } from "@/react/lib/time";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
+import { METRIC_DETAILS_LABEL } from "../../sections";
 import { linearScale, niceTicks, quantileSorted } from "../chart-utils";
 import type { TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
@@ -92,7 +93,7 @@ export function ClimbHourlyChart({
     tMs: h.tMs,
     label:
       `${hourRange(h.tMs, timeZone)} — median ${fmtClimb(h.median)} ${climb.unit} ` +
-      `(p25–p75 ${fmtClimb(h.p25)}–${fmtClimb(h.p75)}, p10–p90 ${fmtClimb(h.p10)}–${fmtClimb(h.p90)}), ` +
+      `(middle half ${fmtClimb(h.p25)}–${fmtClimb(h.p75)}, middle 80% ${fmtClimb(h.p10)}–${fmtClimb(h.p90)}), ` +
       `${h.n} climb${h.n === 1 ? "" : "s"}`,
   }));
   const pointer = useHourPointer(frame, axis, columns, onSelect);
@@ -179,8 +180,8 @@ export function ClimbHourlyChart({
   ];
   if (sel) {
     legend.push(
-      { key: "p25", kind: "note", text: "p25–p75", value: `${fmtClimb(sel.p25)}–${fmtClimb(sel.p75)}` },
-      { key: "p10", kind: "note", text: "p10–p90", value: `${fmtClimb(sel.p10)}–${fmtClimb(sel.p90)}` }
+      { key: "p25", kind: "note", text: "middle half", value: `${fmtClimb(sel.p25)}–${fmtClimb(sel.p75)}` },
+      { key: "p10", kind: "note", text: "middle 80%", value: `${fmtClimb(sel.p10)}–${fmtClimb(sel.p90)}` }
     );
   }
   if (bestHour) {
@@ -225,10 +226,10 @@ export function ClimbHourlyChart({
         className="h-auto w-full select-none"
         role="group"
         aria-label={
-          `Climb by hour: median climb rate with p25 to p75 and p10 to p90 bands across ` +
+          `Climb by hour: median climb rate, with bands for the middle half and the middle 80% of climbs, across ` +
           `${hours.length} hour${hours.length === 1 ? "" : "s"}, medians ${fmtClimb(Math.min(...medians))} ` +
           `to ${fmtClimb(Math.max(...medians))} ${climb.unit}, plus takeoff times and the task clock. ` +
-          `The Climb by hour and Day timing tables below carry the exact numbers.`
+          `The exact numbers are in the Climb by hour and Day timing tables, under “${METRIC_DETAILS_LABEL}”.`
         }
         {...pointer}
       >

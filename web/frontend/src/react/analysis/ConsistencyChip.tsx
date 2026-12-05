@@ -18,8 +18,9 @@ import type { CompMetricAggregate, SignConsistency } from "./types";
 /** The chip's words, exported so the consistency map's readout line names a
  * dot the same way the table names its row. `quiet` says HOW few tasks were clear rather than just
  * that they were too few: with three tasks and a noise floor to clear, that
- * verdict is common, and "no clear task" and "one clear task only" are
- * different situations for a reader deciding whether to believe the row. */
+ * verdict is common, and "no pattern on any task" and "a pattern on one task
+ * only" are different situations for a reader deciding whether to believe the
+ * row. */
 export { consistencyWords } from "./types";
 import { consistencyWords } from "./types";
 
@@ -27,17 +28,17 @@ function ariaText(m: CompMetricAggregate): string {
   const s = m.signSummary;
   const informative = s.negative + s.positive;
   if (informative === 0) {
-    return "no clear task: the correlation of no task cleared its noise floor";
+    return "no pattern on any task";
   }
   const neg = `larger values went with better ranks on ${s.negative}`;
   const pos = `worse ranks on ${s.positive}`;
   switch (m.consistency) {
     case "split":
-      return `depended on the day: ${neg} of ${informative} tasks that cleared their noise floor and ${pos}`;
+      return `depended on the day: ${neg} of ${informative} tasks that showed a pattern and ${pos}`;
     case "quiet":
-      return `one clear task only: ${neg} and ${pos}. One task cleared its noise floor, which is too few to read a direction from`;
+      return `a pattern on one task only: ${neg} and ${pos}. One task showed a pattern, which is too few to read a direction from`;
     default:
-      return `${consistencyWords(m.consistency, informative)}: ${neg} and ${pos} of ${informative} tasks that cleared their noise floor`;
+      return `${consistencyWords(m.consistency, informative)}: ${neg} and ${pos} of ${informative} tasks that showed a pattern`;
   }
 }
 

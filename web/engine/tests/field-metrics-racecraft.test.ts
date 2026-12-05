@@ -284,8 +284,10 @@ describe('race.time_behind (horserace)', () => {
     ]);
   });
 
-  it('notes the sanity-check role in its explanation', () => {
-    expect(metric('race.time_behind').explanation).toContain('sanity check');
+  it('says in its explanation that it is a check on the analysis', () => {
+    expect(metric('race.time_behind').explanation).toContain(
+      'It is here as a check on the analysis: if it did not follow the ranks, the numbers would be wrong.',
+    );
   });
 
   it('emits the structured horserace series as the table’s data twin', () => {

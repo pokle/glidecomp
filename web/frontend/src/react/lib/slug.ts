@@ -539,7 +539,7 @@ export function metricSegment(metricId: string): string {
 
 /**
  * One metric's rank scatter at full size, on its own page (#815). It hangs
- * off the "Metric details" section — the page that holds every metric — and
+ * off the "How each pilot flew" section — the page that holds every metric — and
  * is reached from the chart beside the Winning strategies ranking.
  */
 export function taskAnalysisMetricPath(

@@ -220,12 +220,14 @@ function hintFor(direction: MetricDirection, deviation: number): SignatureHint |
 }
 
 const EXPLANATION =
-  'GlideComp groups the pilots by flying style, and not by score. It transforms the rank of every ' +
-  'behavioural metric to a percentile inside the field. It then compares two pilots by the mean ' +
-  'percentile gap over the metrics that both pilots have, and never fills in a missing value. ' +
-  'Ward-linkage agglomeration forms the groups, and the best mean silhouette selects the number ' +
-  'of groups. Each group carries the spread of the GAP ranks of its members, which shows where a ' +
-  'style paid and where it did not.';
+  'GlideComp groups the pilots by flying style, and not by score. For every behaviour, it ' +
+  'converts each pilot’s value to a percentile inside the field. It then compares two pilots by ' +
+  'the mean gap between their percentiles over the behaviours that both pilots have, and never ' +
+  'fills in a missing value. It starts with every pilot in a group of their own. At each step it ' +
+  'joins the two groups whose joining adds the least spread inside the groups (Ward’s method). ' +
+  'It keeps the number of groups that stand apart best (the highest mean silhouette). Each ' +
+  'group carries the spread of the GAP ranks of its members, which shows where a style paid ' +
+  'and where it did not.';
 
 /** Behavioural metrics with enough data to shape a distance.
  *
@@ -423,7 +425,7 @@ export function clusterPilotStyles(report: TaskAnalysisReport): StyleClusterRepo
         trackFile: p.trackFile,
         pilotName: p.pilotName,
         rank: p.rank,
-        reason: `only ${Math.round(coverage[i] * metrics.length)} of ${metrics.length} metrics available (needs ≥ ${Math.round(MIN_COVERAGE * 100)}%)`,
+        reason: `only ${Math.round(coverage[i] * metrics.length)} of ${metrics.length} behaviours measured (needs ${Math.round(MIN_COVERAGE * 100)}% or more)`,
       });
     }
   }
@@ -448,7 +450,7 @@ export function clusterPilotStyles(report: TaskAnalysisReport): StyleClusterRepo
       trackFile: p.trackFile,
       pilotName: p.pilotName,
       rank: p.rank,
-      reason: 'too few metrics in common with the rest of the field',
+      reason: 'too few behaviours in common with the rest of the field',
     });
   }
 

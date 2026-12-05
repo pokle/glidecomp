@@ -1,7 +1,7 @@
 /**
  * The charts of the task analysis, the comp analysis and the report card, on
  * a phone and on a desktop (issue #860): the horserace and the leg waterfall
- * on Task analysis → Metric details, the rank scatter on Winning strategies,
+ * on Task analysis → How each pilot flew, the rank scatter on Winning strategies,
  * the consistency map on Comp analysis, and the score curves on the report
  * card.
  *
@@ -271,7 +271,7 @@ async function expectDotsChosenByPointingNear(
   await expect(readout(figure)).toHaveText(prompt);
 }
 
-test.describe("Task analysis → Metric details", () => {
+test.describe("Task analysis → How each pilot flew", () => {
   async function open(page: Page) {
     await page.goto(`/comp/${compId}/task/${taskId}/analysis/metrics`, {
       waitUntil: "domcontentloaded",
@@ -820,7 +820,7 @@ test("Who flew like me?: a pair the report does not hold says so, with the way b
   );
 });
 
-test("Metric details: a family is one behaviour at a time for every pilot, and a wide table is records", async ({
+test("How each pilot flew: a family is one behaviour at a time for every pilot, and a wide table is records", async ({
   page,
 }) => {
   // Issues #804 and #860: a family was a table of pilots by three to six
@@ -897,7 +897,7 @@ test("Metric details: a family is one behaviour at a time for every pilot, and a
   }
 });
 
-test("Thermals: the census is a card a thermal, with one bar for its mean climb", async ({ page }) => {
+test("Thermals: the census is a card a thermal, with one bar for its average climb", async ({ page }) => {
   // Issues #804 and #860: the census was six columns, 538px wide in a phone's
   // 359px window. Each thermal is now a card: its start and place, the pilots
   // who shared it, one bar on a scale the list shares, and the rest in words.
@@ -915,7 +915,7 @@ test("Thermals: the census is a card a thermal, with one bar for its mean climb"
 
   // The scale is said once, above the list; a row says its pilots and its
   // climb in words, and its height band under the bar.
-  await expect(census.getByText(/^Mean climb: 0$/)).toHaveCount(1);
+  await expect(census.getByText(/^Average climb: 0$/)).toHaveCount(1);
   const row = rows.first();
   await expect(row).toContainText(/\d+ pilots?/);
   await expect(row).toContainText(/\+\d+(\.\d+)? (m\/s|fpm|kt)/);

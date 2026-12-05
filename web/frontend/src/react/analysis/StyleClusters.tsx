@@ -19,6 +19,7 @@ import { useMemo } from "react";
 import { cn } from "@/react/lib/utils";
 import { usePilotHighlight } from "./PilotHighlightContext";
 import { unitWords } from "./units";
+import { ordinal } from "@/react/lib/format";
 import {
   clusterPilotStyles,
   formatMetricValue,
@@ -63,7 +64,7 @@ function ClusterCard({
       <ul className="space-y-1 text-sm">
         {cluster.signatures.length === 0 ? (
           <li className="text-muted-foreground">
-            Near field-typical on every metric — no strong signature.
+            Near the middle of the field on every behaviour — nothing stands out.
           </li>
         ) : (
           cluster.signatures.map((s) => (
@@ -76,7 +77,7 @@ function ClusterCard({
                   {s.deviation > 0 ? "High" : "Low"} — {s.label}
                 </strong>{" "}
                 <span className="text-muted-foreground">
-                  group median P{Math.round(s.medianPercentile)} in this field (
+                  group median at the {ordinal(Math.round(s.medianPercentile))} percentile of this field (
                   {formatMetricValue(s.unit, s.medianValue)} {unitWords(s.unit)})
                   {/* The metric's direction prior, not this task's verdict —
                       hence "usually". Neutral metrics get no hint. */}
@@ -147,8 +148,8 @@ export function StyleClusters({
   if (!sc) {
     return (
       <p className="text-sm text-muted-foreground">
-        Fewer than {MIN_CLUSTER_PILOTS} pilots have sufficient metric
-        coverage to compare, so this field has no style groups.
+        Fewer than {MIN_CLUSTER_PILOTS} pilots have enough behaviours measured
+        to compare, so this field has no style groups.
       </p>
     );
   }
@@ -169,7 +170,7 @@ export function StyleClusters({
       </div>
       {sc.unclustered.length > 0 ? (
         <p className="text-xs text-muted-foreground">
-          Not clustered:{" "}
+          Not in a group:{" "}
           {sc.unclustered
             .map((u) => `${u.rank}. ${u.pilotName} — ${u.reason}`)
             .join("; ")}
@@ -182,7 +183,7 @@ export function StyleClusters({
       <p className="text-xs text-muted-foreground">
         <span className="inline-flex items-baseline gap-1">
           <span>
-            {sc.pilotCount} pilots on {sc.metricCount} behavioural metrics
+            {sc.pilotCount} pilots, compared on {sc.metricCount} behaviours,
             formed {sc.k} groups.
           </span>
           <Explain label="How the groups were found" className="self-center">
@@ -206,9 +207,14 @@ function ClusterMethodNote({ sc }: { sc: StyleClusterReport }) {
     <>
       <p>{sc.explanation}</p>
       <p>
-        k was searched from {sc.kMin} to {sc.kMax}. The mean silhouette is{" "}
-        {sc.meanSilhouette.toFixed(2)} — a value near 0 means soft group
-        boundaries, and a value near 1 means tight, well-separated groups.
+        {sc.kMin === sc.kMax
+          ? `We tried ${sc.kMin} groups only.`
+          : `We tried from ${sc.kMin} to ${sc.kMax} groups.`}{" "}
+        The mean silhouette is{" "}
+        {sc.meanSilhouette.toFixed(2)}. The silhouette compares how close each
+        pilot is to their own group with how close they are to the nearest
+        other group. A value near 0 means soft group boundaries, and a value
+        near 1 means tight, well-separated groups.
       </p>
     </>
   );

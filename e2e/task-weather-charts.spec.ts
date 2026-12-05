@@ -341,7 +341,7 @@ test.describe("Task analysis → Weather", () => {
     const climb = figure.locator('[data-day-chart="climb"]');
     const column = climb.locator("[data-hour]").nth(1);
     const label = (await column.getAttribute("aria-label")) ?? "";
-    // "14:00–15:00 AEDT — median 1.4 m/s (p25–p75 …), 457 climbs"
+    // "14:00–15:00 AEDT — median 1.4 m/s (middle half …), 457 climbs"
     const [, hour, median] = label.match(/^(.+?) — median ([\d.]+ \S+) /) ?? [];
     expect(hour).toBeTruthy();
 
@@ -351,7 +351,8 @@ test.describe("Task analysis → Weather", () => {
     await expect(figure.locator("[data-selected]")).toHaveCount(5);
     await expect(climb.locator("[data-chart-when]")).toHaveText(hour);
     await expect(climb.locator("[data-chart-legend]")).toContainText(`median climb ${median}`);
-    await expect(climb.locator("[data-chart-legend]")).toContainText(/p10–p90 [\d.]+–[\d.]+/);
+    await expect(climb.locator("[data-chart-legend]")).toContainText(/middle half [\d.]+–[\d.]+/);
+    await expect(climb.locator("[data-chart-legend]")).toContainText(/middle 80% [\d.]+–[\d.]+/);
     await expect(
       figure.locator('[data-day-chart="wind"] [data-chart-legend]')
     ).toContainText(/wind speed [\d.]+ km\/h [NESW]+/);
@@ -384,7 +385,7 @@ test.describe("Task analysis → Weather", () => {
     await page.keyboard.press("Escape");
 
     // The exact figures are a link away.
-    await expect(figure.getByRole("link", { name: /Metric details/ })).toHaveAttribute(
+    await expect(figure.getByRole("link", { name: "The same figures as tables: How each pilot flew" })).toHaveAttribute(
       "href",
       /\/analysis\/metrics$/
     );

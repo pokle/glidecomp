@@ -39,7 +39,11 @@ import {
 } from "../lib/slug";
 import { PilotHighlightProvider } from "./PilotHighlightContext";
 import { PILOT_PARAM, PilotPicker } from "./PilotPicker";
-import { TASK_ANALYSIS_SECTIONS, type TaskAnalysisSectionSlug } from "./sections";
+import {
+  TASK_ANALYSIS_GROUPS,
+  findTaskAnalysisSection,
+  type TaskAnalysisSectionSlug,
+} from "./sections";
 import { CLASS_PARAM, type TaskReportBundle } from "./use-task-report";
 import type { displayReport } from "./units";
 
@@ -57,7 +61,7 @@ export interface TaskAnalysisFrameProps {
    */
   section?: { label: string; lede: string; slug?: TaskAnalysisSectionSlug };
   /**
-   * The section a page one level further down hangs off — "Metric details"
+   * The section a page one level further down hangs off — "How each pilot flew"
    * for one metric's full-size chart. It becomes the trail's last crumb, and
    * so where the bar's Back goes. It takes the report's view state with it,
    * as the chapter does for a section — or, given `search`, that query
@@ -97,8 +101,8 @@ export function isEmptySection(
 
 /**
  * The pages of one task's analysis, for the bar's title menu: its sections,
- * and the similarity tool where the contents page lists it (ahead of the
- * method note). With `current` they are drawn BESIDE the page that is open;
+ * and the similarity tool where the contents page lists it (beside the
+ * flying style). With `current` they are drawn BESIDE the page that is open;
  * without it, UNDER the contents page.
  *
  * `search` is the report's view state (the class, the pinned pilot), which
@@ -116,26 +120,25 @@ export function taskAnalysisPages(
   if (!compId || !taskId) return undefined;
   const query = search ? `?${search}` : "";
   const items: RelatedPages["items"] = [];
-  const similar = {
-    label: SIMILAR_PILOTS_LABEL,
-    to: taskSimilarityPath(compId, compName, taskId, taskName) + query,
-    current: current === "similar",
-  };
-  let placed = false;
-  for (const s of TASK_ANALYSIS_SECTIONS) {
-    if (s.slug !== current && isEmpty(s.slug)) continue;
-    // Ahead of the method note, which stays last: it is consulted once.
-    if (s.slug === "method") {
-      items.push(similar);
-      placed = true;
+  // The contents page's own order, group after group. The menu is one flat
+  // list, so it carries the order and not the group headings.
+  for (const key of TASK_ANALYSIS_GROUPS.flatMap((group) => group.pages)) {
+    if (key === "similar") {
+      items.push({
+        label: SIMILAR_PILOTS_LABEL,
+        to: taskSimilarityPath(compId, compName, taskId, taskName) + query,
+        current: current === "similar",
+      });
+      continue;
     }
+    const s = findTaskAnalysisSection(key);
+    if (!s || (key !== current && isEmpty(key))) continue;
     items.push({
       label: s.label,
-      to: taskAnalysisSectionPath(compId, compName, taskId, taskName, s.slug) + query,
-      current: s.slug === current,
+      to: taskAnalysisSectionPath(compId, compName, taskId, taskName, key) + query,
+      current: key === current,
     });
   }
-  if (!placed) items.push(similar);
   return { as: current ? "siblings" : "children", items };
 }
 
@@ -173,7 +176,7 @@ export function TaskAnalysisFrame({
   const heading = section?.label ?? TASK_ANALYSIS_LABEL;
   const lede =
     section?.lede ??
-    `${task?.name ?? "This task"} — how the field flew it, and which behaviours separated them.`;
+    `${task?.name ?? "This task"} — how the field flew it, and which behaviours went with better ranks.`;
 
   useEffect(() => {
     if (!task) return;

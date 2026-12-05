@@ -89,7 +89,7 @@ export function TaskAnalysisMetricChart() {
   );
 
   // A report in hand with no such metric: a dead URL, not an empty chart.
-  if (report && !metric) return <NotFound title="Metric not found" />;
+  if (report && !metric) return <NotFound title="Behaviour not found" />;
 
   return (
     <TaskAnalysisFrame

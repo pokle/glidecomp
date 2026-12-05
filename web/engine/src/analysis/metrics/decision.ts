@@ -102,7 +102,7 @@ function betweenClimbLows(p: PilotAnalysisContext, minDescent: number): number[]
 
 const altitudeFloor: MetricComputer = {
   id: 'decision.altitude_floor',
-  label: 'How low the pilot gets between climbs',
+  label: 'How high the pilot stays between climbs',
   shortLabel: 'Floor%',
   unit: 'pct',
   family: 'decision',
@@ -114,7 +114,7 @@ const altitudeFloor: MetricComputer = {
     less: 'Using up all the altitude between thermals',
   },
   explanation:
-    'How low the pilot goes before the next climb. A high value is a race with height in ' +
+    'How much height the pilot keeps before the next climb. A high value is a race with height in ' +
     'reserve, and a low value is a flight that goes down near the ground. We take each pair of ' +
     'climbs that the pilot made after the start, and we find the lowest point between them. We ' +
     'keep only the gaps that go down 100 m or more, because a top-up between two climbs is not ' +
@@ -122,11 +122,11 @@ const altitudeFloor: MetricComputer = {
     "climb after them. The value is the median of those low points, as a percentage of the day's " +
     "working band. 0% is where the lowest tenth of the field's climbs started, and 100% is where " +
     'the highest tenth stopped. Thus a negative value shows that the pilot went lower than ' +
-    'almost all of the field. The pilot must have two or more of these descents. There is no ' +
-    'expected direction. The sign of the correlation says whether height in reserve pays.',
+    'almost all of the field. The pilot must have two or more of these descents. It can pay ' +
+    'either way. The ranking shows whether height in reserve paid on the day.',
   openDistanceCopy: {
     explanation:
-      'How low the pilot goes before the next climb. A high value is a flight with height in ' +
+      'How much height the pilot keeps before the next climb. A high value is a flight with height in ' +
       'reserve, and a low value is a flight that goes down near the ground. We take each pair of ' +
       'climbs that the pilot made on task, and we find the lowest point between them. We ' +
       'keep only the gaps that go down 100 m or more, because a top-up between two climbs is not ' +
@@ -134,8 +134,8 @@ const altitudeFloor: MetricComputer = {
       "climb after them. The value is the median of those low points, as a percentage of the day's " +
       "working band. 0% is where the lowest tenth of the field's climbs started, and 100% is where " +
       'the highest tenth stopped. Thus a negative value shows that the pilot went lower than ' +
-      'almost all of the field. The pilot must have two or more of these descents. There is no ' +
-      'expected direction. The sign of the correlation says whether height in reserve pays.',
+      'almost all of the field. The pilot must have two or more of these descents. It can pay ' +
+      'either way. The ranking shows whether height in reserve paid on the day.',
   },
   compute(field: FieldContext): MetricOutput {
     const perPilot = field.pilots.map((p): PilotMetricValue => {
@@ -205,8 +205,8 @@ const lowSaves: MetricComputer = {
     'How many times the pilot got low and climbed out again. We count the climbs after the ' +
     'start that the pilot entered below 15% of the working band, and that then gained 300 m or ' +
     'more. Those are true low saves. Zero is a real value, and not a missing one: it means the ' +
-    'pilot never got that low. There is no expected direction. The sign of the correlation says ' +
-    'whether a climb-out or a flight that stays high pays.',
+    'pilot never got that low. It can pay either way. The ranking shows whether a climb-out or ' +
+    'a flight that stays high paid on the day.',
   compute(field: FieldContext): MetricOutput {
     const perPilot = field.pilots.map((p): PilotMetricValue => {
       if (p.taskWindow === null) return na(p);
@@ -243,8 +243,8 @@ const lowSaveRate: MetricComputer = {
     'divide that count by the hours the pilot was on task. An open-distance flight can last one ' +
     'hour or six, and a plain count would mostly say how long the pilot flew. Zero is a real ' +
     'value, and not a missing one: it means the pilot never got that low. The pilot must have ' +
-    '30 minutes or more on task. There is no expected direction. The sign of the correlation ' +
-    'says whether a climb-out or a flight that stays high pays.',
+    '30 minutes or more on task. It can pay either way. The ranking shows whether a climb-out ' +
+    'or a flight that stays high paid on the day.',
   compute(field: FieldContext): MetricOutput {
     const perPilot = field.pilots.map((p): PilotMetricValue => {
       if (p.taskWindow === null) return na(p);
@@ -337,7 +337,7 @@ const kmBetweenClimbs: MetricComputer = {
         trackFile: p.trackFile,
         value,
         ...(pcts && pcts.length > 0
-          ? { note: `mean shared-climb pctile ${Math.round(mean(pcts))}%` }
+          ? { note: `mean shared-climb percentile ${Math.round(mean(pcts))}%` }
           : {}),
       };
     });
@@ -415,11 +415,11 @@ const searchFraction: MetricComputer = {
       const q = (values: number[], p: number) =>
         Math.round(percentile([...values].sort((a, b) => a - b), p));
       const part = (label: string, values: number[]) =>
-        `${label} ${q(values, 25)}/${q(values, 50)}/${q(values, 75)}%`;
+        `${label} ${q(values, 50)}% (${q(values, 25)}–${q(values, 75)}%)`;
       fieldSummary = [
         (isOpenDistance(field)
-          ? 'Phase shares of the measured flight, field p25/median/p75: '
-          : 'Speed-section phase shares, field p25/median/p75: ') +
+          ? 'Phase shares of the measured flight across the field, median (middle half): '
+          : 'Speed-section phase shares across the field, median (middle half): ') +
           [
             part('climb', shares.map((s) => s.climb)),
             part('glide', shares.map((s) => s.glide)),

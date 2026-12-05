@@ -223,9 +223,9 @@ const speedMadeGood: MetricComputer = {
     'Distance is this speed multiplied by the time on task, so this is one of the two parts of ' +
     'the score, and not a behaviour. The pilot must have 10 minutes or more on task, because ' +
     'the speed of a shorter flight is the speed of one glide. The summary lines say which of the ' +
-    'two parts accounts for more of the spread in distance across the field. They compare the ' +
-    'logarithms of the three quantities, because the logarithm of the distance is the sum of ' +
-    'the other two.',
+    'two parts accounts for more of the spread in distance across the field: flying faster, or ' +
+    'flying longer. (They compare the logarithms of the three quantities, because the logarithm ' +
+    'of the distance is the sum of the other two.)',
   compute(field): MetricOutput {
     const factors: { kmh: number; minutes: number; km: number }[] = [];
     const perPilot = field.pilots.map((p): PilotMetricValue => {
@@ -293,8 +293,8 @@ const launchTime: MetricComputer = {
     'When the pilot took off. The value is the minutes between the first take-off among the ' +
     'analysed pilots and the take-off of this pilot, so the first pilot in the air reads 0. ' +
     'A pilot who took off more than 12 hours from the rest of the field has no value. ' +
-    'There is no expected direction. An early take-off gives a longer day, and a late one can ' +
-    'meet better lift. The sign of the correlation says which paid on this day.',
+    'It can pay either way. An early take-off gives a longer day, and a late one can ' +
+    'meet better lift. The ranking shows which paid on the day.',
   compute(field): MetricOutput {
     const takeoffMs = new Map<string, number>();
     for (const p of field.pilots) {
@@ -922,9 +922,9 @@ const bandTimeLost: MetricComputer = {
         'Each cell is the time of this pilot through the band minus the time of the winner. A + ' +
           'value is slower than the winner, and a − value is faster. A — means that the pilot ' +
           'or the winner did not cross the whole band.',
-        `The scalar metric instead takes the losses against the mean of the ${few} fastest ` +
-          `pilot${few === 1 ? '' : 's'} through each band, and gives their mean for each band. ` +
-          'A band flown faster than that reference contributes 0.',
+        'The single figure for each pilot is worked out differently: it takes the losses against ' +
+          `the mean of the ${few} fastest pilot${few === 1 ? '' : 's'} through each band, and ` +
+          'gives their mean for each band. A band flown faster than that reference contributes 0.',
       ],
     };
 

@@ -107,19 +107,22 @@ export function captionText(a: CaptionArgs): string {
   const mean = formatMetricValue(a.unit, a.mean);
   const z = a.sd === 0 ? 0 : (a.subjectValue - a.mean) / a.sd;
 
-  const placing =
-    Math.abs(z) < LEVEL_Z
-      ? `${a.subjectName} sat at ${value}, level with the field average.`
-      : `${a.subjectName} sat at ${value}, ${Math.abs(z).toFixed(1)} SD ${
-          z > 0 ? "above" : "below"
-        } the field average of ${mean}.`;
+  // The term is spelt out once, at its first use, and "SD" after that: the
+  // chart's own marks say "−1 SD" and "+1 SD".
+  const level = Math.abs(z) < LEVEL_Z;
+  const placing = level
+    ? `${a.subjectName} sat at ${value}, level with the field average.`
+    : `${a.subjectName} sat at ${value}, ${Math.abs(z).toFixed(1)} standard deviations (SD) ${
+        z > 0 ? "above" : "below"
+      } the field average of ${mean}.`;
 
+  const oneSd = level ? "one standard deviation (SD)" : "one SD";
   const band =
     a.ringed === 0
-      ? "The shaded band is one standard deviation either side of that average."
+      ? `The shaded band is ${oneSd} either side of that average.`
       : a.ringed === 1
-        ? `The shaded band is one standard deviation either side of that average, and the ringed dot is the pilot closest to ${a.subjectName} overall.`
-        : `The shaded band is one standard deviation either side of that average, and the ringed dots are the ${numberWord(
+        ? `The shaded band is ${oneSd} either side of that average, and the ringed dot is the pilot closest to ${a.subjectName} overall.`
+        : `The shaded band is ${oneSd} either side of that average, and the ringed dots are the ${numberWord(
             a.ringed
           )} pilots closest to ${a.subjectName} overall.`;
 

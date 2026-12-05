@@ -164,7 +164,7 @@ export function directionWords(direction: MetricDirection): string {
     case "lower":
       return "lower is better";
     default:
-      return "no expected direction";
+      return "can pay either way";
   }
 }
 

@@ -129,7 +129,7 @@ describe("path builders", () => {
     );
   });
 
-  test("a metric's full-size chart: its id as a dot-free segment under Metric details", () => {
+  test("a metric's full-size chart: its id as a dot-free segment under How each pilot flew", () => {
     // No dot in the path: the dev and e2e servers treat a dotted path as a
     // file and never hand it to the app (isSpaRoute, src/dev-routing.ts).
     expect(metricSegment("climb.time_to_core")).toBe("climb-time-to-core");

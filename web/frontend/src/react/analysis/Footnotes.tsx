@@ -103,8 +103,8 @@ export function ExcludedPilots({
         ))}
       </ul>
       <p className="text-muted-foreground">
-        They still hold ranks the correlations use, but with no tracklog their
-        flying can&rsquo;t be measured.
+        They still hold their ranks, and the other pilots are still compared
+        against the full results. Their own flying could not be measured.
       </p>
     </Footnote>
   );
@@ -129,8 +129,8 @@ export function MethodNote({
   return (
     <Footnote id={METHOD_NOTE_ID} level={level} title="How the field is compared">
       <p>
-        Pilots are compared at the same instants: every track is resampled to
-        a common {gridStepSeconds}-second grid, whatever rate it was logged at.
+        Pilots are compared at the same instants: every track is read at the
+        same {gridStepSeconds}-second steps, whatever rate it was logged at.
       </p>
     </Footnote>
   );

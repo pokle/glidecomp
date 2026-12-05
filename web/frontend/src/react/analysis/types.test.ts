@@ -71,8 +71,8 @@ describe("reading a competition analysis", () => {
   });
 
   it("says how few tasks a quiet verdict rests on", () => {
-    expect(consistencyWords("quiet", 0)).toBe("no clear task");
-    expect(consistencyWords("quiet", 1)).toBe("one clear task only");
+    expect(consistencyWords("quiet", 0)).toBe("no pattern on any task");
+    expect(consistencyWords("quiet", 1)).toBe("a pattern on one task only");
     expect(consistencyWords("split", 3)).toBe("depended on the day");
   });
 });

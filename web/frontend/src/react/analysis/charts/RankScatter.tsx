@@ -141,14 +141,16 @@ export function captionText(
     // The figure is the reader's: positive is more of the behaviour going
     // with doing well (units.ts, shownRho). The sentences below still decide
     // on the engine's sign.
-    parts.push(`ρ = ${formatShownRho(c.rho)} (${verdictWords(c.verdict)}, n = ${c.n}).`);
+    parts.push(
+      `Strength ${formatShownRho(c.rho)} (${verdictWords(c.verdict)}, ${c.n} pilot${c.n === 1 ? "" : "s"}).`
+    );
     if (metric.direction === "neutral") {
       parts.push(
         c.rho === 0
-          ? "No expected direction, and no lean either way here."
-          : `No expected direction — the sign is the finding: larger values went with ${
+          ? "This one can pay either way, and there was no lean here."
+          : `This one can pay either way. Here, larger values went with ${
               c.rho < 0 ? "better" : "worse"
-            } ranks here.`
+            } ranks.`
       );
     } else {
       // Rank 1 is at the top and numerically smallest, so ρ < 0 means larger
@@ -171,7 +173,7 @@ export function captionText(
       }
     }
   } else {
-    parts.push("Too few usable values for a correlation — read the dots, not a trend.");
+    parts.push("Too few pilots have a value to compare with the ranks. Read the dots, not a trend.");
   }
   // The curve, and — just as important — why there isn't one. A curve fitted
   // through dots whose ρ is indistinguishable from shuffled ranks would draw
@@ -187,7 +189,7 @@ export function captionText(
     parts.push(
       c.verdict === "n too small"
         ? "There is no trend curve. Too few pilots have a value to fit one that means anything."
-        : "There is no trend curve. ρ does not clear the noise floor, so a curve here follows luck."
+        : "There is no trend curve. This pattern could be chance, so a curve here would follow luck."
     );
   }
   if (excluded > 0) {
@@ -316,7 +318,7 @@ export function RankScatter({
   if (points.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No pilot has a usable value for this metric, so there is nothing to plot.
+        No pilot has a usable value for this behaviour, so there is nothing to plot.
       </p>
     );
   }

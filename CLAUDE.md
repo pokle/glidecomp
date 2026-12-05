@@ -631,7 +631,7 @@ These are the standing imperatives. Each links to the reference that explains it
     would not do) and redirects again in the SPA for in-app navigation.
   - The task analysis is a **contents list of boxes**, one per section, and
     each section is its own page
-    (`/analysis/strategies|weather|thermals|metrics|furthest|style|method`, listed in
+    (`/analysis/strategies|metrics|weather|thermals|furthest|style|method`, listed in
     `src/react/analysis/sections.ts` — the SSR route pattern is built from
     that list; the pilot-similarity sheet gets a box too but predates them and
     keeps its own route; a row of its results opens two pilots compared,
@@ -643,9 +643,14 @@ These are the standing imperatives. Each links to the reference that explains it
     explaining is on the other side of it. One report behind all of them:
     `use-task-report.ts` fetches it and `TaskAnalysisFrame` wears the trail, the
     class select and the freshness poll, so no page can disagree with another
-    about which class it is showing. **Presentation order is fixed** — the
-    behaviours that separated the field first, then the day, then the per-pilot
-    tables — because which metrics have explanatory power *is* the finding.
+    about which class it is showing. **Presentation order is fixed**, and the
+    boxes sit in three named groups (`TASK_ANALYSIS_GROUPS` in `sections.ts`):
+    *Behaviours* (Winning strategies, How each pilot flew), then *The day*
+    (Weather, Thermals), then *Pilots compared* (Against the furthest flight,
+    Similar pilots, Flying style), then the method note under no heading. The
+    behaviours lead because which of them went with better ranks *is* the
+    finding, and each pilot's readings are the evidence for it. The bar's
+    title menu lists the pages in the same order.
   - Printing a whole task analysis in one go is **not** a goal (dropped
     2026-08-29): each page prints as itself. Per-component print mirrors (the
     heatmap's caption) stay; the page-level ones went with the one-page report.

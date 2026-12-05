@@ -15,6 +15,7 @@ import { clusterPilotStyles, MIN_CLUSTER_PILOTS, type StyleClusterReport } from 
 import { timeWithZone, timeRangeWithZone } from './format-time';
 import { roundPercentagesToHundred } from './stats';
 import { formatThermalPlace } from './thermal-place';
+import { ordinal } from '../sections/rank';
 import type {
   FieldAirtimeSplit,
   TaskAnalysisBasis,
@@ -330,7 +331,7 @@ function renderThermals(thermals: FieldThermalsSummary, timeZone?: string): stri
   const lines: string[] = [];
   if (shapes.length < totalShapeCount) {
     lines.push(
-      `Top ${shapes.length} of ${totalShapeCount} multi-pilot thermals (by pilot count).`,
+      `Top ${shapes.length} of the ${totalShapeCount} thermals that two or more pilots used (by pilot count).`,
     );
   }
   const rows = shapes.map((s) => {
@@ -395,20 +396,22 @@ function fmtRank(r: number): string {
 function renderStyleClusters(sc: StyleClusterReport | null): string[] {
   if (sc === null) {
     return [
-      `(not clustered: fewer than ${MIN_CLUSTER_PILOTS} pilots with enough metric coverage to compare)`,
+      `(no style groups: fewer than ${MIN_CLUSTER_PILOTS} pilots have enough behaviours measured to compare)`,
     ];
   }
   const lines: string[] = [];
   lines.push(
-    `Clustered ${sc.pilotCount} pilots on ${sc.metricCount} behavioural metrics into ` +
-      `${sc.k} groups (mean silhouette ${sc.meanSilhouette.toFixed(2)}, k searched ${sc.kMin}–${sc.kMax}).`,
+    `${sc.pilotCount} pilots, compared on ${sc.metricCount} behaviours, formed ` +
+      `${sc.k} groups (mean silhouette ${sc.meanSilhouette.toFixed(2)}, tried from ${sc.kMin} to ${sc.kMax} groups).`,
   );
   lines.push(
-    'Method: a within-field percentile for each metric, then the Gower distance over the metrics',
-    'that both pilots have, with nothing filled in, then a Ward-linkage tree cut at the k with the',
-    'best silhouette. The groups are STYLE. The rank spread beside each group is where that style',
-    'paid and where it did not. A silhouette near 0 means the group boundaries are soft. A value',
-    'nearer 1 means tight, well-separated groups.',
+    'Method: each pilot’s value on a behaviour becomes a percentile inside the field. Two pilots',
+    'are compared by the mean gap between their percentiles over the behaviours that both have,',
+    'with nothing filled in. Every pilot starts in a group of their own, and each step joins the',
+    'two groups whose joining adds the least spread inside the groups (Ward’s method). The number',
+    'of groups kept is the one with the highest mean silhouette. The groups are STYLE. The rank',
+    'spread beside each group is where that style paid and where it did not. A silhouette near 0',
+    'means the group boundaries are soft. A value nearer 1 means tight, well-separated groups.',
   );
   for (const c of sc.clusters) {
     lines.push(
@@ -417,7 +420,7 @@ function renderStyleClusters(sc: StyleClusterReport | null): string[] {
         `(median ${fmtRank(c.rankMedian)}, middle half ${fmtRank(c.rankP25)}–${fmtRank(c.rankP75)})`,
     );
     if (c.signatures.length === 0) {
-      lines.push('  • no strong signature — near field-typical on every metric');
+      lines.push('  • nothing stands out — near the middle of the field on every behaviour');
     }
     for (const s of c.signatures) {
       // The hint is the metric's documented direction prior, not this task's
@@ -426,8 +429,9 @@ function renderStyleClusters(sc: StyleClusterReport | null): string[] {
       const hint =
         s.hint === 'strength' ? ' — usually a strength' : s.hint === 'cost' ? ' — usually costly' : '';
       lines.push(
-        `  • ${s.deviation > 0 ? 'high' : 'low'} ${s.label}: group median P${s.medianPercentile.toFixed(0)} ` +
-          `vs field P50 (${formatMetricValue(s.unit, s.medianValue)} ${s.unit})${hint}`,
+        `  • ${s.deviation > 0 ? 'high' : 'low'} ${s.label}: group median at the ` +
+          `${ordinal(Math.round(s.medianPercentile))} percentile of this field ` +
+          `(${formatMetricValue(s.unit, s.medianValue)} ${s.unit})${hint}`,
       );
     }
     // Members wrapped to the report width; '*' marks the group's most
@@ -501,7 +505,7 @@ function renderCorrelationTable(report: TaskAnalysisReport): string[] {
         rows: behavioural,
         footnotes: [
           'Rank 1 is best, so a well-behaved "higher" metric shows NEGATIVE ρ and a "lower" metric positive ρ.',
-          'For "neutral" metrics the sign itself is the finding.',
+          'A "neutral" metric can pay either way, so its sign is the finding.',
           'Verdicts: strong is |ρ| ≥ 0.5, moderate is ≥ 0.3, and weak is less than that. A metric',
           'gets a verdict only after it clears the α = 0.05 noise floor for that n, and it reads',
           `"within noise" if it does not. A verdict also needs n ≥ ${MIN_CORRELATION_N}.`,
@@ -586,11 +590,13 @@ export function renderCompAnalysis(report: CompAnalysisReport): string {
     rows: ranked.map(compRow),
     footnotes: [
       'comp ρ correlates each pilot\'s cross-task metric mean against their comp rank (total score).',
-      'Ranked by |mean ρ| (n-weighted signed mean): flip-flopping tasks cancel, so consistent',
-      'separation leads. mean|ρ| is per-day power regardless of direction — a large gap between',
-      'the two means the payoff depended on the day.',
-      'signs counts tasks whose |ρ| cleared their noise floor: − = larger value went with better',
-      'ranks. A split is a finding (day-dependent payoff), not a defect.',
+      'Ranked by |mean ρ|, the mean of the signed ρ with each task weighted by the number of pilots',
+      'measured on it: tasks that ran opposite ways cancel, so a behaviour that ran the same way',
+      'each task leads. mean|ρ| is the same weighted mean with the direction ignored — a large gap',
+      'between the two means the payoff depended on the day.',
+      'signs counts the tasks that showed a pattern (|ρ| stronger than luck would give for that',
+      'many pilots): − = larger value went with better ranks. A split is a finding (the payoff',
+      'depended on the day), not a defect.',
       'Verdicts: strong is |ρ| ≥ 0.5, moderate is ≥ 0.3, and weak is less than that. A metric gets',
       'a verdict only after it clears the α = 0.05 noise floor for that n, and it reads "within',
       'noise" if it does not.',

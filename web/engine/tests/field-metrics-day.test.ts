@@ -215,7 +215,7 @@ describe('day.wind', () => {
     // By-leg table: labelled by waypoint name + role, with the leg's flown
     // window and the narrower window its wind was measured in.
     expect(byLeg.columns.map((c) => c.header)).toEqual([
-      'Leg', 'Flown', 'Pilots', 'Circling', 'Speed (km/h)', 'Dir (°)', 'n', 'From pilots',
+      'Leg', 'Flown', 'Pilots', 'Circling', 'Speed (km/h)', 'Dir (°)', 'Estimates', 'From pilots',
     ]);
     const legRow = byLeg.rows.find((r) => r[0] === 'START (SSS)→END (ESS)');
     expect(legRow).toBeDefined();

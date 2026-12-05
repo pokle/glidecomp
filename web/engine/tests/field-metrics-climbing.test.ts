@@ -245,9 +245,10 @@ describe('climb.selectivity', () => {
     expect(picky).toBeGreaterThanOrEqual(50);
     expect(picky).toBeLessThan(100);
     expect(entryFor(out, 'picky').note).toContain('circling bouts');
-    // Acceptance-by-hour is a table of instants now (no baked "…UTC" prose).
-    const byHour = out.extraTables?.find((t) => t.title === 'Acceptance by hour');
+    // Lift kept by hour is a table of instants now (no baked "…UTC" prose).
+    const byHour = out.extraTables?.find((t) => t.title === 'Lift kept, by hour');
     expect(byHour).toBeDefined();
+    expect(byHour!.columns.map((c) => c.header)).toEqual(['Hour', 'Median kept (%)', 'Pilots']);
     expect(byHour!.rows.length).toBeGreaterThan(0);
     expect(typeof byHour!.rows[0][0]).toBe('object'); // an { t } instant
     expect(out.fieldSummary).toBeUndefined();
@@ -289,7 +290,7 @@ describe('climb.departure_band', () => {
     expect(high).toBeLessThanOrEqual(150);
     expect(entryFor(out, 'high').note).toContain('on-course');
     if (field.workingBand.usedFallback) {
-      expect(out.fieldSummary?.[0]).toContain('fell back');
+      expect(out.fieldSummary?.[0]).toContain('too few thermals to set the working band from climbs');
     }
   });
 

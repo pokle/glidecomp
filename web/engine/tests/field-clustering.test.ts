@@ -219,7 +219,7 @@ describe('clusterPilotStyles', () => {
     expect(sc.pilotCount).toBe(12);
     expect(sc.unclustered.length).toBe(1);
     expect(sc.unclustered[0].trackFile).toBe('p12.igc');
-    expect(sc.unclustered[0].reason).toContain('1 of 6 metrics');
+    expect(sc.unclustered[0].reason).toContain('only 1 of 6 behaviours measured (needs 60% or more)');
     for (const c of sc.clusters) {
       expect(c.members.some((m) => m.trackFile === 'p12.igc')).toBe(false);
     }

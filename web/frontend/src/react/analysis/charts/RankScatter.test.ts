@@ -56,15 +56,17 @@ describe("captionText", () => {
     expect(text).toContain("no lean either way");
     expect(text).not.toContain("gather");
   });
-  it("neutral metrics state the sign as the finding", () => {
+  it("neutral metrics state which way it went as the finding", () => {
     expect(captionText(metric("neutral", -0.4), 0)).toContain(
-      "the sign is the finding: larger values went with better ranks here."
+      "This one can pay either way. Here, larger values went with better ranks."
     );
-    expect(captionText(metric("neutral", 0.4), 0)).toContain("worse ranks here");
+    expect(captionText(metric("neutral", 0.4), 0)).toContain(
+      "This one can pay either way. Here, larger values went with worse ranks."
+    );
   });
   it("no correlation reads as no trend", () => {
     expect(captionText(metric("higher", null), 0)).toContain(
-      "Too few usable values for a correlation"
+      "Too few pilots have a value to compare with the ranks. Read the dots, not a trend."
     );
   });
   it("excluded pilots are counted", () => {
@@ -80,7 +82,7 @@ describe("captionText", () => {
   it("says why no curve is drawn when ρ is within noise", () => {
     const text = captionText(metric("higher", -0.2, "within noise"), 0);
     expect(text).toContain("There is no trend curve");
-    expect(text).toContain("does not clear the noise floor");
+    expect(text).toContain("This pattern could be chance, so a curve here would follow luck.");
   });
   it("says why no curve is drawn when n is too small", () => {
     expect(captionText(metric("higher", -0.9, "n too small"), 0)).toContain(

@@ -57,17 +57,17 @@ const affinity: MetricComputer = {
   },
   explanation:
     'Whether the pilot raced with other pilots or alone. The value is the share of their flying ' +
-    'time after the start inside a detected gaggle, that is, clustered with one other racing ' +
-    'pilot or more on the shared time grid. There is no expected direction. A gaggle increases ' +
-    'the power to search for lift, but it also holds a pilot to its own speed. The sign of the ' +
-    'correlation says which of the two occurred here.',
+    'time after the start inside a detected gaggle, that is, flying close to one other racing ' +
+    'pilot or more at the same moment. It can pay either way. A gaggle increases ' +
+    'the power to search for lift, but it also holds a pilot to its own speed. The ranking ' +
+    'shows which of the two occurred on the day.',
   openDistanceCopy: {
     explanation:
       'Whether the pilot flew with other pilots or alone. The value is the share of their flying ' +
-      'time on task inside a detected gaggle, that is, clustered with one other pilot or more ' +
-      'on the shared time grid. There is no expected direction. A gaggle increases the power to ' +
-      'search for lift, but it also holds a pilot to its own speed. The sign of the correlation ' +
-      'says which of the two occurred here.',
+      'time on task inside a detected gaggle, that is, flying close to one other pilot or more ' +
+      'at the same moment. It can pay either way. A gaggle increases the power to ' +
+      'search for lift, but it also holds a pilot to its own speed. The ranking shows which of ' +
+      'the two occurred on the day.',
   },
   compute(field: FieldContext): MetricOutput {
     const { grid, gaggles } = field;
@@ -144,7 +144,7 @@ const markerUsage: MetricComputer = {
     'their climbs after the start where another pilot was already established in the same ' +
     'thermal when they arrived. Established means 30 s or more into the climb, and still ' +
     "climbing. A high value means they mostly climb on the markers of other pilots. A low value " +
-    'means they find their own air. There is no expected direction. A marker is free ' +
+    'means they find their own air. It can pay either way. A marker is free ' +
     'information, but it puts a pilot where the last climb was, and not where the next one is.',
   compute(field: FieldContext): MetricOutput {
     const uses = field.pilots.map(() => 0);

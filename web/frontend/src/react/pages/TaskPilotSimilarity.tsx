@@ -656,14 +656,21 @@ export function TaskPilotSimilarity() {
                 <>
                   <dt className="font-medium text-foreground">Shape only</dt>
                   <dd>
-                    Similarity by direction alone. A high shape figure beside a
+                    The same comparison after each pilot&rsquo;s list is scaled
+                    to the same overall size, so only the pattern counts: which
+                    behaviours the pilot was high or low on, and in what
+                    proportion. It runs from −1 to 1. (It is the cosine of the
+                    angle between the two lists.) A high shape figure beside a
                     low similarity means the same things, by very different
                     amounts.
                   </dd>
                   <dt className="font-medium text-foreground">Typical gap</dt>
                   <dd>
-                    The average distance apart across the behaviours you chose,
-                    in standard deviations.
+                    The size of the gap between the two across the behaviours
+                    you chose, in standard deviations. Each gap is squared, the
+                    squares are averaged, and the square root is taken (the
+                    root mean square), so one large gap counts for more than
+                    several small ones.
                   </dd>
                   <dt className="font-medium text-foreground">Needs to beat</dt>
                   <dd>

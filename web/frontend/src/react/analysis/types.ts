@@ -234,8 +234,9 @@ export function compAnalysisRows(aggregate: CompAnalysisReport): {
 }
 
 /**
- * The consistency verdict in words. `quiet` says HOW few tasks were clear:
- * "no clear task" and "one clear task only" are different situations for a
+ * The consistency verdict in words. `quiet` says HOW few tasks showed a
+ * pattern: "no pattern on any task" and "a pattern on one task only" are
+ * different situations for a
  * reader deciding whether to believe the row.
  */
 export function consistencyWords(consistency: SignConsistency, informative: number): string {
@@ -247,6 +248,6 @@ export function consistencyWords(consistency: SignConsistency, informative: numb
     case "split":
       return "depended on the day";
     default:
-      return informative === 0 ? "no clear task" : "one clear task only";
+      return informative === 0 ? "no pattern on any task" : "a pattern on one task only";
   }
 }
