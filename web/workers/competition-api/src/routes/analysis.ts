@@ -192,7 +192,7 @@ export const analysisRoutes = new Hono<AuthedEnv>()
       }
 
       // A row that computed successfully but produced nothing analysable
-      // (open distance, no tracks, too many tracks) carries the reason. It is
+      // (no tracks, too many tracks) carries the reason. It is
       // not pending — recomputing would reach the same refusal.
       if (row && row.error && !stale) {
         return c.json(

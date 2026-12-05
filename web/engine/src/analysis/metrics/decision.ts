@@ -21,7 +21,7 @@ import type {
 import { mean, median, percentile } from '../stats';
 import { sharedClimbPercentiles } from '../shared-thermals';
 import { pushInto } from '../util';
-import { THERMAL_EDGE_MAX_INTERVAL_S, coarseLoggerGate, na } from './util';
+import { THERMAL_EDGE_MAX_INTERVAL_S, coarseLoggerGate, inTaskWindow, na } from './util';
 
 // --- Tunables (named constants so the explanations stay honest) -------------
 
@@ -50,13 +50,16 @@ function sharedClimbPctsByPilot(field: FieldContext): Map<number, number[]> {
   return byPilot;
 }
 
-/** Post-SSS thermals of a pilot (thermal start fix at/after sssMs). */
-function postSssThermals(p: PilotAnalysisContext) {
-  const sssMs = p.sssMs;
-  if (sssMs === null) return [];
+/**
+ * A pilot's on-task thermals: those whose start fix falls in the task window
+ * (after the start of a race; between the final departure from the take-off
+ * cylinder and the furthest fix of an open-distance task).
+ */
+function onTaskThermals(p: PilotAnalysisContext) {
+  if (p.taskWindow === null) return [];
   return p.thermals.filter((t) => {
     const start = p.fixes[t.startIndex];
-    return start !== undefined && start.time.getTime() >= sssMs;
+    return start !== undefined && inTaskWindow(p, start.time.getTime());
   });
 }
 
@@ -73,7 +76,7 @@ function postSssThermals(p: PilotAnalysisContext) {
  * flattened up into the surrounding air.
  */
 function betweenClimbLows(p: PilotAnalysisContext, minDescent: number): number[] {
-  const climbs = postSssThermals(p);
+  const climbs = onTaskThermals(p);
   const lows: number[] = [];
   for (let i = 0; i + 1 < climbs.length; i++) {
     const from = climbs[i].endIndex;
@@ -114,7 +117,7 @@ const altitudeFloor: MetricComputer = {
     'expected direction. The sign of the correlation says whether height in reserve pays.',
   compute(field: FieldContext): MetricOutput {
     const perPilot = field.pilots.map((p): PilotMetricValue => {
-      if (p.sssMs === null) return na(p);
+      if (p.taskWindow === null) return na(p);
       // Everything up to landing, not up to ESS (unlike search_fraction below):
       // a gap needs a climb on both sides, so the glide from ESS to goal and the
       // descent to land are excluded by construction rather than by a window.
@@ -159,10 +162,10 @@ const lowSaves: MetricComputer = {
     const { floorMeters, spanMeters, bandFraction } = field.workingBand;
     const entryThreshold = floorMeters + LOW_SAVE_ENTRY_BAND_FRACTION * spanMeters;
     const perPilot = field.pilots.map((p): PilotMetricValue => {
-      if (p.sssMs === null) return na(p);
+      if (p.taskWindow === null) return na(p);
       let count = 0;
       let deepestBandPct = Infinity;
-      for (const t of postSssThermals(p)) {
+      for (const t of onTaskThermals(p)) {
         const gain = t.endAltitude - t.startAltitude;
         if (t.startAltitude < entryThreshold && gain >= LOW_SAVE_MIN_GAIN_METERS) {
           count++;
@@ -210,9 +213,9 @@ const kmBetweenClimbs: MetricComputer = {
     const perPilot = field.pilots.map((p): PilotMetricValue => {
       const coarse = gate.excluded.get(p.trackFile);
       if (coarse) return coarse;
-      if (p.sssMs === null) return na(p);
+      if (p.taskWindow === null) return na(p);
       if (p.score.flownDistance < MIN_FLOWN_DISTANCE_METERS) return na(p);
-      const count = postSssThermals(p).length;
+      const count = onTaskThermals(p).length;
       // No climbs at all after the start is not "infinitely efficient" — it is
       // a glide-out with no thermalling to measure. (As climbs-per-100 km this
       // read 0, i.e. the BEST possible score under 'lower is better'.)
@@ -257,11 +260,12 @@ const searchFraction: MetricComputer = {
   compute(field: FieldContext): MetricOutput {
     const shares: { climb: number; glide: number; search: number }[] = [];
     const perPilot = field.pilots.map((p): PilotMetricValue => {
-      if (p.sssMs === null || p.phases.length === 0) return na(p);
-      const landingFix = p.fixes[p.landingIndex];
-      if (!landingFix) return na(p);
-      const winStart = p.sssMs;
-      const winEnd = p.essMs ?? landingFix.time.getTime();
+      if (p.taskWindow === null || p.phases.length === 0) return na(p);
+      // A race stops at ESS where the pilot reached it, and otherwise where
+      // the window does (the landing). An open-distance task has no ESS, so
+      // it is always the window's own end: the furthest fix.
+      const winStart = p.taskWindow.startMs;
+      const winEnd = p.essMs ?? p.taskWindow.endMs;
       if (winEnd <= winStart) return na(p);
       let climbMs = 0;
       let glideMs = 0;

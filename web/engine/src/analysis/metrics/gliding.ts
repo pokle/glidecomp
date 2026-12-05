@@ -15,8 +15,16 @@ import { ellipsoidDistance, calculateTrackDistance } from '../../geo';
 import { getEffectiveSSSIndex } from '../../xctsk-parser';
 import { mean, median, percentile } from '../stats';
 import { pushInto } from '../util';
-import { CIRCLE_DETAIL_MAX_INTERVAL_S, coarseLoggerGate, fixMsAt, na } from './util';
+import {
+  CIRCLE_DETAIL_MAX_INTERVAL_S,
+  coarseLoggerGate,
+  fixMsAt,
+  inTaskWindow,
+  na,
+  taskWindowFixRange,
+} from './util';
 import type {
+  FieldContext,
   MetricComputer,
   PilotAnalysisContext,
   PilotMetricValue,
@@ -39,11 +47,14 @@ function clampIndex(p: PilotAnalysisContext, i: number): number {
   return Math.min(Math.max(i, 0), p.fixes.length - 1);
 }
 
-/** Post-SSS glide segments (segment start at/after the pilot's start). */
-function postSssGlides(p: PilotAnalysisContext): GlideSegment[] {
-  const sss = p.sssMs;
-  if (sss === null) return [];
-  return p.glides.filter((g) => g.duration > 0 && fixMsAt(p, g.startIndex) >= sss);
+/**
+ * On-task glide segments: those that start inside the pilot's task window
+ * (after the start of a race; between the final departure from the take-off
+ * cylinder and the furthest fix of an open-distance task).
+ */
+function onTaskGlides(p: PilotAnalysisContext): GlideSegment[] {
+  if (p.taskWindow === null) return [];
+  return p.glides.filter((g) => g.duration > 0 && inTaskWindow(p, fixMsAt(p, g.startIndex)));
 }
 
 interface CompletedLeg {
@@ -71,17 +82,49 @@ function completedSpeedSectionLegs(p: PilotAnalysisContext, sssIdx: number): Com
   return legs;
 }
 
+/** A stretch of one pilot's track that a glide L/D is measured over. */
+interface GlideLDSpan {
+  /** What the span is compared on: pilots are measured against each other only within a key. */
+  key: number;
+  startIndex: number;
+  endIndex: number;
+}
+
 /**
- * Per-leg glide L/D for one pilot: fix-path distance inside 'glide'
- * PhaseIntervals within the leg's fix range ÷ net altitude lost in those
- * intervals. Legs whose glide phases lose < MIN_LEG_GLIDE_LOSS_M are skipped.
- * Keyed by the leg's fromTaskIndex.
+ * The stretches a pilot's glide L/D is compared on.
+ *
+ * A race: each completed speed-section leg, keyed by its from-turnpoint, so
+ * a pilot is compared only with the pilots who flew that same leg.
+ *
+ * Open distance has no legs — one take-off and wherever each pilot got to —
+ * so the whole task window is the one stretch every pilot shares (key 0).
+ * That is a looser like-for-like than a race leg: the field left the same
+ * cylinder into the same day, but a pilot who flew 40 km is set beside one
+ * who flew 140 km through the hours after.
  */
-function pilotGlideLDByLeg(p: PilotAnalysisContext, sssIdx: number): Map<number, number> {
+function glideLDSpans(field: FieldContext, p: PilotAnalysisContext, sssIdx: number): GlideLDSpan[] {
+  if (field.scoreResult.format === 'open-distance') {
+    const range = taskWindowFixRange(p);
+    if (range === null || range.end <= range.start) return [];
+    return [{ key: 0, startIndex: range.start, endIndex: range.end }];
+  }
+  return completedSpeedSectionLegs(p, sssIdx).map(({ from, to }) => ({
+    key: from.taskIndex,
+    startIndex: clampIndex(p, from.fixIndex),
+    endIndex: clampIndex(p, to.fixIndex),
+  }));
+}
+
+/**
+ * Glide L/D for one pilot on each of their {@link glideLDSpans}: fix-path
+ * distance inside 'glide' PhaseIntervals within the span's fix range ÷ net
+ * altitude lost in those intervals. Spans whose glide phases lose
+ * < MIN_LEG_GLIDE_LOSS_M are skipped. Keyed by the span's key (a race leg's
+ * fromTaskIndex).
+ */
+function pilotGlideLDByLeg(spans: GlideLDSpan[], p: PilotAnalysisContext): Map<number, number> {
   const out = new Map<number, number>();
-  for (const { from, to } of completedSpeedSectionLegs(p, sssIdx)) {
-    const legStart = clampIndex(p, from.fixIndex);
-    const legEnd = clampIndex(p, to.fixIndex);
+  for (const { key, startIndex: legStart, endIndex: legEnd } of spans) {
     let distance = 0;
     let loss = 0;
     for (const phase of p.phases) {
@@ -93,7 +136,7 @@ function pilotGlideLDByLeg(p: PilotAnalysisContext, sssIdx: number): Map<number,
       loss += fixAlt(p.fixes[s]) - fixAlt(p.fixes[e]);
     }
     if (loss < MIN_LEG_GLIDE_LOSS_M) continue;
-    out.set(from.taskIndex, distance / loss);
+    out.set(key, distance / loss);
   }
   return out;
 }
@@ -152,7 +195,7 @@ const glideSpeed: MetricComputer = {
     + 'minute between climbs.',
   compute(field) {
     const perPilot: PilotMetricValue[] = field.pilots.map((p) => {
-      const glides = postSssGlides(p);
+      const glides = onTaskGlides(p);
       let distance = 0;
       let duration = 0;
       for (const g of glides) {
@@ -205,7 +248,9 @@ const glideLdVsField: MetricComputer = {
     + 'for each metre lost than the usual pilot on those legs.',
   compute(field) {
     const sssIdx = Math.max(0, getEffectiveSSSIndex(field.task));
-    const perPilotLegs = field.pilots.map((p) => pilotGlideLDByLeg(p, sssIdx));
+    const perPilotLegs = field.pilots.map((p) =>
+      pilotGlideLDByLeg(glideLDSpans(field, p, sssIdx), p),
+    );
 
     // Field distribution per leg (keyed by fromTaskIndex).
     const ldsByLeg = new Map<number, number[]>();
@@ -247,6 +292,8 @@ const glideExtraDistance: MetricComputer = {
   shortLabel: 'Wide%',
   unit: 'pct',
   family: 'gliding',
+  // Measured against the optimised course line, leg by leg.
+  needsCourse: true,
   /**
    * Neutral since TASK_ANALYSIS_VERSION 27, and the ONE metric measured to
    * reverse outright with the day: flying wide costs on a day most of the
@@ -364,11 +411,11 @@ const glideDolphinFraction: MetricComputer = {
     const perPilot: PilotMetricValue[] = field.pilots.map((p) => {
       const coarse = gate.excluded.get(p.trackFile);
       if (coarse) return coarse;
-      const sss = p.sssMs;
-      if (sss === null) return na(p);
-      let start = p.takeoffIndex;
-      while (start <= p.landingIndex && fixMsAt(p, start) < sss) start++;
-      const end = p.landingIndex;
+      // The airborne fixes of the task window. A race window closes at the
+      // landing, so this is the first fix at/after the start → landingIndex.
+      const range = taskWindowFixRange(p);
+      if (range === null) return na(p);
+      const { start, end } = range;
       if (end - start < 1) return na(p);
 
       const smoothed = smoothedAltitudes(p.fixes, start, end, SMOOTH_HALF_WINDOW_MS);

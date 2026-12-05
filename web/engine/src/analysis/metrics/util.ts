@@ -91,3 +91,33 @@ export function fixMs(f: IGCFix): number {
 export function fixMsAt(p: PilotAnalysisContext, fixIndex: number): number {
   return p.fixes[fixIndex].time.getTime();
 }
+
+/**
+ * Whether `tMs` falls in the pilot's task window (task-window.ts) — the
+ * "after the start" test, format-neutral. False for a pilot with no window.
+ *
+ * In a race the window runs from the start to the landing, and every
+ * instant a metric tests comes from a fix at or before the landing, so this
+ * is exactly `tMs >= sssMs`. On an open-distance task it also stops at the
+ * furthest fix, after which nothing the pilot does can score.
+ */
+export function inTaskWindow(p: PilotAnalysisContext, tMs: number): boolean {
+  const w = p.taskWindow;
+  return w !== null && tMs >= w.startMs && tMs <= w.endMs;
+}
+
+/**
+ * The pilot's task window as an inclusive range of airborne fix indices:
+ * the first fix at or after the window opens, to the last at or before it
+ * closes. Null for a pilot with no window. `end` can be below `start` when
+ * no airborne fix falls inside — callers test the span they need.
+ */
+export function taskWindowFixRange(p: PilotAnalysisContext): { start: number; end: number } | null {
+  const w = p.taskWindow;
+  if (w === null) return null;
+  let start = p.takeoffIndex;
+  while (start <= p.landingIndex && fixMsAt(p, start) < w.startMs) start++;
+  let end = p.landingIndex;
+  while (end >= start && fixMsAt(p, end) > w.endMs) end--;
+  return { start, end };
+}

@@ -16,7 +16,7 @@
  */
 
 import { median } from '../stats';
-import { na } from './util';
+import { inTaskWindow, na } from './util';
 import type { FieldContext, MetricComputer, MetricOutput, PilotMetricValue } from '../types';
 
 /** A marker must have entered the thermal at least this long before the pilot. */
@@ -78,14 +78,20 @@ const affinity: MetricComputer = {
 
     const stepMs = grid.stepSeconds * 1000;
     const perPilot = field.pilots.map((p): PilotMetricValue => {
-      if (p.sssMs === null || p.track.endStep < 0) {
+      if (p.taskWindow === null || p.track.endStep < 0) {
         return na(p);
       }
-      // First grid step whose absolute time is at/after the pilot's start.
-      const firstStep = Math.max(0, Math.ceil((p.sssMs - grid.t0Ms) / stepMs));
+      // First grid step whose absolute time is at/after the window opens,
+      // and the last at/before it closes. A race window closes at the
+      // landing, which is where the pilot's samples stop anyway.
+      const firstStep = Math.max(0, Math.ceil((p.taskWindow.startMs - grid.t0Ms) / stepMs));
+      const lastStep = Math.min(
+        p.track.endStep,
+        Math.floor((p.taskWindow.endMs - grid.t0Ms) / stepMs),
+      );
       let sampled = 0;
       let inGaggle = 0;
-      for (let i = firstStep; i <= p.track.endStep; i++) {
+      for (let i = firstStep; i <= lastStep; i++) {
         if (!p.track.samples[i]) continue;
         sampled++;
         if (stepMembers[i]?.has(p.pilotIndex)) inGaggle++;
@@ -137,7 +143,7 @@ const markerUsage: MetricComputer = {
     for (const st of field.sharedThermals) {
       for (const use of st.uses) {
         const pilot = field.pilots[use.pilotIndex];
-        if (!pilot || pilot.sssMs === null || use.startMs < pilot.sssMs) continue;
+        if (!pilot || !inTaskWindow(pilot, use.startMs)) continue;
         uses[use.pilotIndex]++;
         const wasMarked = st.uses.some(
           (o) =>
@@ -174,6 +180,8 @@ const departureWinrate: MetricComputer = {
   shortLabel: 'LeaveWin%',
   unit: 'pct',
   family: 'gaggle',
+  // Decided by who reaches the next turnpoint first.
+  needsCourse: true,
   direction: 'neutral',
   /** Directional names for a surface that claims a winner — see
    * MetricWinningPhrasings. */

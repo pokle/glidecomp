@@ -238,13 +238,13 @@ export type CompPage = "Scores" | "Waypoints" | "Pilots" | typeof COMP_ANALYSIS_
  *
  * With `current`, they are drawn BESIDE the page that is open, which is
  * ticked; without it, UNDER the competition's own page. Pilots and Settings
- * are organisers' pages, and an open-distance competition has no analysis.
+ * are organisers' pages.
  *
  * `comp` may still be loading: the links work from the id alone.
  */
 export function compPages(
   compId: string | undefined,
-  comp: { name: string; scoring_format?: string | null } | null | undefined,
+  comp: { name: string } | null | undefined,
   isAdmin: boolean,
   current?: CompPage
 ): RelatedPages | undefined {
@@ -255,9 +255,7 @@ export function compPages(
     { label: "Waypoints", to: compWaypointsPath(compId, name) },
   ];
   if (isAdmin) items.push({ label: "Pilots", to: compPilotsPath(compId, name) });
-  if (comp?.scoring_format !== "open_distance") {
-    items.push({ label: COMP_ANALYSIS_LABEL, to: compAnalysisPath(compId, name) });
-  }
+  items.push({ label: COMP_ANALYSIS_LABEL, to: compAnalysisPath(compId, name) });
   if (isAdmin) items.push({ label: "Settings", to: compSettingsPath(compId, name) });
   return {
     as: current ? "siblings" : "children",

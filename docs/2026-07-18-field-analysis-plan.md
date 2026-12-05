@@ -236,7 +236,7 @@ Conventions: **post-SSS** = at/after `sssMs` (never started → null unless stat
 
 Flags:
 - `--analysis` — single-task mode: after the score table (~line 555), `buildFieldContext` → `evaluateField` → `renderTaskAnalysis`, print. With `--json`, attach the `TaskAnalysisReport` model as a `taskAnalysis` key instead of text.
-- `--comp <slug-or-dir>` — whole-comp mode (implies `--analysis`; positionals become optional). `<slug>` → `web/samples/comps/<slug>/comp.json`; a path containing `comp.json` used directly. Wing from manifest `category` (hg→HG, pg→PG), `--wing` overrides. `scoring_format: 'open_distance'` comps (big-chip): score via `scoreOpenDistance`, rank by distance, same metrics (start-relative ones null) — supported but secondary.
+- `--comp <slug-or-dir>` — whole-comp mode (implies `--analysis`; positionals become optional). `<slug>` → `web/samples/comps/<slug>/comp.json`; a path containing `comp.json` used directly. Wing from manifest `category` (hg→HG, pg→PG), `--wing` overrides. `scoring_format: 'open_distance'` comps (big-chip): score via `scoreOpenDistance`, rank by distance. Since analysis v33 an open-distance task has its own task window and a report of its own shape — see [Open-distance tasks](#open-distance-tasks-2026-12-analysis-v33) below.
 
 New CLI-local helper `web/engine/cli/comp-manifest.ts` (mirror, don't refactor, the seed script's read path — `web/scripts/seed-sample-comp.ts` ~lines 283–464 — which is coupled to D1/Miniflare):
 
@@ -331,7 +331,7 @@ Cross-package needs (shared thermals for P1+P4, grid for P4+P5, working band for
 ### Stage 2 — serial, ONE agent — DONE
 - [x] Tighten kosci-loop-t1 integration assertions — **with these exemptions the fixture forces** (found in Stage 1): `decision.climbs_per_100km` is all-null there (flights max ~19.6 km, below its 20 km gate); `climb.selectivity`, `climb.circle_smoothness`, `race.final_glide_init` and `day.wind` samples are all-null/empty (the triangle-wave tracks yield zero detected circles field-wide and no qualifying final glides); `glide.stf_proxy` is sparse (uniform synthetic climb rates); and `race.time_behind`'s sanity check uses the goal-subset (Spearman over the 4 `madeGoal` pilots > 0.9 — it is 1.0 there), NOT whole-field |ρ|. As-built gates: 12 broad metrics ≥ 80% of started pilots, 4 leg/marker-scoped metrics ≥ 55%, ESS-scoped ≥ 5 of the 7 ESS reachers; day tables present.
 - [x] Report leads with the metric-separation ranking (task report right after the basis line; comp report leads with the cross-task separation table) per the presentation principle above — asserted in the integration test.
-- [x] Run corryong single-task + `--comp corryong-cup-2026` + `--comp kosci-loop` + `--comp big-chip` (open-distance path degrades correctly: SSS-scoped metrics null). Whole-comp runtime ~1 s.
+- [x] Run corryong single-task + `--comp corryong-cup-2026` + `--comp kosci-loop` + `--comp big-chip` (open-distance path degraded to nulls on SSS-scoped metrics at the time; it is analysed properly since v33, see [Open-distance tasks](#open-distance-tasks-2026-12-analysis-v33)). Whole-comp runtime ~1 s.
 - [x] Usage note in `score-task.ts` header comment; `bun run test` + `bun run typecheck:all` green (891 tests)
 
 ## Deferred — for later (all wanted, in time; recorded so nothing gets lost)
@@ -515,3 +515,56 @@ drives the real app end to end. The rendered separation ranking for Corryong T1
 (Open) matches the CLI exactly across all 14 visible metrics —
 `race.time_behind` 0.96, `glide.speed` −0.79, `gaggle.departure_winrate` −0.54,
 `glide.track_efficiency` 0.53, `race.start_delay` 0.50, …
+
+---
+
+## Open-distance tasks (2026-12, analysis v33)
+
+Until v33 the server refused the task analysis of an open-distance task, and
+the UI hid the links. Such a task is one take-off cylinder: it has no start
+and no goal, so every metric that read `sssMs` had no value.
+
+**The task window.** Each pilot's context carries `taskWindow`
+(`analysis/task-window.ts`), the part of the flight the window-scoped metrics
+measure. It does not depend on the scoring format:
+
+| Format | Window opens | Window closes |
+|---|---|---|
+| Race (GAP) | The start-of-speed-section reaching (`sssMs`) | The landing |
+| Open distance | The pilot's **last** exit from the take-off cylinder before their furthest fix | The furthest fix, which is the fix the scored distance is measured to |
+
+For a race this is exactly the old `t >= sssMs` test, so no race report moves.
+The 14 GAP tasks of the bundled comps give the same report before and after,
+byte for byte.
+
+For open distance:
+
+- A pilot who leaves, comes back into the cylinder and leaves again is
+  measured from the last departure.
+- A pilot who never leaves the cylinder has no window. Window-scoped metrics
+  give that pilot no value, as they do for a race pilot who never started.
+- A pilot whose airborne track is never inside the cylinder is measured from
+  take-off.
+- The window never runs past the landing. A logger left on in the retrieve
+  car can put the scorer's furthest fix after it.
+
+**What the report leaves out.** A metric marked `needsCourse` is not run and
+not listed for an open-distance task: the race-craft family,
+`glide.extra_distance` and `gaggle.departure_winrate`. `day.wind` has no
+wind-by-leg table or series. `glide.ld_vs_field` compares the whole window as
+one leg. Gaggle detection leaves out the take-off cylinder, as it leaves out
+the start cylinder of a race.
+
+**What the report adds.** `TaskAnalysisReport.format` is `'open-distance'`;
+when it is absent the report is a race report, so stored reports from before
+v33 still read correctly. The basis has `distance` (furthest and median scored
+distance) and no `goalCount`.
+
+**The instrument is the same.** Every correlation is still measured against
+the whole field's published rank, which for open distance is rank by distance.
+The server path (`computeTaskAnalysis`) scores with `scoreOpenDistance` and
+keeps the official-rank overlay, the track-quality exclusions and the
+manual-flight exclusions unchanged.
+
+Tests: `web/engine/tests/field-open-distance.test.ts`, and "an open-distance
+task is analysed" in `web/workers/competition-api/test/analysis.test.ts`.

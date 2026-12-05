@@ -126,6 +126,7 @@ const startDelay: MetricComputer = {
   shortLabel: 'StartDly',
   unit: 's',
   family: 'racecraft',
+  needsCourse: true,
   direction: 'lower',
   /** Directional names for a surface that claims a winner — see
    * MetricWinningPhrasings. */
@@ -224,6 +225,7 @@ const legTimeLost: MetricComputer = {
   shortLabel: 'TimeLost',
   unit: 's',
   family: 'racecraft',
+  needsCourse: true,
   direction: 'lower',
   outcome: true,
   explanation:
@@ -359,6 +361,7 @@ const timeBehind: MetricComputer = {
   shortLabel: 'Behind',
   unit: 'min',
   family: 'racecraft',
+  needsCourse: true,
   direction: 'lower',
   outcome: true,
   explanation:
@@ -465,6 +468,7 @@ const essMargin: MetricComputer = {
   shortLabel: 'Spare m',
   unit: 'm',
   family: 'racecraft',
+  needsCourse: true,
   direction: 'lower',
   /** Directional names for a surface that claims a winner — see
    * MetricWinningPhrasings. */
@@ -633,6 +637,7 @@ const finalGlideInit: MetricComputer = {
   shortLabel: 'FinalGl',
   unit: 'ratio',
   family: 'racecraft',
+  needsCourse: true,
   direction: 'neutral',
   /** Directional names for a surface that claims a winner — see
    * MetricWinningPhrasings. */

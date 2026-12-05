@@ -8,7 +8,7 @@
  * deserve refinement.
  */
 
-import { spearman, spearmanNoiseFloor } from './stats';
+import { median, spearman, spearmanNoiseFloor } from './stats';
 import { ALL_METRICS } from './registry';
 import type { FlightPhase } from './phase-partition';
 import { extractThermalShapes, summariseThermalShape } from './thermal-shape';
@@ -56,7 +56,12 @@ export function evaluateField(
     rank: p.score.rank,
   }));
 
-  const reports: MetricReport[] = metrics.map((m) => {
+  // An open-distance task has no course, so the metrics that need one are
+  // not run and not listed — see MetricComputer.needsCourse.
+  const openDistance = field.scoreResult.format === 'open-distance';
+  const applicable = openDistance ? metrics.filter((m) => !m.needsCourse) : metrics;
+
+  const reports: MetricReport[] = applicable.map((m) => {
     let output: MetricOutput | null = null;
     let error: string | undefined;
     try {
@@ -90,6 +95,9 @@ export function evaluateField(
 
   const thermals = buildThermals(field);
   return {
+    // Written only when it is not GAP, so a race report is byte-for-byte
+    // what it was — see TaskAnalysisReport.format.
+    ...(openDistance ? { format: 'open-distance' as const } : {}),
     basis: buildBasis(field),
     pilots,
     metrics: reports,
@@ -266,9 +274,46 @@ function buildAnalysisWindow(field: FieldContext): { from: string; to: string } 
   return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
 }
 
+/**
+ * How far the analysed field flew: the furthest and the median scored open
+ * distance. Undefined for a field of no pilots.
+ */
+function buildDistance(field: FieldContext): TaskAnalysisBasis['distance'] {
+  const distances = field.pilots.map((p) => p.score.flownDistance);
+  if (distances.length === 0) return undefined;
+  return { furthestMeters: Math.max(...distances), medianMeters: median(distances) };
+}
+
 function buildBasis(field: FieldContext): TaskAnalysisBasis {
   const analysisWindow = buildAnalysisWindow(field);
+  // An open-distance task has no goal, so the day is stated in distance and
+  // the goal facts are left OUT rather than published as zeroes: "0 of 5
+  // made goal" would read as the hardest day there is, on a day that may
+  // have been a personal best for the whole field.
+  if (field.scoreResult.format === 'open-distance') {
+    const distance = buildDistance(field);
+    return {
+      ...buildMeasurementBasis(field),
+      ...(analysisWindow ? { analysisWindow } : {}),
+      ...(distance ? { distance } : {}),
+    };
+  }
   const airtimeSplitByGoal = buildAirtimeSplitByGoal(field);
+  return {
+    ...buildMeasurementBasis(field),
+    ...(analysisWindow ? { analysisWindow } : {}),
+    ...(airtimeSplitByGoal ? { airtimeSplitByGoal } : {}),
+    // Always stated, zero included: "0 of 44 made goal" is the day's loudest
+    // fact, not a missing measurement. Over the ANALYSED field (`pilots`, not
+    // `scoreResult.pilotScores`) so the share stays checkable against this
+    // report's own tables — see TaskAnalysisBasis.goalCount, which also
+    // records where that parts company with the sweep's bands.
+    goalCount: field.pilots.filter((p) => p.score.madeGoal).length,
+  };
+}
+
+/** The basis facts every format states: what was measured, and over what. */
+function buildMeasurementBasis(field: FieldContext) {
   return {
     pilotCount: field.pilots.length,
     gridStepSeconds: field.grid.stepSeconds,
@@ -278,13 +323,5 @@ function buildBasis(field: FieldContext): TaskAnalysisBasis {
     workingBandCeiling: field.workingBand.ceilingMeters,
     workingBandFallback: field.workingBand.usedFallback,
     airtimeSplit: buildAirtimeSplit(field),
-    ...(analysisWindow ? { analysisWindow } : {}),
-    ...(airtimeSplitByGoal ? { airtimeSplitByGoal } : {}),
-    // Always stated, zero included: "0 of 44 made goal" is the day's loudest
-    // fact, not a missing measurement. Over the ANALYSED field (`pilots`, not
-    // `scoreResult.pilotScores`) so the share stays checkable against this
-    // report's own tables — see TaskAnalysisBasis.goalCount, which also
-    // records where that parts company with the sweep's bands.
-    goalCount: field.pilots.filter((p) => p.score.madeGoal).length,
   };
 }
