@@ -867,6 +867,13 @@ Cancel is on the left. A failed save is never a toast and never an alert.
   `comp/dropped-classes.ts`). (Owner's decision, 5 December 2026.)
 - On a page with no bar and in a dialog's footer, the primary button is
   last.
+- **A form with nothing to commit until its reader gives it one thing draws
+  that one thing as the filled button.** Submit track's **Choose IGC file…**
+  is the case: until a file is chosen, Submit is not live and choosing the
+  file is the only act on the page. Once there is something to commit, the
+  commit button is the page's one filled button again, and the first steps
+  back to an outline (**Add another file…**). Two live filled buttons are
+  never on the page together. (5 December 2026.)
 
 **Button wording**
 
@@ -892,6 +899,11 @@ would hide that. (Owner's decision, 24 November 2026.)
   scrolled into view.
 - An error about no field goes in the form's one banner, the first thing
   under the bar, focused the same way.
+- An error about one row of a list the form sends goes **on that row**, and
+  focus moves to the first such row. Several rows can each be refused for
+  their own reason, and one banner cannot say which is which. The page shows
+  these itself and tells the kit so (`shownOnPage`). Submit track's files
+  are the case.
 - One submit at a time. A dropped connection keeps what was typed.
 - The server answers every refusal with `{ error, field }`.
 - An action that is not a form's submit follows the same rules: `useAction`
@@ -908,8 +920,8 @@ No other form does this.
   be. It never says "saved" about a track it does not hold.
 - The track stays in a list at the top of `/submit`, in the flow, until it is
   sent or the pilot removes it. Each row says why it is still there.
-- A refusal is an answer, so a refused track is not kept. It lands under its
-  step, as on every form.
+- A refusal is an answer, so a refused track is not kept. It lands where the
+  form's other refusals do: on its file's card.
 - When a kept track is sent or refused while the pilot is on another page, a
   toast says so. For a refusal the toast only points at `/submit`. The reason
   is on that page, in the list, so it is never only in a toast.
@@ -917,6 +929,28 @@ No other form does this.
 Why: a pilot who has landed with one bar cannot stand there and press Submit
 until it works. A form that edits keeps what was typed, because its reader
 is still there to try again. (Owner's decision, 5 December 2026.)
+
+**Submit track asks for the file, and for nothing else until it has one**
+(`comp/SubmitTrackForm.tsx`,
+[track-submission.md](track-submission.md#one-layout-for-one-file-and-for-thirty)).
+
+- Until a file is chosen, the page holds one card with one button. The task
+  and the pilot are answered from the file, so before it they were questions
+  the pilot read, and sometimes answered, only to see them change.
+- Each file is then **a card of its own**, titled with the file's name: its
+  flight, its task and, for somebody who may submit for other pilots, its
+  pilot. What is asked once for all the files (the competition, who a
+  signed-out pilot is) is asked once, outside the cards.
+- **The page is the same for one file and for thirty.** An organiser with a
+  day's files and a pilot with one do not learn two forms.
+- The cards carry no step numbers. A count of steps does not describe a page
+  that grows a card for each file.
+- **The page gives no instruction that a control already gives.** Nothing
+  says that several files can be chosen, or to choose a task where a list of
+  tasks is open. A sentence stays only where it says a fact the reader
+  cannot see: a caution, a reason, what a submission does.
+
+(Owner's decisions, 5 December 2026.)
 
 **Choosing one of several**
 
@@ -1030,6 +1064,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | One icon, one meaning ([5.5](#55-every--row-has-an-icon)) | The table of icons, labels and meanings in `src/react/interaction-guide.test.ts` | `src/react/interaction-guide.test.ts` |
 | The commit button and its words ([5.6](#56-forms)) | `components/SettingsForm.tsx` | `e2e/comp-settings-pages.spec.ts` for "live only when changed". `src/react/interaction-guide.test.ts` for the words |
 | A refused save ([5.6](#56-forms)) | `rac/form.tsx` | `rac/form.test.ts`, `e2e/forms.spec.ts` |
+| Submit track: the file first, then a card for each file ([5.6](#56-forms)) | `comp/SubmitTrackForm.tsx` for the page, `FileCard` in `comp/SubmitTrackFiles.tsx` for a file | `e2e/submit-file-first.spec.ts`, `e2e/track-submission.spec.ts` |
 | A track kept to send later ([5.6](#56-forms)) | `src/outbox.ts` for what is kept and when, `comp/SubmitOutbox.tsx` for the list, `lib/outbox-sender.ts` for the sending | `src/outbox.test.ts`, `e2e/submit-outbox.spec.ts` on a phone and a desktop |
 | One kit ([3.12](#312-name-role-value-and-status)) | `src/react/rac/` | `src/react/one-kit.test.ts` |
 | A row's body ([5.7](#57-lists)) | `RowContent` in `rac/grid-list.tsx` | `src/react/interaction-guide.test.ts` |

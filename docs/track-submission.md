@@ -27,18 +27,28 @@ does **not** carry it:
 its job is to explain what GlideComp is to somebody who has never seen it, and a
 third competing action there was buying reach with clarity. The hero says the
 words instead, under the two buttons — *"Free · Submit a track and read the
-scores without an account"*. It asks three things:
+scores without an account"*.
 
-1. **The IGC file.** It is asked for first because it answers most of the
-   other two ([The file answers first](#the-file-answers-first)).
-2. **Which task** — from `GET /api/comp/open-now`. The file's date chooses
-   it, and the form says so.
-3. **Who the track is for** — an identifier the organiser already registered,
-   or the pilot the file's logger has flown for
+The page asks for the file, and only the file. Everything else is answered
+from it where it can be ([The file answers first](#the-file-answers-first)):
+
+1. **The IGC file**, or several. Until one is chosen, **Choose IGC file…** is
+   the only control on the page, drawn as its main action. Submit in the bar
+   is not live yet.
+2. **Each file is then a card of its own**, titled with the file's name. The
+   card holds the flight the browser read in the file, the **task** it goes
+   to (from `GET /api/comp/open-now`: the file's date chooses it), and, for
+   somebody who may submit for other pilots, its **pilot**.
+3. **What is asked once for all the files**: the competition, in the first
+   card, and who the track is for — an identifier the organiser already
+   registered, or the pilot the file's logger has flown for
    ([Which logger is this?](#which-logger-is-this)).
 
-`?comp=` and `?task=` prefill the task step, so the URL is worth putting on a
-poster or behind a QR code at launch.
+The page is the same for one file and for thirty
+([One layout](#one-layout-for-one-file-and-for-thirty)).
+
+`?comp=` and `?task=` name the competition and the task, so the URL is worth
+putting on a poster or behind a QR code at launch.
 
 ### One flow, one page
 
@@ -49,11 +59,11 @@ renders it. Every other way in is a **link** to that page, built by
 
 - The **task page** (`pages/TaskDetail.tsx`, and the Scores section inside it,
   `comp/TaskScoresPublic.tsx`) links to `/submit?comp=<id>&task=<id>`. The task
-  is already known, so that step collapses to a line naming it, with a
+  is already known, so the file's card shows it as one line, with a
   **Change** button.
 - The **comp page** (`pages/CompDetail.tsx`) links to `/submit?comp=<id>`.
-  From a comp page the task is still an open question, and the page is where
-  that question gets asked.
+  From a comp page the task is still an open question, and the file's date
+  answers it.
 
 Until #820 the task page opened the form in a dialog (`SubmitTrackDialog`) over
 itself. That is the overlay the interaction guide's "no full-screen overlays" rule (2.1) retired:
@@ -82,9 +92,11 @@ pages are server-rendered and whether the link shows depends on who is asking
 (an organiser keeps it on a closed or hidden task). Neither is gated on a
 session.
 
-A step never simply disappears when it is prefilled. Filing a track against
-yesterday's task without ever being shown which task it was is the commonest
-way this kind of flow fails.
+An answer the form already has is never hidden. A task that a link named, or
+that the file's date chose, is shown on the file's card with its date, and the
+competition is shown in the first card. Filing a track against yesterday's
+task without ever being shown which task it was is the commonest way this
+kind of flow fails.
 
 On success the form is replaced by what was received, and stays there until the
 pilot leaves. Its first action, **View provisional score card**, goes to what
@@ -98,8 +110,8 @@ and read in the browser before anything is sent
 (`preflightIgc()` in `src/react/comp/submit-preflight.ts`).
 
 - **Its fixes say which day it was flown, and so which task it is for.** The
-  form shows the flight (day, take off, landing, airborne time, track length)
-  beside the file. This is the same summary the receipt shows, made by the
+  file's card shows the flight (day, take off, landing, airborne time, track
+  length). This is the same summary the receipt shows, made by the
   same parser and the same conversion (`toFlightSummaryWire()` in the engine),
   so the preview and the receipt cannot describe one flight in two ways.
 - **Its A record says which logger wrote it**, and the tracks already on file
@@ -128,20 +140,28 @@ rule:
 
 | The task on the form came from | The file was flown on another day |
 |---|---|
-| the form's own guess (today's task, or where the pilot submitted last) | The file's task takes its place. The step shows the task as one line, with "Chosen from your file, which was flown on …" and **Change**. |
+| the form's own guess (today's task, or where the pilot submitted last) | The file's task takes its place. The card shows the task as one line with its date, under the day the file was flown, and **Change**. No sentence says that the form chose it: the two dates, one over the other, are the reason. |
 | a link (`?task=`), or the pilot's own pick | The task stays. A caution names the file's day and offers **Switch to …**. The link may be yesterday's poster, or the file may be yesterday's flight, and only the pilot knows which. |
 
 Other cases:
 
-- **Two tasks were flown that day** (two classes, or two competitions). The
-  form's guess is withdrawn and the pilot chooses. The pilot's class settles
-  it without a question when the form knows who the pilot is.
-- **No open task was flown that day.** The guess stays, with a caution that
-  says the file's day. The pilot may have chosen an old file.
+- **Two tasks of the competition were flown that day** (two classes). The
+  form's guess is withdrawn and the pilot chooses, in a list that is open on
+  the card. The pilot's class settles it without a question when the form
+  knows who the pilot is.
+- **No open task was flown that day.** The guess stays, in an open list, with
+  a caution that says the file's day. The pilot may have chosen an old file.
+- **No file names a task** (a file with no flight in it). The form's guess is
+  a question, not an answer, so its list is open.
 - **A competition that a person named is never left.** A pilot who followed
   one competition's link is not moved to another because the dates match.
-  When nobody named the competition, the file may choose it. If two
-  competitions flew that day, the one the pilot submitted to last wins.
+  When nobody named the competition, the first file whose day names exactly
+  one competition chooses it.
+- **Two competitions flew that day.** The one the pilot submitted to last
+  wins. With nothing to go on, the form asks which competition, in the first
+  card, and shows no task until it is answered. The form's guess (the first
+  open competition) is no ground to choose between two, and a task chosen
+  "from the file" in the wrong competition would look like an answer.
 
 The check before the upload is on the **date** only. The server still checks
 the place (track quality, wrong-place), and that result is on the receipt as
@@ -152,32 +172,70 @@ before.
 on the device before a file is chosen. If it cannot be fetched, the file can
 still be sent: the form keeps its guess, and the server reads the file again.
 
-#### Several files at once
+#### One layout, for one file and for thirty
 
-The file picker takes more than one file, and **Add another file…** adds
-more. Several files are several days: a pilot who was out of range for three
-days sends all three in one go.
+The page does not change shape with the number of files (owner's decision,
+5 December 2026). A pilot with one file and an organiser with a day's files
+see the same three things, in the same order.
+
+- **The first card, "Your IGC file(s)".** Until a file is chosen it holds one
+  button, **Choose IGC file…**, and the page holds nothing else. The picker
+  takes several files at once. With a file chosen, the button is **Add
+  another file…** and the card also names the **competition** the files go
+  to, with **Change** when another is open. A competition that nothing could
+  name is a list to choose from.
+- **A card for each file** (`FileCard` in `SubmitTrackFiles.tsx`), titled
+  with the file's name, with **Remove** beside it. It holds the flight, the
+  file's **task** and, for somebody who may submit for other pilots, its
+  **pilot**. An organiser answers each file where its flight and the pilot
+  named in it are on screen.
+- **What is asked once**: who the track is for. Signed out, the identifier or
+  the pilot the files' logger names. Signed in, the pilot's own registration.
+  When every file has its pilot on its card and none is the submitter's own,
+  nothing is left to ask, and only the notice about the public log and the
+  email stands there.
+
+There is no button to change a file: the pilot removes it and adds another.
+Removing the last file takes the page back to the one button.
+
+The task on a card is **one line** when it is an answer to check: a link
+named it, the pilot picked it, or the file's date chose it. It is **an open
+list** when it is a question: the form's own guess, a day two tasks were
+flown, a file the form could not place. A closed row would hide that a
+question is being asked.
+
+Several files are several days of one pilot, or one day of several pilots:
 
 - They all go to **one competition**: the one a person named, else the first
   one that a file's date names.
-- Each file is set against **the task of its own day**, and each row says so,
-  with its own **Change**. A task from a link names one task, and several
-  files cannot all be for it, so the link's task is not given to every file.
-  A file that no task was flown on the day of is left for the pilot to place.
+- Each file is set against **the task of its own day**. A task from a link
+  names one task, and several files cannot all be for it, so the link's task
+  stands for one file and is not given to each of several. A file that no
+  task was flown on the day of is left for the pilot to place.
 - **Two files for one task and one pilot are refused before anything is
   sent** (`collidingRows()`). Only the last one sent would stand. This is
   usually a logger that split one flight into two files.
 - The files are sent one after another. A refusal about **one file or its
-  task** is shown on that file's row, and the others are still sent. A
+  task** is shown on that file's card, and the others are still sent. A
   refusal about **who is submitting** (an identifier nobody answers to, a
   sign-in, a spent budget, a closed competition) would meet every file after
-  it, so it ends the batch and is shown once (`stopsTheBatch()`).
+  it, so it ends the press and is shown once (`stopsTheBatch()`).
 - A file that was accepted leaves the form. Pressing **Submit** again sends
   only the files that are left. When all have gone, each gets its own receipt.
-- Somebody who may submit for other pilots chooses a pilot for each file. A
-  file whose logger is known arrives with its pilot chosen. For an organiser,
-  any other file has no pilot until they choose one: "Myself" as a default
-  would put a pilot's track under the organiser without a word.
+- Somebody who may submit for other pilots chooses a pilot on each file's
+  card. A file whose logger is known arrives with its pilot chosen, and the
+  card says "Chosen from the file's logger." One file with nothing known is
+  the submitter's own. For an organiser with several, any other file has no
+  pilot until they choose one: "Myself" as a default would put a pilot's
+  track under the organiser without a word.
+
+**The page says little.** It carries no instructions that a control already
+gives: nothing tells the reader that several files can be chosen, or to
+choose a task where a list of tasks is open (owner's decision, 5 December
+2026). What it does say is a fact the reader cannot see for themselves: the
+day a file was flown, a caution when that day and the task disagree, why a
+pilot is already chosen, and that a submission is logged publicly and
+emailed to the registered pilot.
 
 Every new sentence the form shows is in
 `src/react/comp/submit-strings.ts`, so a change of wording is a change to one
@@ -256,31 +314,28 @@ organiser is the only person who could act on it.
 
 ### Picking the task
 
-A `RadioGroup`, not a row of buttons and not a `Select`. It is one choice out
-of a small set that must stay **visible**: seeing the date beside each task is
-how a pilot avoids filing today's flight against yesterday's task, and a
-control that collapses to the chosen value takes away the thing worth reading.
-Radio semantics also carry arrow-key navigation and "3 of 7" for free.
+The list on a file's card is a `ChoiceList` (radio semantics, full-width
+rows), not a row of buttons and not a `Select`. While the task is a question
+it is one choice out of a small set that must stay **visible**: seeing the
+date under each task is how a pilot avoids filing today's flight against
+yesterday's task. Radio semantics also carry arrow-key navigation and
+"3 of 7" for free. The list holds the tasks of the files' competition; the
+competition itself is chosen in the first card.
 
 Each task names its pilot class **only when its own title doesn't**
 (`unnamedClasses()`): "Task 1 (Open)" repeats nothing, but a task called
-"Boosfy" gives the pilot no way to see which field they are filing into. The
-radio's `aria-label` composes the same words with separators, because the
-visible parts are laid out with a flex gap and would otherwise be read as
-"Boosfysport2026-08-02".
+"Boosfy" gives the pilot no way to see which field they are filing into.
 
-**Choosing does not close the list.** The picker collapses to a line with a
-**Change** button when the task is an answer to check, not a question: the
-caller already named the task (the task page's link, where the pilot has just
-been looking at that task and a list of one is noise), or the chosen file's
-date named it ([The file answers first](#the-file-answers-first)). The form's
-own guess is a question, so the list is open for it. It never collapses
-because the pilot picked something.
-Selecting a task is not finishing with it — confirming the choice against the
-dates either side is the entire reason the dates are printed, and a control
-that answers once and shuts turns a glance into two taps. The chosen comp also
-survives the search box and the three-comp cap: a checked radio that isn't
-rendered is a selection the pilot can't see, check or undo.
+**Choosing does not close the list.** The task is a line with a **Change**
+button when it is an answer to check, not a question: a link named it (the
+task page's link, where the pilot has just been looking at that task and a
+list is noise), or the chosen file's date named it
+([The file answers first](#the-file-answers-first)). The form's own guess is
+a question, so the list is open for it. A list that is open stays open after
+the pilot picks in it. Selecting a task is not finishing with it: confirming
+the choice against the dates either side is the entire reason the dates are
+printed, and a control that answers once and shuts turns a glance into two
+taps.
 
 **Most recent task first**, ordered by the endpoint (`open-comps.ts`), ties
 broken by name so two classes on one day stay stable. A pilot submits after
@@ -290,8 +345,9 @@ suggested task is derived from the dates and never from the array's ends — it
 used to read `tasks[tasks.length - 1]`, which silently meant "oldest" the
 moment the wire order flipped.
 
-If the list ever outgrows a screen, `ListBox` with a section per competition is
-the next step up; `ComboBox` only once searching beats scanning.
+A task that a link named need not be among the open ones: a poster outlives
+the list. Its card then shows the task's name, looked up from the two ids
+(`linkedTaskLabel()`), with no list to change it in.
 
 ### What the browser remembers
 
@@ -1018,24 +1074,34 @@ the form can fix also names that step's field as `field` (`SUBMIT_FIELD` in
 `registration` (which entry a signed-in pilot claimed), or `file`. All three
 upload routes send it.
 
-The form is the kit form (`rac/form.tsx`), so the two kinds land in two places:
+The form is the kit form (`rac/form.tsx`), and a refusal lands in one of three
+places, by what can fix it:
 
-- **A refusal one step can fix** is shown under that step's field, which is
-  focused and scrolled into view, and the step's border turns red. Editing the
-  field clears it. A collapsed task step opens first, so the list is there to
-  show it under. The field is the server's `field`, or else the field of the
-  step `repairStepFor()` names for the `code`.
+- **A refusal about a file or its task** is shown on that file's card, in the
+  part that can fix it, and the card's border turns red. Focus moves there and
+  it is scrolled into view: to the task list for a refusal about the task
+  (the list opens), to the pilot row for a file with no pilot, else to the
+  reason itself. The other files of the press are still sent. It carries its
+  help too, when there is some: the organisers to write to. This is the kit
+  form's `shownOnPage`: the page shows the refusal on its own rows, and the
+  kit only moves focus to the first of them.
+- **A refusal about who is submitting** is shown under the field that asks
+  (`identifier`, `registration`), which is focused and scrolled into view,
+  and the card's border turns red. Editing the field clears it.
 - **A refusal no field can fix** — a sign-in, a wait, a duplicated roster row, a
-  closed comp — is pinned beside Submit, under "We could not accept that
-  track", with its help: *Sign in to submit*, when to try again, and the
+  closed comp — is in the banner under the bar, under "We could not accept
+  that track", with its help: *Sign in to submit*, when to try again, and the
   organisers to write to. That help is the refusal's `help`, which the kit form
   shows with its pinned error and never under a field.
 
-The form's own checks (no task, no file, not an `.igc`, too large, no
-identifier, no registration chosen) are read the same way as the server's
-refusals, so they land by the same rule. With several files, a refusal about
-one file is on that file's row, and the banner says how many were not
-accepted ([Several files at once](#several-files-at-once)).
+Which of the first two a refusal is comes from the server's `field`, or else
+the field of the step `repairStepFor()` names for the `code`; `file` and
+`task` are the card's. The form's own checks land by the same rule: a file
+that is not an `.igc`, or is too large, a file with no task, and a file with
+no pilot are said on that file's card; no identifier and no registration
+chosen are said under their fields. One file and several are treated the
+same: there is no count of the files that were refused, because each one that
+is still on the page says why.
 
 | code | Status | `field` | Repairs by |
 |---|---|---|---|
@@ -1213,7 +1279,8 @@ everyone else's bundle.
 |---|---|
 | The flow | `src/react/comp/SubmitTrackForm.tsx` |
 | Its DOM-free logic + tests | `src/react/comp/submit-track.ts` |
-| What the file answers: its task, several files | `src/react/comp/submit-files.ts`, `SubmitTrackFiles.tsx` |
+| What the file answers: its task, the competition, several files | `src/react/comp/submit-files.ts` |
+| The file button, the competition line and the card for each file | `src/react/comp/SubmitTrackFiles.tsx` |
 | Reading a file in the browser | `src/react/comp/submit-preflight.ts` |
 | Every new sentence of the form | `src/react/comp/submit-strings.ts` |
 | The logger ID | `web/engine/src/logger-id.ts` |

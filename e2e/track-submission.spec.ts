@@ -87,8 +87,11 @@ function yesterday(): string {
   return new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 }
 
+/** The list of tasks on a file's card, open while the task is a question. */
+const taskList = (page: Page) => page.getByRole("radiogroup", { name: /^Task for / });
+
 /**
- * Choose a task in the picker by clicking its visible name.
+ * Choose a task in a file's list by clicking its visible name.
  *
  * NOT `getByRole("radio").check()`. The kit hides the real input under a
  * styled span, so `check()` waits forever for it to become visible — unless
@@ -98,7 +101,32 @@ function yesterday(): string {
  * the name is both what a person does and what actually works.
  */
 async function pickTask(page: Page, name: string): Promise<void> {
-  await page.getByText(name, { exact: true }).click();
+  await taskList(page).getByText(name).first().click();
+}
+
+/**
+ * Choose a file. The form asks for it first, and shows nothing else until one
+ * is chosen (docs/track-submission.md, "The file answers first").
+ *
+ * FileTrigger keeps a real (hidden) input, which is the only handle a
+ * synthetic click cannot fake but setInputFiles can drive.
+ *
+ * The default is a tracklog with a date and no fixes, on a day no task of
+ * these fixtures was flown: it names no task, so the file's task is left as
+ * the form had it, for the test to drive.
+ */
+async function chooseFile(
+  page: Page,
+  file: { name: string; text: string } = { name: "forged.igc", text: PLAIN_IGC }
+): Promise<void> {
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: file.name,
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(file.text),
+  });
+  // The file's own card appears, and what is asked once for all the files.
+  await expect(page.getByRole("heading", { name: file.name, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Who is the track for?" })).toBeVisible();
 }
 
 interface Fixture {
@@ -274,23 +302,26 @@ test.describe("submitting a track without an account", () => {
   test("a linked task names itself, and can still be changed", async ({ page }) => {
     // /submit?comp=&task= is the QR-code-on-the-hill case. It arrives as two
     // sqids, and used to render "Selected task" — which is precisely the
-    // failure the step exists to prevent.
+    // failure the form exists to prevent.
     await page.goto(
       `${BASE_URL}/submit?comp=${fixture.compId}&task=${fixture.taskId}`
     );
+    await chooseFile(page);
     // Positive assertion FIRST: it is the one that waits. Asserting the
     // absence of "Selected task" up front would pass on the placeholder that
     // is legitimately on screen for the moment before the lookup lands.
-    await expect(
-      page.getByText(new RegExp(`Today's Task.*${fixture.compName}`))
-    ).toBeVisible({ timeout: 20_000 });
+    const card = page.getByTestId("file-card");
+    await expect(card.getByText(/^Today's Task \(open\)/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(`Competition: ${fixture.compName}`)).toBeVisible();
     await expect(page.getByText("Selected task")).toHaveCount(0);
+    // A task a person named is an answer to check: one line, no list.
+    await expect(taskList(page)).toHaveCount(0);
 
     // And Change opens a list that has actually loaded. It used to sit on
     // "Finding competitions flying now…" for good, because the prefill made
     // the fetch return early.
-    await page.getByRole("button", { name: "Change" }).click();
-    const group = page.getByRole("radiogroup", { name: "Which task did you fly?" });
+    await card.getByRole("button", { name: "Change the task for forged.igc" }).click();
+    const group = taskList(page);
     await expect(group.getByRole("radio", { name: /Today's Task/ })).toBeVisible({
       timeout: 20_000,
     });
@@ -306,8 +337,13 @@ test.describe("submitting a track without an account", () => {
     await expect(page.getByRole("button", { name: "Main menu" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled();
-    // One choice out of a small visible set, so it is a radio group — and the
-    // commonest answer is already made, because most pilots submit on the day.
+    // Until a file is chosen, the file is the only thing asked for.
+    await expect(page.getByRole("radiogroup")).toHaveCount(0);
+    await chooseFile(page);
+    // The file names no task, so the form's guess is a question: a list left
+    // open on the file's card — and the commonest answer is already made,
+    // because most pilots submit on the day.
+    await expect(page.getByText(`Competition: ${fixture.compName}`)).toBeVisible();
     const todaysTask = page.getByRole("radio", { name: /Today's Task/ });
     await expect(todaysTask).toBeVisible();
     await expect(todaysTask).toBeChecked();
@@ -315,7 +351,8 @@ test.describe("submitting a track without an account", () => {
 
   test("lists the most recent task at the top", async ({ page }) => {
     await page.goto(`${BASE_URL}/submit`);
-    const group = page.getByRole("radiogroup", { name: "Which task did you fly?" });
+    await chooseFile(page);
+    const group = taskList(page);
     await expect(group.getByRole("radio").first()).toHaveAccessibleName(
       /Today's Task/
     );
@@ -330,13 +367,14 @@ test.describe("submitting a track without an account", () => {
     // shuts. Confirming your choice against the dates either side is the whole
     // reason the dates are printed.
     await page.goto(`${BASE_URL}/submit`);
-    const group = page.getByRole("radiogroup", { name: "Which task did you fly?" });
+    await chooseFile(page);
+    const group = taskList(page);
 
     await pickTask(page, "Yesterday's Task");
 
     // Still on screen, with no Change button standing between the pilot and it.
     await expect(group.getByRole("radio", { name: /Today's Task/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Change" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Change the task/ })).toHaveCount(0);
 
     // And changing your mind is one tap, not two.
     await pickTask(page, "Today's Task");
@@ -348,6 +386,7 @@ test.describe("submitting a track without an account", () => {
 
   test("names the pilot class when the task title does not", async ({ page }) => {
     await page.goto(`${BASE_URL}/submit`);
+    await chooseFile(page);
     // The fixture task is "Today's Task" for class "open" — the title never
     // says "open", so the picker has to.
     await expect(page.getByRole("radio", { name: /Today's Task.*open/ })).toBeVisible();
@@ -400,33 +439,25 @@ test.describe("submitting a track without an account", () => {
   test("a pilot can submit through the page itself, and is shown the flight", async ({
     page,
   }, testInfo) => {
-    // The one test that exercises what a pilot actually does: pick the task,
-    // say who they are, choose a file, press the button. (The form asks for
-    // the file first now; any order works, and submit-file-first.spec.ts
-    // takes the steps in the form's own.) Everything else in
+    // The one test that exercises what a pilot actually does: choose a file,
+    // pick the task, say who they are, press the button. Everything else in
     // this file tests a layer underneath, and a layer underneath can be
     // perfectly correct while the form is wired to nothing.
     await page.goto(`${BASE_URL}/submit`);
 
+    // A file of its own, one more header line than the API test above sent
+    // and another on a retry: the same bytes twice are answered "already
+    // submitted" (docs/track-submission.md, "Sending the same file twice"),
+    // and this test is about a submission that is stored.
+    await chooseFile(page, {
+      name: "forged.igc",
+      text: `${PLAIN_IGC}HFGIDGLIDERID:PAGE-${testInfo.retry}\r\n`,
+    });
     await pickTask(page, "Today's Task");
 
     // Email is the default kind, so this is the path with no dropdown to
     // drive — the kind selector's options are asserted separately below.
     await page.getByRole("textbox", { name: "Email address" }).fill(PILOT_EMAIL);
-
-    // FileTrigger keeps a real (hidden) input, which is the only handle a
-    // synthetic click cannot fake but setInputFiles can drive.
-    //
-    // A file of its own, one more header line than the API test above sent
-    // and another on a retry: the same bytes twice are answered "already
-    // submitted" (docs/track-submission.md, "Sending the same file twice"),
-    // and this test is about a submission that is stored.
-    await page.locator('input[type="file"]').setInputFiles({
-      name: "forged.igc",
-      mimeType: "application/octet-stream",
-      buffer: Buffer.from(`${PLAIN_IGC}HFGIDGLIDERID:PAGE-${testInfo.retry}\r\n`),
-    });
-    await expect(page.getByText("forged.igc")).toBeVisible();
 
     await page.getByRole("button", { name: "Submit", exact: true }).click();
 
@@ -457,14 +488,10 @@ test.describe("submitting a track without an account", () => {
     page,
   }) => {
     await page.goto(`${BASE_URL}/submit`);
+    await chooseFile(page);
     await pickTask(page, "Today's Task");
     const identifier = page.getByRole("textbox", { name: "Email address" });
     await identifier.fill("nobody@nowhere.test");
-    await page.locator('input[type="file"]').setInputFiles({
-      name: "forged.igc",
-      mimeType: "application/octet-stream",
-      buffer: Buffer.from(PLAIN_IGC),
-    });
     await page.getByRole("button", { name: "Submit", exact: true }).click();
 
     // The server's sentence, under the field it is about and read out with it.
@@ -512,12 +539,8 @@ test.describe("submitting a track without an account", () => {
       await page.setExtraHTTPHeaders({ "x-test-client-ip": `10.77.${stamp.slice(-4, -2)}.${stamp.slice(-2)}` });
 
       await page.goto(`${BASE_URL}/submit?comp=${compId}&task=${taskId}`);
+      await chooseFile(page);
       await page.getByRole("textbox", { name: "Email address" }).fill(email);
-      await page.locator('input[type="file"]').setInputFiles({
-        name: "forged.igc",
-        mimeType: "application/octet-stream",
-        buffer: Buffer.from(PLAIN_IGC),
-      });
       await page.getByRole("button", { name: "Submit", exact: true }).click();
 
       // The refusal still says what happened, and the way on is under it.
@@ -569,14 +592,10 @@ test.describe("submitting a track without an account", () => {
     await admin.patch(`/api/comp/${fixture.compId}`, { data: { open_registration: false } });
     try {
       await page.goto(`${BASE_URL}/submit`);
+      await chooseFile(page);
       await pickTask(page, "Today's Task");
       const identifier = page.getByRole("textbox", { name: "Email address" });
       await identifier.fill("nobody@nowhere.test");
-      await page.locator('input[type="file"]').setInputFiles({
-        name: "forged.igc",
-        mimeType: "application/octet-stream",
-        buffer: Buffer.from(PLAIN_IGC),
-      });
       await page.getByRole("button", { name: "Submit", exact: true }).click();
       await expect(identifier).toHaveAttribute("aria-invalid", "true", { timeout: 15_000 });
       await expect(page.getByTestId("register-inline")).toHaveCount(0);
@@ -585,27 +604,25 @@ test.describe("submitting a track without an account", () => {
     }
   });
 
-  test("a file that is not a tracklog is shown under the file, which is focused", async ({
+  test("a file that is not a tracklog is refused on its own card, which is focused", async ({
     page,
   }) => {
     await page.goto(`${BASE_URL}/submit`);
+    // Named .igc, so the form sends it: the server is what refuses it.
+    await chooseFile(page, { name: "holiday-photo.igc", text: "Not a tracklog at all.\r\n" });
     await pickTask(page, "Today's Task");
     await page.getByRole("textbox", { name: "Email address" }).fill(PILOT_EMAIL);
-    // Named .igc, so the form sends it: the server is what refuses it.
-    await page.locator('input[type="file"]').setInputFiles({
-      name: "holiday-photo.igc",
-      mimeType: "application/octet-stream",
-      buffer: Buffer.from("Not a tracklog at all.\r\n"),
-    });
     await page.getByRole("button", { name: "Submit", exact: true }).click();
 
-    const fileButton = page.getByRole("button", { name: "Change file…" });
-    await expect(fileButton).toHaveAccessibleDescription(
-      "File does not look like an IGC track log",
-      { timeout: 15_000 }
-    );
-    await expect(fileButton).toBeFocused();
-    await expect(fileButton).toBeInViewport();
+    // The server's sentence, on the card of the file it is about: the file
+    // is still there, with the reason, and Remove beside its name.
+    const reason = page.getByTestId("file-card").getByRole("alert");
+    await expect(reason).toHaveText("File does not look like an IGC track log", {
+      timeout: 15_000,
+    });
+    await expect(reason).toBeFocused();
+    await expect(reason).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Remove holiday-photo.igc" })).toBeVisible();
     await expect(page.getByText("We could not accept that track")).toHaveCount(0);
   });
 
@@ -635,15 +652,10 @@ test.describe("submitting a track without an account", () => {
       const { task_id: taskId } = (await taskRes.json()) as { task_id: string };
 
       await page.goto(`${BASE_URL}/submit?comp=${compId}&task=${taskId}`);
-      await expect(page.getByText(new RegExp(`Today's Task.*${compName}`))).toBeVisible({
-        timeout: 20_000,
-      });
+      await chooseFile(page);
+      await expect(page.getByText(/^Today's Task \(open\)/)).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText(`Competition: ${compName}`)).toBeVisible();
       await page.getByRole("textbox", { name: "Email address" }).fill(PILOT_EMAIL);
-      await page.locator('input[type="file"]').setInputFiles({
-        name: "forged.igc",
-        mimeType: "application/octet-stream",
-        buffer: Buffer.from(PLAIN_IGC),
-      });
       const submit = page.getByRole("button", { name: "Submit", exact: true });
       await submit.click();
 
@@ -1002,9 +1014,8 @@ test.describe("submitting a track without an account", () => {
       // And /submit stops offering it — the only user-side coverage of the
       // open-now SQL change.
       await visitorPage.goto(`${BASE_URL}/submit`);
-      await expect(
-        visitorPage.getByRole("radiogroup", { name: "Which task did you fly?" })
-      ).toBeVisible({ timeout: 20_000 });
+      await chooseFile(visitorPage);
+      await expect(taskList(visitorPage)).toBeVisible({ timeout: 20_000 });
       await expect(
         visitorPage.getByRole("radio", { name: /Today's Task/ })
       ).toHaveCount(0);
@@ -1070,9 +1081,10 @@ test.describe("submitting a track without an account", () => {
       await page.goto(
         `${BASE_URL}/submit?comp=${strangerCompId}&task=${strangerTaskId}`
       );
+      await chooseFile(page, { name: "claimed.igc", text: PLAIN_IGC });
 
-      // The question is asked while they are still choosing a file, not after
-      // they press Submit.
+      // The question is asked as soon as there is a file, not after they
+      // press Submit.
       const group = page.getByRole("radiogroup", {
         name: "Which registration are you?",
       });
@@ -1097,11 +1109,6 @@ test.describe("submitting a track without an account", () => {
       // Choosing the registration files the track against it — the roster
       // does not grow, which is the entire point.
       await page.getByText("Mistyped Pilot", { exact: true }).click();
-      await page.locator('input[type="file"]').setInputFiles({
-        name: "claimed.igc",
-        mimeType: "application/octet-stream",
-        buffer: Buffer.from(PLAIN_IGC),
-      });
       await page.getByRole("button", { name: "Submit", exact: true }).click();
 
       await expect(

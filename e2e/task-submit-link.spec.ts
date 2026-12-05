@@ -131,8 +131,25 @@ async function pressSubmit(page: Page) {
   await button.click();
 }
 
-function linkedTaskLine(page: Page, f: Fixture) {
-  return page.getByText(`Linked Task (open) — ${f.compName}`, { exact: true });
+/** A tracklog with a date and no fixes: it names no task, so the link's stands. */
+const PLAIN_IGC = "AXCT001Test\r\nHFDTE010126\r\n";
+
+/**
+ * Choose a file, and see the task the link named on that file's card. The
+ * form shows nothing but the file until one is chosen
+ * (docs/track-submission.md, "The file answers first").
+ */
+async function chooseFileAndSeeLinkedTask(page: Page, f: Fixture) {
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: "linked.igc",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(PLAIN_IGC),
+  });
+  const card = page.getByTestId("file-card");
+  // The task the pilot was looking at, named — not a list to pick it from.
+  await expect(card.getByText(/^Linked Task \(open\)/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("radiogroup", { name: "Task for linked.igc" })).toHaveCount(0);
+  await expect(page.getByText(`Competition: ${f.compName}`)).toBeVisible();
 }
 
 test("Submit track on the task page is a page of its own: URL, reload and Back", async ({
@@ -159,13 +176,12 @@ test("Submit track on the task page is a page of its own: URL, reload and Back",
   await expect(page).toHaveURL(`${BASE_URL}${want}`);
   await expect(page.getByRole("heading", { level: 1, name: "Submit your track" })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  // The task the pilot was looking at, named — not a list to pick it from.
-  await expect(linkedTaskLine(page, open)).toBeVisible({ timeout: 20_000 });
+  await chooseFileAndSeeLinkedTask(page, open);
 
   // A reload lands on the same form: the task is in the URL.
   await page.reload();
   await expect(page).toHaveURL(`${BASE_URL}${want}`);
-  await expect(linkedTaskLine(page, open)).toBeVisible({ timeout: 20_000 });
+  await chooseFileAndSeeLinkedTask(page, open);
 
   // Back is the browser's, and returns to the task page.
   await page.goBack();
@@ -194,12 +210,14 @@ test("a hidden competition's share key survives the trip to /submit", async ({ p
   await pressSubmit(page);
   await expect(page).toHaveURL(new RegExp(`/submit\\?comp=${keyed}&task=${hidden.taskId}$`));
   // The keyed id resolves the comp: the task is named, not "Selected task".
-  await expect(linkedTaskLine(page, hidden)).toBeVisible({ timeout: 20_000 });
+  await chooseFileAndSeeLinkedTask(page, hidden);
+  await expect(page.getByText("Selected task")).toHaveCount(0);
   // The organiser can still submit for a pilot, as the dialog let them: the
   // page works that out for itself, because nobody hands it over any more.
-  const submittingFor = page.getByRole("button", { name: "Submitting for" });
-  await expect(submittingFor).toBeVisible({ timeout: 20_000 });
-  await submittingFor.click();
+  // The pilot is asked on the file's own card.
+  const pilot = page.getByRole("button", { name: "Pilot for linked.igc" });
+  await expect(pilot).toBeVisible({ timeout: 20_000 });
+  await pilot.click();
   await expect(page.getByText("Linda Link (open)")).toBeVisible({ timeout: 20_000 });
 
   await page.goBack();

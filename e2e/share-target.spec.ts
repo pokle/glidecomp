@@ -91,10 +91,15 @@ test.describe("sharing a track to the installed app", () => {
 
     await page.waitForURL(/\/submit\?shared=1$/);
     await expect(page.getByRole("heading", { name: "Submit your track" })).toBeVisible();
-    // Chosen: the file's name beside the button, which now offers to change it,
-    // and the pilot the file itself names — read from the shared bytes.
-    await expect(page.getByText("ilinov_19362_121220.igc")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Change file…" })).toBeVisible();
+    // Chosen: a card of its own, titled with the file's name, with the way to
+    // take it away and the pilot the file itself names — read from the
+    // shared bytes.
+    await expect(
+      page.getByRole("heading", { name: "ilinov_19362_121220.igc", exact: true })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Remove ilinov_19362_121220.igc" })
+    ).toBeVisible();
     await expect(page.getByText("Ilin Ilinov")).toBeVisible();
     // A file to send, so Submit in the bar is live.
     await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeEnabled();
@@ -102,7 +107,9 @@ test.describe("sharing a track to the installed app", () => {
     // The share lives in the worker's cache, not in the page's memory, so a
     // reload (or Back from a page opened from this one) finds it again.
     await page.reload();
-    await expect(page.getByText("ilinov_19362_121220.igc")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "ilinov_19362_121220.igc", exact: true })
+    ).toBeVisible();
   });
 
   test("a shared task goes to the analysis page, not Submit track", async ({ page }) => {
@@ -175,9 +182,13 @@ test.describe("sharing a track to the installed app", () => {
       await workerReady(page);
       await share(page, [{ name: "shared.igc", body: PLAIN_IGC }]);
       await page.waitForURL(/\/submit\?shared=1$/);
-      await expect(page.getByText("shared.igc")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "shared.igc", exact: true })).toBeVisible();
 
-      await page.getByText("Shared Today", { exact: true }).click();
+      await page
+        .getByRole("radiogroup", { name: "Task for shared.igc" })
+        .getByText("Shared Today")
+        .first()
+        .click();
       await page.getByRole("textbox", { name: "Email address" }).fill(PILOT_EMAIL);
       await page.getByRole("button", { name: "Submit", exact: true }).click();
       await expect(page.getByText(/Track (submitted|replaced) for Sharon Share/)).toBeVisible({

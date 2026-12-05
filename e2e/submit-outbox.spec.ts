@@ -277,15 +277,17 @@ test.describe("a track that gets no answer is kept and sent later", () => {
     await expect(page.getByText(/^Track (submitted|replaced)/)).toHaveCount(0);
     expect(await keptCount(page)).toBe(1);
 
-    // Back in the form with its file and its task, and the reason beside it.
+    // Back in the form, on a card of its own: its file, its task, and the
+    // reason on the card.
     await row.getByRole("button", { name: "Open it in the form" }).click();
-    await expect(page.getByRole("button", { name: "Change file…" })).toBeVisible();
+    const card = page.getByTestId("file-card");
+    await expect(card.getByRole("heading", { name: fileName, exact: true })).toBeVisible();
     // It is in the form now, and in the form only.
     await expect(outbox(page)).toHaveCount(0);
     expect(await keptCount(page)).toBe(0);
-    await expect(page.getByText(fileName, { exact: true })).toBeVisible();
-    await expect(page.getByText(/^Not accepted: .+/)).toBeVisible();
-    await expect(page.getByText(new RegExp(`^Signal Task.*${fixture.compName}`))).toBeVisible();
+    await expect(card.getByRole("alert")).toHaveText(/^Not accepted: .+/);
+    await expect(card.getByText(/^Signal Task/)).toBeVisible();
+    await expect(page.getByText(`Competition: ${fixture.compName}`)).toBeVisible();
   });
   test("with no connection the form still opens, reads the file and keeps the track", async ({
     page,
@@ -322,12 +324,6 @@ test.describe("a track that gets no answer is kept and sent later", () => {
     await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText("Your IGC file(s)", {
       timeout: 15_000,
     });
-    // The tasks are the kept copy, and say so. The linked task is still named.
-    await expect(page.getByTestId("tasks-kept")).toContainText(
-      "We could not reach GlideComp. These are the tasks as they were on",
-      { timeout: 15_000 }
-    );
-    await expect(page.getByText(new RegExp(`^Signal Task.*${fixture.compName}`))).toBeVisible();
 
     // The file is read on the device: the reader came from the kept copy.
     await fileInput(page).setInputFiles(
@@ -336,6 +332,13 @@ test.describe("a track that gets no answer is kept and sent later", () => {
     await expect(page.getByText("Pilot named in the file:")).toContainText("E2E Pilot", {
       timeout: 15_000,
     });
+    // The tasks are the kept copy, and say so. The linked task is still named.
+    await expect(page.getByTestId("tasks-kept")).toContainText(
+      "We could not reach GlideComp. These are the tasks as they were on",
+      { timeout: 15_000 }
+    );
+    await expect(page.getByTestId("file-card").getByText(/^Signal Task/)).toBeVisible();
+    await expect(page.getByText(`Competition: ${fixture.compName}`)).toBeVisible();
 
     await page.getByRole("textbox", { name: "Email address" }).fill(emailOf("Shell"));
     await submit(page).click();

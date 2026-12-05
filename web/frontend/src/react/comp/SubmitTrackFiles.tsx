@@ -431,7 +431,14 @@ export function FileCard({
             <ChoiceList
               ariaLabel={S.taskForFile(name)}
               value={taskId}
-              onChange={(next) => onPickTask({ compId: comp!.comp_id, taskId: next })}
+              onChange={(next) => {
+                // Picking is not finishing: the dates either side are how a
+                // pilot confirms the choice, and a change of mind should not
+                // cost a Change button. The list stays for as long as the
+                // card does.
+                setTaskOpened(true);
+                onPickTask({ compId: comp!.comp_id, taskId: next });
+              }}
               options={tasks.map((t) => ({
                 value: t.task_id,
                 label: taskLabel(t),
