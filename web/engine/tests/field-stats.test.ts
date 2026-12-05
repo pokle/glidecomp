@@ -15,7 +15,10 @@ import {
   combineWindEstimates,
   pearson,
   SPEARMAN_EXACT_MAX_N,
+  SPEARMAN_TIE_EXACT_MAX_N,
   UNREACHABLE_NOISE_FLOOR,
+  spearmanExactCriticalNumerator,
+  spearmanNoiseFloorFor,
 } from '../src/analysis/stats';
 
 describe('percentile', () => {
@@ -292,11 +295,12 @@ function samplesWithSumD2(n: number, target: number): { x: number[]; y: number[]
 }
 
 describe('spearmanNoiseFloor', () => {
-  it('gives the three figures the reading notes quote', () => {
+  it('gives the figure the reading notes rest on', () => {
     // The legend on the analysis pages (ReadingNotes.tsx) and the CLI footnote
-    // (report.ts) both say: "with 5 pilots only a perfect order clears it,
-    // with 10 a ρ of 0.65, with 30 a ρ of 0.36". Those are this function's
-    // values; change the table and the sentence changes with it.
+    // (report.ts) both say that with 5 pilots the two orders "must match ...
+    // almost exactly". That is this function's 1 at n = 5; change the table
+    // and the sentence changes with it. 10 and 30 are the worked examples the
+    // field-analysis doc quotes.
     expect(spearmanNoiseFloor(5)).toBe(1);
     expect(spearmanNoiseFloor(10).toFixed(2)).toBe('0.65');
     expect(spearmanNoiseFloor(30).toFixed(2)).toBe('0.36');
@@ -513,5 +517,139 @@ describe('roundPercentagesToHundred', () => {
 
   it('handles an all-zero split (no airborne time) without inventing a point', () => {
     expect(roundPercentagesToHundred([0, 0, 0])).toEqual([0, 0, 0]);
+  });
+});
+
+/**
+ * A small sample with ties has its own null distribution. The tie-free table
+ * says a tied sample of 5 can never pass (it cannot reach |ρ| = 1); the
+ * exact count over its own orderings says otherwise.
+ */
+describe('spearmanNoiseFloorFor: the exact floor of a tied small sample', () => {
+  /** Every ordering of `b` against `a`, by brute force over index permutations. */
+  function allRhos(a: number[], b: number[]): number[] {
+    const out: number[] = [];
+    const idx = a.map((_, i) => i);
+    const permute = (k: number): void => {
+      if (k === idx.length) {
+        out.push(spearman(a, idx.map((i) => b[i])));
+        return;
+      }
+      for (let i = k; i < idx.length; i++) {
+        [idx[k], idx[i]] = [idx[i], idx[k]];
+        permute(k + 1);
+        [idx[k], idx[i]] = [idx[i], idx[k]];
+      }
+    };
+    permute(0);
+    return out;
+  }
+  /** The two-tailed share of orderings that do as well as `observed`. */
+  const pValue = (a: number[], b: number[], observed: number) => {
+    const rhos = allRhos(a, b);
+    return rhos.filter((r) => Math.abs(r) >= Math.abs(observed) - 1e-12).length / rhos.length;
+  };
+
+  it('gives exactly the table when there is no tie', () => {
+    for (let n = 5; n <= SPEARMAN_TIE_EXACT_MAX_N; n++) {
+      const order = Array.from({ length: n }, (_, i) => i + 1);
+      const shuffled = [...order].reverse();
+      expect(spearmanNoiseFloorFor(order, shuffled)).toBe(spearmanNoiseFloor(n));
+      // And the walk itself agrees with the table: its critical numerator,
+      // read as ρ, is the tabulated floor.
+      const doubled = order.map((r) => 2 * r);
+      const critical = spearmanExactCriticalNumerator(doubled, doubled)!;
+      const sum = doubled.reduce((p, q) => p + q, 0);
+      const sumSq = doubled.reduce((p, q) => p + q * q, 0);
+      expect(critical / (n * sumSq - sum * sum)).toBeCloseTo(spearmanNoiseFloor(n), 12);
+    }
+  });
+
+  it('lets five pilots with one tied pair pass at ρ = 0.975 (4 of 120 orderings)', () => {
+    // Mean percentiles with one tie, against ranks 1..5.
+    const values = [90, 70, 70, 40, 10];
+    const ranks = [1, 2, 3, 4, 5];
+    const rho = spearman(values, ranks);
+    expect(Math.abs(rho)).toBeCloseTo(0.9747, 4);
+    expect(pValue(values, ranks, rho)).toBe(4 / 120);
+    const floor = spearmanNoiseFloorFor(values, ranks);
+    expect(Math.abs(rho) >= floor).toBe(true);
+    expect(floor).toBeCloseTo(0.9747, 4);
+    expect(correlationVerdict(Math.abs(rho), 5, floor)).toBe('strong');
+    // By n alone it could never pass.
+    expect(correlationVerdict(Math.abs(rho), 5)).toBe('within noise');
+
+    // The next best order of the same sample does not pass.
+    const worse = [70, 90, 70, 40, 10];
+    const worseRho = Math.abs(spearman(worse, ranks));
+    expect(worseRho).toBeLessThan(Math.abs(rho));
+    expect(pValue(worse, ranks, worseRho)).toBeGreaterThan(0.05);
+    expect(worseRho >= spearmanNoiseFloorFor(worse, ranks)).toBe(false);
+  });
+
+  it('agrees with a brute-force p-value on every ordering of tied samples, n = 5..7', () => {
+    const samples: Array<[number[], number[]]> = [
+      [[1, 2, 2, 4, 5], [1, 2, 3, 4, 5]],
+      [[1, 1, 3, 3, 5], [1, 2, 3, 4, 5]],
+      [[1, 2, 2, 4, 5], [1, 1, 3, 4, 5]],
+      [[1, 2, 2, 2, 5, 6], [1, 2, 3, 4, 5, 6]],
+      [[1, 2, 3, 3, 5, 6, 7], [1, 2, 3, 4, 4, 6, 7]],
+    ];
+    for (const [a, b] of samples) {
+      const idx = a.map((_, i) => i);
+      let checked = 0;
+      const permute = (k: number): void => {
+        if (k === idx.length) {
+          const bb = idx.map((i) => b[i]);
+          const rho = spearman(a, bb);
+          const passes = pValue(a, b, rho) <= 0.05;
+          expect(Math.abs(rho) >= spearmanNoiseFloorFor(a, bb)).toBe(passes);
+          checked++;
+          return;
+        }
+        for (let i = k; i < idx.length; i++) {
+          [idx[k], idx[i]] = [idx[i], idx[k]];
+          permute(k + 1);
+          [idx[k], idx[i]] = [idx[i], idx[k]];
+        }
+      };
+      // Every ordering at n = 5; a slice of them above, where a full
+      // cross-check is n!² work.
+      if (a.length === 5) permute(0);
+      else {
+        for (let shift = 0; shift < a.length; shift++) {
+          const bb = b.map((_, i) => b[(i + shift) % b.length]);
+          const rho = spearman(a, bb);
+          expect(Math.abs(rho) >= spearmanNoiseFloorFor(a, bb)).toBe(pValue(a, b, rho) <= 0.05);
+          checked++;
+        }
+        const rho = spearman(a, b);
+        expect(Math.abs(rho) >= spearmanNoiseFloorFor(a, b)).toBe(true);
+      }
+      expect(checked).toBeGreaterThan(0);
+    }
+  });
+
+  it('says nothing can pass where the ties leave no rare ordering', () => {
+    // Two values only: the best split turns up far more often than 5%.
+    const floor = spearmanNoiseFloorFor([1, 1, 1, 2, 2], [1, 2, 3, 4, 5]);
+    expect(floor).toBe(UNREACHABLE_NOISE_FLOOR);
+  });
+
+  it('keeps the tie-free floor below 5 pairs and above the limit', () => {
+    expect(spearmanNoiseFloorFor([1, 1, 2, 3], [1, 2, 3, 4])).toBe(UNREACHABLE_NOISE_FLOOR);
+    const n = SPEARMAN_TIE_EXACT_MAX_N + 1;
+    const tied = Array.from({ length: n }, (_, i) => (i < 2 ? 1 : i));
+    const ranks = Array.from({ length: n }, (_, i) => i + 1);
+    expect(spearmanNoiseFloorFor(tied, ranks)).toBe(spearmanNoiseFloor(n));
+  });
+
+  it('survives a round trip through JSON: the stored floor still decides the same', () => {
+    const values = [90, 70, 70, 40, 10];
+    const ranks = [1, 2, 3, 4, 5];
+    const stored = JSON.parse(
+      JSON.stringify({ rho: spearman(values, ranks), floor: spearmanNoiseFloorFor(values, ranks) }),
+    ) as { rho: number; floor: number };
+    expect(Math.abs(stored.rho) >= stored.floor).toBe(true);
   });
 });

@@ -58,6 +58,13 @@ export const TASK_ANALYSIS_SECTIONS = [
     lede: "Every pilot's reading on every behaviour, family by family.",
   },
   {
+    // Open distance only: a race report carries no benchmark, and the box
+    // and the menu row are left out (isEmptySection).
+    slug: "furthest",
+    label: "Against the furthest flight",
+    lede: "Each pilot beside the furthest flight, over the distance both flew.",
+  },
+  {
     slug: "style",
     label: "Flying style",
     lede: "Pilots grouped by how alike their flying was.",

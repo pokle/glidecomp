@@ -592,6 +592,21 @@ export function taskThermalMapPath(
   return `${taskAnalysisSectionPath(compId, compName, taskId, taskName, "thermals")}/map`;
 }
 
+/**
+ * One pilot against the furthest flight of an open-distance task: a leaf of
+ * the "furthest" section. Which pilot rides in the query (`?pilot=`), the
+ * report's own pinned-pilot parameter, so a reload and a shared link open the
+ * same comparison.
+ */
+export function taskFurthestPilotPath(
+  compId: string,
+  compName: string | null | undefined,
+  taskId: string,
+  taskName: string | null | undefined
+): string {
+  return `${taskAnalysisSectionPath(compId, compName, taskId, taskName, "furthest")}/pilot`;
+}
+
 export function pilotPath(
   compId: string,
   compName: string | null | undefined,

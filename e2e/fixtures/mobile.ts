@@ -63,6 +63,10 @@ export const MOBILE_SPEC_FILES = [
   // (#860): a phone painted their labels at 5px, and named a dot or a line
   // only for a mouse. A tap is this project's alone to try.
   "analysis-charts.spec.ts",
+  // Every pilot against the furthest flight of an open-distance task: a list
+  // whose rows open a page, and a table of two flights side by side, which
+  // is the shape a narrow screen breaks first.
+  "task-analysis-furthest.spec.ts",
   // The kit's small controls (#860): tags, checkboxes, disclosure headers and
   // the time-zone toggle are sized for a finger only on a touch screen.
   "kit-touch-targets.spec.ts",

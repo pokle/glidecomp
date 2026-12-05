@@ -60,6 +60,9 @@ export type {
   SimilarityRanking,
   SimilarPilot,
   PilotSimilarityReport,
+  BenchmarkRow,
+  BenchmarkStretch,
+  TaskBenchmark,
 } from "@glidecomp/engine";
 
 import type {

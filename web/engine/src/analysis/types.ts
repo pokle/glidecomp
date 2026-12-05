@@ -753,6 +753,106 @@ export interface TaskAnalysisReport {
    * render without it.
    */
   thermals?: FieldThermalsSummary;
+  /**
+   * Every pilot against the benchmark flight, over the ground both covered
+   * (benchmark.ts). Optional: added in TASK_ANALYSIS_VERSION 38, written
+   * only for an open-distance task with two or more measured pilots, and a
+   * race report never carries it. Consumers must render without it.
+   */
+  benchmark?: TaskBenchmark;
+}
+
+/**
+ * One flight's figures over one stretch of it — the shared stretch of a
+ * {@link BenchmarkRow}, or the benchmark's whole time on task. Every figure
+ * names its inputs in benchmark.ts (`stretchFigures`).
+ */
+export interface BenchmarkStretch {
+  /** From the first time the pilot was at the stretch's near end to the
+   * first time they were at its far end. */
+  seconds: number;
+  /** Thermals the pilot entered in that time. */
+  thermals: number;
+  /** That time divided by flight phase (phase-partition.ts). The three add
+   * up to `seconds`, less any gap the phases do not cover. */
+  climbSeconds: number;
+  glideSeconds: number;
+  searchSeconds: number;
+  /** Height gained in those thermals ÷ the time spent in them, m/s. Null
+   * with no thermal. */
+  climbRate: number | null;
+  /** Distance of the glides begun in that time ÷ their duration, km/h. Null
+   * with no glide. */
+  glideSpeed: number | null;
+  /** The lowest fix in that time, as a percentage of the day's working band
+   * (0 = where the lowest tenth of the field's climbs started). Null with no
+   * fix. */
+  lowestBandPct: number | null;
+}
+
+/** One pilot against the benchmark flight. */
+export interface BenchmarkRow {
+  trackFile: string;
+  /**
+   * Why there is no comparison. `no-window`: the pilot has no time on task
+   * (never left the take-off cylinder). `no-shared-distance`: the two
+   * flights covered less than a kilometre of the same ground. Absent when
+   * the rest of the row is there.
+   */
+  reason?: 'no-window' | 'no-shared-distance';
+  /**
+   * The shared stretch, as distances from the edge of the take-off cylinder:
+   * from where the later starter began to the furthest that BOTH reached.
+   * `fromMeters` is 0 unless one of the two took off outside the cylinder.
+   */
+  fromMeters?: number;
+  toMeters?: number;
+  /** This pilot over the shared stretch. */
+  pilot?: BenchmarkStretch;
+  /** The benchmark over the same stretch of ground. */
+  benchmark?: BenchmarkStretch;
+  /**
+   * How far apart the two tracks ran: the mean distance between where each
+   * pilot was when they first reached the same distance from take-off, at
+   * ten distances spread evenly along the shared stretch. Not at the same
+   * moment: the two flew that ground at different times.
+   */
+  meanSeparationMeters?: number;
+  /** What the benchmark did after the shared stretch, which this pilot did
+   * not get to do: further distance from take-off, and the time it took. */
+  beyond?: { meters: number; seconds: number };
+}
+
+/**
+ * The benchmark view of a task: one flight as the yardstick, and every other
+ * pilot compared with it LIKE FOR LIKE. The benchmark flew further, so whole-
+ * flight totals mislead ("14 thermals against 9" mostly says it flew longer);
+ * each row compares the two flights over the ground both covered.
+ *
+ * It is a VIEW. The correlations of the report are still measured against the
+ * whole field's ranks, and nothing here feeds them.
+ *
+ * Shaped so a race can have one later: `kind` would be `'winner'` and the
+ * shared stretch would end at a turnpoint, with fields of its own beside
+ * `fromMeters` / `toMeters`.
+ */
+export interface TaskBenchmark {
+  /** `furthest`: the measured pilot with the greatest scored distance. */
+  kind: 'furthest';
+  /** The benchmark flight. */
+  trackFile: string;
+  /** Other pilots with the same scored distance to 0.1 km. The benchmark is
+   * the one of them who took the least time on task. */
+  tiedWith?: string[];
+  /** The benchmark's scored distance: the figure the scores publish. It can
+   * be a little more than `whole.meters`, which stops where the flight was
+   * last in the air. */
+  scoredMeters: number;
+  /** The benchmark's whole time on task, and how far it went in it (the
+   * furthest it was from the cylinder's edge while airborne). */
+  whole: BenchmarkStretch & { meters: number };
+  /** Every other pilot of the report, in the report's own pilot order. */
+  rows: BenchmarkRow[];
 }
 
 // ---------------------------------------------------------------------------

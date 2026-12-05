@@ -591,4 +591,35 @@
 //     - Also rolls reports stored under v35 before dist.launch_time learned
 //       to leave out a take-off from another day.
 //     A race report recomputes to the same bytes.
-export const TASK_ANALYSIS_VERSION = 36;
+// 37: a small field with a tie gets its own exact noise floor. No metric
+//     value and no ρ moves; `noiseFloor` and, through it, `verdict` can.
+//     - Until now the floor was a function of n alone, from a table that
+//       assumes no ties. A tied sample of 5 cannot reach the table's floor
+//       of 1 (one tied pair tops out at |ρ| = 0.975), so it could never get
+//       a verdict, though only 4 of its 120 orderings do that well.
+//     - For n = 5..8 with a tie in either series, the floor is now the
+//       exact two-tailed α = 0.05 critical |ρ| of THAT tie structure, counted
+//       over all n! orderings (stats.ts, spearmanNoiseFloorFor). It can be
+//       lower than the table's floor, higher, or unreachable (2) where the
+//       ties leave no ordering rare enough. With no tie, and from 9 pairs
+//       up, the floor is the table's, unchanged.
+//     - Still a |ρ| and not a p-value, so every reader's `absRho >=
+//       noiseFloor` is untouched.
+//     - The comp aggregate works the floor out again from the sample each
+//       stored report holds, so a report of any age votes by this rule, and
+//       its own comp-level ρ (mean percentiles tie often) uses it too.
+//     Over the 14 bundled GAP tasks: 21 `noiseFloor` values move, and no
+//     verdict and no sign vote does.
+// 38: an open-distance report carries `benchmark`: every pilot against the
+//     furthest flight, over the ground both covered (benchmark.ts). It is a
+//     VIEW beside the ranking, and no metric, ρ, floor or verdict moves.
+//     - Optional, and a reader that predates it ignores it. A race report
+//       does not carry it and recomputes to the same bytes; `kind` is there
+//       so a race benchmark can be added later without a second field.
+//     - The benchmark is the pilot with a tracklog who was scored furthest
+//       (a manual flight has no track to compare). A tie at the 0.1 km the
+//       scorer publishes is named in `tiedWith`.
+//     - Compared by distance from the cylinder's edge and never by the
+//       clock: each flight from the first time it was at the near end of
+//       the shared stretch to the first time it was at the far end.
+export const TASK_ANALYSIS_VERSION = 38;

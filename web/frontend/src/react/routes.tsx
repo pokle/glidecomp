@@ -182,6 +182,13 @@ const TaskPilotSimilarityPair = lazy(() =>
     default: m.TaskPilotSimilarityPair,
   }))
 );
+// One pilot against the furthest flight of an open-distance task. Client-only,
+// a noindex shell: a closer look at one row of an SSR'd section.
+const TaskAnalysisFurthestPilot = lazy(() =>
+  import("./pages/TaskAnalysisFurthestPilot").then((m) => ({
+    default: m.TaskAnalysisFurthestPilot,
+  }))
+);
 const TaskPilotSimilarity = lazy(() =>
   import("./pages/TaskPilotSimilarity").then((m) => ({
     default: m.TaskPilotSimilarity,
@@ -470,6 +477,14 @@ export function AppRoutes() {
               path="/comp/:compId/task/:taskId/analysis/similar/pair"
               element={<TaskPilotSimilarityPair />}
             />
+            {/* One pilot against the furthest flight of an open-distance task,
+                opened from a row of the "furthest" section. Two segments
+                deep, like the thermal map below, and a noindex shell in
+                comp-routes.ts. */}
+            <Route
+              path="/comp/:compId/task/:taskId/analysis/furthest/pilot"
+              element={<TaskAnalysisFurthestPilot />}
+            />
             {/* One thermal's rose over the terrain it worked, at the size of
                 the screen — a leaf of the thermals section, where it was a
                 full-screen sheet until #816. Two segments deep, so the
@@ -479,8 +494,8 @@ export function AppRoutes() {
               path="/comp/:compId/task/:taskId/analysis/thermals/map"
               element={<TaskThermalMap />}
             />
-            {/* One section of the chapter, each showing that one thing. Six
-                slugs, listed in analysis/sections.ts and matched by the
+            {/* One section of the chapter, each showing that one thing. Its
+                slugs are listed in analysis/sections.ts and matched by the
                 SSR Function's own pattern (comp-routes.ts); anything else
                 renders NotFound. The leaf pages under a section (the metric
                 chart, the thermal map) are routes of their own. */}

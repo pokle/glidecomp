@@ -50,10 +50,10 @@ export function VerdictLegend() {
         <dd>fewer than {MIN_CORRELATION_N} with a value</dd>
       </dl>
       <p>
-        A pattern counts only once it clears its noise floor — the coefficient
-        chance alone produces at that many pilots. The fewer the pilots, the
-        higher that floor: with 5 pilots only a perfect order clears it, with
-        10 a ρ of 0.65, with 30 a ρ of 0.36.
+        We call something a pattern only when it is stronger than luck would
+        give with that many pilots. The fewer the pilots, the stronger it must
+        be: with 5 pilots, their order on the behaviour must match their order
+        in the results almost exactly.
       </p>
     </>
   );

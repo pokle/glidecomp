@@ -55,7 +55,9 @@ as an id.
 - **Public**: the task's QR code (`/task/:id/qr`, #813 — a picture for a
   camera), the pilot-similarity page (`/task/:id/analysis/similar`, derived
   client-side), the comparison of two pilots that a row of it opens
-  (`/analysis/similar/pair`) and one thermal's rose and map at the size of the screen
+  (`/analysis/similar/pair`), one pilot against the furthest flight of an
+  open-distance task (`/analysis/furthest/pilot`: a closer look at one row of
+  the server-rendered `/analysis/furthest`) and one thermal's rose and map at the size of the screen
   (`/analysis/thermals/map`, #816 — the map is browser-only, and everything
   readable about the thermal is server-rendered on `/analysis/thermals`).
 - **Signed-in**: starting a competition (`/comp/new`; a signed-out reader is

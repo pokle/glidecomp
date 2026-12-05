@@ -8,8 +8,9 @@
  * deserve refinement.
  */
 
-import { median, spearman, spearmanNoiseFloor } from './stats';
+import { median, spearman, spearmanNoiseFloor, spearmanNoiseFloorFor } from './stats';
 import { ALL_METRICS } from './registry';
+import { buildBenchmark } from './benchmark';
 import type { FlightPhase } from './phase-partition';
 import { extractThermalShapes, summariseThermalShape } from './thermal-shape';
 import { describeThermalPlace } from './thermal-place';
@@ -53,10 +54,18 @@ export const MIN_CORRELATION_N = 5;
  *
  * Everything that clears the floor at n ≤ 14 is 'strong': the floor there is
  * above 0.5. That is what a small field can say — a clear pattern, or none.
+ *
+ * `noiseFloor` is the sample's own floor where the caller has the sample
+ * (stats.ts, spearmanNoiseFloorFor: exact for a small sample with ties).
+ * Left out, it is the tie-free floor for n.
  */
-export function correlationVerdict(absRho: number, n: number): CorrelationVerdict {
+export function correlationVerdict(
+  absRho: number,
+  n: number,
+  noiseFloor: number = spearmanNoiseFloor(n),
+): CorrelationVerdict {
   if (n < MIN_CORRELATION_N) return 'n too small';
-  if (absRho < spearmanNoiseFloor(n)) return 'within noise';
+  if (absRho < noiseFloor) return 'within noise';
   return absRho >= 0.5 ? 'strong' : absRho >= 0.3 ? 'moderate' : 'weak';
 }
 
@@ -147,6 +156,9 @@ export function evaluateField(
   });
 
   const thermals = buildThermals(field);
+  // Null on a race: a race report carries no such field and is byte for
+  // byte what it was.
+  const benchmark = buildBenchmark(field);
   return {
     // Written only when it is not GAP, so a race report is byte-for-byte
     // what it was — see TaskAnalysisReport.format.
@@ -155,6 +167,7 @@ export function evaluateField(
     pilots,
     metrics: reports,
     ...(thermals ? { thermals } : {}),
+    ...(benchmark ? { benchmark } : {}),
   };
 }
 
@@ -252,13 +265,15 @@ function correlate(
   const rho = spearman(values, pairedRanks);
   if (!isFinite(rho)) return null;
   const absRho = Math.abs(rho);
+  // The floor for THIS sample: a small field with a tie has its own.
+  const noiseFloor = spearmanNoiseFloorFor(values, pairedRanks);
   return {
     metricId,
     rho,
     absRho,
     n,
-    noiseFloor: spearmanNoiseFloor(n),
-    verdict: correlationVerdict(absRho, n),
+    noiseFloor,
+    verdict: correlationVerdict(absRho, n, noiseFloor),
   };
 }
 

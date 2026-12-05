@@ -186,6 +186,8 @@ describe("the path builders land where the tables say", () => {
     [slug.taskQrPath(...t), "shell"],
     [slug.taskSimilarityPath(...t), "shell"],
     [slug.taskThermalMapPath(...t), "shell"],
+    [slug.taskFurthestPilotPath(...t), "shell"],
+    [slug.taskAnalysisSectionPath(...t, "furthest"), "ssr"],
     [slug.manualFlightPath(...p), "shell"],
   ];
 

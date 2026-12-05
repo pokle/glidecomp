@@ -191,9 +191,10 @@ const EXACT_CRITICAL_SUM_D2: Readonly<Record<number, number>> = {
  *
  * TIES. The exact rows assume no ties, in the metric's values or in the
  * ranks. A tied sample has a different null distribution, with fewer
- * distinct orderings, and no correction is made for it: the floor is then a
- * guide, not an exact test. At n = 5 the effect is plain: a sample with any
- * tie cannot reach |ρ| = 1, so it cannot pass.
+ * distinct orderings. This function knows only n, so it makes no correction;
+ * {@link spearmanNoiseFloorFor} takes the sample itself and is exact for a
+ * tied one up to {@link SPEARMAN_TIE_EXACT_MAX_N} pairs. Use that wherever
+ * the sample is to hand.
  *
  * The exact floor is written (v − Σd²/2) / v with v = n(n² − 1)/12, not as
  * 1 − 6Σd²/(n(n² − 1)): the first is the same arithmetic {@link spearman}
@@ -217,6 +218,159 @@ export function spearmanNoiseFloor(n: number): number {
     (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * df * df) +
     (3 * z ** 7 + 19 * z ** 5 + 17 * z ** 3 - 15 * z) / (384 * df ** 3);
   return Math.min(1, t / Math.sqrt(df + t * t));
+}
+
+/**
+ * The largest n at which a TIED sample gets its own exact floor
+ * ({@link spearmanNoiseFloorFor}). The null distribution of a tied sample
+ * depends on which ranks are tied, so no table can hold it: it is counted by
+ * walking all n! orderings, 40,320 of them at n = 8. The comp analysis does
+ * that on every request, for every behaviour, so the walk has to stay cheap;
+ * and from 9 pilots up a tie moves the floor little, because the floor is no
+ * longer pressed against 1.
+ */
+export const SPEARMAN_TIE_EXACT_MAX_N = 8;
+
+/** Critical points already counted, by tie structure. Bounded: see below. */
+const tieCriticalCache = new Map<string, number | null>();
+const TIE_CRITICAL_CACHE_MAX = 2000;
+
+/** Twice each midrank: a whole number, so every sum below is exact. */
+function doubledRanks(values: number[]): number[] {
+  return rankWithTies(values).map((r) => Math.round(2 * r));
+}
+
+/**
+ * The integer a sample's ρ is read from. With x and y the doubled ranks,
+ * n·Σxy − Σx·Σy is 4n × the covariance sum, and ρ is that over
+ * √((n·Σx² − (Σx)²)(n·Σy² − (Σy)²)). The denominator is the same for every
+ * ordering of one sample, so orderings are compared on the numerator alone,
+ * in whole numbers.
+ */
+function rhoNumerator(x: number[], y: number[]): number {
+  let sxy = 0;
+  let sx = 0;
+  let sy = 0;
+  for (let i = 0; i < x.length; i++) {
+    sxy += x[i] * y[i];
+    sx += x[i];
+    sy += y[i];
+  }
+  return x.length * sxy - sx * sy;
+}
+
+/**
+ * The exact two-tailed α = 0.05 critical point of Spearman's ρ for ONE tie
+ * structure: the smallest |numerator| (see {@link rhoNumerator}) that no
+ * more than 5% of the n! orderings of `y` against `x` reach or pass. Null
+ * when even the most extreme ordering turns up more often than that, so
+ * nothing can pass.
+ *
+ * `x` and `y` are doubled midranks. Every ordering is walked and counted, the
+ * 5% test is made in whole numbers (20 × count ≤ n!), and both tails are
+ * counted together because a tied sample's distribution need not be
+ * symmetric. For a sample with no ties this is the very count that
+ * {@link EXACT_CRITICAL_SUM_D2} was derived from, and field-stats.test.ts
+ * holds the two to the same answer.
+ *
+ * Exported for that test. Callers want {@link spearmanNoiseFloorFor}.
+ */
+export function spearmanExactCriticalNumerator(x: number[], y: number[]): number | null {
+  const n = x.length;
+  const key = [[...x].sort((p, q) => p - q).join(','), [...y].sort((p, q) => p - q).join(',')]
+    .sort()
+    .join('|');
+  const cached = tieCriticalCache.get(key);
+  if (cached !== undefined) return cached;
+
+  let sx = 0;
+  let sy = 0;
+  for (let i = 0; i < n; i++) {
+    sx += x[i];
+    sy += y[i];
+  }
+  const counts = new Map<number, number>();
+  const used = new Array<boolean>(n).fill(false);
+  let total = 0;
+  const walk = (i: number, sxy: number): void => {
+    if (i === n) {
+      const abs = Math.abs(n * sxy - sx * sy);
+      counts.set(abs, (counts.get(abs) ?? 0) + 1);
+      total++;
+      return;
+    }
+    for (let j = 0; j < n; j++) {
+      if (used[j]) continue;
+      used[j] = true;
+      walk(i + 1, sxy + x[i] * y[j]);
+      used[j] = false;
+    }
+  };
+  walk(0, 0);
+
+  let critical: number | null = null;
+  let reached = 0;
+  for (const abs of [...counts.keys()].sort((p, q) => q - p)) {
+    reached += counts.get(abs)!;
+    if (20 * reached > total) break;
+    critical = abs;
+  }
+  // A numerator of 0 is ρ = 0: "passing" there would mean every ordering
+  // passes, which the 5% test above already rules out for n ≥ 5.
+  if (tieCriticalCache.size >= TIE_CRITICAL_CACHE_MAX) tieCriticalCache.clear();
+  tieCriticalCache.set(key, critical);
+  return critical;
+}
+
+/**
+ * The noise floor for ONE sample: {@link spearmanNoiseFloor}, made exact for
+ * a small sample with ties.
+ *
+ * The table behind `spearmanNoiseFloor` assumes no ties. A tied sample has
+ * fewer distinct orderings and cannot reach every ρ: with 5 pilots and one
+ * tied pair the largest attainable |ρ| is 0.975, under the tie-free floor of
+ * 1, so such a sample could never get a verdict — though only 4 of its 120
+ * orderings (3.3%) do that well. So, when either series has a tie and
+ * n ≤ {@link SPEARMAN_TIE_EXACT_MAX_N}, the floor is the exact critical |ρ|
+ * for THAT tie structure: the smallest attainable |ρ| that no more than 5%
+ * of the orderings reach ({@link spearmanExactCriticalNumerator}).
+ *
+ *  - No ties, or n above the limit, or n < 5: `spearmanNoiseFloor(n)`,
+ *    unchanged. Above the limit a tied sample keeps the tie-free floor, which
+ *    is then a guide and not an exact test.
+ *  - A tie structure in which nothing can pass: {@link
+ *    UNREACHABLE_NOISE_FLOOR}.
+ *
+ * It answers with a |ρ| and not a p-value so that nothing downstream changes
+ * shape: every reader still asks `absRho >= noiseFloor`. The decision itself
+ * is made in whole numbers, and the floor is then set against this sample's
+ * own {@link spearman} so that the float comparison gives the same answer:
+ * a coefficient ON the floor would otherwise be one rounding step either
+ * side of it.
+ *
+ * `a` and `b` are the paired series, values or ranks: only their order
+ * matters.
+ */
+export function spearmanNoiseFloorFor(a: number[], b: number[]): number {
+  const n = Math.min(a.length, b.length);
+  const tieFree = spearmanNoiseFloor(n);
+  if (n < 5 || n > SPEARMAN_TIE_EXACT_MAX_N) return tieFree;
+  const x = doubledRanks(a.slice(0, n));
+  const y = doubledRanks(b.slice(0, n));
+  if (new Set(x).size === n && new Set(y).size === n) return tieFree;
+
+  const denominator = Math.sqrt(rhoNumerator(x, x) * rhoNumerator(y, y));
+  // A constant series has no ρ at all; there is nothing to pass or fail.
+  if (!(denominator > 0)) return tieFree;
+  const critical = spearmanExactCriticalNumerator(x, y);
+  if (critical === null) return UNREACHABLE_NOISE_FLOOR;
+
+  const floor = critical / denominator;
+  const observed = Math.abs(spearman(a.slice(0, n), b.slice(0, n)));
+  const passes = Math.abs(rhoNumerator(x, y)) >= critical;
+  if (passes && observed < floor) return observed;
+  if (!passes && observed >= floor) return observed * (1 + 8 * Number.EPSILON);
+  return floor;
 }
 
 /** A wind sample for {@link circularMeanWind}: speed m/s, direction ° FROM. */

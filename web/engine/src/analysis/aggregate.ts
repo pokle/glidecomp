@@ -20,7 +20,13 @@
  * imbalance could still explain.
  */
 
-import { mean, rankWithTies, spearman, spearmanNoiseFloor } from './stats';
+import {
+  mean,
+  rankWithTies,
+  spearman,
+  spearmanNoiseFloor,
+  spearmanNoiseFloorFor,
+} from './stats';
 import { correlationVerdict } from './evaluate';
 import type {
   CompAnalysisOptions,
@@ -44,6 +50,31 @@ export function signConsistency(s: SignSummary): SignConsistency {
   if (informative < 2) return 'quiet';
   if (s.negative === 0 || s.positive === 0) return 'consistent';
   return Math.min(s.negative, s.positive) / informative <= 1 / 3 ? 'leaning' : 'split';
+}
+
+/**
+ * The noise floor of one metric's correlation on one task, from the sample
+ * the stored report holds: the same pairs `evaluateField` correlated (a
+ * pilot's finite value against their rank), so a tied small field gets its
+ * exact floor on a report of any age. Falls back to the tie-free floor for
+ * `n` when the stored pairs do not add up to the stored n, which no report
+ * written by this engine does.
+ */
+function taskNoiseFloor(
+  report: CompTaskResult['report'],
+  metric: CompTaskResult['report']['metrics'][number],
+  n: number,
+): number {
+  const values: number[] = [];
+  const ranks: number[] = [];
+  for (let i = 0; i < metric.perPilot.length; i++) {
+    const v = metric.perPilot[i].value;
+    const rank = report.pilots[i]?.rank;
+    if (v === null || !isFinite(v) || rank === undefined) continue;
+    values.push(v);
+    ranks.push(rank);
+  }
+  return values.length === n ? spearmanNoiseFloorFor(values, ranks) : spearmanNoiseFloor(n);
 }
 
 /**
@@ -149,14 +180,15 @@ export function aggregateComp(
       perTaskRho.push(m?.correlation?.rho ?? null);
       if (m?.correlation) {
         const c = m.correlation;
-        // The floor is a function of n alone, so it is ALWAYS taken from n
-        // and never from the stored report. A report stored before analysis
-        // v34 carries the old, lower floor (0.95 at n = 4, where nothing can
-        // pass; 0.88 at n = 5, where only a perfect order can), and one
-        // stored before v8 carries none. Read from n, a task votes on the
-        // sign by today's rule whatever its report's age, and the floor this
+        // The floor is ALWAYS worked out here, from the sample the report
+        // holds, and never read from the stored correlation. A report stored
+        // before analysis v34 carries the old, lower floor (0.95 at n = 4,
+        // where nothing can pass; 0.88 at n = 5), one stored before v37
+        // carries the tie-free floor for a tied sample, and one stored
+        // before v8 carries none. Worked out here, a task votes on the sign
+        // by today's rule whatever its report's age, and the floor this
         // hands the pages (perTaskCorrelation) is today's too.
-        const noiseFloor = spearmanNoiseFloor(c.n);
+        const noiseFloor = taskNoiseFloor(task.report, m, c.n);
         perTaskCorrelation.push({ rho: c.rho, n: c.n, noiseFloor });
         weightedAbs += c.absRho * c.n;
         weightedSigned += c.rho * c.n;
@@ -208,13 +240,16 @@ export function aggregateComp(
     let compRho: MetricCorrelation | null = null;
     if (isFinite(rho)) {
       const absRho = Math.abs(rho);
+      // Mean percentiles tie often in a small comp, and a tied sample of 5
+      // cannot reach the tie-free floor of 1: it gets its own.
+      const noiseFloor = spearmanNoiseFloorFor(means, ranks);
       compRho = {
         metricId: id,
         rho,
         absRho,
         n: means.length,
-        noiseFloor: spearmanNoiseFloor(means.length),
-        verdict: correlationVerdict(absRho, means.length),
+        noiseFloor,
+        verdict: correlationVerdict(absRho, means.length, noiseFloor),
       };
     }
 

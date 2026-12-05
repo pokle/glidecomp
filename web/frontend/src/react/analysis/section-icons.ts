@@ -11,6 +11,7 @@
  * is a part of one.
  */
 import {
+  MilestoneIcon,
   RulerIcon,
   ShapesIcon,
   Table2Icon,
@@ -27,6 +28,7 @@ export const TASK_ANALYSIS_ICONS: Record<TaskAnalysisSectionSlug | "similar", Lu
   weather: WindIcon,
   thermals: TornadoIcon,
   metrics: Table2Icon,
+  furthest: MilestoneIcon,
   style: ShapesIcon,
   similar: UsersRoundIcon,
   method: RulerIcon,

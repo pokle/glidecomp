@@ -631,8 +631,10 @@ Two limits follow from this:
 - With 5 to 14 pilots, every correlation that passes is 'strong', because the
   floor is above 0.5. A small field can show a clear pattern or no pattern.
 - The exact values assume no ties. A sample with tied values has a different
-  null distribution, and the analysis makes no correction for it. With 5
-  pilots, a sample with a tie cannot reach |ρ| = 1, so it cannot pass.
+  null distribution. Since v37 a tied sample of 5 to 8 pilots has its own
+  exact floor: see
+  [A tie-aware floor](#a-tie-aware-floor-for-small-fields-2026-12-analysis-v37).
+  A tied sample of 9 or more keeps the value from the table.
 
 `MIN_CLUSTER_PILOTS` (style clusters) and the pilot-similarity noise floor are
 different limits. They did not change.
@@ -756,3 +758,126 @@ Tests: "open-distance wording" in
 that a race report keeps every word. The last test of
 `e2e/task-analysis-open-distance.spec.ts` reads each page whole for race
 wording.
+
+## A tie-aware floor for small fields (2026-12, analysis v37)
+
+The table of v34 assumes that no two pilots have the same value or the same
+rank. A sample with a tie has fewer different orderings, and it cannot reach
+every ρ. With 5 pilots and one tied pair the largest possible |ρ| is 0.975.
+The floor from the table is 1, so such a sample could not pass, although only
+4 of its 120 orderings (3.3%) are that good. In a comp of 5 pilots the mean
+percentiles tie often, so the comp-level ρ could not get a verdict.
+
+`spearmanNoiseFloorFor(a, b)` in `stats.ts` takes the sample:
+
+- With no tie, with fewer than 5 pairs, or with more than 8 pairs
+  (`SPEARMAN_TIE_EXACT_MAX_N`), it gives `spearmanNoiseFloor(n)`. Nothing
+  changes there. A tied sample of 9 or more pairs keeps the tie-free floor,
+  which is then a guide and not an exact test.
+- With a tie and 5 to 8 pairs, it walks all n! orderings of one series against
+  the other and counts, in whole numbers, how many reach each |ρ|. The floor is
+  the smallest possible |ρ| that 5% or fewer of the orderings reach. Both tails
+  are counted together, because the distribution of a tied sample is not always
+  symmetric.
+- When no ordering is rare enough, the floor is `UNREACHABLE_NOISE_FLOOR` (2),
+  as it is below 5 pairs.
+
+The limit is 8 because 8! is 40,320 orderings and the comp analysis does this
+work on each request. The result is kept in a cache by tie structure.
+
+**The floor is still a |ρ|.** It is not a p-value. Each consumer still tests
+`absRho >= noiseFloor`, so no stored shape and no page changed. The decision
+is made in whole numbers. The floor is then set against the sample's own ρ so
+that the comparison of the two floats gives the same answer.
+
+**The comp aggregate does not read a stored floor.** It works the floor out
+from the values and ranks that each stored report holds. A report stored
+before v37 therefore votes on the sign by the rule of v37.
+
+**What changed on the bundled comps.** On the 14 GAP tasks, 21 `noiseFloor`
+values changed (some down, some up, some to 2). No verdict and no sign vote
+changed. No other field changed.
+
+Tests: "spearmanNoiseFloorFor" in `web/engine/tests/field-stats.test.ts`, which
+checks each decision against a p-value from brute force, and "aggregateComp and
+the tie-aware floor" in `comp-analysis.test.ts`.
+
+## Against the furthest flight (2026-12, analysis v38)
+
+After a distance day a pilot asks what the pilot who went furthest did that
+they did not. The ranking does not answer that: it reads the whole field. An
+open-distance report therefore also carries a **benchmark view**. It is a view
+beside the ranking. No correlation, floor or verdict reads it.
+
+**Whole flights are not compared.** The furthest flight flew longer, so it has
+more thermals and more of everything. Each pilot is compared with it **like
+for like, over the distance both flew**.
+
+**The shared stretch** (`web/engine/src/analysis/benchmark.ts`). Distance is
+measured from the edge of the take-off cylinder, as the scorer and the ring
+race measure it.
+
+- It starts at 0 when both pilots left the cylinder. When one of them took off
+  outside the cylinder, it starts at that pilot's distance at take-off.
+- It ends at the furthest distance that both reached while in the air. That is
+  the compared pilot's own furthest point, unless the two are tied.
+- Each pilot's part of it is from the first time they were at the near end to
+  the first time they were at the far end. The times come from fixes 10 s
+  apart, with the instant between two fixes interpolated.
+- It is compared by distance and never by the clock. A pilot who took off two
+  hours later is compared the same way.
+- Under 1 km in common (`BENCHMARK_MIN_SHARED_METERS`) there is no comparison.
+
+**The figures**, for each of the two flights over that stretch: the time
+taken, the thermals entered, the time spent climbing, gliding and searching
+(the partition that `decision.search_fraction` reads), the mean climb rate
+(height gained in those thermals ÷ time in them), the mean glide speed
+(distance of the glides begun there ÷ their time), and the lowest point as a
+percentage of the working band. Then the mean distance between the two tracks
+at 10 distances along the stretch, and what the benchmark did after the
+stretch: how much further it went, and in how much time.
+
+**Who the benchmark is.** The pilot with a time on task who was scored
+furthest. A manual flight has no tracklog and cannot be the benchmark; the
+page says so when the benchmark is not ranked first. A tie at the 0.1 km that
+the scores publish goes to the pilot with the least time on task, and
+`tiedWith` names the others. A field with fewer than two measured flights has
+no benchmark.
+
+**Where it is computed, and why there.** In the engine, when the report is
+computed, and stored on the report as the optional `benchmark`
+(`TaskBenchmark` in `types.ts`). The figures need the fixes, the thermals and
+the flight phases of two pilots. A page has none of those: it would have to
+download two tracklogs and run the detectors again, and its numbers could then
+differ from the report's. A stored view is also server-rendered and costs a
+reader nothing. A page that predates the field ignores it.
+
+**A race report does not carry it.** It recomputes to the same bytes under
+v38. The shape leaves room for a race: `kind` is `'furthest'` now and would be
+`'winner'`, with the stretch ending at a turnpoint.
+
+**The pages.** "Against the furthest flight" is a section
+(`/analysis/furthest`, in `sections.ts`), so it has a box on the contents page
+and a row in the title's menu, and both are left out when the report has no
+benchmark. The section names the furthest flight and lists every pilot. A row
+opens that pilot's page, `/analysis/furthest/pilot?pilot=<name>`
+(`pages/TaskAnalysisFurthestPilot.tsx`, a client-only shell like
+`/analysis/similar/pair`): a table of the two flights, what the furthest
+flight did after the shared distance, and how each figure is worked out. The
+furthest pilot's own row opens that flight's figures over its whole time on
+task. A pilot with nothing to compare has a row that says why and opens
+nothing.
+
+It is not the pilot-comparison page of the similarity tool. That page compares
+two pilots on whole-flight behaviours, each as a distance from the field's
+mean. These figures are of a different stretch of each flight and come from a
+different part of the report.
+
+**The headline distance is the scored one** (`scoredMeters`). The stretch
+figures stop where a flight was last in the air, which can be a little short
+of the scored distance.
+
+Tests: `web/engine/tests/field-benchmark.test.ts`, the open-distance and the
+race test of `web/workers/competition-api/test/analysis.test.ts`,
+`web/frontend/src/react/analysis/benchmark-view.test.ts` and
+`e2e/task-analysis-furthest.spec.ts` (desktop and phone).

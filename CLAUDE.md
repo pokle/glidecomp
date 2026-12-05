@@ -631,11 +631,13 @@ These are the standing imperatives. Each links to the reference that explains it
     would not do) and redirects again in the SPA for in-app navigation.
   - The task analysis is a **contents list of boxes**, one per section, and
     each section is its own page
-    (`/analysis/strategies|weather|thermals|metrics|style|method`, listed in
+    (`/analysis/strategies|weather|thermals|metrics|furthest|style|method`, listed in
     `src/react/analysis/sections.ts` — the SSR route pattern is built from
     that list; the pilot-similarity sheet gets a box too but predates them and
     keeps its own route; a row of its results opens two pilots compared,
-    `/analysis/similar/pair`, client-only like its parent). A box carries
+    `/analysis/similar/pair`, client-only like its parent; `furthest` is on
+    an open-distance report only, and a row of it opens one pilot against
+    the furthest flight, `/analysis/furthest/pilot`, client-only too). A box carries
     its name and one line of this-task fact,
     never an explanation: it is there to be chosen between, and what needs
     explaining is on the other side of it. One report behind all of them:
