@@ -10,6 +10,8 @@ import {
   scoreTask,
   scoreOpenDistance,
   gapParamsForClass,
+  landmarksFromWaypoints,
+  type PlaceLandmark,
   type TaskAnalysisReport,
   type PilotFlight,
 } from "@glidecomp/engine";
@@ -64,6 +66,34 @@ export interface TaskAnalysisResponse {
   comp_id: string;
   task_date: string;
   classes: TaskAnalysisClass[];
+}
+
+/**
+ * The comp's waypoints, as the landmarks an open-distance report names its
+ * thermals against (the engine's analysis/thermal-place.ts). The same set
+ * the open-distance task diagram draws: the `comp_waypoints` row behind
+ * `GET /api/comp/:id/waypoints`.
+ *
+ * This makes the waypoints an input to an open-distance comp's stored
+ * analysis, though never to a score: the waypoints route marks those
+ * analyses stale when the set changes.
+ *
+ * A read that fails, or a row that does not parse, costs the waypoint names
+ * and nothing else: the report then names each thermal against the take-off.
+ */
+async function loadCompLandmarks(db: D1Database, compId: number): Promise<PlaceLandmark[]> {
+  try {
+    const row = await db
+      .prepare("SELECT waypoints FROM comp_waypoints WHERE comp_id = ?")
+      .bind(compId)
+      .first<{ waypoints: string }>();
+    if (!row) return [];
+    const records: unknown = JSON.parse(row.waypoints);
+    return Array.isArray(records) ? landmarksFromWaypoints(records) : [];
+  } catch (err) {
+    console.error("task analysis: comp waypoints unreadable", err, { compId });
+    return [];
+  }
 }
 
 /**
@@ -126,6 +156,11 @@ export async function computeTaskAnalysis(
   const trackFileByPilotId = new Map(
     cfg.scoredTracks.map((t) => [encodeId(alphabet, t.comp_pilot_id), t.igc_filename])
   );
+
+  const landmarks =
+    cfg.scoringFormat === "open_distance"
+      ? await loadCompLandmarks(db, cfg.taskRow.comp_id)
+      : [];
 
   const classes: TaskAnalysisClass[] = [];
 
@@ -268,7 +303,7 @@ export async function computeTaskAnalysis(
     let report: TaskAnalysisReport;
     try {
       report = evaluateField(
-        buildFieldContext(cfg.xcTask, flights, result, cfg.category)
+        buildFieldContext(cfg.xcTask, flights, result, cfg.category, { landmarks })
       );
     } catch (err) {
       // One unanalysable class must not cost the others their report.

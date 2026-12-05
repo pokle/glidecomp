@@ -80,7 +80,9 @@ import {
   renderTaskAnalysis,
   aggregateComp,
   renderCompAnalysis,
+  landmarksFromWaypoints,
   type CompTaskResult,
+  type PlaceLandmark,
   type TaskAnalysisReport,
 } from '../src/analysis';
 import { timezoneForXctsk } from '../src/timezone';
@@ -409,9 +411,10 @@ function tryTaskAnalysis(
   pilots: PilotFlight[],
   result: TaskScoreResult,
   category: 'hg' | 'pg',
+  landmarks?: PlaceLandmark[],
 ): TaskAnalysisReport | null {
   try {
-    return evaluateField(buildFieldContext(task, pilots, result, category));
+    return evaluateField(buildFieldContext(task, pilots, result, category, { landmarks }));
   } catch (err) {
     process.stderr.write(`Warning: task analysis failed: ${err}\n`);
     return null;
@@ -514,6 +517,12 @@ function runComp(arg: string): void {
       ? (params.scoring === 'PG' ? 'pg' : 'hg')
       : (manifest.category === 'pg' ? 'pg' : 'hg');
 
+  // The comp's waypoints, which an open-distance analysis names its thermals
+  // against. The web app's set also holds every task's turnpoints; here the
+  // take-off is the task's own, and the engine names a thermal against it
+  // where no landmark is nearer. A race ignores them.
+  const landmarks = landmarksFromWaypoints(manifest.landmarks ?? []);
+
   const jsonTasks: unknown[] = [];
   const jsonComps: unknown[] = [];
 
@@ -542,7 +551,7 @@ function runComp(arg: string): void {
       );
 
       const { result } = runScoring(task, pilots, openDist, category);
-      const report = tryTaskAnalysis(task, pilots, result, category);
+      const report = tryTaskAnalysis(task, pilots, result, category, landmarks);
 
       if (jsonOutput) {
         jsonTasks.push({

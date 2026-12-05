@@ -68,7 +68,10 @@ export {
   formatThermalPlace,
   NEAR_MARGIN_METERS,
   BETWEEN_MAX_OFFSET_METERS,
+  describeOpenDistanceThermalPlace,
+  landmarksFromWaypoints,
   type ThermalPlace,
+  type PlaceLandmark,
 } from './thermal-place';
 export { estimateWorkingBand, type WorkingBand, type WorkingBandHour } from './working-band';
 export { percentile, median, mean, rankWithTies, spearman, circularMeanWind, combineWindEstimates, type WindSample, type MeanWind } from './stats';

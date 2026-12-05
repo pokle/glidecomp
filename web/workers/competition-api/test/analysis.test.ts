@@ -774,6 +774,111 @@ describe("task analysis invalidation is shared with scores", () => {
     expect(scoreAfter?.inputs_rev ?? 0).toBe(scoreBefore?.inputs_rev ?? 0);
   });
 
+  /**
+   * Analysis v39. An open-distance report names each thermal against the
+   * comp's waypoints, so on those comps the waypoint set is an input to the
+   * stored analysis (and never to a score). A race reads no waypoints.
+   */
+  test("an open-distance comp's waypoints name its thermals, and a change to them marks the analysis stale", async () => {
+    type Place =
+      | { kind: "at" | "near" | "off"; turnpoint: string }
+      | { kind: "between"; from: string; to: string };
+    const places = async (path: string): Promise<Place[]> => {
+      const data = (await (await adminGet(path)).json()) as {
+        classes: Array<{ report: { thermals?: { shapes: Array<{ place?: Place }> } } }>;
+      };
+      return (data.classes[0].report.thermals?.shapes ?? []).flatMap((s) =>
+        s.place ? [s.place] : []
+      );
+    };
+
+    const t = await seedTask({
+      scoringFormat: "open_distance",
+      xctsk: openDistanceXctskFromSample(),
+    });
+    expect((await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0)).error).toBe("");
+
+    // No waypoints yet: every thermal is named against the take-off.
+    const launch = (
+      JSON.parse(env.SAMPLE_TASK_XCTSK) as {
+        turnpoints: Array<{ waypoint: { name: string; lat: number; lon: number } }>;
+      }
+    ).turnpoints[0].waypoint;
+    const before = await places(t.path);
+    expect(before.length).toBeGreaterThan(0);
+    for (const p of before) {
+      expect(p.kind).not.toBe("between");
+      if (p.kind !== "between") expect(p.turnpoint).toBe(launch.name);
+    }
+    // The sample field leaves the 400 m cylinder, so some thermal is outside it.
+    expect(before.some((p) => p.kind !== "at")).toBe(true);
+
+    // The organiser saves a waypoint set. One point, at the launch, under a
+    // name of its own: the nearest waypoint to every thermal.
+    const rowBefore = await getRow(t.taskIdNum);
+    const scoreBefore = await env.DB.prepare(
+      `SELECT inputs_rev FROM task_scores WHERE task_id = ?`
+    )
+      .bind(t.taskIdNum)
+      .first<{ inputs_rev: number }>();
+    const put = await request("PUT", `/api/comp/${t.compId}/waypoints`, {
+      user: "user-1",
+      body: {
+        waypoints: [
+          {
+            code: "PADDOCK",
+            name: "Launch Paddock",
+            latitude: launch.lat,
+            longitude: launch.lon,
+            radius: 400,
+          },
+        ],
+      },
+    });
+    expect(put.status).toBe(200);
+
+    // The analysis is stale; the scores are not.
+    const rowAfter = await getRow(t.taskIdNum);
+    expect(rowAfter.inputs_rev).toBeGreaterThan(rowBefore.inputs_rev);
+    const scoreAfter = await env.DB.prepare(
+      `SELECT inputs_rev FROM task_scores WHERE task_id = ?`
+    )
+      .bind(t.taskIdNum)
+      .first<{ inputs_rev: number }>();
+    expect(scoreAfter?.inputs_rev ?? 0).toBe(scoreBefore?.inputs_rev ?? 0);
+
+    expect(
+      (await computeAndStoreTaskAnalysis(env, t.taskIdNum, rowAfter.inputs_rev)).error
+    ).toBe("");
+    const after = await places(t.path);
+    expect(after).toHaveLength(before.length);
+    for (const [i, p] of after.entries()) {
+      if (before[i].kind === "at") expect(p.kind).toBe("at");
+      expect(p.kind).not.toBe("between");
+      if (p.kind === "between") continue;
+      // Inside the take-off cylinder it is still the take-off. Outside, it
+      // is the waypoint.
+      expect(p.turnpoint).toBe(p.kind === "at" ? launch.name : "Launch Paddock");
+    }
+    expect(after.some((p) => p.kind !== "at")).toBe(true);
+  });
+
+  test("a race comp's waypoints are no input to its analysis", async () => {
+    const t = await seedTask();
+    await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
+    const before = await getRow(t.taskIdNum);
+    const put = await request("PUT", `/api/comp/${t.compId}/waypoints`, {
+      user: "user-1",
+      body: {
+        waypoints: [
+          { code: "TOWN", name: "Town", latitude: -36.2, longitude: 147.9, radius: 400 },
+        ],
+      },
+    });
+    expect(put.status).toBe(200);
+    expect((await getRow(t.taskIdNum)).inputs_rev).toBe(before.inputs_rev);
+  });
+
   test("a non-admin cannot trigger a refresh", async () => {
     const t = await seedTask();
     const res = await request("POST", t.refreshPath, { user: "user-3" });

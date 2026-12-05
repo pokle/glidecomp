@@ -13,7 +13,7 @@ import { ALL_METRICS } from './registry';
 import { buildBenchmark } from './benchmark';
 import type { FlightPhase } from './phase-partition';
 import { extractThermalShapes, summariseThermalShape } from './thermal-shape';
-import { describeThermalPlace } from './thermal-place';
+import { describeOpenDistanceThermalPlace, describeThermalPlace } from './thermal-place';
 import type {
   CorrelationVerdict,
   TaskAnalysisBasis,
@@ -209,7 +209,14 @@ function buildThermals(field: FieldContext): FieldThermalsSummary | undefined {
     }
     return {
       shapes: kept.map((shape) => {
-        const place = describeThermalPlace(field.task, shape.origin.lat, shape.origin.lon);
+        // An open-distance task has no course to name a thermal by, so it
+        // is named against the comp's waypoints (and against the take-off
+        // where the comp has none). A race is named as it always was.
+        const { lat, lon } = shape.origin;
+        const place =
+          field.scoreResult.format === 'open-distance'
+            ? describeOpenDistanceThermalPlace(field.task, lat, lon, field.landmarks ?? [])
+            : describeThermalPlace(field.task, lat, lon);
         return { ...summariseThermalShape(shape), ...(place ? { place } : {}) };
       }),
       totalShapeCount: shapes.length,
