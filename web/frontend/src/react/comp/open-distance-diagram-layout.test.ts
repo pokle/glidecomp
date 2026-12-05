@@ -151,6 +151,49 @@ describe("buildOpenDistanceDiagram", () => {
     }
   });
 
+  it("with flights, zooms in to the first ring past the furthest flight", () => {
+    // The landmarks reach 140 km; the field got 42 km.
+    const flights = [flight("Short", 40, 12), flight("Long", 50, 42), flight("Middle", 45, 30)];
+    const before = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: 225, flights: [] },
+      BOX
+    )!;
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: 225, flights },
+      BOX
+    )!;
+    expect(layout.metresPerUnit).toBeLessThan(before.metresPerUnit * 0.6);
+    // The rings stop at the first one past the furthest flight.
+    const majors = layout.rings.filter((r) => r.major);
+    const step = majors[0].value;
+    expect(layout.reach).toBe(majors[majors.length - 1].value);
+    expect(layout.reach).toBeGreaterThan(42);
+    expect(layout.reach - step).toBeLessThanOrEqual(42);
+    // That ring is in sight past the furthest flight: the point on it along
+    // the flight's bearing is inside the frame.
+    const { center } = layout.launch;
+    const end = layout.flights[0].to;
+    const length = Math.hypot(end.x - center.x, end.y - center.y);
+    const outer = majors[majors.length - 1].radius;
+    const x = center.x + ((end.x - center.x) / length) * outer;
+    const y = center.y + ((end.y - center.y) / length) * outer;
+    expect(outer).toBeGreaterThan(length);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x).toBeLessThanOrEqual(BOX.width);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y).toBeLessThanOrEqual(BOX.height);
+    // Landmarks far past the field are out of the frame, and not drawn.
+    expect(layout.waypoints.map((w) => w.name)).not.toContain("Farthest");
+  });
+
+  it("a flight exactly on a ring still gets the next ring as its margin", () => {
+    const layout = buildOpenDistanceDiagram(
+      { task: task(), waypoints: AROUND, windFromDeg: 225, flights: [flight("OnRing", 45, 50)] },
+      BOX
+    )!;
+    expect(layout.reach).toBeGreaterThan(50);
+  });
+
   it("fits a flight that went outside the downwind sector", () => {
     const stray = flight("Stray", 200, 50);
     const layout = buildOpenDistanceDiagram(

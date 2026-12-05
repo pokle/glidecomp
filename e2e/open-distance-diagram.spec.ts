@@ -143,7 +143,7 @@ test.describe("the open-distance task diagram", () => {
     const pilotId = ((await pilotRes.json()) as { comp_pilot_id: string }).comp_pilot_id;
     const flightRes = await admin.put(
       `/api/comp/${compId}/task/${taskId}/manual-flight/${pilotId}`,
-      { data: { last_reached_tp_index: 0, landing_lat: LAUNCH.lat + 0.4, landing_lon: LAUNCH.lon + 0.5 } }
+      { data: { last_reached_tp_index: 0, landing_lat: LAUNCH.lat + 0.6, landing_lon: LAUNCH.lon + 0.7 } }
     );
     expect(flightRes.ok(), await flightRes.text()).toBeTruthy();
 
@@ -156,7 +156,8 @@ test.describe("the open-distance task diagram", () => {
 
     const diagram = page.getByRole("img", { name: /^Open distance from LAUNCH/ });
     // With a flight and no wind, the view opens the way the field went
-    // (north-east), so the landmarks behind the launch are out of the frame.
+    // (north-east) and closes in on the flight: a landmark short of the
+    // landing is in the frame, and the ones behind the launch are out of it.
     await expect(diagram).toHaveAttribute("data-view", "field");
     await expect(diagram.locator('[data-waypoint="North East Hill"]')).toHaveCount(1);
     await expect(diagram.locator('[data-waypoint="South West Silo"]')).toHaveCount(0);

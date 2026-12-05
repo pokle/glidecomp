@@ -21,10 +21,9 @@ open-distance task draws the country round the launch instead:
 
 ## The three views
 
-One rule frames every view. The view is fitted to the launch, to the waypoints
-in the chosen sector, and to the far end of every flight. Every waypoint that
-then falls inside the frame is drawn. The rings run out to the furthest thing
-the view was fitted to.
+Before the task has scores, the view is fitted to the launch and to the
+waypoints in the chosen sector. The rings run out to the furthest of those
+waypoints.
 
 | The page has | The sector | `data-view` |
 |---|---|---|
@@ -32,11 +31,19 @@ the view was fitted to.
 | a wind | 45° either side of downwind | `downwind` |
 | flights and no wind | 45° either side of where the field went | `field` |
 
-With a wind and flights, the view is the downwind sector with the flights
-drawn on it. A flight that went outside the sector is still fitted.
-
 If no waypoint lies in the sector and there are no flights, the view is the
 full circle.
+
+Once the task has scores, the view is fitted to the flights and not to the
+waypoints. It zooms in until the first ring past the furthest flight is at the
+edge of the frame. That ring is the margin, and it is the last ring drawn. So
+the furthest that a pilot flew is about the furthest thing in the view.
+
+- Every flight is in the frame, whichever way it went.
+- A waypoint past the frame is not drawn.
+- The sector still decides `data-view` and the side the launch name goes on.
+
+Every waypoint that falls inside the frame is drawn, in every view.
 
 ## Where the data comes from
 
