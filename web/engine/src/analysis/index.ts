@@ -23,6 +23,9 @@ export type {
   MetricOutput,
   MetricComputer,
   MetricCopy,
+  BenchmarkRow,
+  BenchmarkStretch,
+  TaskBenchmark,
   CorrelationVerdict,
   MetricCorrelation,
   MetricReport,
@@ -106,3 +109,4 @@ export { TASK_ANALYSIS_VERSION } from './version';
 export { spearmanNoiseFloor, roundPercentagesToHundred } from './stats';
 export { correlationVerdict } from './evaluate';
 export { signConsistency } from './aggregate';
+export { buildBenchmark, BENCHMARK_MIN_SHARED_METERS } from './benchmark';

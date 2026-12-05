@@ -610,4 +610,16 @@
 //       its own comp-level ρ (mean percentiles tie often) uses it too.
 //     Over the 14 bundled GAP tasks: 21 `noiseFloor` values move, and no
 //     verdict and no sign vote does.
-export const TASK_ANALYSIS_VERSION = 37;
+// 38: an open-distance report carries `benchmark`: every pilot against the
+//     furthest flight, over the ground both covered (benchmark.ts). It is a
+//     VIEW beside the ranking, and no metric, ρ, floor or verdict moves.
+//     - Optional, and a reader that predates it ignores it. A race report
+//       does not carry it and recomputes to the same bytes; `kind` is there
+//       so a race benchmark can be added later without a second field.
+//     - The benchmark is the pilot with a tracklog who was scored furthest
+//       (a manual flight has no track to compare). A tie at the 0.1 km the
+//       scorer publishes is named in `tiedWith`.
+//     - Compared by distance from the cylinder's edge and never by the
+//       clock: each flight from the first time it was at the near end of
+//       the shared stretch to the first time it was at the far end.
+export const TASK_ANALYSIS_VERSION = 38;

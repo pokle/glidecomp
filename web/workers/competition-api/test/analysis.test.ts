@@ -65,6 +65,19 @@ interface ServedAnalysis {
     pilot_class: string;
     report: {
       format?: "open-distance";
+      benchmark?: {
+        kind: string;
+        trackFile: string;
+        whole: { meters: number; seconds: number };
+        rows: Array<{
+          trackFile: string;
+          reason?: string;
+          toMeters?: number;
+          pilot?: { seconds: number };
+          benchmark?: { seconds: number };
+          beyond?: { meters: number; seconds: number };
+        }>;
+      };
       basis: {
         pilotCount: number;
         goalCount?: number;
@@ -281,6 +294,8 @@ describe("task analysis read path", () => {
     expect(data.classes).toHaveLength(1);
 
     const cls = data.classes[0];
+    // A race report carries no benchmark: that view is open distance's (v38).
+    expect(cls.report.benchmark).toBeUndefined();
     expect(cls.pilot_class).toBe("open");
     expect(cls.report.pilots.length).toBeGreaterThan(0);
     expect(cls.report.basis.pilotCount).toBe(cls.report.pilots.length);
@@ -434,6 +449,30 @@ describe("task analysis read path", () => {
       expect(metric.correlation, id).not.toBeNull();
     }
     expect(report.metrics.find((m) => m.id === "dist.speed_made_good")!.outcome).toBe(true);
+
+    // Every pilot against the furthest flight (v38): stored with the report,
+    // so the page that shows it computes nothing. The benchmark is the pilot
+    // ranked first here, and every OTHER analysed pilot has one row.
+    const bench = report.benchmark!;
+    expect(bench).toBeDefined();
+    expect(bench.kind).toBe("furthest");
+    expect(report.pilots.find((p) => p.trackFile === bench.trackFile)!.rank).toBe(1);
+    expect(bench.whole.meters).toBeGreaterThan(0);
+    expect(bench.rows.map((r) => r.trackFile).sort()).toEqual(
+      report.pilots
+        .map((p) => p.trackFile)
+        .filter((f) => f !== bench.trackFile)
+        .sort()
+    );
+    for (const row of bench.rows) {
+      if (row.reason) continue;
+      // The shared stretch ends no further than the benchmark flew, and
+      // what the benchmark did after it is never negative.
+      expect(row.toMeters!).toBeLessThanOrEqual(bench.whole.meters + 1);
+      expect(row.pilot!.seconds).toBeGreaterThan(0);
+      expect(row.benchmark!.seconds).toBeGreaterThan(0);
+      expect(row.beyond!.meters).toBeGreaterThanOrEqual(0);
+    }
 
     // The official-rank overlay holds for this format too: ranks and totals
     // are the published scores', paired by track file.
