@@ -12,7 +12,7 @@
  * SSR-safe: no browser globals at module scope, and the first render is
  * seeded from useInitialData so the server and the client agree.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../comp/api";
 import { fetchWithRetry, type CompDetailData, type TaskDetailData } from "../comp/types";
@@ -20,7 +20,7 @@ import { useInitialData } from "../lib/initial-data";
 import { toast } from "../lib/toast";
 import { useUnits } from "../lib/units";
 import { useAdminView } from "../lib/user";
-import { idFromSegment } from "../lib/slug";
+import { bareCompId, idFromSegment } from "../lib/slug";
 import { usePollWhile } from "../lib/use-poll-while";
 import type { TaskAnalysisLoaderData } from "../loaders";
 import { useTaskWeather } from "../weather/use-task-weather";
@@ -123,6 +123,16 @@ export function useTaskAnalysis(): TaskReportBundle {
   // the pending-poll effect below bumps it until the background compute lands.
   const [refetchTick, setRefetchTick] = useState(0);
 
+  // Which report `data` is: the comp WITHOUT its share key, and the task.
+  // A hidden comp's page opened on a bare id is moved onto the keyed one
+  // (useCanonicalPath), which changes `compId` and fetches again — but it is
+  // the same report, so the page keeps it on screen rather than swapping it
+  // for "Loading…" and back. That swap tore the whole body down and built it
+  // again a moment after it first appeared: the reader saw it flash, and lost
+  // their scroll position and any focus inside it.
+  const reportKey = `${bareCompId(compId)}§${taskId}`;
+  const loadedKey = useRef<string | null>(initial ? reportKey : null);
+
   useEffect(() => {
     if (!compId || !taskId || !analysisUrl) return;
     // Seeded by SSR for the first render — don't refetch on mount, but the
@@ -130,7 +140,7 @@ export function useTaskAnalysis(): TaskReportBundle {
     if (initial && refetchTick === 0) return;
     let cancelled = false;
     (async () => {
-      if (refetchTick === 0) setStatus("loading");
+      if (refetchTick === 0 && loadedKey.current !== reportKey) setStatus("loading");
       try {
         // Through fetchWithRetry, not a bare fetch: this page is public and
         // SSR'd, and its "error" branch is a dead end — nothing re-fetches it
@@ -167,15 +177,19 @@ export function useTaskAnalysis(): TaskReportBundle {
             error: body.error ?? "This task cannot be analysed",
           });
           setStatus("ready");
+          loadedKey.current = reportKey;
           return;
         }
         if (!res.ok) {
           setStatus("error");
           return;
         }
+        const body = (await res.json()) as TaskAnalysisData;
+        if (cancelled) return;
         setEtag(res.headers.get("ETag"));
-        setData((await res.json()) as TaskAnalysisData);
+        setData(body);
         setStatus("ready");
+        loadedKey.current = reportKey;
       } catch {
         if (!cancelled) setStatus("error");
       }
