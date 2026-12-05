@@ -319,7 +319,7 @@ test.describe("a track that gets no answer is kept and sent later", () => {
     await cdp.send("Network.clearBrowserCache");
     await context.setOffline(true);
     await page.reload();
-    await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText(/Your IGC file/, {
+    await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText("Your IGC file(s)", {
       timeout: 15_000,
     });
     // The tasks are the kept copy, and say so. The linked task is still named.

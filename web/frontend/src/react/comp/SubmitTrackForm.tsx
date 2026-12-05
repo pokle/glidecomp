@@ -1057,7 +1057,7 @@ export function SubmitTrackForm({
         </Card>
       ) : null}
 
-      <StepBox n={1} title="Your IGC file" fields={[SUBMIT_FIELD.file]}>
+      <StepBox title="Your IGC file(s)" fields={[SUBMIT_FIELD.file]}>
         <div className="flex flex-col gap-4">
           <IgcFilesField
             rows={rows}
@@ -1100,7 +1100,6 @@ export function SubmitTrackForm({
       {rows.length === 0 ? null : single ? (
         <>
           <StepBox
-            n={2}
             title="Which task did you fly?"
             answered={
               taskCollapsed ? taskLine(selectedComp, selectedTask, prefill, linkedNames) : null
@@ -1127,7 +1126,7 @@ export function SubmitTrackForm({
               />
             </div>
           </StepBox>
-          <StepBox n={3} title={WHO_TITLE} fields={WHO_FIELDS}>
+          <StepBox title={WHO_TITLE} fields={WHO_FIELDS}>
             <div className="flex flex-col gap-3">
               {who}
               {notice}
@@ -1165,7 +1164,7 @@ export function SubmitTrackForm({
           {/* What is asked once for all the files. With a pilot on every
               card and none of them the submitter, nothing is left to ask. */}
           {who ? (
-            <StepBox n={2} title={WHO_TITLE} fields={WHO_FIELDS}>
+            <StepBox title={WHO_TITLE} fields={WHO_FIELDS}>
               <div className="flex flex-col gap-3">
                 {who}
                 {notice}

@@ -43,6 +43,10 @@ import { SUBMIT_STRINGS as S } from "./submit-strings";
 /**
  * One step of the flow.
  *
+ * The steps carried numbers until 5 December 2026. Only the file step is on
+ * the page at first, and several files are each a card of their own, so a
+ * count of steps no longer described the page (owner's decision).
+ *
  * A step whose answer is already known shows the answer and a Change button
  * rather than vanishing — the pilot has to be able to see what they are about
  * to file the track against.
@@ -55,7 +59,6 @@ import { SUBMIT_STRINGS as S } from "./submit-strings";
  * list there), so it is not drawn twice.
  */
 export function StepBox({
-  n,
   title,
   children,
   answered,
@@ -63,7 +66,6 @@ export function StepBox({
   note,
   fields = [],
 }: {
-  n: number;
   title: string;
   children: React.ReactNode;
   answered?: string | null;
@@ -82,10 +84,7 @@ export function StepBox({
   return (
     <Card className={highlight ? "border-destructive/40" : undefined}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">
-          <span className="mr-2 text-muted-foreground">{n}.</span>
-          {title}
-        </h2>
+        <h2 className="text-sm font-semibold">{title}</h2>
         {answered && onChange ? (
           <Button variant="outline" size="sm" onPress={onChange}>
             Change
