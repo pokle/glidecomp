@@ -427,14 +427,14 @@ describe('open-distance report', () => {
     expect(distances[0]).toBe(0);
   });
 
-  it('quotes the noise floors for 5, 10 and 30 pilots under the ranking', () => {
+  it('says what the noise floor asks of 5 pilots under the ranking', () => {
     // The CLI footnote and the legend on the page say the same sentence, and
-    // its three figures are the function's own.
+    // it is true only while the floor at 5 is the function's own 1.
     const text = renderTaskAnalysis(evaluateField(field())).replace(/\s+/g, ' ');
     expect(spearmanNoiseFloor(5)).toBe(1);
-    expect(text).toContain('with 5 pilots only a perfect order clears it');
-    expect(text).toContain(`with 10 a ρ of ${spearmanNoiseFloor(10).toFixed(2)}`);
-    expect(text).toContain(`with 30 a ρ of ${spearmanNoiseFloor(30).toFixed(2)}`);
+    expect(text).toContain(
+      'with 5 pilots, their order on the behaviour must match their order in the results almost exactly',
+    );
   });
 
   it('prints the distances where a race prints its goal share', () => {

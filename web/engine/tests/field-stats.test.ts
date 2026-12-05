@@ -295,11 +295,12 @@ function samplesWithSumD2(n: number, target: number): { x: number[]; y: number[]
 }
 
 describe('spearmanNoiseFloor', () => {
-  it('gives the three figures the reading notes quote', () => {
+  it('gives the figure the reading notes rest on', () => {
     // The legend on the analysis pages (ReadingNotes.tsx) and the CLI footnote
-    // (report.ts) both say: "with 5 pilots only a perfect order clears it,
-    // with 10 a ρ of 0.65, with 30 a ρ of 0.36". Those are this function's
-    // values; change the table and the sentence changes with it.
+    // (report.ts) both say that with 5 pilots the two orders "must match ...
+    // almost exactly". That is this function's 1 at n = 5; change the table
+    // and the sentence changes with it. 10 and 30 are the worked examples the
+    // field-analysis doc quotes.
     expect(spearmanNoiseFloor(5)).toBe(1);
     expect(spearmanNoiseFloor(10).toFixed(2)).toBe('0.65');
     expect(spearmanNoiseFloor(30).toFixed(2)).toBe('0.36');
