@@ -13,6 +13,7 @@ import type { BarPrimary } from "@/react/rac/page-bar";
 import {
   formatAltitude,
   formatDistance,
+  type FlightSummaryWire,
   type UnitPreferences,
 } from "@glidecomp/engine";
 
@@ -351,6 +352,9 @@ export type SubmitErrorCode =
   | "no_pilot_match"
   | "ambiguous_pilot_match"
   | "invalid_file"
+  /** The logger that proposed the pilot no longer points at them, or the file
+   *  is not that logger's. The repair is to say who the track is for. */
+  | "logger_mismatch"
   | "task_pilot_limit"
   | "rate_limited"
   /** The organiser closed this one task (migration 0028). */
@@ -376,6 +380,9 @@ export interface RegistrationCandidate {
   pilot_class: string;
   /** "j***@example.com" — often how somebody recognises their own old address. */
   notify_email_masked: string | null;
+  /** The entry the chosen file's logger last flew for. It is listed first and
+   *  says so; it is never selected for the pilot. */
+  logger_match?: true;
 }
 
 /**
@@ -416,6 +423,9 @@ export const NEW_PILOT_SENTINEL = "new-pilot";
  *   itself, and refuses to guess (409 identity_ambiguous) when it cannot.
  * - `on-behalf` — signed in, for a pilot named from the roster.
  * - `anonymous` — no session; the identifier is matched against the roster.
+ * - `anonymous-logger` — no session; the file's own logger named the pilot,
+ *   and the submitter confirmed the name they were shown. Both are sent: the
+ *   server files nothing unless the logger still points at that pilot.
  */
 export type SubmitAs =
   | { kind: "self"; registration?: string | null }
@@ -424,7 +434,8 @@ export type SubmitAs =
       kind: "anonymous";
       identifierKind: IdentifierKind;
       identifierValue: string;
-    };
+    }
+  | { kind: "anonymous-logger"; loggerId: string; compPilotId: string };
 
 /**
  * The route and headers a submission goes to, decided in one place. The body is always the gzipped IGC.
@@ -454,6 +465,15 @@ export function submissionRequest(
           "x-pilot-ident": encodeURIComponent(as.identifierValue.trim()),
         },
       };
+    case "anonymous-logger":
+      return {
+        path: `${base}/open-submit`,
+        headers: {
+          "x-pilot-ident-kind": "logger_id",
+          "x-pilot-ident": encodeURIComponent(as.loggerId),
+          "x-comp-pilot": as.compPilotId,
+        },
+      };
   }
 }
 
@@ -462,9 +482,13 @@ export interface SubmitAcceptedWire {
   comp_pilot_id: string;
   pilot_name?: string | null;
   replaced?: boolean;
+  /** These exact bytes were already this pilot's track: nothing changed. */
+  duplicate?: boolean;
   flight_summary?: FlightSummaryWire | null;
   track_quality?: TrackQualityWire | null;
   notified?: { emailed: boolean; reason?: string; masked_to?: string };
+  /** The file's logger last flew for another pilot of this competition. */
+  logger_last_flew_for?: { comp_pilot_id: string; name: string };
 }
 
 /** The sentence for a refusal whose body said nothing a person could read. */
@@ -583,6 +607,7 @@ export function repairStepFor(code: SubmitErrorCode | undefined): SubmitStep | n
   switch (code) {
     case "bad_identifier":
     case "no_pilot_match":
+    case "logger_mismatch":
     case "identity_ambiguous":
     case "claim_rejected":
       return "identity";
@@ -650,24 +675,9 @@ export function needsSignIn(code: SubmitErrorCode | undefined): boolean {
 // Formatting the summary the upload comes back with
 // ---------------------------------------------------------------------------
 
-export interface FlightSummaryWire {
-  flight_date: string | null;
-  takeoff_at: string | null;
-  landing_at: string | null;
-  duration_seconds: number | null;
-  first_fix_at: string | null;
-  last_fix_at: string | null;
-  track_length_m: number | null;
-  track_length_airborne_only: boolean;
-  max_altitude_m: number | null;
-  max_altitude_above_takeoff_m: number | null;
-  fix_count: number;
-  median_fix_interval_seconds: number | null;
-  header_pilot_name: string | null;
-  header_glider_type: string | null;
-  header_glider_id: string | null;
-  header_competition_id: string | null;
-}
+// One definition, in the engine, shared with the server that sends it and the
+// preview that works it out before anything is sent (flight-summary-wire.ts).
+export type { FlightSummaryWire };
 
 /**
  * How long a rate-limited pilot has to wait, as the tail of "Try again …".

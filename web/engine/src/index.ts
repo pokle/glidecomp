@@ -20,6 +20,7 @@ export {
 } from './altitude-cleaning';
 export { summariseFlight, type FlightSummary } from './flight-summary';
 export { igcLoggerId } from './logger-id';
+export { toFlightSummaryWire, type FlightSummaryWire } from './flight-summary-wire';
 export {
   assessTrackQuality,
   EMPTY_TRACK_QUALITY_REPORT,
