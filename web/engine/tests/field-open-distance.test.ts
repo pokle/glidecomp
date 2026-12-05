@@ -134,7 +134,8 @@ function valueFor(report: TaskAnalysisReport, metricId: string, name: string) {
 }
 
 // ---------------------------------------------------------------------------
-// The open-distance window: last exit from the take-off cylinder → furthest fix
+// The open-distance window: last exit from the take-off cylinder → furthest
+// fix, or take-off → furthest fix for a pilot who took off outside it
 // ---------------------------------------------------------------------------
 
 describe('open-distance window', () => {
@@ -147,6 +148,7 @@ describe('open-distance window', () => {
     ]);
     const d = departure(fixes)!;
     expect(d).not.toBeNull();
+    expect(d.takeoffInside).toBe(true);
     expect(d.exitCount).toBe(1);
     expect(seconds(fixes[d.startIndex].time.getTime())).toBe(110);
     expect(d.endIndex).toBe(fixes.length - 1);
@@ -170,6 +172,7 @@ describe('open-distance window', () => {
       [1_600, 10_400], // leaves for good: the edge is passed after 660 s
     ]);
     const d = departure(fixes)!;
+    expect(d.takeoffInside).toBe(true);
     expect(d.exitCount).toBe(2);
     const startS = seconds(fixes[d.startIndex].time.getTime());
     expect(startS).toBe(670);
@@ -222,9 +225,8 @@ describe('open-distance window', () => {
 
   /**
    * Take-off detection can open after the pilot has already left a small
-   * cylinder, and a pilot can launch outside the task's cylinder altogether
-   * (Big K 2026, days 5 and 6). There is no exit to find, so the window
-   * opens at take-off.
+   * cylinder, and a pilot can launch outside the task's cylinder altogether.
+   * There is no exit to find, so the window opens at take-off.
    */
   it('opens at take-off when the airborne track is never inside the cylinder', () => {
     const fixes = along([
@@ -232,9 +234,71 @@ describe('open-distance window', () => {
       [600, 9_000],
     ]);
     const d = departure(fixes)!;
+    expect(d.takeoffInside).toBe(false);
     expect(d.exitCount).toBe(0);
     expect(d.startIndex).toBe(0);
     expect(d.endIndex).toBe(fixes.length - 1);
+  });
+
+  /**
+   * The owner's second rule (2026-12): the cylinder is not a turnpoint and
+   * nobody has to tag it. On Big K 2026, days 5 and 6, the launch was 7.8 km
+   * from the centre of a 5 km cylinder; pilots took off outside it, drifted
+   * through it and out again, and the last-exit rule opened their windows 20
+   * to 29 minutes into the flight, at an exit that was an accident of the
+   * route. A take-off outside the cylinder opens the window, whatever the
+   * track does afterwards.
+   */
+  it('opens at take-off, not at the exit, when a pilot who took off outside passes through the cylinder', () => {
+    // Takes off 3 km west, flies east through the cylinder (inside from
+    // 200 s to 400 s) and on to 9 km east.
+    const fixes = along([
+      [0, -3_000],
+      [1_200, 9_000],
+    ]);
+    const d = departure(fixes)!;
+    expect(d.takeoffInside).toBe(false);
+    // The pass through is counted, and does not move the start.
+    expect(d.exitCount).toBe(1);
+    expect(d.startIndex).toBe(0);
+    expect(d.endIndex).toBe(fixes.length - 1);
+
+    const w = openDistanceTaskWindow(openDistanceTask(), fixes, 0, fixes.length - 1)!;
+    expect(seconds(w.startMs)).toBe(0);
+    // The exit the old rule would have opened at: 1,100 m east, at 410 s.
+    expect(seconds(w.startMs)).toBeLessThan(410);
+    expect(seconds(w.endMs)).toBe(1_200);
+  });
+
+  it('opens at take-off however many times a pilot who took off outside comes back through', () => {
+    const fixes = along([
+      [0, -3_000],
+      [300, 0], // inside from 200 s
+      [600, 3_000], // out at 410 s
+      [900, 0], // back inside from 800 s
+      [1_200, 0], // circles over the centre
+      [2_400, 12_000], // out for good after 1,300 s
+    ]);
+    const d = departure(fixes)!;
+    expect(d.takeoffInside).toBe(false);
+    expect(d.exitCount).toBe(2);
+    expect(d.startIndex).toBe(0);
+    expect(seconds(fixes[d.endIndex].time.getTime())).toBe(2_400);
+  });
+
+  it('decides the rule on the take-off fix alone: ground fixes outside do not count', () => {
+    // The logger is switched on 3 km away (in the car), and the pilot takes
+    // off at the centre. Take-off is inside, so the last-exit rule holds.
+    const fixes = along([
+      [0, -3_000],
+      [300, 0],
+      [900, 6_000],
+    ]);
+    const takeoffIndex = 30; // the fix at 300 s, at the centre
+    const d = openDistanceDeparture(openDistanceTask(), fixes, takeoffIndex, fixes.length - 1)!;
+    expect(d.takeoffInside).toBe(true);
+    expect(d.exitCount).toBe(1);
+    expect(seconds(fixes[d.startIndex].time.getTime())).toBe(410);
   });
 
   it('counts only the airborne fixes: the cylinder test starts at take-off', () => {
@@ -246,6 +310,7 @@ describe('open-distance window', () => {
       [800, 6_000],
     ]);
     const d = openDistanceDeparture(openDistanceTask(), fixes, 20, fixes.length - 1)!;
+    expect(d.takeoffInside).toBe(true);
     expect(d.exitCount).toBe(1);
     expect(seconds(fixes[d.startIndex].time.getTime())).toBe(310);
   });
@@ -310,6 +375,36 @@ describe('task window on the analysis context', () => {
     expect(seconds(far.taskWindow!.endMs)).toBe(2_000);
 
     expect(pilot(field, 'stayed').taskWindow).toBeNull();
+  });
+
+  it('is take-off → furthest fix for a pilot who took off outside the cylinder', () => {
+    const field = openDistanceField([
+      {
+        name: 'through',
+        // Takes off 3 km west and flies east through the cylinder, leaving
+        // it at 410 s. Turns back at 17 km, so the furthest fix is not the
+        // last one.
+        fixes: along([
+          [0, -3_000],
+          [2_000, 17_000],
+          [2_400, 14_000],
+        ]),
+      },
+      {
+        name: 'inside',
+        fixes: along([
+          [0, 0],
+          [2_000, 20_000],
+        ]),
+      },
+    ]);
+    const through = pilot(field, 'through');
+    expect(through.taskWindow).not.toBeNull();
+    expect(through.taskWindow!.startMs).toBe(through.fixes[through.takeoffIndex].time.getTime());
+    expect(seconds(through.taskWindow!.startMs)).toBeLessThan(410);
+    expect(seconds(through.taskWindow!.endMs)).toBe(2_000);
+    // The pilot beside them, who took off inside, keeps the last-exit rule.
+    expect(seconds(pilot(field, 'inside').taskWindow!.startMs)).toBe(110);
   });
 });
 
@@ -400,6 +495,7 @@ describe('open-distance report', () => {
     expect(text).toMatch(/furthest \d+\.\d km · median \d+\.\d km/);
     expect(text).not.toContain('made goal (');
     expect(text).toContain('Open distance: each pilot is measured from the last time they left the take-off');
+    expect(text).toContain('A pilot who took off outside the cylinder is');
   });
 
   /**

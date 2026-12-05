@@ -358,6 +358,7 @@ describe("OpenDistanceNote", () => {
     expect(out).toContain('<h2 id="open-distance-note"');
     expect(out).toContain("last time they left the take-off cylinder");
     expect(out).toContain("furthest point");
+    expect(out).toContain("A pilot who took off outside the cylinder is measured from take-off.");
     expect(out).toContain("are not in this report");
   });
 });

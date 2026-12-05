@@ -134,6 +134,9 @@ test("the method page says what is measured on an open-distance task", async ({ 
   await expect(page.locator("main")).toContainText(
     "from the last time they left the take-off cylinder to the furthest point of their flight",
   );
+  await expect(page.locator("main")).toContainText(
+    "A pilot who took off outside the cylinder is measured from take-off.",
+  );
   // The outcome checks need a course, so the note that explains their table
   // is not printed for a report that has none.
   await expect(page.getByText("Outcome checks")).toHaveCount(0);

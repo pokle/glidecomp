@@ -155,8 +155,9 @@ export function OpenDistanceNote({ level }: { level?: FootnoteLevel }) {
       <p>
         This task has no start and no goal. Each pilot is measured from the
         last time they left the take-off cylinder to the furthest point of
-        their flight. Where an explanation on this page says &ldquo;after the
-        start&rdquo;, it means that part of the flight.
+        their flight. A pilot who took off outside the cylinder is measured
+        from take-off. Where an explanation on this page says &ldquo;after
+        the start&rdquo;, it means that part of the flight.
       </p>
       <p>
         A pilot who did not leave the take-off cylinder has no reading for

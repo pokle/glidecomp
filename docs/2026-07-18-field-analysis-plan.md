@@ -531,7 +531,8 @@ measure. It does not depend on the scoring format:
 | Format | Window opens | Window closes |
 |---|---|---|
 | Race (GAP) | The start-of-speed-section reaching (`sssMs`) | The landing |
-| Open distance | The pilot's **last** exit from the take-off cylinder before their furthest fix | The furthest fix, which is the fix the scored distance is measured to |
+| Open distance, take-off inside the cylinder | The pilot's **last** exit from the take-off cylinder before their furthest fix | The furthest fix, which is the fix the scored distance is measured to |
+| Open distance, take-off outside the cylinder | The take-off | The furthest fix |
 
 For a race this is exactly the old `t >= sssMs` test, so no race report moves.
 The 14 GAP tasks of the bundled comps give the same report before and after,
@@ -543,8 +544,11 @@ For open distance:
   measured from the last departure.
 - A pilot who never leaves the cylinder has no window. Window-scoped metrics
   give that pilot no value, as they do for a race pilot who never started.
-- A pilot whose airborne track is never inside the cylinder is measured from
-  take-off.
+- A pilot who took off outside the cylinder is measured from take-off. Later
+  passes through the cylinder do not move the start. The cylinder is not a
+  turnpoint, and a pilot does not have to tag it: when the launch moves and
+  the cylinder of the task does not, a pilot can drift through it on the way
+  out. Only the take-off fix decides which rule applies.
 - The window never runs past the landing. A logger left on in the retrieve
   car can put the scorer's furthest fix after it.
 

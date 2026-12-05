@@ -243,7 +243,8 @@ export function renderTaskAnalysis(
   if (report.format === 'open-distance') {
     lines.push(
       '       Open distance: each pilot is measured from the last time they left the take-off',
-      '       cylinder to their furthest point. A metric that needs a course is not in this report.',
+      '       cylinder to their furthest point. A pilot who took off outside the cylinder is',
+      '       measured from take-off. A metric that needs a course is not in this report.',
     );
   }
 

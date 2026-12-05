@@ -488,6 +488,12 @@
 //       take-off cylinder → their furthest fix (the fix that scored). A
 //       pilot who never leaves the cylinder has none, like a race pilot who
 //       never starts. The eleven metrics measure inside it.
+//     - A pilot whose TAKE-OFF fix is outside the cylinder is measured from
+//       take-off instead, whatever the track does afterwards: the cylinder
+//       is not a turnpoint and need not be tagged, so drifting through it
+//       on the way out is not a departure. (Big K 2026: the launch moved
+//       7.8 km from a 5 km cylinder on two days, and the last-exit rule
+//       alone opened those windows 20 to 29 minutes into the flight.)
 //     - glide.ld_vs_field treats that window as the one "leg" every pilot
 //       shares. Gaggle detection excludes the take-off cylinder as it
 //       excludes a race's start cylinder.
