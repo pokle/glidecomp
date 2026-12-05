@@ -39,6 +39,8 @@ import { Explain } from "@/react/rac/explain";
 import { MetricExplanation } from "./MetricExplanation";
 import {
   OutcomeChecksNote,
+  outcomeHeading,
+  outcomeIntro,
   PilotsMeasuredNote,
   StrengthNote,
   VerdictLegend,
@@ -108,6 +110,7 @@ export function SeparationRanking({
   chartHref?: (metricId: string) => string;
 }) {
   const ranked = rankMetrics(metrics);
+  const openDistance = report?.format === "open-distance";
   // The outcome checks, ranked the same way but shown apart (below the
   // scatter): they correlate by construction, so a slot in the behavioural
   // ranking would make the headline a non-finding.
@@ -312,21 +315,20 @@ export function SeparationRanking({
         {outcomeRanked.length > 0 ? (
           <div className="space-y-2 pt-2">
             <h3 className="flex items-center gap-1 text-base font-semibold">
-              Outcome checks
-              <Explain label="Outcome checks">
-                <OutcomeChecksNote />
+              {outcomeHeading(openDistance)}
+              <Explain label={outcomeHeading(openDistance)}>
+                <OutcomeChecksNote openDistance={openDistance} />
                 <p>
-                  Their per-pilot tables stay in the Race craft section below.
+                  {openDistance
+                    ? "Their per-pilot tables are in the Distance craft section below."
+                    : "Their per-pilot tables stay in the Race craft section below."}
                 </p>
               </Explain>
             </h3>
-            <p className="text-sm text-muted-foreground">
-              These measure the result, not a behaviour, so they always follow the
-              ranks.
-            </p>
+            <p className="text-sm text-muted-foreground">{outcomeIntro(openDistance)}</p>
             <RankingTable
               ranked={outcomeRanked}
-              ariaLabel="Outcome checks"
+              ariaLabel={outcomeHeading(openDistance)}
               subjectLabel="Outcome"
               fieldSize={fieldSize}
               pilots={report?.pilots}

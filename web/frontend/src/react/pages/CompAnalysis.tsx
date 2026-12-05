@@ -29,6 +29,8 @@ import { READING_LINK_ROOM, READING_TABLE, ReadingRowLink } from "@/react/rac/re
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
 import { cn } from "@/react/lib/utils";
 import { Card } from "@/react/rac/card";
+import { OpenDistanceCompNote } from "../analysis/Footnotes";
+import { formatDistance, useUnits } from "../lib/units";
 import { Explain } from "@/react/rac/explain";
 import { VerdictBadge } from "../analysis/SeparationRanking";
 import {
@@ -38,6 +40,8 @@ import {
   HowToReadFootnote,
   NoteBlock,
   OutcomeChecksNote,
+  outcomeHeading,
+  outcomeIntro,
   VerdictLegend,
 } from "../analysis/ReadingNotes";
 import { ConsistencyChip } from "../analysis/ConsistencyChip";
@@ -105,8 +109,17 @@ export function CompAnalysis() {
   const glossaryEntries = useMemo<GlossaryEntry[]>(() => {
     if (!active) return [];
     const ids = new Set(active.aggregate.metrics.map((m) => m.id));
-    return ALL_METRICS.filter((m) => ids.has(m.id));
+    // An open-distance comp reads the explanation its task reports print
+    // where a metric is computed differently there.
+    const openDistance = active.aggregate.format === "open-distance";
+    return ALL_METRICS.filter((m) => ids.has(m.id)).map((m) =>
+      openDistance && m.openDistanceExplanation
+        ? { ...m, explanation: m.openDistanceExplanation }
+        : m
+    );
   }, [active]);
+  const openDistance = active?.aggregate.format === "open-distance";
+  const units = useUnits();
 
   // The task analyses of the class being read. A comp that sets one task per
   // class per day has an Open and a Floater "T1"; only the class's own list
@@ -316,19 +329,16 @@ export function CompAnalysis() {
                 id="outcome-heading"
                 className="flex items-center gap-1 text-lg font-semibold"
               >
-                Outcome checks
-                <Explain label="Outcome checks">
-                  <OutcomeChecksNote />
+                {outcomeHeading(openDistance)}
+                <Explain label={outcomeHeading(openDistance)}>
+                  <OutcomeChecksNote openDistance={openDistance} />
                 </Explain>
               </h2>
-              <p className="text-sm text-muted-foreground">
-                These measure the result, not a behaviour, so they always follow
-                the ranks.
-              </p>
+              <p className="text-sm text-muted-foreground">{outcomeIntro(openDistance)}</p>
               <SeparationTable
                 metrics={outcomeMetrics}
                 taskLabels={active.aggregate.taskLabels}
-                ariaLabel="Outcome checks across tasks"
+                ariaLabel={`${outcomeHeading(openDistance)} across tasks`}
                 subjectLabel="Outcome"
                 fieldSize={active.aggregate.pilots.length}
                 behaviourHref={behaviourHref}
@@ -347,7 +357,11 @@ export function CompAnalysis() {
                   Pilot
                 </Column>
                 <Column className="w-20 text-right">Tasks</Column>
-                <Column className="w-24 text-right">Points</Column>
+                {/* An open-distance comp is scored in distance: its total is
+                    the metres a pilot flew, not points. */}
+                <Column className="w-24 text-right">
+                  {openDistance ? "Distance" : "Points"}
+                </Column>
               </TableHeader>
               <TableBody>
                 {active.aggregate.pilots.map((p) => (
@@ -358,7 +372,9 @@ export function CompAnalysis() {
                     <Cell className="font-medium">{p.name}</Cell>
                     <Cell className="text-right tabular-nums">{p.taskCount}</Cell>
                     <Cell className="text-right tabular-nums">
-                      {Math.round(p.totalScore)}
+                      {openDistance
+                        ? formatDistance(p.totalScore, { decimals: 1, prefs: units }).withUnit
+                        : Math.round(p.totalScore)}
                     </Cell>
                   </Row>
                 ))}
@@ -371,7 +387,19 @@ export function CompAnalysis() {
               that left the reading flow would have left the page. Print-only:
               on screen the ⓘs already carry it, and rendering it here as well
               would put the paragraphs straight back under the table. */}
-          <HowToReadFootnote page="comp" outcomeChecks={outcomeMetrics.length > 0} />
+          <HowToReadFootnote
+            page="comp"
+            outcomeChecks={outcomeMetrics.length > 0}
+            openDistance={openDistance}
+          />
+
+          {/* Visible, like the glossary it sits above: it says what "after
+              the start" means in those descriptions. */}
+          {openDistance ? (
+            <Card>
+              <OpenDistanceCompNote level={2} />
+            </Card>
+          ) : null}
 
           {/* Method descriptions for every metric named above. Visible, unlike
               the note above: 26 entries a reader may want in bulk, and the one

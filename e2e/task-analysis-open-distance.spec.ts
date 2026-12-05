@@ -1,5 +1,6 @@
 /**
- * Task analysis of an open-distance task (analysis v33).
+ * Task analysis of an open-distance task (analysis v33, and v35's metrics
+ * of its own).
  *
  * Until 2026-12 the server refused it and the comp and task pages hid the
  * links. An open-distance task is one take-off cylinder, so its report
@@ -14,7 +15,10 @@
  * - the race-craft family is not on the page at all, as a heading or as an
  *   empty table, or in the glossary;
  * - "How this was measured" says what "after the start" means here;
- * - the comp analysis collects the tasks.
+ * - the comp analysis collects the tasks, says how they are measured, and
+ *   shows its totals as distances;
+ * - the format's own family (v35) is on the page with its ring race, and the
+ *   score's two parts are named as that and not as a sanity check.
  *
  * READ-ONLY against the seeded "Big Chip" sample (seeded here if the store is
  * cold), which is a hidden comp, so every page is opened as an admin. Desktop
@@ -137,9 +141,59 @@ test("the method page says what is measured on an open-distance task", async ({ 
   await expect(page.locator("main")).toContainText(
     "A pilot who took off outside the cylinder is measured from take-off.",
   );
-  // The outcome checks need a course, so the note that explains their table
-  // is not printed for a report that has none.
+  // A race's outcome rows are a sanity check that must follow the ranks.
+  // This report's are the two parts of the score, and the note says so.
   await expect(page.getByText("Outcome checks")).toHaveCount(0);
+  await expect(page.locator("main")).toContainText("The score taken apart");
+  await expect(page.locator("main")).toContainText(
+    "Distance is speed made good multiplied by time on task",
+  );
+});
+
+test("the format's own family is on the page, with the ring race as chart and table", async ({ page }) => {
+  await open(page, `${analysisPath()}/metrics`);
+  await expect(page.getByRole("heading", { name: /^Distance craft/ })).toBeVisible({
+    timeout: 60_000,
+  });
+  // A family opens by itself when it holds one of the top behaviours, so
+  // open it only if it is shut.
+  const family = page.locator("#family-distance");
+  const trigger = family.locator('button[slot="trigger"]').first();
+  if ((await trigger.getAttribute("aria-expanded")) === "false") await trigger.click();
+
+  // The ring race and the band waterfall are charts, each with the same
+  // reading as a table under it.
+  const chart = (name: string) =>
+    family.locator(`figure[data-chart="${name}"]`).filter({ visible: true }).first();
+  for (const name of ["horserace", "waterfall"]) {
+    await expect(chart(name)).toBeVisible();
+    // The rings are lettered as distances, in the reader's unit, and the
+    // axis says what they are distances from.
+    await expect(chart(name)).toContainText("distance from the take-off cylinder");
+    await expect(chart(name).locator("svg text", { hasText: /^\d+(\.\d)?\skm$/ }).first()).toBeVisible();
+  }
+  await expect(
+    family.getByText("Ring race — minutes behind the fastest pilot at each distance").filter({ visible: true }).first(),
+  ).toBeVisible();
+  await expect(
+    family.getByText("Band waterfall — band time vs the task winner").filter({ visible: true }).first(),
+  ).toBeVisible();
+
+  // The glossary names the new behaviours, and low saves as a rate.
+  await open(page, `${analysisPath()}/method`);
+  await expect(page.getByRole("heading", { name: "Metric glossary" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Speed made good over the scored distance").first()).toBeVisible();
+  await expect(page.getByText("Straight-line distance as a share of the path flown").first()).toBeVisible();
+  await expect(page.getByText("Distance craft", { exact: true }).first()).toBeVisible();
+});
+
+test("the ranking sets the score's two parts apart, under their own heading", async ({ page }) => {
+  await open(page, `${analysisPath()}/strategies`);
+  await expect(page.getByRole("heading", { name: "The score taken apart" })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByRole("heading", { name: "Outcome checks" })).toHaveCount(0);
+  await expect(page.locator("main")).toContainText("Time on task");
 });
 
 test("the comp analysis collects the open-distance tasks", async ({ page }) => {
@@ -148,4 +202,17 @@ test("the comp analysis collects the open-distance tasks", async ({ page }) => {
     page.getByRole("heading", { name: /Which behaviours went with better ranks, across tasks/ }),
   ).toBeVisible({ timeout: 120_000 });
   await expect(page.getByRole("heading", { name: "Outcome checks" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "The score taken apart" })).toBeVisible();
+
+  // The note is worded for a whole competition.
+  await expect(
+    page.getByRole("heading", { name: "How an open-distance competition is measured" }),
+  ).toBeVisible();
+
+  // The totals behind the figures are distances, and are shown as such.
+  const scores = page.getByLabel("Competition scores used for the analysis");
+  await expect(scores).toBeVisible();
+  await expect(scores.getByRole("columnheader", { name: "Distance" })).toBeVisible();
+  await expect(scores.getByRole("columnheader", { name: "Points" })).toHaveCount(0);
+  await expect(scores.getByRole("row").nth(1)).toContainText(/\d+\.\d\skm/);
 });

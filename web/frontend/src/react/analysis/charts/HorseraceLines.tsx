@@ -43,7 +43,8 @@ import { nearestLine, type XY } from "@/react/charts/nearest";
 import { focusMark, nearestPointerProps } from "@/react/charts/use-nearest-pointer";
 import { ChartReadout } from "@/react/charts/ChartReadout";
 import { MetLegend } from "./day-profile/MetLegend";
-import { unitWords } from "../units";
+import { seriesDistanceLabels, unitWords } from "../units";
+import { useUnits } from "@/react/lib/units";
 
 /** Fixed rank-order palette for the coloured leaders. */
 const LINE_COLORS = [
@@ -115,6 +116,13 @@ export function HorseraceLines({
   const [hoveredTrack, setHoveredTrack] = useState<string | null>(null);
   const lineRefs = useRef<(SVGGElement | null)[]>([]);
   const { ref: svgRef, box } = useChartBox();
+  const units = useUnits();
+  // An open-distance task has rings of distance where a race has turnpoints
+  // (`xDistancesMeters`). They are lettered in the reader's unit; a series
+  // without them is drawn with the engine's own labels.
+  const distanceLabels = useMemo(() => seriesDistanceLabels(series, units, 0), [series, units]);
+  const xLabels = distanceLabels ?? series.xLabels;
+  const byDistance = distanceLabels !== null;
 
   // Join by trackFile (never index), rank order so arrows read the leaderboard.
   const lines = useMemo<RaceLine[]>(() => {
@@ -129,13 +137,13 @@ export function HorseraceLines({
       .sort((a, b) => a.rank - b.rank);
   }, [series, report]);
 
-  if (lines.length === 0 || series.xLabels.length < 2) {
+  if (lines.length === 0 || xLabels.length < 2) {
     return null;
   }
 
   const W = box.width;
   const em = box.fontSize;
-  const count = series.xLabels.length;
+  const count = xLabels.length;
   const colored = lines.slice(0, LINE_COLORS.length);
 
   const yMax = Math.max(
@@ -152,7 +160,7 @@ export function HorseraceLines({
   // - left: the rotated axis title's line, then the widest tick.
   // - right: the rank at the end of a leader's line, or the half of the last
   //   turnpoint name that overhangs the plot, whichever is wider.
-  const labelWidths = series.xLabels.map((label) => approxTextWidth(label, em));
+  const labelWidths = xLabels.map((label) => approxTextWidth(label, em));
   const tickWidth = Math.max(...yTicks.map((t) => approxTextWidth(tickText(t), em)));
   const rankWidth = Math.max(...colored.map((l) => approxTextWidth(String(l.rank), em)));
   const left = Math.round(em * 2.05 + tickWidth);
@@ -189,10 +197,10 @@ export function HorseraceLines({
   function lineLabel(l: RaceLine): string {
     const lastIdx = lastNonNullIndex(l.points);
     const behind = l.points[lastIdx]!;
-    const where = series.xLabels[lastIdx];
+    const where = xLabels[lastIdx];
     return `${l.rank}. ${l.name} — ${
       behind === 0 ? "level with the leader" : `${behind.toFixed(1)} min behind`
-    } at ${where}${lastIdx < series.xLabels.length - 1 ? ", then stopped" : ""}`;
+    } at ${where}${lastIdx < xLabels.length - 1 ? ", then stopped" : ""}`;
   }
 
   function onLineKeyDown(e: React.KeyboardEvent, i: number) {
@@ -275,7 +283,7 @@ export function HorseraceLines({
             strokeWidth={1}
           />
         ))}
-        {series.xLabels.map((_, i) => (
+        {xLabels.map((_, i) => (
           <line
             key={`gx${i}`}
             x1={x(i)}
@@ -300,7 +308,7 @@ export function HorseraceLines({
               {tickText(t)}
             </text>
           ))}
-          {series.xLabels.map((label, i) => (
+          {xLabels.map((label, i) => (
             <text
               key={`tx${i}`}
               x={x(i)}
@@ -320,7 +328,7 @@ export function HorseraceLines({
           {yTitle}
         </YAxisTitle>
         <XAxisTitle left={plotLeft} right={plotRight} y={xTitleY} fontSize={em}>
-          speed-section turnpoints, in order
+          {byDistance ? "distance from the take-off cylinder" : "speed-section turnpoints, in order"}
         </XAxisTitle>
 
         {/* Muted field first, coloured leaders after, so leaders draw on top.
@@ -413,8 +421,10 @@ export function HorseraceLines({
           only what they cannot say: what a short line means, and who is
           coloured. */}
       <figcaption className="text-xs text-muted-foreground">
-        A line that stops early is a pilot who landed. The top {colored.length}{" "}
-        are coloured; the table below has every pilot.
+        {byDistance
+          ? "A line stops at the last ring its pilot reached."
+          : "A line that stops early is a pilot who landed."}{" "}
+        The top {colored.length} are coloured; the table below has every pilot.
       </figcaption>
     </figure>
   );
