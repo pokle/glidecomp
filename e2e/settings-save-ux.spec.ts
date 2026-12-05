@@ -2,8 +2,9 @@
  * Account settings' save models (see pages/Settings.tsx), each group on a
  * page of its own under /settings (#863):
  *
- * - Instant groups (Appearance, Units) apply on click and flash a transient
- *   "Saved ✓" under the control.
+ * - Appearance and Units have Save in the bar, as every other group has
+ *   (#870). A choice is not applied until Save; "Saved ✓" then shows under
+ *   the control. They applied each click at once until 2026-12.
  * - The Profile page saves explicitly: Save is in the bar and disabled until
  *   the form is dirty, Cancel asks before it throws a change away, and while
  *   dirty a capture-phase guard intercepts in-app navigation with a
@@ -69,14 +70,17 @@ test("the index lists the groups, and each opens a page with a way back", async 
   await page.getByRole("link", { name: /^Units/ }).click();
   await expect(page).toHaveURL(/\/settings\/units$/);
   await expect(page.getByRole("heading", { name: "Units", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Back to Settings" }).click();
+  // A form: the way out is Cancel, with Save opposite (#870).
+  await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page).toHaveURL(/\/settings$/);
 });
 
-test("units apply instantly and flash a Saved confirmation", async ({ page }) => {
+test("units are chosen, then saved: Save is in the bar and live only after a change", async ({
+  page,
+}) => {
   await page.goto("/settings/units");
-  // Base UI radios render a span[role=radio] over a hidden native input, so
-  // state reads go to the input and selections click the pill label.
+  // RAC radios render a hidden native input, so state reads go to the input
+  // and selections click the pill label.
   const distanceGroup = page.getByRole("radiogroup", { name: "Distance" });
   const checkedValue = () =>
     distanceGroup
@@ -84,23 +88,78 @@ test("units apply instantly and flash a Saved confirmation", async ({ page }) =>
       .evaluateAll((els) => (els as HTMLInputElement[]).find((e) => e.checked)?.value);
   const pill = (label: string) =>
     distanceGroup.locator("label").filter({ hasText: new RegExp(`^${label}$`) });
+  const saveButton = page.getByRole("button", { name: "Save", exact: true });
+  const stored = () =>
+    page.evaluate(
+      () => JSON.parse(localStorage.getItem("glidecomp:preferences") ?? "{}").units?.distance ?? "km"
+    );
 
-  // Wait for the page: `evaluateAll` does not, and read before the radios
-  // are there it answers undefined — the target then came out as "km", a
-  // click on the unit already chosen, which saves nothing and says nothing.
+  // The page draws once the account's own units have arrived, so what is
+  // read here cannot change under the test.
   await expect(page.getByRole("heading", { name: "Units", level: 1 })).toBeVisible();
   await expect.poll(checkedValue).toBeTruthy();
   const original = await checkedValue();
   const target = original === "km" ? "mi" : "km";
+  await expect(saveButton).toBeDisabled();
 
+  // A choice is a draft: nothing is stored until Save.
   await pill(target).click();
   await expect.poll(checkedValue).toBe(target);
+  expect(await stored()).toBe(original);
+  await expect(saveButton).toBeEnabled();
+
+  // Save writes it to the account, and says so.
+  const put = page.waitForResponse(
+    (r) => r.url().endsWith("/api/auth/preferences") && r.request().method() === "PUT"
+  );
+  await saveButton.click();
+  expect((await put).ok()).toBe(true);
   await expect(page.getByText("Saved ✓").first()).toBeVisible();
+  expect(await stored()).toBe(target);
+  await expect(saveButton).toBeDisabled();
+
+  // A reload shows the saved unit.
+  await page.reload();
+  await expect.poll(checkedValue).toBe(target);
 
   // Restore, so the fixture user's preferences stay stable across runs.
   const originalLabel = original === "nmi" ? "NM" : (original ?? "km");
   await pill(originalLabel).click();
-  await expect.poll(checkedValue).toBe(original);
+  await saveButton.click();
+  await expect(page.getByText("Saved ✓").first()).toBeVisible();
+});
+
+test("the theme is chosen, then saved, and Cancel asks before it throws a choice away", async ({
+  page,
+}) => {
+  await page.goto("/settings/appearance");
+  await expect(page.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible();
+  const theme = page.getByRole("radiogroup", { name: "Theme" });
+  const saveButton = page.getByRole("button", { name: "Save", exact: true });
+  const isDark = () => page.evaluate(() => document.documentElement.classList.contains("dark"));
+  const before = await isDark();
+  await expect(saveButton).toBeDisabled();
+
+  // Choosing does not change the page; Save does.
+  await theme.locator("label").filter({ hasText: before ? "Light" : "Dark" }).click();
+  expect(await isDark()).toBe(before);
+  await expect(saveButton).toBeEnabled();
+
+  // Cancel with a choice not saved asks first.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await expect(dialog.getByText("Discard this change?")).toBeVisible();
+  await dialog.getByRole("button", { name: "Keep editing" }).click();
+
+  await saveButton.click();
+  await expect(page.getByText("Saved ✓").first()).toBeVisible();
+  expect(await isDark()).toBe(!before);
+  await expect(saveButton).toBeDisabled();
+
+  // Put it back.
+  await theme.locator("label").filter({ hasText: before ? "Dark" : "Light" }).click();
+  await saveButton.click();
+  await expect.poll(isDark).toBe(before);
 });
 
 test("profile Save enables only when dirty, and saving resets the baseline", async ({
