@@ -1512,7 +1512,7 @@ async function init(): Promise<void> {
   /** The flight info line for the whole field. */
   function updateFieldFlightInfo(): void {
     const info: FlightInfo = {};
-    info.pilot = `${state.tracks.length} pilots`;
+    info.pilot = `${state.tracks.length} tracks`;
     if (state.task) {
       // An open-distance task has no route to measure — label the format
       // (with the field's best distance, when its scores are to hand)
