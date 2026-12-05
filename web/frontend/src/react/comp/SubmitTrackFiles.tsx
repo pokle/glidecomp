@@ -7,11 +7,17 @@
  * directly tested, and every sentence here is in submit-strings.ts.
  * docs/track-submission.md, "The file answers first".
  */
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FileTrigger } from "react-aria-components";
+import { cn } from "@/react/lib/utils";
 import { Button } from "@/react/rac/button";
-import { Card } from "@/react/rac/card";
-import { ChoiceList, SearchableChoiceList, type Choice } from "@/react/rac/choice-list";
+import { Card, cardSurface } from "@/react/rac/card";
+import {
+  ChoiceList,
+  ChoiceRow,
+  SearchableChoiceList,
+  type Choice,
+} from "@/react/rac/choice-list";
 import { Label } from "@/react/rac/field";
 import { useFormState } from "@/react/rac/form";
 import { Loading } from "@/react/rac/progress";
@@ -35,7 +41,6 @@ import {
   type OpenTask,
   type TaskChoice,
 } from "./submit-track";
-import { Fact } from "./SubmitTrackSteps";
 
 const fileList = (files: FileList | null): File[] => (files ? Array.from(files) : []);
 
@@ -48,10 +53,26 @@ function taskLabel(task: OpenTask): string {
   return extra ? `${task.name} (${extra})` : task.name;
 }
 
+/** One figure of a flight, on a line with the others: its name, then it. */
+function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex gap-1.5">
+      <dt>{label}</dt>
+      <dd className="text-foreground">{value}</dd>
+    </div>
+  );
+}
+
 /**
  * What the browser read in one file: the day it was flown and the flight's
  * outline, so yesterday's file is noticed before it is sent and not on the
  * receipt. The same figures the receipt shows, from the same summary.
+ *
+ * Small and quiet, straight under the file's name. These are what the file
+ * says, for the reader to hold the task and the pilot below against; they
+ * are not what the reader is asked to check. As a grid of four readings
+ * across the card they were its largest part (owner's review, 5 December
+ * 2026). The day keeps its weight: it is what the task is checked against.
  *
  * Nothing for a file that is not a tracklog: its card says so, as the reason
  * the file cannot go.
@@ -65,17 +86,17 @@ function FlightPreview({ row, timezone }: { row: FileRow; timezone: string | nul
   if (!s) return <p className="text-sm text-muted-foreground">{S.noFlightInFile}</p>;
   const day = flightDayIn(s, timezone);
   return (
-    <div className="flex flex-col gap-2">
-      {day ? <p className="text-sm font-medium">{S.flownOn(day)}</p> : null}
-      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))] gap-x-6 gap-y-2 text-sm">
-        <Fact label="Take off" value={formatClockInZone(s.takeoff_at, timezone)} />
-        <Fact label="Landing" value={formatClockInZone(s.landing_at, timezone)} />
-        <Fact label="Airborne" value={formatDuration(s.duration_seconds)} />
-        <Fact label="Track length" value={formatTrackDistance(s.track_length_m, units)} />
+    <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+      {day ? <p className="font-medium text-foreground">{S.flownOn(day)}</p> : null}
+      <dl className="flex flex-wrap gap-x-4 gap-y-0.5">
+        <Figure label="Take off" value={formatClockInZone(s.takeoff_at, timezone)} />
+        <Figure label="Landing" value={formatClockInZone(s.landing_at, timezone)} />
+        <Figure label="Airborne" value={formatDuration(s.duration_seconds)} />
+        <Figure label="Track length" value={formatTrackDistance(s.track_length_m, units)} />
       </dl>
       {read.pilotName ? (
-        <p className="text-sm text-muted-foreground">
-          Pilot named in the file: <strong>{read.pilotName}</strong>
+        <p>
+          Pilot named in the file: <strong className="text-foreground">{read.pilotName}</strong>
         </p>
       ) : null}
     </div>
@@ -317,19 +338,30 @@ function Refused({ refusal, alone }: { refusal: FileRefusal; alone?: boolean }) 
 /**
  * One file, with everything the form has to know about it in one card
  * (owner's decision, 5 December 2026): what the browser read in it, the task
- * it goes to, and its pilot when the submitter may submit for other pilots.
+ * it goes to and the pilot it is for.
  * The same card for a pilot's one file and for each of an organiser's
  * thirty, so an organiser answers each file where its flight and the pilot
  * named in it are on screen, and nobody learns a second form.
  *
- * The task is one line when a person named it or the file's date did, with a
- * Change. A task the form could only guess, and a file it could not place,
- * open the list at once: that is a question, and a closed row would hide
- * that it is being asked.
+ * The card is in two parts, and they are drawn apart (owner's review, 5
+ * December 2026). Under the name, small: what the FILE says. Under a rule:
+ * what the FORM chose from it, the task and the pilot, which is what the
+ * reader is here to check before Submit. The two are the same control, a
+ * label over a row that holds the choice and opens (`ChoiceRow`), so they
+ * read as two answers of one kind. They were a line of text with a Change
+ * button and a select, each under its own rule, beside a grid of flight
+ * figures larger than either.
+ *
+ * The task is that row when a person named it or the file's date did. A task
+ * the form could only guess, and a file it could not place, open the list at
+ * once: that is a question, and a closed row would hide that it is being
+ * asked. Opened, the list stays (it is how a pilot checks a choice against
+ * the dates either side).
  *
  * A file whose logger is known arrives with its pilot chosen, and says why;
  * any other is a row to answer. Collapsed (#638): a roster runs to dozens of
- * pilots.
+ * pilots. A submitter who can only submit for themselves has no row to
+ * open: the pilot is a line.
  *
  * Why the file would not go is here too, in the part that can fix it.
  */
@@ -345,7 +377,9 @@ export function FileCard({
   note,
   onPickTask,
   pilot,
+  canChoosePilot,
   pilotOptions,
+  pilotNote,
   onPickPilot,
 }: {
   row: FileRow;
@@ -364,10 +398,16 @@ export function FileCard({
   onPickTask: (choice: TaskChoice) => void;
   /** Null when one pilot is asked for all the files, below the cards. */
   pilot: FilePilot | null;
+  /** False for a submitter who can only submit for themselves. */
+  canChoosePilot: boolean;
   pilotOptions: Choice[];
+  /** What the page knows of the pilot's registration, said under the pilot. */
+  pilotNote: React.ReactNode;
   onPickPilot: (value: string) => void;
 }) {
   const [taskOpened, setTaskOpened] = useState(false);
+  const taskLabelId = useId();
+  const taskPart = useRef<HTMLDivElement>(null);
   const name = row.file.name;
   const tasks = comp?.tasks ?? [];
   const task = tasks.find((t) => t.task_id === taskId) ?? null;
@@ -376,92 +416,119 @@ export function FileCard({
     refusal ??
     (row.preflight && !row.preflight.isIgc ? { message: S.notATracklog, about: "file" } : undefined);
   const about = refusal?.about;
-  // An answer to check is one line. A guess, a question and a refused task
+  // An answer to check is one row. A guess, a question and a refused task
   // are a list.
   const answered = !!taskId && taskSource !== "default" && !taskOpened && about !== "task";
   const taskList = !answered && !!comp && tasks.length > 0;
-  const part = "flex flex-col gap-2 border-t border-border pt-4";
+  const hasTask = !!comp || !!taskId;
+
+  // The row that was pressed is gone once the list is open, and focus with
+  // it: put it on the list, at the task that is chosen.
+  useEffect(() => {
+    if (!taskOpened) return;
+    const radios = taskPart.current?.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    const chosen = [...(radios ?? [])].find((r) => r.checked) ?? radios?.[0];
+    chosen?.focus();
+  }, [taskOpened]);
 
   return (
     <Card data-testid="file-card" className={refusal ? "border-destructive/40" : undefined}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="min-w-0 text-lg leading-snug font-semibold break-all">{name}</h2>
-        <Button variant="outline" size="sm" aria-label={S.removeFile(name)} onPress={onRemove}>
-          {S.remove}
-        </Button>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="min-w-0 text-lg leading-snug font-semibold break-all">{name}</h2>
+          <Button variant="outline" size="sm" aria-label={S.removeFile(name)} onPress={onRemove}>
+            {S.remove}
+          </Button>
+        </div>
+        <FlightPreview row={row} timezone={timezone} />
       </div>
-      <FlightPreview row={row} timezone={timezone} />
       {shown?.about === "file" ? <Refused refusal={shown} alone={!!refusal} /> : null}
 
-      {comp || taskId ? (
-        <div className={part} data-invalid={about === "task" && taskList ? true : undefined}>
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="text-sm font-medium">{forFile(S.fileTask, name)}</h3>
-              {answered ? (
-                <p className="text-sm">
-                  {task ? taskLabel(task) : (taskName ?? S.selectedTask)}
-                  {task ? (
-                    <span className="text-muted-foreground"> · {formatTaskDate(task.task_date)}</span>
-                  ) : null}
-                </p>
+      {hasTask || pilot ? (
+        <div className="flex flex-col gap-4 border-t border-border pt-4">
+          {hasTask ? (
+            <div
+              ref={taskPart}
+              className="flex flex-col gap-2"
+              data-invalid={about === "task" && taskList ? true : undefined}
+            >
+              <h3 id={taskLabelId} className="text-sm font-medium">
+                {forFile(S.fileTask, name)}
+              </h3>
+              {!answered ? null : tasks.length > 0 ? (
+                <div className={cn(cardSurface, "overflow-hidden")}>
+                  <ChoiceRow
+                    labelledBy={taskLabelId}
+                    value={task ? taskLabel(task) : (taskName ?? S.selectedTask)}
+                    detail={task ? formatTaskDate(task.task_date) : undefined}
+                    isExpanded={false}
+                    onPress={() => setTaskOpened(true)}
+                  />
+                </div>
+              ) : (
+                // A task a link named, in a competition with no list to
+                // open: a line, and no chevron on a row that opens nothing.
+                <p className="text-sm font-medium">{taskName ?? S.selectedTask}</p>
+              )}
+              <TaskNoteLine
+                note={note}
+                nameOf={(choice) => {
+                  const named = tasks.find((t) => t.task_id === choice.taskId);
+                  return named ? taskLabel(named) : null;
+                }}
+                onSwitch={onPickTask}
+              />
+              {about === "task" && refusal ? <Refused refusal={refusal} alone={!taskList} /> : null}
+              {taskList ? (
+                <ChoiceList
+                  ariaLabel={S.taskForFile(name)}
+                  value={taskId}
+                  onChange={(next) => {
+                    // Picking is not finishing: the dates either side are how
+                    // a pilot confirms the choice, and a change of mind should
+                    // not cost another press. The list stays for as long as
+                    // the card does.
+                    setTaskOpened(true);
+                    onPickTask({ compId: comp!.comp_id, taskId: next });
+                  }}
+                  options={tasks.map((t) => ({
+                    value: t.task_id,
+                    label: taskLabel(t),
+                    description: formatTaskDate(t.task_date),
+                  }))}
+                />
               ) : null}
             </div>
-            {answered && tasks.length > 0 ? (
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={S.changeTaskForFile(name)}
-                onPress={() => setTaskOpened(true)}
-              >
-                Change
-              </Button>
-            ) : null}
-          </div>
-          <TaskNoteLine
-            note={note}
-            nameOf={(choice) => {
-              const named = tasks.find((t) => t.task_id === choice.taskId);
-              return named ? taskLabel(named) : null;
-            }}
-            onSwitch={onPickTask}
-          />
-          {about === "task" && refusal ? <Refused refusal={refusal} alone={!taskList} /> : null}
-          {taskList ? (
-            <ChoiceList
-              ariaLabel={S.taskForFile(name)}
-              value={taskId}
-              onChange={(next) => {
-                // Picking is not finishing: the dates either side are how a
-                // pilot confirms the choice, and a change of mind should not
-                // cost a Change button. The list stays for as long as the
-                // card does.
-                setTaskOpened(true);
-                onPickTask({ compId: comp!.comp_id, taskId: next });
-              }}
-              options={tasks.map((t) => ({
-                value: t.task_id,
-                label: taskLabel(t),
-                description: formatTaskDate(t.task_date),
-              }))}
-            />
           ) : null}
-        </div>
-      ) : null}
 
-      {pilot ? (
-        <div className={part} data-invalid={about === "pilot" ? true : undefined}>
-          {about === "pilot" && refusal ? <Refused refusal={refusal} /> : null}
-          <SearchableChoiceList
-            label={forFile(S.filePilot, name)}
-            description={pilot.fromLogger ? S.pilotFromLogger : undefined}
-            value={pilot.value}
-            onChange={onPickPilot}
-            options={pilotOptions}
-            searchLabel="Search pilots"
-            searchPlaceholder="Type a pilot's name"
-            emptyLabel={S.choosePilot}
-          />
+          {pilot ? (
+            <div
+              className="flex flex-col gap-2"
+              data-invalid={about === "pilot" ? true : undefined}
+            >
+              {about === "pilot" && refusal ? <Refused refusal={refusal} /> : null}
+              {canChoosePilot ? (
+                <SearchableChoiceList
+                  label={forFile(S.filePilot, name)}
+                  description={pilot.fromLogger ? S.pilotFromLogger : undefined}
+                  value={pilot.value}
+                  onChange={onPickPilot}
+                  options={pilotOptions}
+                  searchLabel="Search pilots"
+                  searchPlaceholder="Type a pilot's name"
+                  emptyLabel={S.choosePilot}
+                />
+              ) : (
+                <>
+                  <h3 className="text-sm font-medium">{forFile(S.filePilot, name)}</h3>
+                  <p className="text-sm font-medium">
+                    {pilotOptions.find((o) => o.value === pilot.value)?.label}
+                  </p>
+                </>
+              )}
+              {pilotNote}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </Card>

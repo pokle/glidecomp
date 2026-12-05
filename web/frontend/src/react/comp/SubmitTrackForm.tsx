@@ -56,7 +56,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LinkButton } from "@/react/rac/button";
 import { Card } from "@/react/rac/card";
-import { Label, TextField } from "@/react/rac/field";
+import { TextField } from "@/react/rac/field";
 import { SearchableChoiceList } from "@/react/rac/choice-list";
 import {
   Form,
@@ -103,7 +103,14 @@ import {
   type SubmitError,
   SUBMIT_FIELD,
 } from "./submit-track";
-import { RefusalHelp, RegistrationPicker, StepBox, TracksAccepted } from "./SubmitTrackSteps";
+import {
+  RefusalHelp,
+  RegistrationNote,
+  RegistrationPicker,
+  registrationAsks,
+  StepBox,
+  TracksAccepted,
+} from "./SubmitTrackSteps";
 import {
   COMPETITION_FIELD,
   CompetitionLine,
@@ -876,37 +883,27 @@ export function SubmitTrackForm({
     })),
   ];
 
-  // ── Who the track is for: what is asked ONCE, however many files there
-  // are. A submitter who may submit for others has each file's pilot on its
-  // own card, and this is nothing — unless one of the files is their own,
-  // whose registration is theirs to confirm.
+  // ── Who the track is for: what is ASKED once, however many files there
+  // are. Signed in, each file's pilot is on its own card, and the one thing
+  // left to ask is which unclaimed roster entry the submitter is, when a
+  // file is their own and the roster holds such entries. What the page
+  // merely knows of their registration (the entry they file under, that
+  // submitting adds them) is no question, so it is said under the pilot of
+  // their own file and this card is not drawn (owner's question, 5 December
+  // 2026: "why does it have that last card?").
+  const ownRegistration = !!user && anySelf && !!compId;
+  const selfNote = ownRegistration ? <RegistrationNote registration={registration} /> : null;
   const who: React.ReactNode = user ? (
-    canUploadOnBehalf && !(anySelf && compId) ? null : (
-      <div className="flex flex-col gap-4">
-        {canUploadOnBehalf ? null : (
-          // Nobody else to choose: a control with one option is a sentence
-          // pretending to be a choice.
-          <div className="flex flex-col gap-2">
-            <Label>Submitting for</Label>
-            <p className="text-sm text-muted-foreground">
-              {user.name ? `Myself (${user.name})` : "Myself"}
-            </p>
-          </div>
-        )}
-        {/* Only when submitting as themselves: a pilot picked from the roster
-            already names an exact registration. */}
-        {anySelf && compId ? (
-          <RegistrationPicker
-            registration={registration}
-            chosen={chosenRegistration}
-            onChoose={setChosenRegistration}
-            onIdentifier={setIdentifierOverride}
-            identifierOverride={identifierOverride}
-            accountEmail={user.email ?? ""}
-          />
-        ) : null}
-      </div>
-    )
+    ownRegistration && registrationAsks(registration) ? (
+      <RegistrationPicker
+        registration={registration}
+        chosen={chosenRegistration}
+        onChoose={setChosenRegistration}
+        onIdentifier={setIdentifierOverride}
+        identifierOverride={identifierOverride}
+        accountEmail={user.email ?? ""}
+      />
+    ) : null
   ) : proposal ? (
     <LoggerProposal
       pilot={proposal}
@@ -1090,8 +1087,10 @@ export function SubmitTrackForm({
               taskName={linkedTaskName(f.taskId)}
               note={f.note}
               onPickTask={(choice) => pickTask(f.row.id, choice)}
-              pilot={canUploadOnBehalf ? pilotOf(f.row) : null}
+              pilot={user ? pilotOf(f.row) : null}
+              canChoosePilot={canUploadOnBehalf}
               pilotOptions={pilotOptions}
+              pilotNote={f.pilot === SELF ? selfNote : null}
               onPickPilot={(value) => {
                 fileRows.update((rs) =>
                   rs.map((r) => (r.id === f.row.id ? { ...r, handPilot: value } : r))
@@ -1100,8 +1099,9 @@ export function SubmitTrackForm({
               }}
             />
           ))}
-          {/* What is asked once for all the files. With a pilot on every
-              card and none of them the submitter, nothing is left to ask. */}
+          {/* What is asked once for all the files: who a signed-out pilot
+              is, and which roster entry a signed-in one is. With nothing to
+              ask there is no card, and the notice stands alone. */}
           {who ? (
             <StepBox title={WHO_TITLE} fields={WHO_FIELDS}>
               <div className="flex flex-col gap-3">

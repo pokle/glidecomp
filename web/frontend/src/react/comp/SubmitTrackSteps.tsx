@@ -85,6 +85,54 @@ export function StepBox({
  * is exactly how somebody files a track against a stranger without noticing —
  * and the list is ORDERED by name likeness, which is a hint, never a verdict.
  */
+/**
+ * True when the submitter's own registration is a QUESTION: the roster holds
+ * entries nobody has claimed, and one of them may be theirs. Every other
+ * state is something the page knows and says ({@link RegistrationNote}).
+ */
+export function registrationAsks(
+  registration: RegistrationState | null
+): registration is Extract<RegistrationState, { state: "choose" }> {
+  return registration?.state === "choose";
+}
+
+/**
+ * What the page knows of the submitter's own registration, when there is
+ * nothing to ask: the entry their track is filed under, or that submitting
+ * adds them. Said under the pilot of a file that is their own, on its card.
+ *
+ * It was a card of its own, "Who is the track for?", until 5 December 2026.
+ * A card with a question for a title and no question in it, under a file
+ * card that had already named the pilot (owner's question).
+ *
+ * Nothing while there IS a question: {@link RegistrationPicker} asks it.
+ */
+export function RegistrationNote({ registration }: { registration: RegistrationState | null }) {
+  // Null means "we do not know yet", which is NOT "you are new". Saying so
+  // is the honest render.
+  if (registration === null) {
+    return <Loading className="text-sm">Checking your registration…</Loading>;
+  }
+  if (registration.state === "linked") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Filing as <strong>{registration.comp_pilot.registered_pilot_name}</strong>{" "}
+        ({registration.comp_pilot.pilot_class}).
+      </p>
+    );
+  }
+  if (registration.state === "new") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {registration.may_register
+          ? "You're not on the roster yet. Submitting adds you."
+          : "You're not on the roster, and this competition doesn't let pilots add themselves. Ask the organiser."}
+      </p>
+    );
+  }
+  return null;
+}
+
 export function RegistrationPicker({
   registration,
   chosen,
@@ -105,30 +153,8 @@ export function RegistrationPicker({
   const [value, setValue] = useState("");
   const find = () => onIdentifier(value.trim() ? { kind, value: value.trim() } : null);
 
-  // Null means "we do not know yet", which is NOT "you are new". Saying
-  // nothing is the honest render.
-  if (registration === null) {
-    return <Loading>Checking your registration…</Loading>;
-  }
-
-  if (registration.state === "linked") {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Filing as <strong>{registration.comp_pilot.registered_pilot_name}</strong>{" "}
-        ({registration.comp_pilot.pilot_class}).
-      </p>
-    );
-  }
-
-  if (registration.state === "new") {
-    return (
-      <p className="text-sm text-muted-foreground">
-        {registration.may_register
-          ? "You're not on the roster yet. Submitting adds you."
-          : "You're not on the roster, and this competition doesn't let pilots add themselves. Ask the organiser."}
-      </p>
-    );
-  }
+  // Nothing to ask: the page says what it knows beside the pilot.
+  if (!registrationAsks(registration)) return <RegistrationNote registration={registration} />;
 
   const candidates = registration.candidates;
   return (
