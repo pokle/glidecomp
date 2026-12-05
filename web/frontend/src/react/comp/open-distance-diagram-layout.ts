@@ -5,18 +5,19 @@
  * route diagram (task-diagram-layout.ts) has only a ring and a name to draw.
  * What a pilot wants to see is the country round the launch: how far the
  * landmarks are, which way the day is going, and afterwards where everyone
- * went. This lays that out, in three states that share one framing rule:
+ * went. This lays that out, in three states:
  *
- *   The view is fitted to the launch, to the comp's waypoints in the chosen
- *   SECTOR, and to every flight's furthest point. Every waypoint that then
- *   falls inside the frame is drawn, and the rings run out to the furthest
- *   thing the view was fitted to.
+ * - No wind, no flights: the view is fitted to the launch and to every one of
+ *   the comp's waypoints, the full circle.
+ * - Wind: it is fitted to the waypoints in a SECTOR 45° either side of
+ *   downwind, so the launch sits on the upwind side and the picture opens the
+ *   way the day will go.
+ * - Flights: it is fitted to the flights and not to the landmarks. It runs out
+ *   to the first ring past the furthest flight, so the furthest anyone flew
+ *   is about the furthest thing in sight.
  *
- * - No wind, no flights: the sector is the full circle.
- * - Wind: the sector is 45° either side of downwind, so the launch sits on
- *   the upwind side and the picture opens the way the day will go.
- * - Flights: they are drawn on that same view. Without a wind, the sector is
- *   centred on where the field went.
+ * Every waypoint that falls inside the frame is drawn. Without flights the
+ * rings run out to the furthest waypoint the view was fitted to.
  *
  * Rings are measured from the cylinder's EDGE, which is where the scored
  * distance starts (open-distance-scoring.ts), so each ring is a line of equal
@@ -257,28 +258,61 @@ export function buildOpenDistanceDiagram(
   }
 
   // ---- fit ------------------------------------------------------------------
-  const must = [...sector, ...flights];
-  let minE = -radiusM;
-  let maxE = radiusM;
-  let minN = -radiusM;
-  let maxN = radiusM;
-  for (const p of must) {
-    minE = Math.min(minE, p.east);
-    maxE = Math.max(maxE, p.east);
-    minN = Math.min(minN, p.north);
-    maxN = Math.max(maxN, p.north);
+  /** The scale and the middle of a view that holds the launch and `points`. */
+  const fit = (points: Array<{ east: number; north: number }>) => {
+    let minE = -radiusM;
+    let maxE = radiusM;
+    let minN = -radiusM;
+    let maxN = radiusM;
+    for (const p of points) {
+      minE = Math.min(minE, p.east);
+      maxE = Math.max(maxE, p.east);
+      minN = Math.min(minN, p.north);
+      maxN = Math.max(maxN, p.north);
+    }
+    if (points.length === 0) {
+      const half = Math.max(radiusM * 1.2, DEGENERATE_SPAN_M / 2);
+      minE = minN = -half;
+      maxE = maxN = half;
+    }
+    return {
+      scale: Math.min(
+        Math.max(1, width - 2 * padding) / Math.max(maxE - minE, 1e-6),
+        Math.max(1, height - 2 * padding) / Math.max(maxN - minN, 1e-6)
+      ),
+      midE: (minE + maxE) / 2,
+      midN: (minN + maxN) / 2,
+    };
+  };
+  const ringStep = (scale: number) =>
+    RING_STEPS.find((s) => s.step * ringUnitMetres * scale >= fontSize * RING_SPACING_EM) ??
+    RING_STEPS[RING_STEPS.length - 1];
+
+  // Before there are flights, the view holds the sector's landmarks. Once
+  // there are, the flights are the day and the view closes in on them: it
+  // runs out to the first ring past the furthest flight, so that ring is the
+  // margin and the furthest anyone flew is about the furthest thing in sight.
+  const must = flights.length > 0 ? flights : sector;
+  let frame = fit(must);
+  /** With flights: the ring the view runs out to, in the reader's unit. */
+  let flightReach: number | null = null;
+  if (flights.length > 0 && fontSize > 0) {
+    const furthestM = Math.max(...flights.map((f) => f.distance));
+    // The ring step depends on the scale, and the scale on the ring. A wider
+    // view only ever asks for a coarser step, so this settles in a few turns.
+    for (let turn = 0; turn < 5; turn++) {
+      const step = ringStep(frame.scale).step;
+      const value = (Math.floor((furthestM - radiusM) / ringUnitMetres / step + 1e-9) + 1) * step;
+      if (value === flightReach) break;
+      flightReach = value;
+      // Every flight's end pushed out by the same factor, so the ring shows
+      // past the furthest one and a flight that went another way keeps a
+      // margin too.
+      const k = (radiusM + value * ringUnitMetres) / furthestM;
+      frame = fit(flights.map((f) => ({ east: f.east * k, north: f.north * k })));
+    }
   }
-  if (must.length === 0) {
-    const half = Math.max(radiusM * 1.2, DEGENERATE_SPAN_M / 2);
-    minE = minN = -half;
-    maxE = maxN = half;
-  }
-  const scale = Math.min(
-    Math.max(1, width - 2 * padding) / Math.max(maxE - minE, 1e-6),
-    Math.max(1, height - 2 * padding) / Math.max(maxN - minN, 1e-6)
-  );
-  const midE = (minE + maxE) / 2;
-  const midN = (minN + maxN) / 2;
+  const { scale, midE, midN } = frame;
   /** Diagram units; north is up. */
   const toUnits = (east: number, north: number): DiagramPoint => ({
     x: round(width / 2 + (east - midE) * scale),
@@ -372,15 +406,19 @@ export function buildOpenDistanceDiagram(
   }
 
   // ---- rings ----------------------------------------------------------------
-  const reachM = Math.max(0, ...must.map((p) => p.distance)) - radiusM;
+  const reachM =
+    flightReach != null
+      ? flightReach * ringUnitMetres
+      : Math.max(0, ...must.map((p) => p.distance)) - radiusM;
   const rings: OpenDistanceRing[] = [];
   let reach = 0;
   if (reachM > 0 && fontSize > 0) {
     const unitsPerValue = ringUnitMetres * scale;
-    const chosen =
-      RING_STEPS.find((s) => s.step * unitsPerValue >= fontSize * RING_SPACING_EM) ??
-      RING_STEPS[RING_STEPS.length - 1];
-    const count = Math.min(MAX_MAJOR_RINGS, Math.max(1, Math.ceil(reachM / ringUnitMetres / chosen.step)));
+    const chosen = ringStep(scale);
+    const count = Math.min(
+      MAX_MAJOR_RINGS,
+      Math.max(1, Math.ceil(reachM / ringUnitMetres / chosen.step - 1e-9))
+    );
     reach = count * chosen.step;
     const ringRadius = (value: number) => (radiusM + value * ringUnitMetres) * scale;
     const majors = Array.from({ length: count }, (_, i) => (i + 1) * chosen.step);
