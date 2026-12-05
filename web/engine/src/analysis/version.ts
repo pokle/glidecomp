@@ -591,4 +591,23 @@
 //     - Also rolls reports stored under v35 before dist.launch_time learned
 //       to leave out a take-off from another day.
 //     A race report recomputes to the same bytes.
-export const TASK_ANALYSIS_VERSION = 36;
+// 37: a small field with a tie gets its own exact noise floor. No metric
+//     value and no ρ moves; `noiseFloor` and, through it, `verdict` can.
+//     - Until now the floor was a function of n alone, from a table that
+//       assumes no ties. A tied sample of 5 cannot reach the table's floor
+//       of 1 (one tied pair tops out at |ρ| = 0.975), so it could never get
+//       a verdict, though only 4 of its 120 orderings do that well.
+//     - For n = 5..8 with a tie in either series, the floor is now the
+//       exact two-tailed α = 0.05 critical |ρ| of THAT tie structure, counted
+//       over all n! orderings (stats.ts, spearmanNoiseFloorFor). It can be
+//       lower than the table's floor, higher, or unreachable (2) where the
+//       ties leave no ordering rare enough. With no tie, and from 9 pairs
+//       up, the floor is the table's, unchanged.
+//     - Still a |ρ| and not a p-value, so every reader's `absRho >=
+//       noiseFloor` is untouched.
+//     - The comp aggregate works the floor out again from the sample each
+//       stored report holds, so a report of any age votes by this rule, and
+//       its own comp-level ρ (mean percentiles tie often) uses it too.
+//     Over the 14 bundled GAP tasks: 21 `noiseFloor` values move, and no
+//     verdict and no sign vote does.
+export const TASK_ANALYSIS_VERSION = 37;

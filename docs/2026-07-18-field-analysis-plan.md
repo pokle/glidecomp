@@ -631,8 +631,10 @@ Two limits follow from this:
 - With 5 to 14 pilots, every correlation that passes is 'strong', because the
   floor is above 0.5. A small field can show a clear pattern or no pattern.
 - The exact values assume no ties. A sample with tied values has a different
-  null distribution, and the analysis makes no correction for it. With 5
-  pilots, a sample with a tie cannot reach |ρ| = 1, so it cannot pass.
+  null distribution. Since v37 a tied sample of 5 to 8 pilots has its own
+  exact floor: see
+  [A tie-aware floor](#a-tie-aware-floor-for-small-fields-2026-12-analysis-v37).
+  A tied sample of 9 or more keeps the value from the table.
 
 `MIN_CLUSTER_PILOTS` (style clusters) and the pilot-similarity noise floor are
 different limits. They did not change.
@@ -756,3 +758,46 @@ Tests: "open-distance wording" in
 that a race report keeps every word. The last test of
 `e2e/task-analysis-open-distance.spec.ts` reads each page whole for race
 wording.
+
+## A tie-aware floor for small fields (2026-12, analysis v37)
+
+The table of v34 assumes that no two pilots have the same value or the same
+rank. A sample with a tie has fewer different orderings, and it cannot reach
+every ρ. With 5 pilots and one tied pair the largest possible |ρ| is 0.975.
+The floor from the table is 1, so such a sample could not pass, although only
+4 of its 120 orderings (3.3%) are that good. In a comp of 5 pilots the mean
+percentiles tie often, so the comp-level ρ could not get a verdict.
+
+`spearmanNoiseFloorFor(a, b)` in `stats.ts` takes the sample:
+
+- With no tie, with fewer than 5 pairs, or with more than 8 pairs
+  (`SPEARMAN_TIE_EXACT_MAX_N`), it gives `spearmanNoiseFloor(n)`. Nothing
+  changes there. A tied sample of 9 or more pairs keeps the tie-free floor,
+  which is then a guide and not an exact test.
+- With a tie and 5 to 8 pairs, it walks all n! orderings of one series against
+  the other and counts, in whole numbers, how many reach each |ρ|. The floor is
+  the smallest possible |ρ| that 5% or fewer of the orderings reach. Both tails
+  are counted together, because the distribution of a tied sample is not always
+  symmetric.
+- When no ordering is rare enough, the floor is `UNREACHABLE_NOISE_FLOOR` (2),
+  as it is below 5 pairs.
+
+The limit is 8 because 8! is 40,320 orderings and the comp analysis does this
+work on each request. The result is kept in a cache by tie structure.
+
+**The floor is still a |ρ|.** It is not a p-value. Each consumer still tests
+`absRho >= noiseFloor`, so no stored shape and no page changed. The decision
+is made in whole numbers. The floor is then set against the sample's own ρ so
+that the comparison of the two floats gives the same answer.
+
+**The comp aggregate does not read a stored floor.** It works the floor out
+from the values and ranks that each stored report holds. A report stored
+before v37 therefore votes on the sign by the rule of v37.
+
+**What changed on the bundled comps.** On the 14 GAP tasks, 21 `noiseFloor`
+values changed (some down, some up, some to 2). No verdict and no sign vote
+changed. No other field changed.
+
+Tests: "spearmanNoiseFloorFor" in `web/engine/tests/field-stats.test.ts`, which
+checks each decision against a p-value from brute force, and "aggregateComp and
+the tie-aware floor" in `comp-analysis.test.ts`.

@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'bun:test';
 import { aggregateComp, signConsistency } from '../src/analysis/aggregate';
-import { spearmanNoiseFloor, UNREACHABLE_NOISE_FLOOR } from '../src/analysis/stats';
+import {
+  spearman,
+  spearmanNoiseFloor,
+  spearmanNoiseFloorFor,
+  UNREACHABLE_NOISE_FLOOR,
+} from '../src/analysis/stats';
 import type {
   CompTaskResult,
   TaskAnalysisBasis,
@@ -275,5 +280,94 @@ describe('aggregateComp comp-level ρ', () => {
       ['B', 3, 1300],
     ]);
     expect(agg.metrics[0].compRho!.n).toBe(3);
+  });
+});
+
+/**
+ * A small field with a tie has its own exact floor (v37). The aggregate works
+ * it out from the sample each stored report holds, so a report of any age
+ * votes by today's rule; and the comp-level ρ, whose mean percentiles tie
+ * often, gets a verdict it could never get against the tie-free floor of 1.
+ */
+describe('aggregateComp and the tie-aware floor', () => {
+  /** Five pilots, one metric, with the correlation a report would store. */
+  function fiveTask(
+    label: string,
+    values: number[],
+    storedFloor: number,
+    scores: number[] = [500, 400, 300, 200, 100],
+  ): CompTaskResult {
+    const names = ['a', 'b', 'c', 'd', 'e'];
+    const ranks = [1, 2, 3, 4, 5];
+    const rho = spearman(values, ranks);
+    return {
+      label,
+      report: {
+        basis: { ...BASIS, pilotCount: 5 },
+        pilots: names.map((n, i) => ({ trackFile: `${n}.igc`, pilotName: n, rank: ranks[i] })),
+        metrics: [
+          {
+            id: 'test.metric',
+            label: 'Test metric',
+            unit: 'ratio',
+            family: 'gliding',
+            direction: 'neutral',
+            explanation: 'test',
+            perPilot: names.map((n, i) => ({ trackFile: `${n}.igc`, value: values[i] })),
+            correlation: {
+              metricId: 'test.metric',
+              rho,
+              absRho: Math.abs(rho),
+              n: 5,
+              noiseFloor: storedFloor,
+              verdict: 'within noise',
+            },
+          },
+        ],
+      },
+      pilotKeyByTrackFile: Object.fromEntries(names.map((n) => [`${n}.igc`, n])),
+      totals: names.map((n, i) => ({ trackFile: `${n}.igc`, pilotName: n, totalScore: scores[i] })),
+    };
+  }
+
+  it('lets a tied task of 5 vote, from a report stored with the tie-free floor', () => {
+    // ρ = −0.975: the best order a sample with one tied pair can reach.
+    const tied = [90, 70, 70, 40, 10];
+    const agg = aggregateComp([fiveTask('T1', tied, 1), fiveTask('T2', tied, 1)]);
+    const m = agg.metrics[0];
+    expect(m.signSummary).toEqual({ negative: 2, positive: 0, quiet: 0 });
+    expect(m.perTaskCorrelation[0]!.noiseFloor).toBe(
+      spearmanNoiseFloorFor(tied, [1, 2, 3, 4, 5]),
+    );
+    expect(m.perTaskCorrelation[0]!.noiseFloor).toBeLessThan(1);
+  });
+
+  it('still gives no vote to a tied task of 5 one swap away from that', () => {
+    const agg = aggregateComp([fiveTask('T1', [70, 90, 70, 40, 10], 0.5)]);
+    expect(agg.metrics[0].signSummary).toEqual({ negative: 0, positive: 0, quiet: 1 });
+  });
+
+  it('leaves a tie-free task of 5 on the table floor: only a perfect order votes', () => {
+    const agg = aggregateComp([
+      fiveTask('T1', [50, 40, 30, 20, 10], 0.5),
+      fiveTask('T2', [40, 50, 30, 20, 10], 0.5),
+    ]);
+    const m = agg.metrics[0];
+    expect(m.perTaskCorrelation[0]!.noiseFloor).toBe(1);
+    expect(m.perTaskCorrelation[1]!.noiseFloor).toBe(1);
+    expect(m.signSummary).toEqual({ negative: 1, positive: 0, quiet: 1 });
+  });
+
+  it('gives the comp-level ρ a verdict when the mean percentiles tie', () => {
+    // Two tasks whose within-task percentiles average to one tied pair.
+    const agg = aggregateComp([
+      fiveTask('T1', [50, 40, 30, 20, 10], 1),
+      fiveTask('T2', [50, 30, 40, 20, 10], 1),
+    ]);
+    const comp = agg.metrics[0].compRho!;
+    expect(comp.n).toBe(5);
+    expect(comp.absRho).toBeCloseTo(0.9747, 4);
+    expect(comp.absRho >= comp.noiseFloor!).toBe(true);
+    expect(comp.verdict).toBe('strong');
   });
 });
