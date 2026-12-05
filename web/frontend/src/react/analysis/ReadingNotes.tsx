@@ -177,6 +177,7 @@ export function HowToReadFootnote({
   className,
   level,
   printOnly = true,
+  outcomeChecks = true,
 }: {
   page: "comp" | "task";
   /** Drives the one-day caveat's wording on the task page. */
@@ -191,6 +192,12 @@ export function HowToReadFootnote({
    * readable is the whole point of the page.
    */
   printOnly?: boolean;
+  /**
+   * Whether the report has an outcome-check table to explain. An
+   * open-distance report has none (the outcome checks need a course), and a
+   * note about a table that is not there reads as a missing table.
+   */
+  outcomeChecks?: boolean;
 }) {
   return (
     <div className={cn(printOnly && "hidden print:block", className)}>
@@ -225,9 +232,11 @@ export function HowToReadFootnote({
       <NoteBlock title="What it means">
         <VerdictLegend />
       </NoteBlock>
-      <NoteBlock title="Outcome checks">
-        <OutcomeChecksNote />
-      </NoteBlock>
+      {outcomeChecks ? (
+        <NoteBlock title="Outcome checks">
+          <OutcomeChecksNote />
+        </NoteBlock>
+      ) : null}
       </Footnote>
     </div>
   );

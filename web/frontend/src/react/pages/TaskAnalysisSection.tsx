@@ -396,6 +396,7 @@ function MethodSection({
         level={2}
         printOnly={false}
         behaviourCount={rankMetrics(report.metrics).length}
+        outcomeChecks={report.metrics.some((m) => m.outcome)}
       />
       <MethodNote gridStepSeconds={report.basis.gridStepSeconds} level={2} />
       {report.format === "open-distance" ? <OpenDistanceNote level={2} /> : null}
