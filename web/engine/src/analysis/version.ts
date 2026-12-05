@@ -622,4 +622,19 @@
 //     - Compared by distance from the cylinder's edge and never by the
 //       clock: each flight from the first time it was at the near end of
 //       the shared stretch to the first time it was at the far end.
-export const TASK_ANALYSIS_VERSION = 38;
+// 39: on an open-distance report, a thermal's `place` is named against the
+//     competition's waypoints and no longer against the task's turnpoints.
+//     Such a task usually has one turnpoint, the take-off, so every thermal
+//     read as a distance from it; on these comps the waypoints are the
+//     landmarks a reader knows the country by.
+//     - Inside a task cylinder it is still that turnpoint. Otherwise it is
+//       "near" a waypoint within 1 km of the point (a waypoint has no
+//       cylinder), else a distance and bearing from the nearest waypoint.
+//     - No `between` on an open-distance report: without a course no two
+//       waypoints make a leg.
+//     - A comp with no waypoints, or a thermal the take-off is nearer to
+//       than any waypoint, keeps the turnpoint wording.
+//     - The shapes of `place` are unchanged (the waypoint's name is in
+//       `turnpoint`), so every reader prints it as before. A race report is
+//       named as it was and recomputes to the same bytes.
+export const TASK_ANALYSIS_VERSION = 39;

@@ -63,6 +63,27 @@ clustering (`shared-thermals.ts`) and the circle detector.
      edge is nearest: "4.2 km NE of B12", in the reader's distance unit.
   A large start cylinder names most pre-start thermals after itself, which
   is true. Reports stored before version 32 show "—" until they revalidate.
+- An **open-distance** task has no course and usually one turnpoint, the
+  take-off. Its report (version 39) names a thermal against the competition's
+  waypoints, which on these comps are landmarks. The first rule that fits
+  wins:
+  1. Inside a task cylinder: the turnpoint's name, as on a race.
+  2. Within 1 km of a waypoint: "Near Birchip". A waypoint has no cylinder,
+     so the distance is to the point.
+  3. Otherwise, the distance and bearing from the nearest waypoint:
+     "4.2 km NE of Birchip". A waypoint is shown by its name, and by its code
+     where it has no name.
+  - There is no "between": without a course no two waypoints make a leg.
+  - A comp with no waypoints keeps the turnpoint wording. So does a thermal
+    that the take-off is nearer to than every waypoint.
+  - The worker reads the comp's `comp_waypoints` row, the set the
+    open-distance task diagram draws
+    ([open-distance-diagram.md](open-distance-diagram.md)). The command line
+    reads the manifest's `landmarks` (`--comp`).
+  - A save of the waypoints of an open-distance comp marks its task analyses
+    stale (`bumpTaskAnalysisInputs()` in the waypoints route). It never marks
+    a score stale: the waypoints are not a scoring input.
+  - A race does not read the waypoints, and its places are unchanged.
 - **Task analysis page** (`/comp/:id/task/:id/analysis/thermals`): "The day's
   thermals" section — census table, top-down lift rose (with an ⓘ legend
   popover), readouts, climb profile, per-pilot climb table and band table. The model-wind cross-check comes from the task's weather column

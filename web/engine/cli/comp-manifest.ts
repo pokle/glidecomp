@@ -27,6 +27,8 @@ export interface CompManifest {
   scoring_format?: 'gap' | 'open_distance';
   filename_id_field?: 'safa_id' | 'civl_id';
   hidden?: boolean;
+  /** Waypoints the comp holds beyond its tasks' turnpoints (docs/sample-data.md). */
+  landmarks?: Array<{ code: string; name: string; latitude: number; longitude: number }>;
 }
 
 const DEFAULT_COMPS_ROOT = resolve(fileURLToPath(new URL('../../samples/comps', import.meta.url)));

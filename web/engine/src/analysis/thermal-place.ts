@@ -13,6 +13,12 @@
  *
  * The last is the fallback that keeps every row answerable: a thermal off to
  * the side of the course, or behind launch, still says where it was.
+ *
+ * An OPEN-DISTANCE task has no course: usually one turnpoint, the take-off,
+ * so every thermal would read as a distance from it. Its readers know the
+ * country by the competition's waypoints, which on these comps are landmarks
+ * (towns and the like), so describeOpenDistanceThermalPlace names a thermal
+ * against the nearest of those. A race never goes through it.
  */
 
 import type { XCTask } from '../xctsk-parser';
@@ -20,6 +26,12 @@ import { calculateBearing, ellipsoidDistance, projectOntoSegment } from '../geo'
 import { calculateOptimizedTaskLine } from '../task-optimizer';
 import { formatDistance, type UnitPreferences } from '../units';
 
+/**
+ * `turnpoint` is the name the place is read against. On a race it is a task
+ * turnpoint. On an open-distance task it can be one of the competition's
+ * waypoints (see describeOpenDistanceThermalPlace), and `between` never
+ * appears there.
+ */
 export type ThermalPlace =
   /** Inside the turnpoint's cylinder. */
   | { kind: 'at'; turnpoint: string }
@@ -110,6 +122,112 @@ export function describeThermalPlace(task: XCTask, lat: number, lon: number): Th
     kind: 'off',
     turnpoint: turnpointName(task, nearest),
     distanceMeters: centreDist[nearest],
+    bearing,
+  };
+}
+
+/**
+ * A competition waypoint a thermal can be named against. It has a position
+ * and a name and nothing else: no cylinder, and no altitude is read.
+ */
+export interface PlaceLandmark {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+/**
+ * A competition's waypoint records as landmarks. A waypoint is shown by its
+ * name, as the open-distance task diagram shows it, and by its code where it
+ * has no name. One with neither, or with no position, names nothing and is
+ * left out.
+ */
+export function landmarksFromWaypoints(
+  waypoints: ReadonlyArray<{ code?: string; name?: string; latitude: number; longitude: number }>,
+): PlaceLandmark[] {
+  const out: PlaceLandmark[] = [];
+  for (const w of waypoints) {
+    const name = w.name?.trim() || w.code?.trim();
+    if (!name || !Number.isFinite(w.latitude) || !Number.isFinite(w.longitude)) continue;
+    out.push({ name, lat: w.latitude, lon: w.longitude });
+  }
+  return out;
+}
+
+/**
+ * Name where a thermal at (lat, lon) was on an OPEN-DISTANCE task, against
+ * the competition's waypoints, most specific first:
+ *
+ *   1. inside a task cylinder (the take-off)  → "JILJIL"
+ *   2. within 1 km of a waypoint              → "Near Birchip"
+ *   3. anywhere else                          → "4.2 km NE of Birchip"
+ *
+ * The answer has the shapes a race's has, with the waypoint's name in the
+ * `turnpoint` field, so every reader of a ThermalPlace prints it unchanged.
+ *
+ * - A waypoint has no cylinder: "near" is NEAR_MARGIN_METERS from the point
+ *   itself, and the nearest waypoint is the nearest point.
+ * - There is no "between": without a course no two waypoints make a leg.
+ * - Where the comp has no waypoints, or the take-off is nearer than every
+ *   one of them, the thermal is named against the task's turnpoints as it
+ *   was before: near a cylinder's edge, else a distance and bearing from it.
+ *
+ * Null only for a task with no turnpoints.
+ */
+export function describeOpenDistanceThermalPlace(
+  task: XCTask,
+  lat: number,
+  lon: number,
+  landmarks: readonly PlaceLandmark[],
+): ThermalPlace | null {
+  const tps = task.turnpoints;
+  if (tps.length === 0) return null;
+
+  const centreDist = tps.map((tp) => ellipsoidDistance(lat, lon, tp.waypoint.lat, tp.waypoint.lon));
+  const edgeDist = centreDist.map((d, i) => d - tps[i].radius);
+
+  // 1. Inside a cylinder, the smallest that holds it: as on a race.
+  let inside = -1;
+  for (let i = 0; i < tps.length; i++) {
+    if (edgeDist[i] <= 0 && (inside < 0 || tps[i].radius < tps[inside].radius)) inside = i;
+  }
+  if (inside >= 0) return { kind: 'at', turnpoint: turnpointName(task, inside) };
+
+  let nearestTp = 0;
+  for (let i = 1; i < tps.length; i++) {
+    if (edgeDist[i] < edgeDist[nearestTp]) nearestTp = i;
+  }
+
+  let nearest: PlaceLandmark | null = null;
+  let nearestMeters = Infinity;
+  for (const landmark of landmarks) {
+    const d = ellipsoidDistance(lat, lon, landmark.lat, landmark.lon);
+    if (d < nearestMeters) {
+      nearest = landmark;
+      nearestMeters = d;
+    }
+  }
+
+  // 2 and 3. Against the nearest waypoint, unless the take-off itself is
+  //    nearer: a waypoint further off than the launch tells a reader less
+  //    than the launch does. The comp's set usually holds the launch too,
+  //    and a tie goes to the waypoint.
+  if (nearest && nearestMeters <= centreDist[nearestTp]) {
+    if (nearestMeters <= NEAR_MARGIN_METERS) return { kind: 'near', turnpoint: nearest.name };
+    const bearing = (calculateBearing(nearest.lat, nearest.lon, lat, lon) + 360) % 360;
+    return { kind: 'off', turnpoint: nearest.name, distanceMeters: nearestMeters, bearing };
+  }
+
+  // No waypoint to name it by: the task's turnpoints, without the legs.
+  if (edgeDist[nearestTp] <= NEAR_MARGIN_METERS) {
+    return { kind: 'near', turnpoint: turnpointName(task, nearestTp) };
+  }
+  const wp = tps[nearestTp].waypoint;
+  const bearing = (calculateBearing(wp.lat, wp.lon, lat, lon) + 360) % 360;
+  return {
+    kind: 'off',
+    turnpoint: turnpointName(task, nearestTp),
+    distanceMeters: centreDist[nearestTp],
     bearing,
   };
 }

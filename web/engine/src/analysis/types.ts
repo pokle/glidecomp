@@ -112,6 +112,13 @@ export interface FieldContext {
   legs: LegInfo[];
   /** ENU origin every grid east/north is measured from (first turnpoint's waypoint). */
   origin: { lat: number; lon: number };
+  /**
+   * The competition's waypoints, which on an open-distance comp are the
+   * landmarks a thermal's place is named against (thermal-place.ts). Present
+   * only for an open-distance field whose caller had some; a race never
+   * carries them, whatever the caller passed.
+   */
+  landmarks?: import('./thermal-place').PlaceLandmark[];
 }
 
 // ---------------------------------------------------------------------------
@@ -702,7 +709,8 @@ export interface TaskAnalysisBasis {
 export type FieldThermalShape = import('./thermal-shape').ThermalShapeSummary & {
   /**
    * Where it was, against the task's turnpoints (thermal-place.ts), at the
-   * thermal's mean position. Optional: added in TASK_ANALYSIS_VERSION 32, and
+   * thermal's mean position. On an open-distance report it is against the
+   * competition's waypoints, where the comp has any. Optional: added in TASK_ANALYSIS_VERSION 32, and
    * stored reports from before it are served stale while they revalidate —
    * consumers must render without it.
    */

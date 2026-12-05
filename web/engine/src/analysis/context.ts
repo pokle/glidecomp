@@ -26,11 +26,17 @@ import { clusterSharedThermals } from './shared-thermals';
 import { partitionPhases } from './phase-partition';
 import { estimateWorkingBand } from './working-band';
 import { openDistanceTaskWindow, type TaskWindow } from './task-window';
+import type { PlaceLandmark } from './thermal-place';
 import type { FieldContext, LegInfo, PilotAnalysisContext } from './types';
 
 export interface BuildFieldContextOptions {
   /** Shared-grid resolution; default 10 s (= DEFAULT_GAGGLE_PARAMS.stepSeconds). */
   stepSeconds?: number;
+  /**
+   * The competition's waypoints, for naming where a thermal was on an
+   * open-distance task. Ignored for a race.
+   */
+  landmarks?: PlaceLandmark[];
 }
 
 /**
@@ -109,6 +115,7 @@ export function buildFieldContext(
     workingBand,
     legs,
     origin,
+    ...(openDistance && opts?.landmarks?.length ? { landmarks: opts.landmarks } : {}),
   };
 }
 

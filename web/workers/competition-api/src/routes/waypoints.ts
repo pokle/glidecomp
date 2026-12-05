@@ -15,6 +15,7 @@ import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth"
 import { hiddenFromViewer } from "../comp-visibility";
 import { validated } from "../validators";
 import { audit } from "../audit";
+import { bumpTaskAnalysisInputs } from "../task-analysis-store";
 
 /** Filename-safe slug from a comp/task name (mirrors the frontend's slugify). */
 function slugify(name: string): string {
@@ -206,9 +207,11 @@ export const waypointsRoutes = new Hono<AuthedEnv>()
       // path (seed script, direct API use), so the stored set is always usable.
       const { waypoints, changes } = cleanWaypointCodes(c.req.valid("json").waypoints);
 
-      const comp = await c.env.DB.prepare("SELECT name FROM comp WHERE comp_id = ?")
+      const comp = await c.env.DB.prepare(
+        "SELECT name, scoring_format FROM comp WHERE comp_id = ?"
+      )
         .bind(compId)
-        .first<{ name: string }>();
+        .first<{ name: string; scoring_format: string | null }>();
       const prev = await c.env.DB.prepare(
         "SELECT waypoints FROM comp_waypoints WHERE comp_id = ?"
       )
@@ -224,7 +227,25 @@ export const waypointsRoutes = new Hono<AuthedEnv>()
         .bind(compId, JSON.stringify(waypoints), now)
         .run();
 
-      // Audited, but not a scoring input (tasks freeze their own turnpoints).
+      // Not a scoring input (tasks freeze their own turnpoints), so no score
+      // bump. An open-distance comp's task analysis does read the set: it
+      // names each thermal against the nearest waypoint. Mark only those
+      // analyses stale; they recompute lazily, on their next read.
+      // Best-effort, like the bump itself: it must never fail the save.
+      if (comp?.scoring_format === "open_distance") {
+        try {
+          const tasks = await c.env.DB.prepare("SELECT task_id FROM task WHERE comp_id = ?")
+            .bind(compId)
+            .all<{ task_id: number }>();
+          await bumpTaskAnalysisInputs(
+            c.env.DB,
+            tasks.results.map((t) => t.task_id)
+          );
+        } catch (err) {
+          console.error("waypoints: task analysis bump failed", err, { compId });
+        }
+      }
+
       await audit(c.env.DB, c.var.user, compId, {
         subject_type: "comp",
         subject_id: compId,
