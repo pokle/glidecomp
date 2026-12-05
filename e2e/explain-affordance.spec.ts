@@ -138,10 +138,15 @@ test("task analysis: ρ and coverage are behind the ranking's column ⓘs", asyn
   // is still in the DOM while it animates out, so a bare locator can resolve
   // to two and fail strict mode outright — which is a race, not a finding, and
   // one this page lost the moment it stopped carrying the whole report.
+  // The ⓘ says what is compared with what, in plain words. The statistic is
+  // named once, on "How this was measured", and not where a reader first
+  // meets the figure.
   await page.getByRole("button", { name: "About Strength" }).first().click();
-  await expect(page.getByRole("dialog", { name: "About Strength" })).toContainText(
-    "Spearman"
+  const strength = page.getByRole("dialog", { name: "About Strength" });
+  await expect(strength).toContainText(
+    "How closely the pilots’ order on this behaviour matched their order in the results on this task, from −1 to +1."
   );
+  await expect(strength).not.toContainText("Spearman");
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "About Pilots measured" }).first().click();
@@ -158,9 +163,9 @@ test("print carries every note that moved behind a ⓘ", async ({ page, request 
   await page.emulateMedia({ media: "print" });
   for (const phrase of [
     "How to read the table",
-    "A behaviour that keeps its sign and its size",
-    "weighted by n, with the signs kept",
-    "correlates it against their overall rank",
+    "A behaviour that keeps its direction and its strength",
+    "with the signs kept, weighted by the number of pilots measured on each task",
+    "compares the pilots’ order on that average with their order in the overall results",
     "clear pattern",
   ]) {
     await expect(page.getByText(phrase, { exact: false }).first()).toBeVisible();
@@ -177,6 +182,7 @@ test("print carries every note that moved behind a ⓘ", async ({ page, request 
   await page.goto(urls.method);
   for (const phrase of [
     "How to read the table",
+    "The figure is Spearman’s rank correlation (ρ) between the behaviour and the published ranks",
     "half the field is thinner",
     "will look strong on luck alone",
   ]) {

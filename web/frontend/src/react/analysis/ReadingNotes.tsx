@@ -101,9 +101,9 @@ export function DayToDayNote() {
         fault.
       </p>
       <p>
-        A behaviour that keeps its direction and its strength across every task
-        tells you about flying. A behaviour that changes between tasks tells you about the
-        weather on those days.
+        A behaviour that keeps its direction and its strength across every
+        task tells you about flying. A behaviour that changes between tasks
+        tells you about the weather on those days.
       </p>
     </>
   );

@@ -268,5 +268,5 @@ test("a shared link opens the chart, and an unknown metric is not found", async 
   await page.goto(`/comp/${compId}/task/${taskId}/analysis/metrics/no-such-metric`, {
     waitUntil: "domcontentloaded",
   });
-  await expect(page.getByRole("heading", { level: 1, name: "Metric not found" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Behaviour not found" })).toBeVisible();
 });

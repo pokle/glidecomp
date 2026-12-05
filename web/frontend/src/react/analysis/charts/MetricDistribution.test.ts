@@ -74,17 +74,19 @@ describe("fieldStats", () => {
 });
 
 describe("captionText", () => {
+  // "Standard deviation" is spelt out once, where it is first used, and is
+  // "SD" after that: the chart's own marks say "−1 SD" and "+1 SD".
   it("states the field size, the pilot's value and the gap in SD", () => {
     expect(caption()).toBe(
-      "Glide ratio for 37 pilots. Katie Muir sat at 8.40, 1.2 SD above the field average of 7.10. " +
-        "The shaded band is one standard deviation either side of that average, and the ringed dots " +
-        "are the three pilots closest to Katie Muir overall."
+      "Glide ratio for 37 pilots. Katie Muir sat at 8.40, 1.2 standard deviations (SD) above the " +
+        "field average of 7.10. The shaded band is one SD either side of that average, and the " +
+        "ringed dots are the three pilots closest to Katie Muir overall."
     );
   });
 
   it("says below for a pilot under the average", () => {
     expect(caption({ subjectValue: 6.0 })).toContain(
-      "sat at 6.00, 1.0 SD below the field average of 7.10"
+      "sat at 6.00, 1.0 standard deviations (SD) below the field average of 7.10"
     );
   });
 
@@ -93,6 +95,8 @@ describe("captionText", () => {
   it("calls a pilot at the mean level with it, and names no direction", () => {
     const text = caption({ subjectValue: 7.13 });
     expect(text).toContain("Katie Muir sat at 7.13, level with the field average.");
+    // With no gap to state, the band is where the term is first used.
+    expect(text).toContain("The shaded band is one standard deviation (SD) either side of that average");
     expect(text).not.toContain("above");
     expect(text).not.toContain("below");
   });
@@ -109,7 +113,7 @@ describe("captionText", () => {
 
   it("drops the ringed clause when nothing is ringed", () => {
     const text = caption({ ringed: 0 });
-    expect(text).toContain("The shaded band is one standard deviation either side of that average.");
+    expect(text).toContain("The shaded band is one SD either side of that average.");
     expect(text).not.toContain("ringed");
   });
 

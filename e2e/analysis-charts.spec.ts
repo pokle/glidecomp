@@ -897,7 +897,7 @@ test("Metric details: a family is one behaviour at a time for every pilot, and a
   }
 });
 
-test("Thermals: the census is a card a thermal, with one bar for its mean climb", async ({ page }) => {
+test("Thermals: the census is a card a thermal, with one bar for its average climb", async ({ page }) => {
   // Issues #804 and #860: the census was six columns, 538px wide in a phone's
   // 359px window. Each thermal is now a card: its start and place, the pilots
   // who shared it, one bar on a scale the list shares, and the rest in words.
@@ -915,7 +915,7 @@ test("Thermals: the census is a card a thermal, with one bar for its mean climb"
 
   // The scale is said once, above the list; a row says its pilots and its
   // climb in words, and its height band under the bar.
-  await expect(census.getByText(/^Mean climb: 0$/)).toHaveCount(1);
+  await expect(census.getByText(/^Average climb: 0$/)).toHaveCount(1);
   const row = rows.first();
   await expect(row).toContainText(/\d+ pilots?/);
   await expect(row).toContainText(/\+\d+(\.\d+)? (m\/s|fpm|kt)/);
