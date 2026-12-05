@@ -179,7 +179,7 @@ The page does not change shape with the number of files (owner's decision,
 5 December 2026). A pilot with one file and an organiser with a day's files
 see the same two things, in the same order.
 
-- **The first card, "Your IGC file(s)".** Until a file is chosen it holds one
+- **The first card, "Submit your track log".** Until a file is chosen it holds one
   button, **Choose IGC file…**, and the page holds nothing else. The picker
   takes several files at once. With a file chosen, the button is **Add
   another file…** and the card also names the **competition** the files go

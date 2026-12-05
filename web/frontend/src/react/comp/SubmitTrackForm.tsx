@@ -1055,7 +1055,7 @@ export function SubmitTrackForm({
         </Card>
       ) : null}
 
-      <StepBox title="Your IGC file(s)" fields={[SUBMIT_FIELD.file, COMPETITION_FIELD]}>
+      <StepBox title="Submit your track log" fields={[SUBMIT_FIELD.file, COMPETITION_FIELD]}>
         <div className="flex flex-col gap-4">
           <IgcFilesField
             hasFiles={rows.length > 0}

@@ -321,7 +321,7 @@ test.describe("a track that gets no answer is kept and sent later", () => {
     await cdp.send("Network.clearBrowserCache");
     await context.setOffline(true);
     await page.reload();
-    await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText("Your IGC file(s)", {
+    await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText("Submit your track log", {
       timeout: 15_000,
     });
 

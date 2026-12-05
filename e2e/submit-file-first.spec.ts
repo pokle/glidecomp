@@ -196,9 +196,9 @@ test.describe("the submit form asks for the file first", () => {
     const cards = page.getByRole("heading", { level: 2 });
     // Nothing to read, and nothing to answer, but the file: one card, and
     // in it one button.
-    await expect(cards).toHaveText(["Your IGC file(s)"]);
+    await expect(cards).toHaveText(["Submit your track log"]);
     const first = cards.first().locator("xpath=..");
-    await expect(first).toHaveText(/^Your IGC file\(s\)\s*Choose IGC file…$/);
+    await expect(first).toHaveText(/^Submit your track log\s*Choose IGC file…$/);
     await expect(page.getByRole("textbox", { name: "Email address" })).toHaveCount(0);
     await expect(submit(page)).toBeDisabled();
 
@@ -207,7 +207,7 @@ test.describe("the submit form asks for the file first", () => {
     );
     // One file is a card of its own, as each of several is, and everything
     // about the file is on it: who its pilot is, too. No card comes after.
-    await expect(cards).toHaveText(["Your IGC file(s)", "today.igc"]);
+    await expect(cards).toHaveText(["Submit your track log", "today.igc"]);
     const card = page.getByTestId("file-card");
     await expect(card).toHaveCount(1);
     await expect(card.getByRole("heading", { name: "Pilot for today.igc" })).toBeVisible();
@@ -219,7 +219,7 @@ test.describe("the submit form asks for the file first", () => {
 
     // Taking the file away takes the page back to the one question.
     await page.getByRole("button", { name: "Remove today.igc" }).click();
-    await expect(cards).toHaveText(["Your IGC file(s)"]);
+    await expect(cards).toHaveText(["Submit your track log"]);
     await expect(submit(page)).toBeDisabled();
   });
 
@@ -398,7 +398,7 @@ test.describe("the submit form asks for the file first", () => {
     // card, and the second points at it. No card comes after the files, and
     // neither has a roster to choose from.
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
-      "Your IGC file(s)",
+      "Submit your track log",
       "day-one.igc",
       "day-two.igc",
     ]);
@@ -482,7 +482,7 @@ test.describe("the submit form asks for the file first", () => {
 
     // Every file has its pilot on its card, and no card comes after them.
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
-      "Your IGC file(s)",
+      "Submit your track log",
       "alpha.igc",
       "bravo.igc",
     ]);

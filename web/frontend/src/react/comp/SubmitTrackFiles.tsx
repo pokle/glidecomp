@@ -527,7 +527,6 @@ export function FileCard({
               className="flex flex-col gap-2"
               data-invalid={about === "pilot" ? true : undefined}
             >
-              {about === "pilot" && refusal ? <Refused refusal={refusal} /> : null}
               {pilot && canChoosePilot ? (
                 <SearchableChoiceList
                   label={forFile(S.filePilot, name)}
@@ -549,6 +548,8 @@ export function FileCard({
                   ) : null}
                 </>
               )}
+              {/* Under the row it is about, as a field's error is. */}
+              {about === "pilot" && refusal ? <Refused refusal={refusal} /> : null}
               {pilotBody}
             </div>
           ) : null}
