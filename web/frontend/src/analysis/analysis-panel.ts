@@ -13,17 +13,51 @@ import { config } from './config';
 import { createTaskEditor, type TaskEditor } from './task-editor';
 import { html, nothing, renderInto, type TemplateResult } from '../render-html';
 import { restorePanelTab, type PanelTabType } from './panel-tab';
+import type { FieldTrack, PublishedClass, PublishedField, PublishedRow } from './field-scores';
+import { formatRankedScore } from '../react/lib/format';
 import { revealTab, watchTabOverflow } from './tab-overflow';
 
 export type { PanelTabType };
+
+/**
+ * What the score tab says when a competition task has no published scores to
+ * show. In one place because wording is the owner's call: change it here.
+ */
+const COPY = {
+  /** The score fetch failed after its retries. */
+  unavailable: 'The published scores could not be loaded.',
+  retry: 'Try again',
+  /** The server answered that the task has no scores. */
+  none: 'This task has no published scores.',
+  /** Heading over pilots with a track here and no published result. */
+  unranked: 'No published result',
+} as const;
 
 /** Which scoring format the multi-track score tab should present */
 export type CompScoringFormat = 'gap' | 'open_distance';
 
 /**
- * Per-pilot open-distance display stats that the score result alone doesn't
- * carry: what the pilot actually flew (track length and airtime) alongside the
- * straight-line scored distance in `PilotScore.flownDistance`.
+ * What the whole-field score tab shows. field-scores.ts decides which.
+ *
+ * `published` is a competition task's published scores. `local` is a score
+ * computed in this browser, for a sample or the reader's own files. The other
+ * two are a competition task with no scores to show: the tab says so, lists
+ * the pilots with no rank, and never fills the gap with a local score.
+ */
+export type FieldScoreView =
+  | {
+      mode: 'published';
+      field: PublishedField;
+      /** The page that explains a pilot's published score: their report card. */
+      pilotHref: (compPilotId: string, pilotName: string) => string;
+    }
+  | { mode: 'local'; result: TaskScoreResult }
+  | { mode: 'unavailable' | 'none'; tracks: FieldTrack[] };
+
+/**
+ * Per-pilot open-distance display stats that a score alone doesn't carry:
+ * what the pilot actually flew (track length and airtime) alongside the
+ * straight-line scored distance.
  */
 export interface OpenDistancePilotStats {
   /** Distance flown along the track (takeoff → landing), metres */
@@ -45,10 +79,12 @@ export interface AnalysisPanelOptions {
   onShow?: () => void;
   onLoadSampleFlight?: () => void;
   /** Called when pilot selection changes in the competition score tab.
-   *  Receives the set of selected pilot names (empty = show all). */
+   *  Receives the selected tracks' keys (`LoadedTrack.filename`), or null
+   *  when every pilot is selected. */
   onPilotSelectionChanged?: (selectedPilots: Set<string> | null) => void;
-  /** Called when user clicks the gear icon in competition score tab */
-  onOpenCompetitionSettings?: () => void;
+  /** Called when the reader asks for the published scores again, after a
+   *  fetch that failed. */
+  onRetryPublishedScores?: () => void;
 }
 
 export interface FlightInfo {
@@ -81,17 +117,18 @@ export interface AnalysisPanel {
   destroy(): void;
   /** Set multi-track mode: shows only comp-score tab when 'all' selected */
   setMultiTrackMode(enabled: boolean): void;
-  /** Set competition score result for multi-track scoring */
-  setCompetitionScore(result: TaskScoreResult | null): void;
+  /** Set what the whole-field score tab shows (null = nothing to score). */
+  setFieldScore(view: FieldScoreView | null): void;
   /** Select which scoring format the multi-track score tab presents (GAP
    *  breakdown vs open-distance table). Does not re-render on its own — call
-   *  before setCompetitionScore. */
+   *  before setFieldScore. */
   setCompetitionScoringFormat(format: CompScoringFormat): void;
   /** Per-pilot flown-distance/airtime stats for the open-distance table,
-   *  keyed by pilot name. Does not re-render on its own — call before
-   *  setCompetitionScore. */
+   *  keyed by the track's filename. Does not re-render on its own — call
+   *  before setFieldScore. */
   setOpenDistanceStats(stats: Map<string, OpenDistancePilotStats> | null): void;
-  /** Pre-select which pilots' tracks show on the map (null = all); fires onPilotSelectionChanged */
+  /** Pre-select which pilots' tracks show on the map, by track filename
+   *  (null = all); fires onPilotSelectionChanged */
   setPilotSelection(pilots: Set<string> | null): void;
 }
 
@@ -399,7 +436,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   let currentTask: XCTask | null = null;
   let isPanelHidden = true;
   let isMultiTrackMode = false;
-  let currentCompScore: TaskScoreResult | null = null;
+  let currentFieldScore: FieldScoreView | null = null;
   /** Per-pilot flown/airtime stats for the open-distance table (by pilot name) */
   let openDistanceStats: Map<string, OpenDistancePilotStats> | null = null;
   /** Selected pilot names in competition score tab (null = all selected) */
@@ -1366,11 +1403,13 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   }
 
   /**
-   * Render the competition score tab (multi-track mode): the GAP breakdown,
-   * or the open-distance table when the comp scores open distance.
+   * Render the competition score tab (multi-track mode): a competition
+   * task's published scores, or the score of a sample or the reader's own
+   * files, as a GAP breakdown or an open-distance table.
    */
   function renderCompetitionScore(): void {
-    if (!currentCompScore) {
+    const view = currentFieldScore;
+    if (!view) {
       eventCountEl.textContent = 'No competition score';
       renderInto(compScorePanelContent, html`
         <div class="flex h-full items-center justify-center p-6 text-center text-muted-foreground">
@@ -1380,31 +1419,40 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       return;
     }
 
-    // Branch on the result's own discriminant, not the comp record — a GAP
-    // renderer pointed at an open-distance result would print validity and
-    // parameters the result does not have.
-    if (currentCompScore.format === 'open-distance') {
-      renderOpenDistanceScore(currentCompScore);
+    if (view.mode === 'published') {
+      renderPublishedScore(view.field, view.pilotHref);
+    } else if (view.mode === 'local') {
+      // Branch on the result's own discriminant, not the comp record — a GAP
+      // renderer pointed at an open-distance result would print validity and
+      // parameters the result does not have.
+      if (view.result.format === 'open-distance') {
+        renderOpenDistanceScore(view.result);
+      } else {
+        renderGapCompetitionScore(view.result);
+      }
     } else {
-      renderGapCompetitionScore(currentCompScore);
+      renderNoPublishedScore(view.mode, view.tracks);
     }
   }
 
   /**
    * Wire the select-all + per-pilot checkboxes of a rendered score table.
-   * Shared by the GAP and open-distance renderers; both emit the same
-   * `#comp-select-all` / `.comp-pilot-cb` controls.
+   * Shared by every renderer; all emit the same `.comp-select-all` /
+   * `.comp-pilot-cb` controls. `allKeys` is every track the table lists, by
+   * `LoadedTrack.filename`: a pilot is selected by their track, never by
+   * their name, which two pilots can share.
    */
-  function wirePilotSelection(result: TaskScoreResult): void {
-    const selectAllCb = compScorePanelContent.querySelector('#comp-select-all') as HTMLInputElement;
-    selectAllCb?.addEventListener('change', () => {
-      if (selectAllCb.checked) {
-        selectedPilots = null; // all selected
-      } else {
-        selectedPilots = new Set(); // none selected
-      }
-      renderCompetitionScore();
-      options.onPilotSelectionChanged?.(selectedPilots);
+  function wirePilotSelection(allKeys: string[]): void {
+    compScorePanelContent.querySelectorAll<HTMLInputElement>('.comp-select-all').forEach(selectAllCb => {
+      selectAllCb.addEventListener('change', () => {
+        if (selectAllCb.checked) {
+          selectedPilots = null; // all selected
+        } else {
+          selectedPilots = new Set(); // none selected
+        }
+        renderCompetitionScore();
+        options.onPilotSelectionChanged?.(selectedPilots);
+      });
     });
 
     compScorePanelContent.querySelectorAll('.comp-pilot-cb').forEach(cb => {
@@ -1415,12 +1463,12 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
         if (selectedPilots === null) {
           // Transitioning from "all selected" to individual selection:
           // populate the set with everyone, then toggle this one off
-          selectedPilots = new Set(result.pilotScores.map(ps => ps.pilotName));
+          selectedPilots = new Set(allKeys);
           selectedPilots.delete(pilot);
         } else if (input.checked) {
           selectedPilots.add(pilot);
           // If all are now checked, go back to null (= all selected)
-          if (selectedPilots.size === result.pilotScores.length) {
+          if (selectedPilots.size === allKeys.length) {
             selectedPilots = null;
           }
         } else {
@@ -1433,6 +1481,371 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
     });
   }
 
+  // ── Whole-field score tables ──
+
+  /** A link into the GAP scoring page, for a term a reader may not know. */
+  const docLink = (anchor: string, text: string): TemplateResult =>
+    html`<a href="/scoring-gap.html#${anchor}" target="_blank" rel="noopener noreferrer" class="touch-target underline decoration-dotted hover:text-foreground">${text}</a>`;
+  const pct1 = (n: number): string => `${(n * 100).toFixed(1)}%`;
+  const wPct = (n: number): string => `${Math.round(n * 100)}%`;
+  /** A points figure, or a dash where a stored score does not carry one. */
+  const pts = (n: unknown): string => (typeof n === 'number' && isFinite(n) ? n.toFixed(1) : '—');
+
+  /** The way out of the table for a reader who does not know GAP. */
+  const gapHelpRow = html`<div class="flex justify-end gap-3"><a href="/scoring-gap.html" target="_blank" rel="noopener noreferrer" class="touch-target flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>How GAP works</a></div>`;
+
+  /**
+   * The numbers above a GAP table: the parameters in effect, the validity
+   * factors, the available points and the field's stats. One shape for a
+   * score computed here and for a published class, so the two read alike.
+   * A published score stored before a field existed does not carry it:
+   * `params`, `weights` and `stats` are then null, and what needs them is
+   * left out rather than guessed.
+   */
+  interface GapSummary {
+    params: GAPParameters | null;
+    validity: { launch: number; distance: number; time: number; task: number; stopped?: number };
+    available: { distance: number; time: number; leading: number; arrival: number; total: number };
+    weights: { distance: number; time: number; leading: number; arrival: number } | null;
+    stats: {
+      numPresent: number;
+      numFlying: number;
+      numInGoal: number;
+      numReachedESS: number;
+      goalRatio: number;
+      taskDistance: number;
+      bestDistance: number;
+      bestTime: number | null;
+    } | null;
+    /** Scored here, from tracklogs only: "Pilots" then counts tracklogs. */
+    fromTracklogs: boolean;
+  }
+
+  function gapSummaryBoxes(summary: GapSummary): TemplateResult {
+    const { params, validity, available, weights, stats } = summary;
+    const hg = params?.scoring === 'HG';
+
+    // Scoring configuration in effect (so scores are reproducible). Scored
+    // under FAI S7F 2026 — nominal launch/goal and the formula generations
+    // are fixed by that edition, so only the real knobs are listed.
+    const configBox = params ? html`
+      <div class="rounded-lg border border-border bg-muted/30 p-3">
+        <div class="text-xs text-muted-foreground mb-1">${docLink('what-is-gap', 'Scoring configuration')} — FAI S7F 2026</div>
+        <div class="flex gap-x-3 gap-y-1 text-sm flex-wrap">
+          <span>Sport: ${params.scoring}</span>
+          <span title="Nominal distance">Nom dist: ${formatDistance(params.nominalDistance).withUnit}</span>
+          <span title="Nominal task time">Nom time: ${Math.round(params.nominalTime / 60)} min</span>
+          <span>Min dist: ${formatDistance(params.minimumDistance).withUnit}</span>
+          <span>${docLink('leading-points', 'Leading')}: ${params.useLeading ? `on (ratio ${Math.round(resolveLeadingTimeRatio(params) * 100)}%)` : 'off'}</span>
+          ${hg ? html`<span>${docLink('arrival-points', 'Arrival')}: ${params.useArrival ? 'on' : 'off'}</span>` : nothing}
+          <span title="Where scored distance begins (take-off vs start cylinder)">${docLink('distance-origin', 'Dist origin')}: ${params.distanceOrigin}</span>
+          ${hg ? html`<span>${docLink('distance-difficulty', 'Difficulty')}: ${params.useDistanceDifficulty ? 'on' : 'off'}</span>` : nothing}
+        </div>
+      </div>
+    ` : nothing;
+
+    // Task validity (with the inputs that drive each component as tooltips)
+    const launchTitle = stats ? `Pilots flying ${stats.numFlying} of ${stats.numPresent} present; nominal launch 96%` : nothing;
+    const distTitle = stats && params ? `Best distance ${formatDistance(stats.bestDistance).withUnit} vs nominal ${formatDistance(params.nominalDistance).withUnit}` : nothing;
+    const timeTitle = stats && params ? `Best time ${stats.bestTime ? formatHMS(stats.bestTime) : '—'} vs nominal ${Math.round(params.nominalTime / 60)} min` : nothing;
+    const stopped = typeof validity.stopped === 'number';
+    const validityBox = html`
+      <div class="rounded-lg border border-border bg-muted/30 p-3">
+        <div class="text-xs text-muted-foreground mb-1">${docLink('task-validity', 'Task Validity')}</div>
+        <div class="flex gap-3 text-sm flex-wrap">
+          <span title=${launchTitle}>Launch: ${pct1(validity.launch)}</span>
+          <span title=${distTitle}>Dist: ${pct1(validity.distance)}</span>
+          <span title=${timeTitle}>Time: ${pct1(validity.time)}</span>
+          ${stopped ? html`<span>Stopped: ${pct1(validity.stopped!)}</span>` : nothing}
+          <span class="font-medium" title=${stopped ? 'Launch × Distance × Time × Stopped' : 'Launch × Distance × Time'}>Task: ${pct1(validity.task)}</span>
+        </div>
+      </div>
+    `;
+
+    // Available points + the weight fraction that produced each
+    const offer = (label: string, points: number, weight: number | undefined): TemplateResult =>
+      weight === undefined
+        ? html`<span>${label}: ${points.toFixed(0)}</span>`
+        : html`<span title="${label} weight ${wPct(weight)}">${label}: ${points.toFixed(0)} <span class="text-muted-foreground">(${wPct(weight)})</span></span>`;
+    const pointsBox = html`
+      <div class="rounded-lg border border-border bg-muted/30 p-3">
+        <div class="text-xs text-muted-foreground mb-1">${docLink('scoring-components', `Available Points (${available.total.toFixed(0)})`)}</div>
+        <div class="flex gap-3 text-sm flex-wrap">
+          ${offer('Distance', available.distance, weights?.distance)}
+          ${offer('Time', available.time, weights?.time)}
+          ${offer('Leading', available.leading, weights?.leading)}
+          ${hg ? offer('Arrival', available.arrival, weights?.arrival) : nothing}
+        </div>
+        ${
+          // FAI S7F §11 (HG): nobody reached ESS, so the time and arrival
+          // offers are zero and nothing replaces them — say why, or the row
+          // above visibly fails to add up to the total.
+          hg && stats?.numReachedESS === 0 && available.total > 0
+            ? html`<div class="text-xs text-muted-foreground mt-1">Nobody reached ESS, so no time or arrival points were available (FAI S7F §12) — only ${(available.distance + available.leading).toFixed(0)} points could be won.</div>`
+            : nothing
+        }
+      </div>
+    `;
+
+    // Stats
+    const absent = stats ? stats.numPresent !== stats.numFlying : false;
+    const statsBox = stats ? html`
+      <div class="rounded-lg border border-border bg-muted/30 p-3">
+        <div class="text-xs text-muted-foreground mb-1">Stats</div>
+        <div class="flex gap-3 text-sm flex-wrap">
+          <span title=${summary.fromTracklogs ? `Pilots with a tracklog${absent ? ` (of ${stats.numPresent} present)` : ''}` : nothing}>Pilots: ${stats.numFlying}${absent ? ` / ${stats.numPresent}` : ''}</span>
+          <span>In goal: ${stats.numInGoal}</span>
+          <span>ESS: ${stats.numReachedESS}</span>
+          <span title="Pilots in goal ÷ pilots flying (drives the point weights)">Goal ratio: ${pct1(stats.goalRatio)}</span>
+          <span title="Optimized task distance">Task dist: ${formatDistance(stats.taskDistance).withUnit}</span>
+          <span>Best dist: ${formatDistance(stats.bestDistance).withUnit}</span>
+          ${stats.bestTime ? html`<span>Best time: ${formatHMS(stats.bestTime)}</span>` : nothing}
+        </div>
+      </div>
+    ` : nothing;
+
+    return html`${configBox}${validityBox}${pointsBox}${statsBox}`;
+  }
+
+  // The three sticky cells every score table starts with: the tick that
+  // shows a pilot's track on the map, their rank, and their name.
+  const STICKY_TICK = 'px-2 py-1.5 sticky left-0 z-10';
+  const STICKY_RANK = 'px-2 py-1.5 text-right font-medium sticky left-[28px] z-10';
+  const STICKY_NAME = 'px-2 py-1.5 sticky left-[52px] z-10 after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-border';
+
+  /** The tick for a pilot's track. A pilot scored without a track here (a
+   *  manual flight) has nothing to show on the map, so gets an empty cell. */
+  const tickCell = (trackKey: string | null, pilotName: string): TemplateResult =>
+    html`<td class="${STICKY_TICK} bg-background">${trackKey === null
+      ? nothing
+      : html`<label class="touch-target inline-flex align-middle"><input type="checkbox" class="comp-pilot-cb accent-primary" aria-label="Show ${pilotName}" data-pilot=${trackKey} ?checked=${isPilotShown(trackKey)}></label>`}</td>`;
+  const tickHead = (): TemplateResult =>
+    html`<th class="${STICKY_TICK} text-left font-medium bg-muted/50"><label class="touch-target inline-flex align-middle"><input type="checkbox" class="comp-select-all accent-primary" aria-label="Show all pilots" ?checked=${selectedPilots === null}></label></th>`;
+  const isPilotShown = (trackKey: string | null): boolean =>
+    trackKey === null || selectedPilots === null || selectedPilots.has(trackKey);
+  const rowClass = (trackKey: string | null): string =>
+    `border-t border-border hover:bg-muted/30${isPilotShown(trackKey) ? '' : ' opacity-40'}`;
+
+  /**
+   * Render a competition task's published scores: one table for each class,
+   * as the scores page has them, then the pilots the scores do not name.
+   * Nothing here is computed from a track except what is a fact of the track
+   * (how far it flew along its path, and for how long).
+   */
+  function renderPublishedScore(
+    field: PublishedField,
+    pilotHref: (compPilotId: string, pilotName: string) => string,
+  ): void {
+    const openDistance = field.format === 'open_distance';
+    const rows = field.classes.flatMap(cls => cls.rows);
+    const showClassName = field.classes.length > 1;
+
+    if (openDistance) {
+      const best = rows.reduce((max, r) => Math.max(max, r.entry.total_score), 0);
+      eventCountEl.textContent = `${rows.length} pilots · best ${formatDistance(best).withUnit}`;
+    } else {
+      eventCountEl.textContent = `${rows.length} pilots · ${rows.filter(r => r.entry.made_goal).length} in goal`;
+    }
+
+    /** A pilot's name: the way to their report card, which explains the score. */
+    const nameCell = (row: PublishedRow, extra: TemplateResult | typeof nothing = nothing): TemplateResult => {
+      const { entry } = row;
+      const name = typeof entry.pilot_name === 'string' ? entry.pilot_name : '';
+      const excluded = entry.track_excluded
+        ? html` <span class="rounded bg-destructive/10 px-1 text-xs text-danger dark:bg-destructive/20" title=${entry.track_excluded.reasons.join('; ')}>Excluded</span>`
+        : nothing;
+      return html`<td class="${STICKY_NAME} truncate max-w-[160px] bg-background" title=${name}><a href=${pilotHref(entry.comp_pilot_id, name)} class="touch-target underline decoration-dotted hover:text-foreground">${name}</a>${extra}${excluded}</td>`;
+    };
+    const rankCell = (rank: number | null): TemplateResult =>
+      html`<td class="${STICKY_RANK} tabular-nums bg-background">${rank ?? '—'}</td>`;
+    const heading = (cls: PublishedClass): TemplateResult | typeof nothing =>
+      showClassName ? html`<h3 class="px-1 text-sm font-semibold">${cls.score.pilot_class}</h3>` : nothing;
+
+    const gapClass = (cls: PublishedClass): TemplateResult => {
+      const { score } = cls;
+      const params = score.gap_params ?? null;
+      const inputs = score.validity_inputs;
+      const entries = cls.rows.map(r => r.entry);
+      const showLC = params ? params.useLeading : entries.some(e => typeof e.leading_coefficient === 'number');
+      const showArrival = params ? params.scoring === 'HG' : entries.some(e => (e.arrival_points ?? 0) > 0);
+      const showPenalty = entries.some(e => (e.penalty_points ?? 0) !== 0);
+
+      const tableRows = cls.rows.map(row => {
+        const e = row.entry;
+        const goalIcon = e.made_goal ? html`<span class="text-positive ml-1" title="Goal">&#10003;</span>` : nothing;
+        const distPtsCell = (e.distance_difficulty_points ?? 0) > 0
+          ? html`<span class="cursor-help underline decoration-dotted" title="${pts(e.distance_linear_points)} linear + ${pts(e.distance_difficulty_points)} difficulty">${pts(e.distance_points)}</span>`
+          : pts(e.distance_points);
+        const penalty = e.penalty_points ?? 0;
+        return html`<tr class=${rowClass(row.trackKey)} data-pilot-id=${e.comp_pilot_id}>
+          ${tickCell(row.trackKey, e.pilot_name)}
+          ${rankCell(e.rank)}
+          ${nameCell(row, goalIcon)}
+          <td class="px-2 py-1.5 text-right tabular-nums">${typeof e.flown_distance === 'number' ? formatDistance(e.flown_distance).withUnit : '—'}</td>
+          <td class="px-2 py-1.5 text-right tabular-nums">${e.made_goal && typeof e.speed_section_time === 'number' ? formatHMS(e.speed_section_time) : e.reached_ess ? 'ESS' : 'LO'}</td>
+          <td class="px-2 py-1.5 text-right tabular-nums">${distPtsCell}</td>
+          <td class="px-2 py-1.5 text-right tabular-nums">${pts(e.time_points)}</td>
+          <td class="px-2 py-1.5 text-right tabular-nums">${pts(e.leading_points)}</td>
+          ${showLC ? html`<td class="px-2 py-1.5 text-right tabular-nums text-muted-foreground">${typeof e.leading_coefficient === 'number' && isFinite(e.leading_coefficient) ? e.leading_coefficient.toFixed(3) : '—'}</td>` : nothing}
+          ${showArrival ? html`<td class="px-2 py-1.5 text-right tabular-nums">${pts(e.arrival_points)}</td>` : nothing}
+          ${showPenalty ? html`<td class="px-2 py-1.5 text-right tabular-nums text-caution" title=${e.penalty_reason ?? nothing}>${penalty !== 0 ? `${penalty < 0 ? '+' : '−'}${Math.abs(penalty)}` : ''}</td>` : nothing}
+          <td class="px-2 py-1.5 text-right font-medium tabular-nums">${formatRankedScore(e.total_score, 'gap')}</td>
+        </tr>`;
+      });
+
+      return html`
+        ${heading(cls)}
+        ${gapSummaryBoxes({
+          params,
+          validity: score.task_validity,
+          available: score.available_points,
+          weights: inputs?.weights ?? null,
+          stats: inputs
+            ? {
+                numPresent: inputs.num_present,
+                numFlying: inputs.num_flying,
+                numInGoal: inputs.num_in_goal,
+                numReachedESS: inputs.num_reached_ess,
+                goalRatio: inputs.goal_ratio,
+                taskDistance: inputs.task_distance,
+                bestDistance: inputs.best_distance,
+                bestTime: inputs.best_time,
+              }
+            : null,
+          fromTracklogs: false,
+        })}
+        <div class="rounded-lg border border-border overflow-x-auto overflow-y-hidden">
+          <table class="text-sm">
+            <thead class="bg-muted/50"><tr>
+              ${tickHead()}
+              <th class="${STICKY_RANK} bg-muted/50">#</th>
+              <th class="${STICKY_NAME} text-left font-medium bg-muted/50">Pilot</th>
+              <th class="px-2 py-1.5 text-right font-medium">Dist</th>
+              <th class="px-2 py-1.5 text-right font-medium" title="Speed Section Time">SS Time</th>
+              <th class="px-2 py-1.5 text-right font-medium">${docLink('distance-points', 'Dist Pts')}</th>
+              <th class="px-2 py-1.5 text-right font-medium">${docLink('time-points', 'Time Pts')}</th>
+              <th class="px-2 py-1.5 text-right font-medium">${docLink('leading-points', 'Lead')}</th>
+              ${showLC ? html`<th class="px-2 py-1.5 text-right font-medium" title="Leading coefficient — lower means more time spent out front">${docLink('leading-coefficient', 'LC')}</th>` : nothing}
+              ${showArrival ? html`<th class="px-2 py-1.5 text-right font-medium">${docLink('arrival-points', 'Arr')}</th>` : nothing}
+              ${showPenalty ? html`<th class="px-2 py-1.5 text-right font-medium">Penalty</th>` : nothing}
+              <th class="px-2 py-1.5 text-right font-medium">${docLink('total-score', 'Total')}</th>
+            </tr></thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </div>`;
+    };
+
+    const openDistanceClass = (cls: PublishedClass): TemplateResult => {
+      const best = cls.rows.reduce((max, r) => Math.max(max, r.entry.total_score), 0);
+      // The score says who never left: a null furthest point. A body stored
+      // before that field existed says nothing, and nobody is marked.
+      const neverLeft = cls.rows.filter(r => r.entry.furthest_point === null).length;
+      const tableRows = cls.rows.map(row => {
+        const e = row.entry;
+        const od = row.trackKey === null ? undefined : openDistanceStats?.get(row.trackKey);
+        const stayedMark = e.furthest_point === null
+          ? html`<span class="text-caution" title="Never left the take-off cylinder — open distance is measured from the cylinder exit, so this flight scores 0">*</span>`
+          : nothing;
+        return html`<tr class=${rowClass(row.trackKey)} data-pilot-id=${e.comp_pilot_id}>
+          ${tickCell(row.trackKey, e.pilot_name)}
+          ${rankCell(e.rank)}
+          ${nameCell(row)}
+          <td class="px-2 py-1.5 text-right font-medium tabular-nums">${formatDistance(e.total_score).withUnit}${stayedMark}</td>
+          <td class="px-2 py-1.5 text-right tabular-nums">${od ? formatDistance(od.flownTrackDistance).withUnit : '—'}</td>
+          <td class="px-2 py-1.5 text-right tabular-nums">${od && od.airtimeSeconds !== null ? formatHMS(od.airtimeSeconds) : '—'}</td>
+        </tr>`;
+      });
+      return html`
+        ${heading(cls)}
+        <div class="rounded-lg border border-border bg-muted/30 p-3">
+          <div class="text-xs text-muted-foreground mb-1">Stats</div>
+          <div class="flex gap-3 text-sm flex-wrap">
+            <span>Pilots: ${cls.rows.length}</span>
+            <span>Best dist: ${formatDistance(best).withUnit}</span>
+            ${neverLeft > 0 ? html`<span title="Pilots who never left the take-off cylinder score 0">Never left launch: ${neverLeft}</span>` : nothing}
+          </div>
+        </div>
+        <div class="rounded-lg border border-border overflow-x-auto overflow-y-hidden">
+          <table class="text-sm">
+            <thead class="bg-muted/50"><tr>
+              ${tickHead()}
+              <th class="${STICKY_RANK} bg-muted/50">#</th>
+              <th class="${STICKY_NAME} text-left font-medium bg-muted/50">Pilot</th>
+              <th class="px-2 py-1.5 text-right font-medium" title="Straight-line distance from the take-off cylinder exit to the furthest point reached — this is the score">Scored</th>
+              <th class="px-2 py-1.5 text-right font-medium" title="Distance actually flown along the track">Flown</th>
+              <th class="px-2 py-1.5 text-right font-medium" title="Time in the air (takeoff to landing)">Airtime</th>
+            </tr></thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </div>`;
+    };
+
+    renderInto(compScorePanelContent, html`<div class="space-y-3">
+      ${openDistance
+        ? html`<div class="flex justify-end"><a href="/scoring-open-distance.html" target="_blank" rel="noopener noreferrer" class="touch-target flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>How Open Distance works</a></div>`
+        : gapHelpRow}
+      ${field.classes.map(openDistance ? openDistanceClass : gapClass)}
+      ${unrankedTable(field.unranked)}
+      ${openDistance
+        ? html`<p class="text-xs text-muted-foreground px-1">Scored distance is the straight line from where the pilot exits the take-off cylinder to the furthest point they reached, drawn on the map as a dashed line. Pilots who never leave the take-off cylinder score 0.</p>`
+        : nothing}
+    </div>`);
+
+    wirePilotSelection([
+      ...rows.flatMap(r => (r.trackKey === null ? [] : [r.trackKey])),
+      ...field.unranked.map(t => t.key),
+    ]);
+  }
+
+  /**
+   * The pilots who have a track on the map and no published result. They are
+   * listed so their tracks can still be shown and hidden, and they are given
+   * no rank: the page does not rank a pilot by a guess of its own.
+   */
+  function unrankedTable(tracks: FieldTrack[], headed = true): TemplateResult | typeof nothing {
+    if (tracks.length === 0) return nothing;
+    return html`
+      ${headed ? html`<h3 class="px-1 text-sm font-semibold">${COPY.unranked}</h3>` : nothing}
+      <div class="rounded-lg border border-border overflow-x-auto overflow-y-hidden">
+        <table class="text-sm w-full">
+          <thead class="bg-muted/50"><tr>
+            ${tickHead()}
+            <th class="${STICKY_RANK} bg-muted/50">#</th>
+            <th class="${STICKY_NAME} text-left font-medium bg-muted/50 w-full">Pilot</th>
+          </tr></thead>
+          <tbody>${tracks.map(t => html`<tr class=${rowClass(t.key)}>
+            ${tickCell(t.key, t.pilotName)}
+            <td class="${STICKY_RANK} tabular-nums bg-background"><span aria-hidden="true">—</span><span class="sr-only">${COPY.unranked}</span></td>
+            <td class="${STICKY_NAME} truncate max-w-[220px] bg-background" title=${t.pilotName}>${t.pilotName}</td>
+          </tr>`)}</tbody>
+        </table>
+      </div>`;
+  }
+
+  /**
+   * A competition task with no published scores to show: the fetch failed
+   * after its retries (`unavailable`), or the server answered that there are
+   * none (`none`). Say which, and list the pilots with no rank. A score
+   * computed here is never shown in their place.
+   */
+  function renderNoPublishedScore(mode: 'unavailable' | 'none', tracks: FieldTrack[]): void {
+    eventCountEl.textContent = `${tracks.length} pilots`;
+    const message = mode === 'unavailable'
+      ? html`<div role="alert" class="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm flex flex-wrap items-center justify-between gap-2">
+          <span>${COPY.unavailable}</span>
+          <button type="button" class="comp-retry-btn btn btn-secondary">${COPY.retry}</button>
+        </div>`
+      : html`<div role="status" class="rounded-lg border border-border bg-muted/30 p-3 text-sm">${COPY.none}</div>`;
+    renderInto(compScorePanelContent, html`<div class="space-y-3">
+      ${message}
+      ${unrankedTable(tracks, false)}
+    </div>`);
+    compScorePanelContent.querySelector('.comp-retry-btn')?.addEventListener('click', () => {
+      options.onRetryPublishedScores?.();
+    });
+    wirePilotSelection(tracks.map(t => t.key));
+  }
+
   /**
    * Render the open-distance score table: every pilot's straight-line scored
    * distance next to what they actually flew (track distance and airtime).
@@ -1441,20 +1854,20 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
     const stats = result.stats;
     const allSelected = selectedPilots === null;
     const neverLeft = result.pilotScores.filter(
-      ps => openDistanceStats?.get(ps.pilotName)?.leftTakeoff === false
+      ps => openDistanceStats?.get(ps.trackFile)?.leftTakeoff === false
     ).length;
 
     eventCountEl.textContent =
       `${result.pilotScores.length} pilots · best ${formatDistance(stats.bestDistance).withUnit}`;
 
     const rows = result.pilotScores.map((ps) => {
-      const isChecked = allSelected || selectedPilots!.has(ps.pilotName);
-      const od = openDistanceStats?.get(ps.pilotName);
+      const isChecked = allSelected || selectedPilots!.has(ps.trackFile);
+      const od = openDistanceStats?.get(ps.trackFile);
       const stayedMark = od?.leftTakeoff === false
         ? html`<span class="text-caution" title="Never left the take-off cylinder — open distance is measured from the cylinder exit, so this flight scores 0">*</span>`
         : nothing;
       return html`<tr class="border-t border-border hover:bg-muted/30${!isChecked ? ' opacity-40' : ''}">
-        <td class="px-2 py-1.5 sticky left-0 z-10 bg-background"><label class="touch-target inline-flex align-middle"><input type="checkbox" class="comp-pilot-cb accent-primary" aria-label="Show ${ps.pilotName}" data-pilot=${ps.pilotName} ?checked=${isChecked}></label></td>
+        <td class="px-2 py-1.5 sticky left-0 z-10 bg-background"><label class="touch-target inline-flex align-middle"><input type="checkbox" class="comp-pilot-cb accent-primary" aria-label="Show ${ps.pilotName}" data-pilot=${ps.trackFile} ?checked=${isChecked}></label></td>
         <td class="px-2 py-1.5 text-right font-medium tabular-nums sticky left-[28px] z-10 bg-background">${ps.rank}</td>
         <td class="px-2 py-1.5 truncate max-w-[140px] sticky left-[52px] z-10 bg-background after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-border" title=${ps.pilotName}>${ps.pilotName}</td>
         <td class="px-2 py-1.5 text-right font-medium tabular-nums">${formatDistance(ps.flownDistance).withUnit}${stayedMark}</td>
@@ -1478,7 +1891,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       <div class="rounded-lg border border-border overflow-x-auto overflow-y-hidden">
         <table class="text-sm">
           <thead class="bg-muted/50"><tr>
-            <th class="px-2 py-1.5 text-left font-medium sticky left-0 z-10 bg-muted/50"><label class="touch-target inline-flex align-middle"><input type="checkbox" id="comp-select-all" class="accent-primary" aria-label="Show all pilots" ?checked=${allSelected}></label></th>
+            <th class="px-2 py-1.5 text-left font-medium sticky left-0 z-10 bg-muted/50"><label class="touch-target inline-flex align-middle"><input type="checkbox" id="comp-select-all" class="comp-select-all accent-primary" aria-label="Show all pilots" ?checked=${allSelected}></label></th>
             <th class="px-2 py-1.5 text-right font-medium sticky left-[28px] z-10 bg-muted/50">#</th>
             <th class="px-2 py-1.5 text-left font-medium sticky left-[52px] z-10 bg-muted/50 after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-border">Pilot</th>
             <th class="px-2 py-1.5 text-right font-medium" title="Straight-line distance from the take-off cylinder exit to the furthest point reached — this is the score">Scored</th>
@@ -1492,7 +1905,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       <p class="text-xs text-muted-foreground px-1">Scored distance is the straight line from where the pilot exits the take-off cylinder to the furthest point they reached, drawn on the map as a dashed line. Pilots who never leave the take-off cylinder score 0.</p>
     </div>`);
 
-    wirePilotSelection(result);
+    wirePilotSelection(result.pilotScores.map(ps => ps.trackFile));
   }
 
   /**
@@ -1504,91 +1917,19 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
 
     eventCountEl.textContent = `${result.pilotScores.length} pilots \u00b7 ${stats.numInGoal} in goal`;
 
-    // Settings gear link
-    const settingsRow = html`<div class="flex justify-end gap-3"><a href="/scoring-gap.html" target="_blank" rel="noopener noreferrer" class="touch-target flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>How GAP works</a><button type="button" class="touch-target comp-settings-btn flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer bg-transparent border-0 p-0"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>Scoring Config</button></div>`;
-
-    // Helpers for linking to the scoring docs and formatting fractions.
-    const docLink = (anchor: string, text: string) =>
-      html`<a href="/scoring-gap.html#${anchor}" target="_blank" rel="noopener noreferrer" class="touch-target underline decoration-dotted hover:text-foreground">${text}</a>`;
-    const pct1 = (n: number) => `${(n * 100).toFixed(1)}%`;
-    const wPct = (n: number) => `${Math.round(n * 100)}%`;
-
-    // Scoring configuration in effect (so scores are reproducible). Scored
-    // under FAI S7F 2026 — nominal launch/goal and the formula generations
-    // are fixed by that edition, so only the real knobs are listed.
-    const leadCfg = params.useLeading
-      ? `on (ratio ${Math.round(resolveLeadingTimeRatio(params) * 100)}%)`
-      : 'off';
-    const configBox = html`
-      <div class="rounded-lg border border-border bg-muted/30 p-3">
-        <div class="text-xs text-muted-foreground mb-1">${docLink('what-is-gap', 'Scoring configuration')} — FAI S7F 2026</div>
-        <div class="flex gap-x-3 gap-y-1 text-sm flex-wrap">
-          <span>Sport: ${params.scoring}</span>
-          <span title="Nominal distance">Nom dist: ${formatDistance(params.nominalDistance).withUnit}</span>
-          <span title="Nominal task time">Nom time: ${Math.round(params.nominalTime / 60)} min</span>
-          <span>Min dist: ${formatDistance(params.minimumDistance).withUnit}</span>
-          <span>${docLink('leading-points', 'Leading')}: ${leadCfg}</span>
-          ${params.scoring === 'HG' ? html`<span>${docLink('arrival-points', 'Arrival')}: ${params.useArrival ? 'on' : 'off'}</span>` : nothing}
-          <span title="Where scored distance begins (take-off vs start cylinder)">${docLink('distance-origin', 'Dist origin')}: ${params.distanceOrigin}</span>
-          ${params.scoring === 'HG' ? html`<span>${docLink('distance-difficulty', 'Difficulty')}: ${params.useDistanceDifficulty ? 'on' : 'off'}</span>` : nothing}
-        </div>
-      </div>
-    `;
-
-    // Task validity (with the inputs that drive each component as tooltips)
-    const validityBox = html`
-      <div class="rounded-lg border border-border bg-muted/30 p-3">
-        <div class="text-xs text-muted-foreground mb-1">${docLink('task-validity', 'Task Validity')}</div>
-        <div class="flex gap-3 text-sm flex-wrap">
-          <span title="Pilots flying ${stats.numFlying} of ${stats.numPresent} present; nominal launch 96%">Launch: ${pct1(result.taskValidity.launch)}</span>
-          <span title="Best distance ${formatDistance(stats.bestDistance).withUnit} vs nominal ${formatDistance(params.nominalDistance).withUnit}">Dist: ${pct1(result.taskValidity.distance)}</span>
-          <span title="Best time ${stats.bestTime ? formatHMS(stats.bestTime) : '—'} vs nominal ${Math.round(params.nominalTime / 60)} min">Time: ${pct1(result.taskValidity.time)}</span>
-          <span class="font-medium" title="Launch × Distance × Time">Task: ${pct1(result.taskValidity.task)}</span>
-        </div>
-      </div>
-    `;
-
-    // Available points + the weight fraction that produced each
-    const pointsBox = html`
-      <div class="rounded-lg border border-border bg-muted/30 p-3">
-        <div class="text-xs text-muted-foreground mb-1">${docLink('scoring-components', `Available Points (${result.availablePoints.total.toFixed(0)})`)}</div>
-        <div class="flex gap-3 text-sm flex-wrap">
-          <span title="Distance weight ${wPct(result.weights.distance)}">Distance: ${result.availablePoints.distance.toFixed(0)} <span class="text-muted-foreground">(${wPct(result.weights.distance)})</span></span>
-          <span title="Time weight ${wPct(result.weights.time)}">Time: ${result.availablePoints.time.toFixed(0)} <span class="text-muted-foreground">(${wPct(result.weights.time)})</span></span>
-          <span title="Leading weight ${wPct(result.weights.leading)}">Leading: ${result.availablePoints.leading.toFixed(0)} <span class="text-muted-foreground">(${wPct(result.weights.leading)})</span></span>
-          ${params.scoring === 'HG' ? html`<span title="Arrival weight ${wPct(result.weights.arrival)}">Arrival: ${result.availablePoints.arrival.toFixed(0)} <span class="text-muted-foreground">(${wPct(result.weights.arrival)})</span></span>` : nothing}
-        </div>
-        ${
-          // FAI S7F §11 (HG): nobody reached ESS, so the time and arrival
-          // offers are zero and nothing replaces them — say why, or the row
-          // above visibly fails to add up to the total.
-          params.scoring === 'HG' && stats.numReachedESS === 0 && result.availablePoints.total > 0
-            ? html`<div class="text-xs text-muted-foreground mt-1">Nobody reached ESS, so no time or arrival points were available (FAI S7F §12) — only ${(result.availablePoints.distance + result.availablePoints.leading).toFixed(0)} points could be won.</div>`
-            : nothing
-        }
-      </div>
-    `;
-
-    // Stats
-    const statsBox = html`
-      <div class="rounded-lg border border-border bg-muted/30 p-3">
-        <div class="text-xs text-muted-foreground mb-1">Stats</div>
-        <div class="flex gap-3 text-sm flex-wrap">
-          <span title="Pilots with a tracklog${stats.numPresent !== stats.numFlying ? ` (of ${stats.numPresent} present)` : ''}">Pilots: ${stats.numFlying}${stats.numPresent !== stats.numFlying ? ` / ${stats.numPresent}` : ''}</span>
-          <span>In goal: ${stats.numInGoal}</span>
-          <span>ESS: ${stats.numReachedESS}</span>
-          <span title="Pilots in goal ÷ pilots flying (drives the point weights)">Goal ratio: ${pct1(stats.goalRatio)}</span>
-          <span title="Optimized task distance">Task dist: ${formatDistance(stats.taskDistance).withUnit}</span>
-          <span>Best dist: ${formatDistance(stats.bestDistance).withUnit}</span>
-          ${stats.bestTime ? html`<span>Best time: ${formatHMS(stats.bestTime)}</span>` : nothing}
-        </div>
-      </div>
-    `;
+    const summary = gapSummaryBoxes({
+      params,
+      validity: result.taskValidity,
+      available: result.availablePoints,
+      weights: result.weights,
+      stats,
+      fromTracklogs: true,
+    });
 
     // Ranked scores table
     const allSelected = selectedPilots === null;
     const tableHead = html`<thead class="bg-muted/50"><tr>
-      <th class="px-2 py-1.5 text-left font-medium sticky left-0 z-10 bg-muted/50"><label class="touch-target inline-flex align-middle"><input type="checkbox" id="comp-select-all" class="accent-primary" aria-label="Show all pilots" ?checked=${allSelected}></label></th>
+      <th class="px-2 py-1.5 text-left font-medium sticky left-0 z-10 bg-muted/50"><label class="touch-target inline-flex align-middle"><input type="checkbox" id="comp-select-all" class="comp-select-all accent-primary" aria-label="Show all pilots" ?checked=${allSelected}></label></th>
       <th class="px-2 py-1.5 text-right font-medium sticky left-[28px] z-10 bg-muted/50">#</th>
       <th class="px-2 py-1.5 text-left font-medium sticky left-[52px] z-10 bg-muted/50 after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-border">Pilot</th>
       <th class="px-2 py-1.5 text-right font-medium">Dist</th>
@@ -1642,7 +1983,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
     };
 
     const rows = result.pilotScores.map((ps) => {
-      const isChecked = allSelected || selectedPilots!.has(ps.pilotName);
+      const isChecked = allSelected || selectedPilots!.has(ps.trackFile);
       const goalIcon = ps.madeGoal ? html`<span class="text-positive ml-1" title="Goal">&#10003;</span>` : nothing;
       const floored = ps.turnpointResult.flownDistance < params.minimumDistance;
       const distMark = floored ? html`<span class="text-caution" title="Raised to minimum distance">*</span>` : nothing;
@@ -1650,9 +1991,9 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
         ? html`<span class="cursor-help underline decoration-dotted" title="${ps.distanceLinearPoints.toFixed(1)} linear + ${ps.distanceDifficultyPoints.toFixed(1)} difficulty">${ps.distancePoints.toFixed(1)}</span>`
         : ps.distancePoints.toFixed(1);
       return html`<tr class="border-t border-border hover:bg-muted/30${!isChecked ? ' opacity-40' : ''}">
-        <td class="px-2 py-1.5 sticky left-0 z-10 bg-background"><label class="touch-target inline-flex align-middle"><input type="checkbox" class="comp-pilot-cb accent-primary" aria-label="Show ${ps.pilotName}" data-pilot=${ps.pilotName} ?checked=${isChecked}></label></td>
+        <td class="px-2 py-1.5 sticky left-0 z-10 bg-background"><label class="touch-target inline-flex align-middle"><input type="checkbox" class="comp-pilot-cb accent-primary" aria-label="Show ${ps.pilotName}" data-pilot=${ps.trackFile} ?checked=${isChecked}></label></td>
         <td class="px-2 py-1.5 text-right font-medium tabular-nums sticky left-[28px] z-10 bg-background">${ps.rank}</td>
-        <td class="comp-detail-toggle px-2 py-1.5 truncate max-w-[120px] sticky left-[52px] z-10 bg-background cursor-pointer select-none after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-border" data-pilot=${ps.pilotName} title="Show scoring breakdown for ${ps.pilotName}"><span class="comp-caret inline-block text-muted-foreground transition-transform">&#9656;</span> ${ps.pilotName}${goalIcon}</td>
+        <td class="comp-detail-toggle px-2 py-1.5 truncate max-w-[120px] sticky left-[52px] z-10 bg-background cursor-pointer select-none after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-border" data-pilot=${ps.trackFile} title="Show scoring breakdown for ${ps.pilotName}"><span class="comp-caret inline-block text-muted-foreground transition-transform">&#9656;</span> ${ps.pilotName}${goalIcon}</td>
         <td class="px-2 py-1.5 text-right tabular-nums">${formatDistance(ps.flownDistance).withUnit}${distMark}</td>
         <td class="px-2 py-1.5 text-right tabular-nums">${ps.madeGoal && ps.speedSectionTime !== null ? formatHMS(ps.speedSectionTime) : ps.reachedESS ? 'ESS' : 'LO'}</td>
         <td class="px-2 py-1.5 text-right tabular-nums">${distPtsCell}</td>
@@ -1662,17 +2003,14 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
         ${params.scoring === 'HG' ? html`<td class="px-2 py-1.5 text-right tabular-nums">${ps.arrivalPoints.toFixed(1)}</td>` : nothing}
         <td class="px-2 py-1.5 text-right font-medium tabular-nums">${ps.totalScore}</td>
       </tr>
-      <tr class="comp-detail-row hidden bg-muted/20" data-detail-for=${ps.pilotName}>
+      <tr class="comp-detail-row hidden bg-muted/20" data-detail-for=${ps.trackFile}>
         <td colspan=${colCount} class="px-3 py-2 border-t border-border/40">${renderDetail(ps)}</td>
       </tr>`;
     });
 
     renderInto(compScorePanelContent, html`<div class="space-y-3">
-      ${settingsRow}
-      ${configBox}
-      ${validityBox}
-      ${pointsBox}
-      ${statsBox}
+      ${gapHelpRow}
+      ${summary}
       <div class="rounded-lg border border-border overflow-x-auto overflow-y-hidden">
         <table class="text-sm">
           ${tableHead}
@@ -1682,12 +2020,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
     </div>`);
 
     // Wire checkbox handlers
-    wirePilotSelection(result);
-
-    // Wire gear icon
-    compScorePanelContent.querySelector('.comp-settings-btn')?.addEventListener('click', () => {
-      options.onOpenCompetitionSettings?.();
-    });
+    wirePilotSelection(result.pilotScores.map(ps => ps.trackFile));
 
     // Wire per-pilot detail toggles
     compScorePanelContent.querySelectorAll('.comp-detail-toggle').forEach(cell => {
@@ -1861,15 +2194,15 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       }
     },
 
-    setCompetitionScore(result: TaskScoreResult | null) {
-      currentCompScore = result;
+    setFieldScore(view: FieldScoreView | null) {
+      currentFieldScore = view;
       if (currentTab === 'comp-score') {
         renderCompetitionScore();
       }
     },
 
-    // Names the comp-score tab; which table renders is decided by the score
-    // result's own `format` discriminant, not this.
+    // Names the comp-score tab; which table renders is decided by the
+    // score's own format, not this.
     setCompetitionScoringFormat(format: CompScoringFormat) {
       tabCompScore.textContent = format === 'open_distance' ? 'Open Distance' : 'Competition Score';
     },
