@@ -45,8 +45,8 @@ review comments there, and aligns with
 >   asked about. What `<nav aria-label="Sections">` in `pages/CompDetail.tsx`
 >   carries today: **Tasks (n)** · **Scores** · **Waypoints (n)** ·
 >   **Pilots (n)** (admins only — the roster moved to its own admin page) ·
->   **Task analysis** (only when `scoring_format !== "open_distance"`, because
->   an open-distance comp has no legs to measure) · **Activity**. Only Tasks
+>   **Task analysis** (for every scoring format since 2026-12; an
+>   open-distance comp had none before that) · **Activity**. Only Tasks
 >   and Activity are in-page anchors; the rest are links to sibling pages.
 >   SSR covers **eight** public pages — the authoritative list is
 >   the `ROUTES` table in `functions/comp/[[path]].ts`: `/comp`,

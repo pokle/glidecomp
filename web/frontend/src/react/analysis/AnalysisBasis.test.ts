@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { TaskAnalysisBasis } from "@glidecomp/engine";
+import type { TaskAnalysisBasis, UnitPreferences } from "@glidecomp/engine";
 import { AnalysisBasis } from "./AnalysisBasis";
+import { OpenDistanceNote } from "./Footnotes";
 
 /** A basis with neither airtime field — what a stored v12-or-earlier report gives us. */
 const OLD_BASIS: TaskAnalysisBasis = {
@@ -20,7 +21,7 @@ const SPLIT = { climbPct: 37.6, glidePct: 23.4, searchPct: 39.0, airborneSeconds
 function html(
   basis: TaskAnalysisBasis,
   excluded: { pilot_name: string; reason: string }[] = [],
-  extra: { excludedHref?: string } = {}
+  extra: { excludedHref?: string; units?: UnitPreferences } = {}
 ): string {
   return renderToStaticMarkup(
     createElement(AnalysisBasis, { basis, excluded, ...extra })
@@ -298,5 +299,66 @@ describe("AnalysisBasis airtime split by goal", () => {
     expect(out).toContain("36 pilots");
     expect(out).toContain("1 pilot · 2.4h");
     expect(out).not.toContain("1 pilots");
+  });
+});
+
+/**
+ * An open-distance task has no goal, so its report carries no goal count
+ * (analysis v33) and states how far the field went instead. "0 of 5 made
+ * goal (0%)" on a task nobody could make goal on told the reader the day was
+ * the hardest there is, when it had no goal at all.
+ */
+describe("AnalysisBasis open distance", () => {
+  const OPEN: TaskAnalysisBasis = {
+    ...OLD_BASIS,
+    pilotCount: 5,
+    distance: { furthestMeters: 133_405, medianMeters: 66_156 },
+  };
+  /** The unit and its number are joined by a no-break space. */
+  const NBSP = "\u00a0";
+
+  it("states the furthest and the median distance, and no goal share", () => {
+    const out = html(OPEN);
+    expect(out).toContain(`133.4${NBSP}km`);
+    expect(out).toContain("furthest");
+    expect(out).toContain(`(median 66.2${NBSP}km)`);
+    expect(out).not.toContain("made goal");
+  });
+
+  it("prints the distances in the reader's units", () => {
+    const out = html(OPEN, [], {
+      units: { speed: "mph", altitude: "ft", distance: "mi", climbRate: "ft/min" },
+    });
+    expect(out).toContain(`82.9${NBSP}mi`);
+    expect(out).toContain(`(median 41.1${NBSP}mi)`);
+    expect(out).not.toContain("km");
+  });
+
+  /** It leads, as the goal share does: the rest is read against it. */
+  it("comes before the airtime split, which keeps its rule above it", () => {
+    const out = html({ ...OPEN, airtimeSplit: SPLIT });
+    expect(out.indexOf("furthest")).toBeLessThan(out.indexOf("Airtime split"));
+    expect(out).toContain("border-t");
+    // No goal, so never the made-goal / did-not-make-goal pair.
+    expect(out).not.toContain("Made goal");
+  });
+
+  it("carries the card on its own", () => {
+    expect(html(OPEN)).not.toBe("");
+  });
+
+  it("says nothing for a field of no pilots", () => {
+    expect(html({ ...OPEN, pilotCount: 0 })).toBe("");
+  });
+});
+
+describe("OpenDistanceNote", () => {
+  it("says which part of the flight is measured, and what is left out", () => {
+    const out = renderToStaticMarkup(createElement(OpenDistanceNote, { level: 2 }));
+    expect(out).toContain('<h2 id="open-distance-note"');
+    expect(out).toContain("last time they left the take-off cylinder");
+    expect(out).toContain("furthest point");
+    expect(out).toContain("A pilot who took off outside the cylinder is measured from take-off.");
+    expect(out).toContain("are not in this report");
   });
 });

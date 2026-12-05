@@ -39,7 +39,7 @@ import {
 } from "../analysis/MetricFamilySection";
 import { TaskDebrief } from "../analysis/TaskDebrief";
 import { MetricGlossary } from "../analysis/MetricGlossary";
-import { ExcludedPilots, MethodNote } from "../analysis/Footnotes";
+import { ExcludedPilots, MethodNote, OpenDistanceNote } from "../analysis/Footnotes";
 import { StyleClusters } from "../analysis/StyleClusters";
 import { NoThermalsNote, ThermalsPanel } from "../analysis/thermals/ThermalsPanel";
 import { DayProfilePanel } from "../analysis/charts/day-profile/DayProfilePanel";
@@ -396,8 +396,10 @@ function MethodSection({
         level={2}
         printOnly={false}
         behaviourCount={rankMetrics(report.metrics).length}
+        outcomeChecks={report.metrics.some((m) => m.outcome)}
       />
       <MethodNote gridStepSeconds={report.basis.gridStepSeconds} level={2} />
+      {report.format === "open-distance" ? <OpenDistanceNote level={2} /> : null}
       <MetricGlossary entries={report.metrics} nested headingLevel={2} />
     </Card>
   );

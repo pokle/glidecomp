@@ -371,7 +371,7 @@ export function CompAnalysis() {
               that left the reading flow would have left the page. Print-only:
               on screen the ⓘs already carry it, and rendering it here as well
               would put the paragraphs straight back under the table. */}
-          <HowToReadFootnote page="comp" />
+          <HowToReadFootnote page="comp" outcomeChecks={outcomeMetrics.length > 0} />
 
           {/* Method descriptions for every metric named above. Visible, unlike
               the note above: 26 entries a reader may want in bulk, and the one

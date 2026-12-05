@@ -188,6 +188,7 @@ export function TaskAnalysis() {
               basis={report.basis}
               excluded={active.excluded}
               excludedHref={`${hrefFor("method")}#${EXCLUDED_PILOTS_ID}`}
+              units={units}
             />
 
             {/* One stack, spaced like the comp list's cards (space-y-2.5):

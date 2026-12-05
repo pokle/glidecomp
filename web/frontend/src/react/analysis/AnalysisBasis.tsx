@@ -25,6 +25,7 @@
  * before one of these fields existed is SERVED while it revalidates, and can
  * leave this with nothing to say. An empty card is worse than no card.
  */
+import { formatDistance, type UnitPreferences } from "@glidecomp/engine";
 import { Card } from "@/react/rac/card";
 import { AirtimeSplitBar, AirtimeSplitByGoal } from "./charts/AirtimeSplitBar";
 import { formatAirtimeHours } from "./basis-facts";
@@ -40,9 +41,12 @@ export function AnalysisBasis({
   basis,
   excluded,
   excludedHref,
+  units,
 }: {
   basis: TaskAnalysisBasis;
   excluded: { pilot_name: string; reason: string }[];
+  /** The viewer's units, for the open-distance line. Metric when absent. */
+  units?: UnitPreferences;
   /** Where the excluded pilots are named. A prop rather than a bare `#`
    * anchor: the list is on its own page (the method section), so this box
    * cannot assume it is on the same one. */
@@ -78,7 +82,26 @@ export function AnalysisBasis({
       ? basis.airtimeSplitByGoal
       : null;
 
-  if (!goal && !basis.airtimeSplit && excluded.length === 0) return null;
+  // Open distance only, and never with a goal count: the engine writes one
+  // or the other. An empty field has no furthest flight to state.
+  const distance =
+    basis.distance && basis.pilotCount > 0
+      ? {
+          furthest: formatDistance(basis.distance.furthestMeters, {
+            decimals: 1,
+            prefs: units,
+          }).withUnit,
+          median: formatDistance(basis.distance.medianMeters, {
+            decimals: 1,
+            prefs: units,
+          }).withUnit,
+        }
+      : null;
+
+  // The line that leads the box, whichever kind of task this is.
+  const lead = goal !== null || distance !== null;
+
+  if (!lead && !basis.airtimeSplit && excluded.length === 0) return null;
 
   return (
     <Card aria-label="Analysis basis">
@@ -93,6 +116,14 @@ export function AnalysisBasis({
           made goal{" "}
           <span className="tabular-nums text-muted-foreground">
             ({goal.pct}%)
+          </span>
+        </p>
+      ) : distance ? (
+        <p className="text-sm">
+          <strong className="tabular-nums">{distance.furthest}</strong>{" "}
+          furthest{" "}
+          <span className="tabular-nums text-muted-foreground">
+            (median {distance.median})
           </span>
         </p>
       ) : null}
@@ -122,7 +153,7 @@ export function AnalysisBasis({
           </div>
         </dl>
       ) : basis.airtimeSplit ? (
-        <dl className={goal ? "mt-4 border-t pt-3" : undefined}>
+        <dl className={lead ? "mt-4 border-t pt-3" : undefined}>
           <div>
             <dt className="text-xs text-muted-foreground">Airtime split</dt>
             <dd className="text-sm tabular-nums">
@@ -137,7 +168,7 @@ export function AnalysisBasis({
       {excluded.length > 0 ? (
         <p
           className={
-            goal || basis.airtimeSplit
+            lead || basis.airtimeSplit
               ? "mt-4 border-t pt-3 text-sm"
               : "text-sm"
           }

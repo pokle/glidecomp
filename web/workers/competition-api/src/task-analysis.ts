@@ -8,6 +8,7 @@ import {
   buildFieldContext,
   evaluateField,
   scoreTask,
+  scoreOpenDistance,
   gapParamsForClass,
   type TaskAnalysisReport,
   type PilotFlight,
@@ -81,6 +82,13 @@ export interface TaskAnalysisResponse {
  *    keep the hot scoring path light. Both run from resolveTaskScoringConfig,
  *    so the parameters cannot drift.
  *
+ * An OPEN-DISTANCE task goes through the same steps with the open-distance
+ * scorer in place of GAP's: the engine reads the result's `format` and
+ * measures each pilot from their final departure from the take-off cylinder
+ * to their furthest fix (the engine's analysis/task-window.ts). The metrics
+ * that need a course — the race-craft family, the wind by leg — have no
+ * values there; nothing here special-cases them.
+ *
  * Correlations are measured against OFFICIAL ranks (from computeTaskScore),
  * not the re-score's tracked-pilots-only ranks: manual flights (issue #306)
  * count toward the published scores but have no fixes to analyse, so
@@ -95,14 +103,6 @@ export async function computeTaskAnalysis(
 ): Promise<TaskAnalysisResponse> {
   const cfg = await resolveTaskScoringConfig(taskId, db);
 
-  if (cfg.scoringFormat === "open_distance") {
-    // Task analysis is built around a turnpoint task: legs, speed sections,
-    // start gates, ESS. An open-distance task has a single take-off cylinder
-    // and none of that structure.
-    throw new TaskAnalysisUnsupported(
-      "Task analysis is not available for open-distance tasks"
-    );
-  }
   if (cfg.scoredTracks.length === 0) {
     throw new TaskAnalysisUnsupported(
       "Task analysis needs tracks — none have been submitted for this task yet"
@@ -220,14 +220,21 @@ export async function computeTaskAnalysis(
     // (manual-flight) pilots so launch validity matches the official score's.
     const numPresent =
       flights.length + trackless + dnfCount(cfg, pilotClass);
-    const result = scoreTask(
-      cfg.xcTask,
-      flights,
-      // The same per-class parameters the official score used (issue #601).
-      gapParamsForClass(cfg.fullGapParams, pilotClass, cfg.hgClass2Classes),
-      numPresent,
-      cfg.stopCtx ? { stopAnnouncementMs: Date.parse(cfg.taskRow.stop_announcement_time!) } : {}
-    );
+    // Open distance has no GAP parameters and no stopped-task rule: the
+    // re-score is each flight's distance from the take-off cylinder's edge,
+    // the same measurement the official pass stored. Its `format` is what
+    // tells buildFieldContext which window to measure each pilot in.
+    const result =
+      cfg.scoringFormat === "open_distance"
+        ? scoreOpenDistance(cfg.xcTask, flights, numPresent)
+        : scoreTask(
+            cfg.xcTask,
+            flights,
+            // The same per-class parameters the official score used (issue #601).
+            gapParamsForClass(cfg.fullGapParams, pilotClass, cfg.hgClass2Classes),
+            numPresent,
+            cfg.stopCtx ? { stopAnnouncementMs: Date.parse(cfg.taskRow.stop_announcement_time!) } : {}
+          );
 
     // Overlay the official rank/total on each re-scored pilot (paired by
     // trackFile — never by index, the two arrays sort differently), then

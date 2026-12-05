@@ -102,6 +102,7 @@ export const E2E_SHARDS = {
     "analysis-field-scores.spec.ts", // new — measure on its first CI run
     "report-card.spec.ts", // 28.4s
     "task-analysis.spec.ts", // 20.6s
+    "task-analysis-open-distance.spec.ts", // new — measure on its first CI run
     "comp-analysis.spec.ts", // new — measure on its first CI run (chromium + mobile)
     "task-analysis-metric-chart.spec.ts", // new — measure on its first CI run (chromium + mobile)
     "task-weather-charts.spec.ts", // new (#860) — measure on its first CI run (chromium + mobile)

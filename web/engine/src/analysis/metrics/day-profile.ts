@@ -257,7 +257,13 @@ const dayWind: MetricComputer = {
 
     // 2) By speed-section leg — a course view. Each leg carries the time span
     // its estimates were drawn from, so a leg row is anchored in time.
-    const sssIndex = field.task.turnpoints.findIndex((tp) => tp.type === 'SSS');
+    // An open-distance task has no legs, whatever turnpoints its file holds
+    // beyond the take-off (the scorer ignores them), so it gets no leg view
+    // at all — never a table of legs nobody was scored on.
+    const sssIndex =
+      field.scoreResult.format === 'open-distance'
+        ? -1
+        : field.task.turnpoints.findIndex((tp) => tp.type === 'SSS');
     if (sssIndex >= 0) {
       const byLeg = new Map<number, CircleWindSample[]>();
       for (const w of winds) {

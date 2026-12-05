@@ -150,6 +150,17 @@ function formatGoalShare(b: TaskAnalysisBasis): string | null {
 }
 
 /**
+ * "furthest 133.4 km · median 66.2 km" — an open-distance report's reading
+ * of the day, where a race states its goal share. Null on a race report,
+ * which does not carry the pair.
+ */
+function formatDistanceReading(b: TaskAnalysisBasis): string | null {
+  if (!b.distance) return null;
+  const km = (m: number) => (m / 1000).toFixed(1);
+  return `furthest ${km(b.distance.furthestMeters)} km · median ${km(b.distance.medianMeters)} km`;
+}
+
+/**
  * The basis's second line: "14 of 44 made goal (32%) · airtime 82 h
  * (13:05–18:40 AEDT) · 38% climbing …".
  *
@@ -173,6 +184,8 @@ function renderDayLine(b: TaskAnalysisBasis, timeZone?: string): string | null {
   const parts: string[] = [];
   const goal = formatGoalShare(b);
   if (goal) parts.push(goal);
+  const distance = formatDistanceReading(b);
+  if (distance) parts.push(distance);
   if (b.airtimeSplit) {
     const window = b.analysisWindow
       ? ` (${timeRangeWithZone(
@@ -226,6 +239,14 @@ export function renderTaskAnalysis(
   const dayLine = renderDayLine(b, timeZone);
   if (dayLine) lines.push(dayLine);
   lines.push(...renderAirtimeByGoalLines(b));
+  // What "after the start" means below, on a task that has no start.
+  if (report.format === 'open-distance') {
+    lines.push(
+      '       Open distance: each pilot is measured from the last time they left the take-off',
+      '       cylinder to their furthest point. A pilot who took off outside the cylinder is',
+      '       measured from take-off. A metric that needs a course is not in this report.',
+    );
+  }
 
   // The separation ranking leads: it tells the reader which strategies
   // actually mattered on this task, and so how to read everything below.
