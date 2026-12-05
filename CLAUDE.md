@@ -192,6 +192,21 @@ These are the standing imperatives. Each links to the reference that explains it
     files so the form opens with no connection, and nothing else. A kept
     answer is marked (`X-GlideComp-Kept`), and the form says how old its task
     list is and guesses no task from it.
+- **A track is filed on the day it was flown, and nobody is exempt**
+  ([docs/track-submission.md](docs/track-submission.md#a-track-is-filed-on-the-day-it-was-flown)).
+  The server refuses a tracklog that did not take off on its task's day in
+  the competition's zone, a file whose header names no day, and a file that
+  is already another task's track. Big K 2026 had a Day 1 flight on file
+  against Day 4, because a wrong-day file was stored and only then withheld.
+  - **One rule, `trackPlacementRefusal()` in `competition-api/src/track-day.ts`,
+    and every door asks it**: the upload pipeline and the move route.
+    `test/track-day-doors.test.ts` fails when another file writes a track's
+    task, so a new route adds itself there on purpose and asks the rule.
+  - **No bypass.** Organisers pass a closed task and a task whose day has not
+    come. They do not pass this, and there is no override flag to add.
+  - **The day is the engine's**, `judgeTrackDay()` in `track-quality.ts`, the
+    function the scorer uses. Never write a second date comparison: the
+    upload and the scorer must not be able to disagree.
 - **A team is one name, spelt the roster's way.** Teams are scored by their
   exact name (`aggregateTeams()` in `src/scores-views.ts`, and the results
   record), so "Alpha Gliders" and "alpha  gliders" published two teams with
@@ -594,9 +609,10 @@ These are the standing imperatives. Each links to the reference that explains it
 - **Single source of truth for map visuals/interactions**:
   [docs/mapbox-interactions-spec.md](docs/mapbox-interactions-spec.md) — the map
   provider must match this spec.
-- **Track quality** ([docs/track-quality.md](docs/track-quality.md)): two HARD
+- **Track quality** ([docs/track-quality.md](docs/track-quality.md)): three HARD
   checks withhold a track from scoring and task analysis; three SOFT checks only
-  annotate. A withheld pilot is **never** deleted from the scores — they are
+  annotate. The wrong-day check has no tolerance: a track counts for the day
+  it took off, and the upload routes refuse any other. A withheld pilot is **never** deleted from the scores — they are
   seated last at 0 with reasons. Every verdict is organiser-overridable (FAI S7A
   §4.4.6). Re-tune thresholds only via `audit-track-quality.ts` over both the
   bundled comps and the archive.

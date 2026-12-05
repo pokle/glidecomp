@@ -557,8 +557,9 @@ function deliver(
     out = out.map((f) => ({ ...f, lon: f.lon + 16 }));
   }
   if (opts.sabotage === 'day') {
-    // A fortnight, not a day: a one-day offset is SOFT (a logger with its date
-    // set wrong), and only a bigger gap is a hard "different flight".
+    // A fortnight: unmistakably another day. Any other day is a HARD
+    // "different flight" (track-quality `judgeTrackDay`), and the upload
+    // routes refuse the file — which is what this option is for testing.
     headerDate.setUTCDate(headerDate.getUTCDate() - 14);
   }
 

@@ -382,6 +382,15 @@ export const trackQualityOverrideSchema = z.object({
   quality_override: z.boolean(),
 });
 
+/**
+ * Moving a track to the task it was flown on. `to_task_id` is the target
+ * task's public id; the route decodes it and applies the placement rule
+ * (track-day.ts) before anything moves.
+ */
+export const moveTrackSchema = z.object({
+  to_task_id: z.string().min(1).max(64),
+});
+
 // ── Comp pilot validators ──
 
 /** Shared by the comp-pilot ranking date and the task validators below. */

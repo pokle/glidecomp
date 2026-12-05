@@ -53,7 +53,8 @@ async function clearAll(): Promise<void> {
 interface Fixture {
   compRef: string;
   compId: number;
-  payload: Uint8Array;
+  /** The file of each task's day: the tracks are one of these two. */
+  payloads: Uint8Array[];
 }
 
 /**
@@ -93,11 +94,13 @@ async function buildComp(): Promise<Fixture> {
     .bind(three)
     .run();
 
-  const payload = await flightIgcPayload();
-  for (const [task, pilot] of [
-    [task1, pilots[0]],
-    [task1, pilots[1]],
-    [task2, pilots[0]],
+  // A file for each task's own day: a track is filed on the day it was flown.
+  const day1 = await flightIgcPayload();
+  const day2 = await flightIgcPayload("2026-01-06");
+  for (const [task, pilot, payload] of [
+    [task1, pilots[0], day1],
+    [task1, pilots[1], day1],
+    [task2, pilots[0], day2],
   ] as const) {
     const res = await uploadRequest(`/api/comp/${compRef}/task/${task}/igc/${pilot}`, payload, { user: "user-1" });
     expect(res.status, await res.clone().text()).toBe(201);
@@ -131,7 +134,7 @@ async function buildComp(): Promise<Fixture> {
     ).bind(compId),
   ]);
 
-  return { compRef, compId, payload };
+  return { compRef, compId, payloads: [day1, day2] };
 }
 
 async function exportManifest(compRef: string): Promise<CompManifest> {
@@ -325,7 +328,7 @@ describe("the table list covers the schema", () => {
 
 describe("importing an export", () => {
   test("a copy over the same competition is the same competition, under new ids", async () => {
-    const { compRef, compId, payload } = await buildComp();
+    const { compRef, compId, payloads } = await buildComp();
     const before = await exportManifest(compRef);
     const oldKeys = before.tables.task_track!.map((t) => String(t.igc_filename));
 
@@ -359,7 +362,8 @@ describe("importing an export", () => {
     for (const track of after.tables.task_track!) {
       const object = await env.R2.get(String(track.igc_filename));
       expect(object, String(track.igc_filename)).not.toBeNull();
-      expect(new Uint8Array(await object!.arrayBuffer())).toEqual(payload);
+      const bytes = new Uint8Array(await object!.arrayBuffer());
+      expect(payloads.some((p) => p.length === bytes.length && p.every((b, i) => b === bytes[i]))).toBe(true);
       expect(object!.httpMetadata?.contentEncoding).toBe("gzip");
     }
     expect(await removeOtherFiles(env.DB, env.R2, compId)).toEqual({ removed: 3, missing: [] });

@@ -18,8 +18,9 @@
  *   - every submission is in the public audit log, named as anonymous;
  *   - a replacement emails the pilot, which is the detection channel;
  *   - the superseded track is retained and an admin can restore it;
- *   - track quality still withholds a wrong-day or wrong-place file from
- *     scoring, which defeats the laziest version of the attack;
+ *   - a file not flown on the task's day is refused (track-day.ts), and
+ *     track quality still withholds a wrong-place file from scoring, which
+ *     defeats the laziest version of the attack;
  *   - budgets (rate-limit.ts) bound how much any of that can be done.
  *
  * It is a deliberate lowering of a barrier for low-stakes competitions, and

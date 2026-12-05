@@ -289,6 +289,7 @@ yet are scheduled and reported as `pending` rather than computed inline.
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/quality-override` | Overrule a track-quality verdict (FAI S7A §4.4.6) — **admin** |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Withdraw the track — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Restore a withdrawn track — **admin** |
+| `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/move` | Move the track to the task of the day it was flown (`{ to_task_id }`) — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/open-submit` | Anonymous submission, when the organiser has opened it. Names the pilot by an ID or address on the roster, or by the file's own logger once that logger has flown for them |
 | `GET` | `/api/comp/:comp_id/task/:task_id/manual-flight` | Manual (track-less) flight reports for the task |
 | `GET` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/history` | Every version of one pilot's report — nothing is deleted |

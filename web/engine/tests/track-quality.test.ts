@@ -202,12 +202,11 @@ describe('track quality: wrong-day', () => {
     expect(new Date(finding.evidence.firstFixMs).toISOString()).toBe('2025-01-21T00:01:29.000Z');
   });
 
-  // The regression that forced the soft/hard split. Bright Open 2020 task 1
-  // has three pilots (of 80) whose recorders were set one day ahead. They
-  // launched in the field's own window, flew the task, and AirScore scored
-  // them normally — Phillip Mansell came 4th, in goal, with 675 points. A
-  // hard verdict on a one-day offset would have zeroed him.
-  it('flags a recorder set one day ahead, but never hard-fails it', () => {
+  // Until 2026-12 a track one day out was flagged and still scored, for the
+  // sake of three Bright Open 2020 files stamped a day ahead. The owner
+  // withdrew that (5 December 2026): from the tracklog alone a clock a day
+  // out is yesterday's flight, which is the mistake pilots really make.
+  it('withholds a track one day out: there is no second tier', () => {
     const fixes = straightTrack({
       startISO: '2020-02-12T01:57:00Z',
       seconds: 100 * 60,
@@ -220,11 +219,15 @@ describe('track quality: wrong-day', () => {
       timeZone: 'Australia/Melbourne',
     });
     const finding = report.findings.find((f) => f.id === 'wrong-day');
-    expect(finding?.severity).toBe('soft');
-    expect(report.hardFailed).toBe(false);
+    expect(finding?.severity).toBe('hard');
+    expect(finding?.title).toBe('Track is from a different day');
+    expect(report.hardFailed).toBe(true);
+    if (finding?.evidence.id !== 'wrong-day') throw new Error('wrong evidence');
+    expect(finding.evidence.flightDay).toBe('2020-02-12');
+    expect(finding.evidence.taskDay).toBe('2020-02-11');
   });
 
-  it('hard-fails once the track is more than a day out', () => {
+  it('withholds a track several days out', () => {
     const fixes = straightTrack({
       startISO: '2025-01-08T00:09:00Z',
       seconds: 4 * 3600,
@@ -237,25 +240,54 @@ describe('track quality: wrong-day', () => {
     expect(report.hardFailed).toBe(true);
   });
 
-  it('does not fire when a logger ran from the evening before', () => {
-    // 22:00 local on the 10th through the flight — one fix inside the day is
-    // enough, because the rule requires EVERY fix to be outside.
+  // The Big K 2026 hole: an evening landing. Yesterday's flight, still in the
+  // air at 20:30 local, shared four hours with the old padded window of
+  // today's task and passed. It took off yesterday, so it is yesterday's.
+  it('withholds yesterday\'s flight even when it landed late in the evening', () => {
     const fixes = straightTrack({
-      startISO: '2025-01-10T11:00:00Z', // 22:00 local on the 10th
-      seconds: 15 * 3600,
+      startISO: '2025-01-10T05:00:00Z', // 16:00 local on the 10th
+      seconds: 5 * 3600, // lands 21:00 local
       lat: -36.185833,
       lon: 147.976667,
     });
     const report = assessTrackQuality(fixes, { date: new Date('2025-01-10T00:00:00Z') }, CORRYONG_CONTEXT);
+    expect(report.findings.find((f) => f.id === 'wrong-day')?.severity).toBe('hard');
+  });
+
+  it('judges the take-off, so a logger switched on the evening before is the next day\'s flight', () => {
+    // On the ground from 22:00 local on the 10th, in the air at 11:00 on the
+    // 11th. The first fix is yesterday; the flight is not.
+    const lat = -36.185833;
+    const lon = 147.976667;
+    const t0 = Date.parse('2025-01-10T11:00:00Z');
+    const still: IGCFix[] = [];
+    for (let s = 0; s < 13 * 3600; s += 10) {
+      still.push({
+        time: new Date(t0 + s * 1000),
+        latitude: lat,
+        longitude: lon,
+        pressureAltitude: 300,
+        gnssAltitude: 300,
+        valid: true,
+      });
+    }
+    const flight = straightTrack({
+      startISO: '2025-01-11T00:00:00Z',
+      seconds: 2 * 3600,
+      lat,
+      lon,
+      altAt: (t) => 300 + Math.min(t, 1200),
+    });
+    const report = assessTrackQuality([...still, ...flight], { date: new Date('2025-01-10T00:00:00Z') }, CORRYONG_CONTEXT);
     expect(fired(report, 'wrong-day')).toBe(false);
   });
 
-  it('does not fire on a logger writing local time as UTC', () => {
-    // 11:00-15:00 local mis-stamped as 11:00-15:00 UTC: still inside the
-    // padded local day, so it is a diagnosable fault, not a wrong flight.
+  it('does not fire on a logger writing local time as UTC, while that is the same local day', () => {
+    // 11:00-13:00 local mis-stamped as 11:00-13:00 UTC is 22:00-24:00 local
+    // on the task's own day: a diagnosable fault, not a wrong flight.
     const fixes = straightTrack({
       startISO: '2025-01-11T11:00:00Z',
-      seconds: 4 * 3600,
+      seconds: 3600,
       lat: -36.185833,
       lon: 147.976667,
     });
@@ -263,19 +295,22 @@ describe('track quality: wrong-day', () => {
     expect(fired(report, 'wrong-day')).toBe(false);
   });
 
-  it('never hard-fails a file with no usable date header', () => {
-    // parseIGC stamps such a file with the PARSE day, so "wrong day" would be
-    // a statement about the scoring machine's clock.
+  it('withholds a file with no usable date header: it names no day at all', () => {
+    // parseIGC stamps such a file with the PARSE day. Uploaded on the task's
+    // own day it would look right, so the header is what is judged.
     const fixes = straightTrack({
-      startISO: '2026-05-04T02:00:00Z',
+      startISO: '2025-01-11T00:09:00Z', // on the task's day, by accident
       seconds: 3600,
       lat: -36.185833,
       lon: 147.976667,
     });
     const report = assessTrackQuality(fixes, {}, CORRYONG_CONTEXT);
     const finding = report.findings.find((f) => f.id === 'wrong-day');
-    expect(finding?.severity).toBe('soft');
-    expect(report.hardFailed).toBe(false);
+    expect(finding?.severity).toBe('hard');
+    expect(finding?.title).toBe('Track carries no date header');
+    if (finding?.evidence.id !== 'wrong-day') throw new Error('wrong evidence');
+    expect(finding.evidence.headerDateMissing).toBe(true);
+    expect(finding.evidence.flightDay).toBeNull();
   });
 
   it('skips when the task has no date', () => {

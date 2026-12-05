@@ -7,6 +7,7 @@ import { isCompAdmin } from "../super-admin";
 import {
   updatePenaltySchema,
   trackQualityOverrideSchema,
+  moveTrackSchema,
   validated,
 } from "../validators";
 import { audit } from "../audit";
@@ -24,7 +25,15 @@ import {
   supersedeActiveManualFlights,
   markLandedFromEvidence,
 } from "../manual-flight-store";
-import { ingestTrackSubmission } from "../track-upload";
+import {
+  ingestTrackSubmission,
+  igcSha256Hex,
+  parseUploadedIgc,
+  MAX_PILOTS_PER_TASK,
+} from "../track-upload";
+import { validateAndDecompressIgc } from "../igc-validation";
+import { applyStatusOnTrackUpload } from "./pilot-status";
+import { trackPlacementRefusal, formatCalendarDay } from "../track-day";
 import {
   maskEmail,
   organisersOf,
@@ -887,6 +896,162 @@ export const igcRoutes = new Hono<AuthedEnv>()
       });
 
       return c.json({ success: true });
+    }
+  )
+
+  // ── POST /api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/move ──
+  // Move a track that is on file against the wrong task to the task it was
+  // flown on. Admin-only: this is how an organiser repairs a track filed
+  // before the upload routes refused a wrong day (track-day.ts).
+  //
+  // It is a second way for a file to arrive on a task, so it asks the same
+  // question an upload does — `trackPlacementRefusal()` against the TARGET —
+  // and an organiser cannot move a track onto a day it was not flown.
+  //
+  // The row moves whole (its upload record, its penalty), except the
+  // scorekeeper's quality override, which was a ruling about another task.
+  // Not gated by task.submissions_closed or by a task's day: like restore,
+  // it corrects evidence the competition already holds.
+  .post(
+    "/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/move",
+    requireAuth,
+    sqidsMiddleware,
+    requireCompAdmin,
+    validated("json", moveTrackSchema),
+    async (c) => {
+      const compId = c.var.ids.comp_id!;
+      const taskId = c.var.ids.task_id!;
+      const compPilotId = c.var.ids.comp_pilot_id!;
+      const db = c.env.DB;
+
+      const toTaskId = decodeId(c.env.SQIDS_ALPHABET, c.req.valid("json").to_task_id);
+      const target =
+        toTaskId === null || toTaskId === taskId
+          ? null
+          : await db
+              .prepare("SELECT task_id, name, task_date FROM task WHERE task_id = ? AND comp_id = ?")
+              .bind(toTaskId, compId)
+              .first<{ task_id: number; name: string; task_date: string }>();
+      if (!target) {
+        return c.json(
+          { error: "Choose another task of this competition to move the track to.", field: "to_task_id" },
+          400
+        );
+      }
+
+      const track = await db
+        .prepare(
+          `SELECT tt.task_track_id, tt.igc_filename, tt.penalty_points,
+                  t.name AS task_name, cp.registered_pilot_name
+           FROM task_track tt
+           JOIN task t ON tt.task_id = t.task_id
+           JOIN comp_pilot cp ON tt.comp_pilot_id = cp.comp_pilot_id
+           WHERE tt.task_id = ? AND tt.comp_pilot_id = ? AND t.comp_id = ?
+             AND cp.comp_id = t.comp_id`
+        )
+        .bind(taskId, compPilotId, compId)
+        .first<{
+          task_track_id: number;
+          igc_filename: string;
+          penalty_points: number | null;
+          task_name: string;
+          registered_pilot_name: string;
+        }>();
+      if (!track) {
+        return c.json({ error: "Track not found" }, 404);
+      }
+      const pilotName = track.registered_pilot_name;
+
+      // One pilot has one track for a task. Whatever is there — active or
+      // not — is the organiser's to remove first, on purpose.
+      const occupied = await db
+        .prepare("SELECT 1 FROM task_track WHERE task_id = ? AND comp_pilot_id = ?")
+        .bind(target.task_id, compPilotId)
+        .first();
+      if (occupied) {
+        return c.json(
+          {
+            error: `${pilotName} already has a track on file for ${target.name}. Delete that one first.`,
+            code: "target_occupied",
+            field: "to_task_id",
+          },
+          409
+        );
+      }
+      const targetCount = await db
+        .prepare("SELECT COUNT(*) as cnt FROM task_track WHERE task_id = ?")
+        .bind(target.task_id)
+        .first<{ cnt: number }>();
+      if (targetCount && targetCount.cnt >= MAX_PILOTS_PER_TASK) {
+        return c.json({ error: `Maximum ${MAX_PILOTS_PER_TASK} pilots per task` }, 400);
+      }
+
+      const object = await c.env.R2.get(track.igc_filename);
+      if (!object) {
+        return c.json({ error: "The track's file is missing, so it cannot be moved." }, 404);
+      }
+      const body = await object.arrayBuffer();
+      let igcText: string;
+      try {
+        igcText = await validateAndDecompressIgc(body);
+      } catch {
+        return c.json({ error: "The track's file could not be read, so it cannot be moved." }, 400);
+      }
+      const igc = parseUploadedIgc(igcText);
+      const igcSha256 = await igcSha256Hex(igcText);
+
+      // The same rule as an upload, asked of the target. The track's own row
+      // is on the source task; the move takes it off, so it is not "already
+      // on another task" on its own account.
+      const misplaced = await trackPlacementRefusal(db, {
+        compId,
+        taskId: target.task_id,
+        igc,
+        igcSha256,
+        ignoreTaskTrackId: track.task_track_id,
+      });
+      if (misplaced) {
+        const refusal = await uploadRejection(db, compId, misplaced);
+        return c.json({ ...refusal.body, field: "to_task_id" }, refusal.status);
+      }
+
+      const r2Key = `c/${compId}/t/${target.task_id}/${compPilotId}.igc`;
+      await c.env.R2.put(r2Key, body, {
+        httpMetadata: {
+          contentType: "application/octet-stream",
+          contentEncoding: "gzip",
+        },
+      });
+      await db.batch([
+        db
+          .prepare(
+            `UPDATE task_track
+             SET task_id = ?, igc_filename = ?, igc_sha256 = ?, active = 1, quality_override = 0
+             WHERE task_track_id = ?`
+          )
+          .bind(target.task_id, r2Key, igcSha256, track.task_track_id),
+        // Every stored analysis was made against the old task's route.
+        db.prepare("DELETE FROM track_analysis WHERE task_track_id = ?").bind(track.task_track_id),
+      ]);
+      if (track.igc_filename !== r2Key) await c.env.R2.delete(track.igc_filename);
+
+      await bumpAndRevalidateScores(c, [taskId, target.task_id]);
+      await audit(db, c.var.user, compId, {
+        subject_type: "track",
+        subject_id: track.task_track_id,
+        subject_name: pilotName,
+        description:
+          `Moved the track for ${pilotName} from "${track.task_name}" to "${target.name}", ` +
+          `the task of the day it was flown (${formatCalendarDay(target.task_date)})` +
+          (track.penalty_points ? `. Its penalty of ${track.penalty_points} points moved with it` : ""),
+      });
+      await applyStatusOnTrackUpload(db, c.var.user, compId, target.task_id, compPilotId, pilotName);
+
+      return c.json({
+        success: true,
+        task_id: encodeId(c.env.SQIDS_ALPHABET, target.task_id),
+        task_track_id: encodeId(c.env.SQIDS_ALPHABET, track.task_track_id),
+      });
     }
   )
 

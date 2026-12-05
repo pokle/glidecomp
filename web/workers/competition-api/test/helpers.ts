@@ -205,11 +205,17 @@ export async function clearCompData(): Promise<void> {
  * nor supersedes a manual flight. Tests about what an ACCEPTED upload does use
  * this; tests about the upload plumbing alone may still use a header-only file.
  */
-export async function flightIgcPayload(): Promise<Uint8Array> {
+export async function flightIgcPayload(
+  /** The flight's day, "YYYY-MM-DD". A track is refused on any task of
+   * another day, and one file on two tasks (track-day.ts), so a fixture
+   * with two tasks needs a file for each. */
+  day: string = SAMPLE_TASK_DATE
+): Promise<Uint8Array> {
   const fixes = ["010000", "010010", "010020", "010030"].map(
     (t, i) => `B${t}0000000N0000${i}000EA0100001000`
   );
-  const text = ["AXCT001Test", "HFDTE050126", ...fixes, ""].join("\r\n");
+  const ddmmyy = `${day.slice(8, 10)}${day.slice(5, 7)}${day.slice(2, 4)}`;
+  const text = ["AXCT001Test", `HFDTE${ddmmyy}`, ...fixes, ""].join("\r\n");
   const stream = new Response(text).body!.pipeThrough(new CompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }

@@ -15,6 +15,7 @@ import {
   clearCompData,
   SAMPLE_TASK_DATE,
 } from "./helpers";
+import { decodeId } from "../src/sqids";
 
 async function compressText(text: string): Promise<Uint8Array> {
   const stream = new Response(text).body!.pipeThrough(new CompressionStream("gzip"));
@@ -29,11 +30,21 @@ function sampleIgcEntries(): Array<[string, string]> {
 /**
  * The same real flight, restamped ten days later. This is the shape of the
  * track that prompted the feature (a New Zealand flight submitted to a
- * Corryong task) reduced to its decisive property: no fix falls anywhere near
- * the task's day.
+ * Corryong task) reduced to its decisive property: it was not flown on the
+ * task's day.
  */
 function restampedTenDaysLater(igcText: string): string {
   return igcText.replace(/^HFDTE050126/m, "HFDTE150126");
+}
+
+/**
+ * The same real flight in the other hemisphere: on the task's day, nowhere
+ * near the task. Since 2026-12 the upload routes REFUSE a wrong-day file
+ * (track-day.ts), so this is the hard verdict an upload can still be stored
+ * with.
+ */
+function flownElsewhere(igcText: string): string {
+  return igcText.replace(/^(B\d{13})S/gm, "$1N");
 }
 
 interface ScoreBody {
@@ -84,12 +95,34 @@ async function seedTask(opts: { good: number; bad: boolean }) {
     expect(res.status).toBe(201);
   }
   if (opts.bad) {
+    // A wrong-day track ON FILE: one from before the upload routes refused
+    // them, or one a task's date was changed under. No upload can make it any
+    // more, so the row is written here: a sound upload, then the file behind
+    // it swapped for the restamped one.
     const res = await uploadRequest(
       `/api/comp/${compId}/task/${taskId}/igc`,
-      await compressText(restampedTenDaysLater(entries[opts.good][1])),
+      await compressText(entries[opts.good][1]),
       { user: USERS[opts.good] }
     );
     expect(res.status).toBe(201);
+    const { task_track_id, igc_filename } = (await res.json()) as {
+      task_track_id: string;
+      igc_filename: string;
+    };
+    await env.R2.put(igc_filename, await compressText(restampedTenDaysLater(entries[opts.good][1])), {
+      httpMetadata: { contentType: "application/octet-stream", contentEncoding: "gzip" },
+    });
+    const trackId = decodeId(env.SQIDS_ALPHABET, task_track_id)!;
+    await env.DB.batch([
+      env.DB.prepare("UPDATE task_track SET uploaded_at = ?, igc_sha256 = NULL WHERE task_track_id = ?").bind(
+        new Date(Date.now() + 1000).toISOString(),
+        trackId
+      ),
+      env.DB.prepare("DELETE FROM track_analysis WHERE task_track_id = ?").bind(trackId),
+      env.DB.prepare("DELETE FROM task_pilot_status WHERE task_id = (SELECT task_id FROM task_track WHERE task_track_id = ?)  AND comp_pilot_id = (SELECT comp_pilot_id FROM task_track WHERE task_track_id = ?)").bind(trackId, trackId),
+    ]);
+    const rescore = await authRequest("POST", `/api/comp/${compId}/rescore`);
+    expect(rescore.status).toBe(200);
   }
   return { compId, taskId };
 }
@@ -129,7 +162,7 @@ describe("a rejected tracklog must not claim the pilot flew", () => {
 
     const res = await uploadRequest(
       `/api/comp/${compId}/task/${taskId}/igc`,
-      await compressText(restampedTenDaysLater(entries[0][1])),
+      await compressText(flownElsewhere(entries[0][1])),
       { user: "user-1" }
     );
     expect(res.status).toBe(201);
@@ -138,7 +171,7 @@ describe("a rejected tracklog must not claim the pilot flew", () => {
       track_quality: { hard_failed: boolean; findings: { id: string }[] };
     };
     expect(body.track_quality.hard_failed).toBe(true);
-    expect(body.track_quality.findings.map((f) => f.id)).toContain("wrong-day");
+    expect(body.track_quality.findings.map((f) => f.id)).toContain("wrong-place");
 
     // …but it is not evidence that this pilot flew this task.
     const status = await env.DB.prepare(
@@ -175,10 +208,10 @@ describe("a rejected tracklog must not claim the pilot flew", () => {
     );
     expect(manualRes.status).toBe(200);
 
-    // Now the same pilot uploads a tracklog from another day.
+    // Now the same pilot uploads a tracklog from somewhere else.
     const bad = await uploadRequest(
       `/api/comp/${compId}/task/${taskId}/igc`,
-      await compressText(restampedTenDaysLater(entries[1][1])),
+      await compressText(flownElsewhere(entries[1][1])),
       { user: "user-1" }
     );
     expect(bad.status).toBe(200); // a replacement
