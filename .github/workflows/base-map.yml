@@ -27,11 +27,6 @@ on:
   schedule:
     # 05:17 UTC on the 3rd of each month. Scheduled workflows run on master only.
     - cron: '17 5 3 * *'
-  # TEMPORARY (owner's request, 2026-12-06): one run from the PR branch, to
-  # check the deploy token can fill the bucket. Removed before merge.
-  push:
-    branches: [claude/results-record-base-map]
-    paths: ['.github/workflows/base-map.yml']
   workflow_dispatch:
     inputs:
       build:
@@ -50,7 +45,7 @@ jobs:
   refresh:
     name: Copy the OpenStreetMap extract to R2
     # A dispatch can name any branch; it must not write production storage.
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/claude/results-record-base-map'
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
