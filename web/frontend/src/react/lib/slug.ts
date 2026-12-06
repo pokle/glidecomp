@@ -219,6 +219,12 @@ export function compWaypointsPath(id: string, name?: string | null): string {
   return `${compPath(id, name)}/waypoints`;
 }
 
+/** The waypoints map: the comp's waypoints on one page to print
+ * (results-record/waypoints-map.ts). */
+export function compWaypointsPdfPath(id: string, name?: string | null): string {
+  return `${compWaypointsPath(id, name)}.pdf`;
+}
+
 /**
  * The waypoints editor's other pages (#811), each a page of its own rather
  * than a sheet over the list: see the overlays rule in docs/interaction-guide.md. A waypoint

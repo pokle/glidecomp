@@ -83,6 +83,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useInView } from "../lib/use-in-view";
 import { NotFound } from "@/react/components/NotFound";
 import {
+  DownloadIcon,
   ImportIcon,
   MapPinPlusIcon,
   MapPinXIcon,
@@ -117,6 +118,7 @@ import {
   compWaypointsMapPath,
   compWaypointsNewPath,
   compWaypointsPath,
+  compWaypointsPdfPath,
 } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { parseCoords } from "../comp/route-editor";
@@ -395,6 +397,20 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
         ]
       : []),
     ...device.actions.map((a, i) => (i === 0 && editing ? { ...a, group: true } : a)),
+    // The waypoints on one page to print, to get to know the area
+    // (results-record/waypoints-map.ts). Of the SAVED set, like the device
+    // rows: the server draws what is published, not this tab's draft.
+    ...(!editor.loading && editor.saved.length > 0
+      ? [
+          {
+            id: "area-map",
+            icon: DownloadIcon,
+            label: "Area map (PDF)",
+            to: compWaypointsPdfPath(urlId, compName),
+            download: true,
+          },
+        ]
+      : []),
     ...(editing && dirty
       ? [
           {

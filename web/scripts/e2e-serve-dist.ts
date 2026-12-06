@@ -32,7 +32,8 @@
  * The routing table is src/dev-routing.ts, shared with vite.config.ts so the
  * two cannot drift. In order:
  *   1. The Workers' prefixes → the dev-router (:8790), as the dev proxy does.
- *   2. /comp/:id/scores.csv, .pdf and .zip → the same handlers as the Pages
+ *   2. /comp/:id/scores.csv, .pdf and .zip, and /comp/:id/waypoints.pdf → the
+ *      same handlers as the Pages
  *      Function (the dev server's stand-ins, imported directly: Bun runs the
  *      engine's TypeScript, which Vite's config bundle cannot).
  *   3. Old *.html URLs → 301.
@@ -74,6 +75,7 @@ import {
   serveResultsRecord,
   type ResultsRecordFormat,
 } from "../frontend/src/results-record/serve";
+import { serveWaypointsMap, WAYPOINTS_MAP_PATTERN } from "../frontend/src/results-record/waypoints-map";
 
 const DIST = resolve(import.meta.dir, "..", "frontend", "dist");
 /** Vite's `root` (vite.config.ts), where the dev server resolves a module path. */
@@ -229,10 +231,11 @@ async function proxy(req: Request, upstreamPath: string): Promise<Response> {
   return new Response(await upstream.arrayBuffer(), init);
 }
 
-function resultsRecord(req: Request, segment: string, format: ResultsRecordFormat, origin: string) {
+/** What the PDF handlers share: the API with the visitor's cookie, and the fonts. */
+function pdfInputs(req: Request, origin: string) {
   const cookie = req.headers.get("cookie");
-  return serveResultsRecord({
-    fetch: (path, init) =>
+  return {
+    fetch: (path: string, init?: RequestInit) =>
       fetch(API_ORIGIN + path, {
         ...init,
         headers: {
@@ -240,14 +243,16 @@ function resultsRecord(req: Request, segment: string, format: ResultsRecordForma
           ...(cookie ? { cookie } : {}),
         },
       }),
-    segment,
-    format,
     origin,
     loadFonts: async () => ({
       regular: new Uint8Array(await Bun.file(join(DIST, RESULTS_RECORD_FONT_PATHS.regular)).arrayBuffer()),
       bold: new Uint8Array(await Bun.file(join(DIST, RESULTS_RECORD_FONT_PATHS.bold)).arrayBuffer()),
     }),
-  });
+  };
+}
+
+function resultsRecord(req: Request, segment: string, format: ResultsRecordFormat, origin: string) {
+  return serveResultsRecord({ ...pdfInputs(req, origin), segment, format });
 }
 
 async function handle(req: Request): Promise<Response> {
@@ -272,6 +277,8 @@ async function handle(req: Request): Promise<Response> {
   }
   const record = path.match(RESULTS_RECORD_PATTERN);
   if (record) return resultsRecord(req, record[1], record[2] as ResultsRecordFormat, url.origin);
+  const waypointsMap = path.match(WAYPOINTS_MAP_PATTERN);
+  if (waypointsMap) return serveWaypointsMap({ ...pdfInputs(req, url.origin), segment: waypointsMap[1] });
 
   const movedTo = MOVED_PAGES[path];
   if (movedTo) return new Response(null, { status: 301, headers: { Location: movedTo } });

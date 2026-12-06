@@ -707,6 +707,7 @@ These are the standing imperatives. Each links to the reference that explains it
 | Local dev, e2e, container preview, tunnel | [docs/local-dev.md](docs/local-dev.md) |
 | SSR'd public comp pages + `scores.csv` | [docs/ssr.md](docs/ssr.md) |
 | The results record (`scores.pdf`) | [docs/results-record.md](docs/results-record.md) |
+| The waypoints map to print (`waypoints.pdf`) | [docs/waypoints-map.md](docs/waypoints-map.md) |
 | Track submission (incl. anonymous) | [docs/track-submission.md](docs/track-submission.md) |
 | Copying a comp, a roster or a route (next year's event), cloning a task | [docs/comp-copy.md](docs/comp-copy.md) |
 | Bringing a comp from production into local dev (`/dev/import-comp`) | [docs/comp-transfer.md](docs/comp-transfer.md) |

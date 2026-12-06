@@ -1,0 +1,106 @@
+# The waypoints map (`waypoints.pdf`)
+
+One page that a pilot prints before the competition, to get to know the
+area. `GET /comp/:comp_id/waypoints.pdf`, offered as **Area map (PDF)** in
+the ⋯ menu of the waypoints page (`/comp/:id/waypoints`).
+
+Code: `web/frontend/src/results-record/waypoints-map.ts`. Tests beside it.
+
+## What is on the page
+
+The comp's waypoints on a map that fills the whole page. The map is the
+results record's base map (relief, water, rivers, canals, major roads and
+towns; [results-record.md](results-record.md#the-base-map)). Three panels
+sit over the map:
+
+- **Top left: the title panel.**
+  - The competition's name.
+  - One line: the number of waypoints and the day the map was made
+    ("as published on 6 Dec 2026"). Waypoints change, so a printed copy
+    says how old it is.
+  - The comp's notes, if it has any. This is `organiser_notes`, the field
+    labelled "Notes for every pilot" in Settings → General, the same notes
+    that the competition's page shows. Line breaks are kept. Past 24 lines,
+    the panel prints "…".
+  - How to submit a tracklog. The owner gave this wording (2026-12-06):
+    *"Submit your tracklog at glidecomp.com after landing every task. This
+    also lets everyone know you're safe."* It is `SUBMIT_LINE`. Do not
+    change it without the owner.
+- **Bottom right: a QR code** that downloads the waypoints as a SeeYou
+  `.cup` file, from `/api/comp/:id/waypoints/seeyou-cup` (owner decision,
+  2026-12-06: XCTrack, Flyskyhy, SeeYou Navigator and most flight apps open
+  `.cup`). On screen, the QR is also a link.
+- **Bottom left: the map's sources.** The base map's credit line, then each
+  source's full notice (`mapSourceNotices()`). There is no panel when there
+  is no base map.
+
+## How the page is laid out
+
+- **A4, portrait or landscape.** The code tries both, and keeps the one that
+  draws the waypoints larger in the room the panels leave.
+- **No waypoint is under a panel.** The waypoints are fitted into the room
+  under the title panel, or beside it (whichever is larger), above the
+  bottom panels. The map itself still runs to every edge of the page.
+- **A small spread still shows an area.** The map is at least 8 km across,
+  so one waypoint gets a map round it.
+- **The same projection as the base map.** The map is drawn on the local
+  east/north plane (`localEastNorth`) round the middle of the waypoints, not
+  in Web Mercator. Each waypoint goes through the same `MapFrame` as the
+  base map, so each cross sits on its place.
+
+## Names
+
+- **Towns come first.** A town's name takes precedence over a waypoint's
+  name when they clash.
+- **A waypoint within 1.5 km of a named town is that town.** Its cross is
+  drawn, and the town's name names it.
+- **A waypoint is known by its name.** The code is the fallback, as on the
+  open-distance map. A name longer than 24 characters is cut with "…".
+- Names are placed so they spread over the map: each next one is the
+  waypoint furthest from the names already placed. A name that has no room
+  is left out. The cross is always drawn.
+
+## Print
+
+- Every ink is a flat grey or black, and the base map's colours are pale.
+  The page reads the same off a greyscale printer.
+- Each cross is drawn over a slightly wider white cross, so that it stays
+  clear on the relief.
+- The panels sit 20 pt in from the edge of the page, clear of the margin
+  that most printers cannot print.
+
+## Who can get it
+
+Everyone who can see the comp's waypoints. The comp and its waypoints are
+fetched with the visitor's own cookie, so:
+
+- A hidden (`test`) comp is a `404` for anyone who is not an admin and has
+  no share link.
+- For a reader who has the share link, the QR's URL carries the same share
+  key (`compUrlId()`), so the QR does not download "not found".
+- The response is `private, no-store` and `noindex`. A log line names the
+  comp only through `redactShareKeys()`.
+- The tile requests carry a tile address and nothing else.
+
+## When something fails
+
+- The comp or its waypoints fail to load (after retries): `503`. A map
+  without the waypoints would be wrong, not smaller.
+- The comp has no waypoints: `404`. The ⋯ row shows only when the saved set
+  has waypoints.
+- The base map fails: the failure is logged and the map is white under the
+  waypoints, as in the results record.
+- **The headers go first; the file follows when it is built**, as for the
+  results record ([results-record.md](results-record.md#how-it-is-built)).
+  The comp and its waypoints are loaded before the answer, so the `404` and
+  `503` above still hold. A build that fails after the `200` has gone
+  breaks the stream, so the browser marks the download failed instead of
+  keeping part of a file.
+
+## Serving
+
+The Pages Function (`functions/comp/[[path]].ts`) and the Vite dev mirror
+(`resultsRecordDev` in `vite.config.ts`) both call `serveWaypointsMap()`,
+so dev and production serve the same bytes. In dev, set
+`RESULTS_RECORD_BASE_MAP_PMTILES` to get a base map, as for the results
+record.
