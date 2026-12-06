@@ -129,6 +129,8 @@ export interface OpenDistanceDiagramOptions {
   reserved?: { width: number; height: number } | null;
   /** Names longer than this are cut short with an ellipsis. */
   labelMaxChars?: number;
+  /** At most this many labelled rings (default 12): past it, a coarser step. */
+  maxRings?: number;
 }
 
 export interface OpenDistanceLabel {
@@ -202,7 +204,7 @@ const RING_STEPS: Array<{ step: number; minor: number | null }> = [
   { step: 500, minor: 250 },
   { step: 1000, minor: 500 },
 ];
-/** More rings than this is a target, not a scale. */
+/** More rings than this is a target, not a scale (unless asked for more). */
 const MAX_MAJOR_RINGS = 12;
 
 interface Box {
@@ -261,6 +263,7 @@ export function buildOpenDistanceDiagram(
   if (!Number.isFinite(lat0) || !Number.isFinite(lon0)) return null;
 
   const { width, height, padding, dotRadius, ringUnitMetres, labelMaxChars } = options;
+  const maxRings = options.maxRings ?? MAX_MAJOR_RINGS;
   const fontSize = options.labelFontSize;
   const radiusM = Math.max(0, takeoff.radius || 0);
 
@@ -338,9 +341,20 @@ export function buildOpenDistanceDiagram(
       midN: (minN + maxN) / 2,
     };
   };
-  const ringStep = (scale: number) =>
-    RING_STEPS.find((s) => s.step * ringUnitMetres * scale >= fontSize * RING_SPACING_EM) ??
-    RING_STEPS[RING_STEPS.length - 1];
+  /**
+   * The finest step whose rings are far enough apart to letter, and few
+   * enough to read as a scale. `count` is how many rings a step needs: a step
+   * too fine for the reach goes up to the next, so the rings always run as far
+   * as they have to, rather than stopping short of the furthest flight.
+   */
+  const ringStep = (scale: number, count: (step: number) => number) =>
+    RING_STEPS.find(
+      (s) => s.step * ringUnitMetres * scale >= fontSize * RING_SPACING_EM && count(s.step) <= maxRings
+    ) ?? RING_STEPS[RING_STEPS.length - 1];
+  /** Rings to the first one past `reachM` (the flights' margin ring). */
+  const ringsPast = (reachM: number) => (step: number) => Math.floor(reachM / ringUnitMetres / step + 1e-9) + 1;
+  /** Rings to the first one at or past `reachM`. */
+  const ringsTo = (reachM: number) => (step: number) => Math.max(1, Math.ceil(reachM / ringUnitMetres / step - 1e-9));
 
   // Before there are flights, the view holds the sector's landmarks. Once
   // there are, the flights are the day and the view closes in on them: it
@@ -355,8 +369,8 @@ export function buildOpenDistanceDiagram(
     // The ring step depends on the scale, and the scale on the ring. A wider
     // view only ever asks for a coarser step, so this settles in a few turns.
     for (let turn = 0; turn < 5; turn++) {
-      const step = ringStep(frame.scale).step;
-      const value = (Math.floor((furthestM - radiusM) / ringUnitMetres / step + 1e-9) + 1) * step;
+      const step = ringStep(frame.scale, ringsPast(furthestM - radiusM)).step;
+      const value = ringsPast(furthestM - radiusM)(step) * step;
       if (value === flightReach) break;
       flightReach = value;
       // Every flight's end pushed out by the same factor, so the ring shows
@@ -468,11 +482,8 @@ export function buildOpenDistanceDiagram(
   let reach = 0;
   if (reachM > 0 && fontSize > 0) {
     const unitsPerValue = ringUnitMetres * scale;
-    const chosen = ringStep(scale);
-    const count = Math.min(
-      MAX_MAJOR_RINGS,
-      Math.max(1, Math.ceil(reachM / ringUnitMetres / chosen.step - 1e-9))
-    );
+    const chosen = ringStep(scale, ringsTo(reachM));
+    const count = Math.min(maxRings, ringsTo(reachM)(chosen.step));
     reach = count * chosen.step;
     const ringRadius = (value: number) => (radiusM + value * ringUnitMetres) * scale;
     const majors = Array.from({ length: count }, (_, i) => (i + 1) * chosen.step);

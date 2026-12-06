@@ -52,6 +52,8 @@ describe("an open-distance task in the results record", () => {
       `${NAMES.polish} · 52.6 km`,
       `${NAMES.czech} · 18.9 km`,
     ]);
+    // Every ring lettered, out to the first one past the furthest flight.
+    expect(drawn.rings).toEqual(Array.from({ length: 17 }, (_, i) => `${(i + 1) * 5} km`));
   });
 
   test("with no tracklogs, each flight is its scored line", async () => {

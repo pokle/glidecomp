@@ -39,6 +39,12 @@ waypoints. It zooms in until the first ring past the furthest flight is at the
 edge of the frame. That ring is the margin, and it is the last ring drawn. So
 the furthest that a pilot flew is about the furthest thing in the view.
 
+The rings are a scale, so there are at most 12 of them (`maxRings`). The step
+is the finest that leaves room to letter each ring and reaches the margin in
+12 rings or fewer. So when the field went a long way, the step is coarser
+(every 25 km, not every 10 km), and the rings never stop short of the
+furthest flight.
+
 - Every flight is in the frame, whichever way it went.
 - A waypoint past the frame is not drawn.
 - The sector still decides `data-view` and the side the launch name goes on.
@@ -98,6 +104,19 @@ the record of where each pilot went, so it is different in these ways:
   at the edge of the map with a leader. A leader is darker and finer than a
   track, so it can be told from one. A landmark or ring name that would sit
   under a pilot's name, or across a leader, is left out.
+- **Each ring's figure is beside the field** (`src/results-record/ring-labels.ts`),
+  not on one bearing like the figures on a ruler. On paper every flight is
+  drawn, and a reader finds how far a pilot got by following a ring from the
+  pilot's dot to its figure. A figure far round the ring is a long way to
+  follow a dashed line. So each figure sits where its ring leaves the field:
+  just outside the outermost track that crosses the ring, all on one side of
+  the field. A figure that would have to go a long way round on that side,
+  past the pilots' names, goes on the other side if it is much nearer there.
+  A ring that no track reaches has its figure on the field's own line. The
+  pilots' names are placed first, and a figure goes round them and does not
+  sit across a leader. A leader is not part of the field, so a figure does
+  not follow a long leader out to the edge of the map.
+- **Up to 18 rings**, not 12, because the map is the width of the page.
 - **The map is white, with a hairline edge**, not the page's tinted panel,
   because it is printed. Each name sits on a white box.
 - **The cylinder is an outline**, because the tracks start inside it.
@@ -128,6 +147,9 @@ the record of where each pilot went, so it is different in these ways:
   race.
 - `results-record/flight-labels.test.ts`: where names go, that none overlaps
   another, and that a leader can be followed.
+- `results-record/ring-labels.test.ts`: each ring's figure is on its ring,
+  close beside the field and all on one side, and keeps clear of the names
+  and leaders.
 - `results-record/traces.test.ts`: reading the 3D replay bundle back into
   degrees, and the thinning.
 - `results-record/serve.test.ts`: the record's loader asks for the waypoints

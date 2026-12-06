@@ -76,7 +76,8 @@ task. The record contains, in this order:
      [open-distance-diagram.md](open-distance-diagram.md#in-the-results-record)):
      the task page's open-distance diagram (the comp's waypoints and rings of
      equal score), every pilot's tracklog, and every pilot's name and
-     distance. There is no QR. The summary above the map gives the task type,
+     distance. Each ring's distance is lettered beside the field, so a reader
+     can follow the ring from a pilot's dot to it. There is no QR. The summary above the map gives the task type,
      the launch window and a stop, and no start, goal or optimised distance.
      The attached `.xctsk` still has the take-off
    - the organiser's weather notes
@@ -142,6 +143,7 @@ src/results-record/task-diagram-pdf.ts  the task page's route diagram, drawn wit
 src/results-record/open-distance-diagram-pdf.ts  an open-distance task's map, drawn with pdf-lib
 src/results-record/traces.ts          every pilot's tracklog for that map, from the 3D replay bundle
 src/results-record/flight-labels.ts   where each pilot's name goes on that map
+src/results-record/ring-labels.ts     where each ring's distance goes on that map, beside the field
 src/results-record/attachments.ts     the CSV / JSON / .xctsk files
 src/results-record/zip.ts             the same files as a ZIP (fflate)
 src/react/loaders.ts               loadResultsRecord()

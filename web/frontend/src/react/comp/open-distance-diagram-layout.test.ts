@@ -194,6 +194,27 @@ describe("buildOpenDistanceDiagram", () => {
     expect(layout.reach).toBeGreaterThan(50);
   });
 
+  it("runs the rings past the furthest flight, at a coarser step when there are too many", () => {
+    // A page-wide map in small type has room to letter a ring every 5 km, and
+    // the field got 143 km: that is 29 rings, too many to read as a scale.
+    const wide = { ...BOX, width: 1500, height: 900, padding: 18, labelFontSize: 7.5 };
+    const flights = [flight("Far", 135, 143.4), flight("Near", 140, 60)];
+    const input = { task: task(), waypoints: [], windFromDeg: null, flights };
+    const majorsOf = (options: OpenDistanceDiagramOptions) =>
+      buildOpenDistanceDiagram(input, options)!.rings.filter((r) => r.major).map((r) => r.value);
+
+    // The default: at most 12 rings, and still out past the furthest flight.
+    const coarse = majorsOf(wide);
+    expect(coarse.length).toBeLessThanOrEqual(12);
+    expect(coarse[coarse.length - 1]).toBeGreaterThan(143.4);
+    expect(coarse[0]).toBe(25);
+
+    // Asked for up to 18, the same map rings every 10 km, out to 150.
+    const fine = majorsOf({ ...wide, maxRings: 18 });
+    expect(fine[0]).toBe(10);
+    expect(fine[fine.length - 1]).toBe(150);
+  });
+
   it("fits a flight that went outside the downwind sector", () => {
     const stray = flight("Stray", 200, 50);
     const layout = buildOpenDistanceDiagram(
