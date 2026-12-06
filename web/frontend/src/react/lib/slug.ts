@@ -240,6 +240,19 @@ export function compWaypointsNewPath(id: string, name?: string | null, search = 
   return `${compWaypointsPath(id, name)}/new${search}`;
 }
 
+/** Bringing in the competition's hazards and areas of interest (organisers). */
+export function compHazardsImportPath(id: string, name?: string | null): string {
+  return `${compWaypointsPath(id, name)}/hazards`;
+}
+
+/**
+ * One hazard or area of interest, for its organisers: its words, and the way
+ * to remove it or its layer. `featureId` is the set's own id (`f3`).
+ */
+export function compHazardPath(id: string, name: string | null | undefined, featureId: string): string {
+  return `${compHazardsImportPath(id, name)}/${encodeURIComponent(featureId)}`;
+}
+
 /** The waypoints map at the size of the screen. */
 export function compWaypointsMapPath(id: string, name?: string | null): string {
   return `${compWaypointsPath(id, name)}/map`;

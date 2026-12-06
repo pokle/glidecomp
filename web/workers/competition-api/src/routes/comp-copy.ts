@@ -197,6 +197,18 @@ export const compCopyRoutes = new Hono<AuthedEnv>()
               .first<{ n: number }>()
           )?.n ?? 0)
         : 0;
+      // The hazards and areas of interest are the same knowledge of the area
+      // as the waypoints, and go with them.
+      const areaFeatureCount = bring.waypoints
+        ? ((
+            await db
+              .prepare(
+                "SELECT json_array_length(features, '$.features') AS n FROM comp_area_features WHERE comp_id = ?"
+              )
+              .bind(fromId)
+              .first<{ n: number }>()
+          )?.n ?? 0)
+        : 0;
       const otherAdmins = bring.admins
         ? (
             await db
@@ -235,6 +247,16 @@ export const compCopyRoutes = new Hono<AuthedEnv>()
                 .bind(toId, now, fromId),
             ]
           : []),
+        ...(areaFeatureCount > 0
+          ? [
+              db
+                .prepare(
+                  `INSERT INTO comp_area_features (comp_id, features, source, updated_at)
+                   SELECT ?, features, source, ? FROM comp_area_features WHERE comp_id = ?`
+                )
+                .bind(toId, now, fromId),
+            ]
+          : []),
         ...(roster ? rosterCopyStatements(db, toId, roster) : []),
       ];
       try {
@@ -248,6 +270,11 @@ export const compCopyRoutes = new Hono<AuthedEnv>()
       const brought = [
         "its settings",
         waypointCount > 0 ? count(waypointCount, "waypoint") : null,
+        areaFeatureCount > 0
+          ? areaFeatureCount === 1
+            ? "1 hazard or area of interest"
+            : `${areaFeatureCount} hazards and areas of interest`
+          : null,
         roster && roster.copy.length > 0 ? count(roster.copy.length, "pilot") : null,
         otherAdmins.length > 0 ? count(otherAdmins.length, "other organiser") : null,
       ].filter((s): s is string => s !== null);
@@ -278,6 +305,7 @@ export const compCopyRoutes = new Hono<AuthedEnv>()
           close_date: closeDate,
           copied: {
             waypoints: waypointCount,
+            area_features: areaFeatureCount,
             pilots: roster?.copy.length ?? 0,
             admins: otherAdmins.length,
           },

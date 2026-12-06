@@ -124,7 +124,7 @@ endpoints return an `ETag`; send it back as `If-None-Match` to get a cheap
 | `PATCH` | `/api/comp/:comp_id` | Edit name, category, dates, classes, scoring format, GAP params — **admin**. A save that sends `pilot_classes` also takes every class that is not in the list off the competition's tasks, logs each task and rescores it. A task whose only classes are dropped ones keeps them |
 | `DELETE` | `/api/comp/:comp_id` | Delete the comp and everything under it — **admin** |
 | `POST` | `/api/comp/:comp_id/share-key` | Reset a hidden comp's link: a new `share_key`, and every link shared before stops working — **admin** |
-| `POST` | `/api/comp/:comp_id/clone` | Start a new hidden comp from this one: its settings, and its waypoints, pilots and other admins unless `waypoints`, `pilots` or `admins` is `false`. Never its tasks — **admin** |
+| `POST` | `/api/comp/:comp_id/clone` | Start a new hidden comp from this one: its settings, and its waypoints (with its hazards and areas of interest), pilots and other admins unless `waypoints`, `pilots` or `admins` is `false`. Never its tasks — **admin** |
 | `POST` | `/api/comp/:comp_id/task` | Add a task — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id` | Task metadata and its `xctsk` definition |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes or route — **admin**. Each class must be one of the competition's, or one the task already carries |
@@ -381,6 +381,12 @@ email or ID that matches a different account moves the link to that account.
 | `PUT` | `/api/comp/:comp_id/waypoints` | Replace the waypoint file — **admin** |
 | `GET` | `/api/comp/:comp_id/waypoints/:format` | The same set, converted |
 | `GET` | `/api/comp/:comp_id/task/:task_id/waypoints/:format` | Just the waypoints one task uses |
+| `GET` | `/api/comp/:comp_id/area-features` | The comp's hazards and areas of interest, as GeoJSON |
+| `PUT` | `/api/comp/:comp_id/area-features` | Replace them; an empty set removes them — **admin** |
+| `GET` | `/api/comp/:comp_id/area-features/:format` | The same set as a file (`kml`, `geojson`) |
+| `GET` | `/api/comp/:comp_id/area-features/google-map` | A Google My Maps map's KML, by its `mid`, for the import page — **admin** |
+| `PATCH` | `/api/comp/:comp_id/area-features/:feature_id` | Change one feature's `name` and `description` — **admin** |
+| `POST` | `/api/comp/:comp_id/area-features/remove` | Remove the features with these `ids`: one, or a whole layer — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/weather` | Modelled weather for the route and date |
 | `POST` | `/api/comp/:comp_id/task/:task_id/weather/refresh` | Re-fetch from the provider — **admin** |
 
@@ -413,6 +419,24 @@ The comp's region waypoints. The `:format` segment is one of `seeyou-cup`,
 `gpx`, `compegps`, `ozi`, `fs-geo`, `fs-utm`, `kml`, `csv` — anything else is
 `404`. Add `…/task/$TASK_ID/waypoints/:format` for just the waypoints one task
 uses (that one also accepts `xctsk`).
+
+### Hazards and areas of interest
+
+```bash
+curl "https://glidecomp.com/api/comp/$COMP_ID/area-features"
+```
+
+```bash
+curl "https://glidecomp.com/api/comp/$COMP_ID/area-features/kml"
+```
+
+What the organisers have marked in the flying area: powerlines, paddocks not
+to land in, places of interest. The first answer is
+`{ features, source, updated_at }`, where `features` is a GeoJSON
+`FeatureCollection` of points, lines and areas, each with a `name` and, where
+its author gave them, a `description`, a `layer` and a `colour`. A comp with
+none answers an empty collection. The `:format` segment is `kml` or
+`geojson`. See [area-features.md](area-features.md).
 
 ## Discovery
 

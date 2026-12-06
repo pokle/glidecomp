@@ -841,6 +841,7 @@ thing everywhere.
 | `Trash2Icon` | Clear |
 | `Undo2Icon` | Discard changes |
 | `RotateCcwIcon` | Reset to defaults |
+| `EyeOffIcon` | Hide part of the page from this reader's view, or show it again (the waypoints page's hazards) |
 
 - The table above is the part a reader needs. Every icon, with each row that
   carries it, is in `src/react/interaction-guide.test.ts`, which fails when an

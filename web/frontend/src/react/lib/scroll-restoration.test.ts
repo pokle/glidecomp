@@ -242,11 +242,22 @@ describe("useScrollRestoration", () => {
     return null;
   }
 
-  /** Back, and the popstate it fires (jsdom traverses history in a task). */
+  /**
+   * Back, and the popstate it fires. jsdom traverses history in two NESTED
+   * `setTimeout(0)` tasks, the second queued only when the first runs, so
+   * this waits for the event itself. It waited a fixed 20 ms until
+   * 2026-12: on a runner whose event loop was 20 ms late, the first task
+   * and that timer fell due together, the timer won the race with the
+   * second, and the test went on before Back had happened.
+   */
   async function back() {
     await act(async () => {
+      const popped = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
       window.history.back();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await popped;
+      // React Router heard it first (it listened first); let what it set
+      // in motion run before the test goes on.
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
   }
 

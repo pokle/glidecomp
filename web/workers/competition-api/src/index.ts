@@ -16,6 +16,7 @@ import { searchRoutes } from "./routes/search";
 import { drainSearchIndex, sweepSearchIndex } from "./search-index";
 import { taskRoutes } from "./routes/task";
 import { waypointsRoutes } from "./routes/waypoints";
+import { areaFeaturesRoutes } from "./routes/area-features";
 import { igcRoutes } from "./routes/igc";
 import { igcAnonRoutes } from "./routes/igc-anon";
 import { openCompsRoutes } from "./routes/open-comps";
@@ -168,6 +169,7 @@ const routes = app
   .route("/", taskRoutes)
   .route("/", routeCopyRoutes)
   .route("/", waypointsRoutes)
+  .route("/", areaFeaturesRoutes)
   .route("/", scoreRoutes)
   .route("/", analysisRoutes)
   .route("/", weatherRoutes)

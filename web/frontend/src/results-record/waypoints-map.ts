@@ -13,6 +13,11 @@
  *   file (owner decision, 2026-12-06: the format most flight apps open);
  * - **bottom left**: the base map's credit and every source's notice.
  *
+ * The competition's hazards and areas of interest are drawn on the map too,
+ * in their own colours, and named before the waypoints are
+ * (area-features-pdf.ts, docs/area-features.md): a powerline a pilot has not
+ * been told about matters more than the name of one more turnpoint.
+ *
  * The page is A4, portrait or landscape, whichever draws the waypoints
  * larger once the panels have their room. Every waypoint is fitted into the
  * part of the page no panel covers, so no cross is ever under one.
@@ -25,7 +30,8 @@
  * decisions for the base map, 2026-12-06).
  *
  * Inks are flat greys over the base map's pale colours, so the page reads
- * the same off a greyscale printer.
+ * the same off a greyscale printer. The hazards and areas of interest are
+ * the exception, and say why themselves (area-features-pdf.ts).
  *
  * Public like the waypoints themselves. The data is fetched with the
  * visitor's own cookie, so a hidden `test` comp is a 404 for anyone who
@@ -34,14 +40,20 @@
  * tile address and nothing else.
  */
 import { encode as encodeQr } from "uqr";
-import { localEastNorth, type WaypointFileRecord } from "@glidecomp/engine";
+import {
+  localEastNorth,
+  withoutHiddenLayers,
+  type AreaFeatureCollection,
+  type WaypointFileRecord,
+} from "@glidecomp/engine";
 import type { CompDetailData } from "../react/comp/types";
 import type { DiagramPoint } from "../react/comp/task-diagram-layout";
 import { covers, labelBox, overlaps, type Box, type LabelAnchor } from "../react/comp/label-geometry";
 import { formatTaskDate, todayInZone } from "../react/lib/format";
 import { fetchWithRetry } from "../react/lib/retry";
 import { compUrlId, idFromSegment, redactShareKeys, redactedError, slugify } from "../react/lib/slug";
-import { NotFoundError, type FetchFn } from "../react/loaders";
+import { NotFoundError, type AreaFeaturesData, type FetchFn } from "../react/loaders";
+import { drawAreaFeatures, placeAreaFeatures, type PlacedAreaFeature } from "./area-features-pdf";
 import {
   BASE_MAP_ATTRIBUTION,
   drawBaseMap,
@@ -59,6 +71,9 @@ import { PdfWriter, type Fonts } from "./pdf-writer";
 import { ink, PAPER } from "./task-diagram-pdf";
 
 /** `/comp/<slug>-<id>/waypoints.pdf` → [, segment]. */
+/** The PDF link's parameter for a hidden layer of hazards (engine's). */
+export { HIDDEN_LAYER_PARAM } from "@glidecomp/engine";
+
 export const WAYPOINTS_MAP_PATTERN = /^\/comp\/([^/]+)\/waypoints\.pdf$/;
 
 /** The submission line, as the owner wrote it (2026-12-06). */
@@ -99,16 +114,23 @@ export const SAME_PLACE_M = 1500;
 /** Longest waypoint name printed whole. */
 const LABEL_MAX_CHARS = 24;
 
+/** What the panel says the coloured marks are. */
+export const AREA_FEATURES_LINE = "In colour: hazards and areas of interest.";
+
 export interface WaypointsMapData {
   comp: CompDetailData;
   waypoints: WaypointFileRecord[];
+  /** The hazards and areas of interest; absent is none. */
+  areaFeatures?: AreaFeatureCollection;
 }
 
 // ── Loading ──────────────────────────────────────────────────────────────────
 
 /**
- * The comp and its waypoints. A failure to load either fails the file: a map
- * of the waypoints without them is not a smaller map, it is a wrong one.
+ * The comp, its waypoints, and its hazards and areas of interest. A failure
+ * to load any of them fails the file: a map without the waypoints is not a
+ * smaller map, it is a wrong one, and a map that left the powerlines off
+ * because a request dropped would say there are none.
  * Every request is retried on a 5xx or a dropped connection (issue #481).
  */
 export async function loadWaypointsMap(f: FetchFn, compId: string): Promise<WaypointsMapData> {
@@ -119,11 +141,12 @@ export async function loadWaypointsMap(f: FetchFn, compId: string): Promise<Wayp
     if (!res.ok) throw new Error(`${path} -> ${res.status}`);
     return (await res.json()) as T;
   };
-  const [comp, { waypoints }] = await Promise.all([
+  const [comp, { waypoints }, area] = await Promise.all([
     get<CompDetailData>(`/api/comp/${cid}`),
     get<{ waypoints: WaypointFileRecord[] }>(`/api/comp/${cid}/waypoints`),
+    get<AreaFeaturesData>(`/api/comp/${cid}/area-features`),
   ]);
-  return { comp, waypoints };
+  return { comp, waypoints, areaFeatures: area.features };
 }
 
 // ── Layout ───────────────────────────────────────────────────────────────────
@@ -244,13 +267,22 @@ export function placeWaypointLabels(
     avoid: Box[];
     towns: PlacedTown[];
     metresPerUnit: number;
+    /**
+     * Name a point even where a town is: a hazard beside a town is not the
+     * town, as a waypoint there is.
+     */
+    nearTowns?: boolean;
+    /** Marks of another kind that a name must not cover either. */
+    marks?: DiagramPoint[];
   }
 ): PlacedWaypointLabel[] {
   const fs = LABEL_PT;
   const gap = CROSS + 2;
   const taken: Box[] = [...opts.avoid, ...opts.towns.map((t) => t.box)];
   const townDots = opts.towns.map((t) => t.at);
+  const marks = opts.marks ?? [];
   const sameAsTown = (p: DiagramPoint) =>
+    !opts.nearTowns &&
     opts.towns.some((t) => Math.hypot(t.at.x - p.x, t.at.y - p.y) * opts.metresPerUnit <= SAME_PLACE_M);
 
   const placed: PlacedWaypointLabel[] = [];
@@ -292,6 +324,7 @@ export function placeWaypointLabels(
       if (box.x0 < 2 || box.y0 < 2 || box.x1 > opts.width - 2 || box.y1 > opts.height - 2) continue;
       if (taken.some((b) => overlaps(box, b, 1))) continue;
       if (points.some((q, i) => i !== index && covers(box, q, CROSS + 0.5))) continue;
+      if (marks.some((q) => covers(box, q, CROSS + 0.5))) continue;
       if (townDots.some((q) => covers(box, q, 2))) continue;
       taken.push(box);
       placed.push({ index, text, x, y, anchor, box });
@@ -310,6 +343,10 @@ export interface WaypointsMapDrawing {
   panels: Box[];
   labels: PlacedWaypointLabel[];
   towns: PlacedTown[];
+  /** The hazards and areas of interest that fall on the page. */
+  areaFeatures: PlacedAreaFeature[];
+  /** Their names; `index` is into `areaFeatures`. */
+  areaLabels: PlacedWaypointLabel[];
   /** What the QR says. */
   qrUrl: string;
   /** Every line printed in the panels, in order. */
@@ -363,6 +400,11 @@ export async function buildWaypointsMap(
   };
   const submitLines = (inner: number) => w.wrap(SUBMIT_LINE, SUBMIT_PT, inner, true);
   const lead = (pt: number) => pt * 1.3;
+  // Said only where there is something in colour to explain. Whether any of
+  // it falls on the page is not known until the page is laid out, and the
+  // panel's size is part of that; a set that all falls off it is rare, and
+  // the line is then merely about nothing.
+  const hasAreaFeatures = (data.areaFeatures?.features.length ?? 0) > 0;
 
   const titlePanel = (width: number): { box: Box; inner: number } => {
     const outer = Math.min(TITLE_PANEL_MAX, width - 2 * INSET);
@@ -371,6 +413,7 @@ export async function buildWaypointsMap(
       PAD +
       titleLines(inner).length * lead(TITLE_PT) +
       lead(SUB_PT) +
+      (hasAreaFeatures ? lead(SUB_PT) : 0) +
       (notes ? 6 + noteLines(inner).length * lead(NOTES_PT) : 0) +
       9 +
       submitLines(inner).length * lead(SUBMIT_PT) +
@@ -435,6 +478,24 @@ export async function buildWaypointsMap(
         marks: points,
       })
     : [];
+  // The hazards and areas of interest are named first: there are few of
+  // them, and they are what a pilot was not going to find out otherwise.
+  const areaFeatures = placeAreaFeatures(data.areaFeatures ?? { type: "FeatureCollection", features: [] }, frame);
+  const areaAnchors = areaFeatures.map((f) => f.anchor);
+  const areaLabels = placeWaypointLabels(
+    areaAnchors,
+    areaFeatures.map((f) => w.clean(f.feature.properties.name || "").trim()),
+    {
+      width,
+      height,
+      measure: (text) => w.width(text, LABEL_PT),
+      avoid: panels,
+      towns,
+      metresPerUnit: frame.metresPerUnit,
+      nearTowns: true,
+      marks: points,
+    }
+  );
   // A waypoint is known by its name; the code is for an instrument, so it is
   // only the fallback (as on the open-distance map).
   const labels = placeWaypointLabels(
@@ -444,9 +505,10 @@ export async function buildWaypointsMap(
       width,
       height,
       measure: (text) => w.width(text, LABEL_PT, true),
-      avoid: panels,
+      avoid: [...panels, ...areaLabels.map((l) => l.box)],
       towns,
       metresPerUnit: frame.metresPerUnit,
+      marks: areaFeatures.filter((f) => f.shape === "point").map((f) => f.anchor),
     }
   );
 
@@ -456,6 +518,7 @@ export async function buildWaypointsMap(
   const at = (p: DiagramPoint) => ({ x: p.x, y: height - p.y });
   page.drawRectangle({ x: 0, y: 0, width, height, color: PAPER });
   if (baseMap) drawBaseMap(w, baseMap, 0, height, width, height);
+  drawAreaFeatures(page, areaFeatures, height);
   drawTowns(w, towns, 0, height);
 
   // Each cross on a white one a little wider, so it holds on the hillshade.
@@ -479,6 +542,19 @@ export async function buildWaypointsMap(
       opacity: 0.85,
     });
     page.drawText(l.text, { x: l.box.x0 + LABEL_PT * 0.15, y: height - l.y, size: LABEL_PT, font: w.font(true), color: ink(0.95) });
+  }
+  // A hazard's name is in the regular face, a waypoint's in bold: the two
+  // kinds of name are told apart without the colour.
+  for (const l of areaLabels) {
+    page.drawRectangle({
+      x: l.box.x0,
+      y: height - l.box.y1,
+      width: l.box.x1 - l.box.x0,
+      height: l.box.y1 - l.box.y0,
+      color: PAPER,
+      opacity: 0.85,
+    });
+    page.drawText(l.text, { x: l.box.x0 + LABEL_PT * 0.15, y: height - l.y, size: LABEL_PT, font: w.font(false), color: ink(0.95) });
   }
 
   // ---- the panels over the map ----------------------------------------------
@@ -508,6 +584,10 @@ export async function buildWaypointsMap(
   }
   text(w.clean(subtitle), x, y, SUB_PT, false, 0.7);
   y += lead(SUB_PT);
+  if (hasAreaFeatures) {
+    text(AREA_FEATURES_LINE, x, y, SUB_PT, false, 0.7);
+    y += lead(SUB_PT);
+  }
   if (notes) {
     y += 6;
     for (const line of noteLines(title.inner)) {
@@ -545,7 +625,17 @@ export async function buildWaypointsMap(
     }
   }
 
-  opts.onDrawn?.({ orientation: layout.orientation, points, panels, labels, towns, qrUrl, printed });
+  opts.onDrawn?.({
+    orientation: layout.orientation,
+    points,
+    panels,
+    labels,
+    towns,
+    areaFeatures,
+    areaLabels,
+    qrUrl,
+    printed,
+  });
   return w.doc.save();
 }
 
@@ -560,17 +650,40 @@ export function waypointsMapFilename(comp: { name: string; timezone: string | nu
  * Function (functions/comp/[[path]].ts) and the Vite dev mirror
  * (vite.config.ts) both call, so dev and production serve the same bytes.
  */
+/**
+ * The map as this reader asked for it: the QR built from the id in their
+ * URL, so on a hidden comp it carries the share key theirs carries, and the
+ * layers of hazards they hid on the waypoints page left off the paper.
+ */
+export function forThisReader(
+  data: WaypointsMapData,
+  urlCompId: string,
+  hiddenLayers: string[]
+): WaypointsMapData {
+  return {
+    ...data,
+    comp: { ...data.comp, comp_id: compUrlId(data.comp, urlCompId) },
+    areaFeatures: data.areaFeatures && withoutHiddenLayers(data.areaFeatures, hiddenLayers),
+  };
+}
+
 export async function serveWaypointsMap({
   fetch,
   segment,
   origin,
   loadFonts,
   baseMap,
+  hiddenLayers = [],
   now = new Date(),
 }: {
   /** The API, carrying the visitor's cookie. */
   fetch: FetchFn;
   segment: string;
+  /**
+   * The layers of hazards the reader hid on the waypoints page, from the
+   * PDF link's `?hide=` (`HIDDEN_LAYER_PARAM`): left off the paper too.
+   */
+  hiddenLayers?: string[];
   origin: string;
   loadFonts: () => Promise<Fonts>;
   /** Where the base map comes from (base-map.ts). Absent, the map is white. */
@@ -586,9 +699,7 @@ export async function serveWaypointsMap({
     console.error("waypoints map error for", redactShareKeys(compId), redactedError(err));
     return plain(503, "The waypoints map could not be made right now — please try again");
   }
-  // The QR is built from comp.comp_id, so on a hidden comp it carries the
-  // share key this reader's URL carries.
-  data = { ...data, comp: { ...data.comp, comp_id: compUrlId(data.comp, compId) } };
+  data = forThisReader(data, compId, hiddenLayers);
   if (drawableWaypoints(data.waypoints).length === 0) {
     return plain(404, "This competition has no waypoints yet");
   }

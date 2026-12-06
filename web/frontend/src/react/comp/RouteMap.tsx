@@ -13,9 +13,10 @@
  * stay out of the SSR'd task-detail bundle.
  */
 import { useEffect, useRef, useState } from "react";
-import type { XCTask } from "@glidecomp/engine";
+import { areaFeatureBounds, type AreaFeatureCollection, type XCTask } from "@glidecomp/engine";
 import {
   createMapProvider,
+  type MapBounds,
   type MapCamera,
   type MapPickDetails,
   type MapProvider,
@@ -31,6 +32,7 @@ const PLACE_FALLBACK_ZOOM = 10;
 export default function RouteMap({
   task,
   waypoints,
+  areaFeatures,
   addMode,
   fitNonce,
   focus,
@@ -47,6 +49,11 @@ export default function RouteMap({
   /** Loaded waypoints, drawn as pickable markers. */
   waypoints: MapWaypoint[];
   /**
+   * The competition's hazards and areas of interest, drawn under the
+   * waypoints (docs/area-features.md). A tap on one says what it is.
+   */
+  areaFeatures?: AreaFeatureCollection;
+  /**
    * When false (default): a tap picks the nearest loaded waypoint within a
    * finger-friendly tolerance. When true: a tap reports its ground point via
    * onMapPick so the editor can place a brand-new waypoint (crosshair cursor).
@@ -61,9 +68,10 @@ export default function RouteMap({
   /**
    * Fly the map to a waypoint's coordinates (from a table-row click). `key`
    * changes on every request so clicking the same row re-centres after the
-   * user has panned away; the coordinates themselves don't retrigger.
+   * user has panned away; the coordinates themselves don't retrigger. With
+   * `bounds` (a line or an area), the view is fitted to that box instead.
    */
-  focus?: { lat: number; lon: number; key: number } | null;
+  focus?: { lat: number; lon: number; key: number; bounds?: MapBounds } | null;
   /**
    * Show the search box above the map. Off by default, and meant for
    * editing surfaces: a brand-new competition has no waypoints to fit to, so
@@ -205,12 +213,36 @@ export default function RouteMap({
     initialCameraRef.current ? fitNonce : undefined
   );
   useEffect(() => {
-    if (!provider || waypoints.length === 0) return;
+    if (!provider) return;
+    // The waypoints are the area. With none, the hazards and areas of
+    // interest are; they are not added to the waypoints' fit, because one
+    // shire boundary among them would take the view out to the whole region.
+    const areaBounds =
+      waypoints.length === 0 && areaFeatures && areaFeatures.features.length > 0
+        ? areaFeatures.features
+            .map((f) => areaFeatureBounds(f.geometry))
+            .reduce((a, b) => ({
+              west: Math.min(a.west, b.west),
+              south: Math.min(a.south, b.south),
+              east: Math.max(a.east, b.east),
+              north: Math.max(a.north, b.north),
+            }))
+        : null;
+    if (waypoints.length === 0 && !areaBounds) return;
     if (fitNonce !== lastFitNonce.current) {
       lastFitNonce.current = fitNonce;
-      provider.fitToWaypoints();
+      if (areaBounds) provider.fitToBounds(areaBounds);
+      else provider.fitToWaypoints();
     }
-  }, [provider, fitNonce, waypoints]);
+  }, [provider, fitNonce, waypoints, areaFeatures]);
+
+  useEffect(() => {
+    if (!provider || !areaFeatures) return;
+    provider.setAreaFeatures(areaFeatures);
+    return () => {
+      if (!destroyedRef.current) provider.clearAreaFeatures();
+    };
+  }, [provider, areaFeatures]);
 
   useEffect(() => {
     if (!provider) return;
@@ -223,7 +255,9 @@ export default function RouteMap({
     if (!provider || !focus) return;
     if (focus.key === lastFocusKey.current) return;
     lastFocusKey.current = focus.key;
-    provider.panTo(focus.lat, focus.lon);
+    // A line or an area is shown whole; a point is flown to.
+    if (focus.bounds) provider.fitToBounds(focus.bounds, { maxZoom: 15 });
+    else provider.panTo(focus.lat, focus.lon);
   }, [provider, focus]);
 
   // Keep the map painted correctly as the responsive layout resizes it.

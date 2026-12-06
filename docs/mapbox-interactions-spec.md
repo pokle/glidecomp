@@ -161,6 +161,46 @@ Loaded from a competition waypoint file (`.wpt` / `.cup` / `.csv`) so the route 
 - **Fit on load**: `fitToWaypoints()` fits the view to the whole set (40 px padding, `maxZoom` 12 so a single point doesn't zoom to the max). The editor calls it whenever a file is loaded, so all the waypoints come into view.
 - **Place search** (`RouteMap`'s `placeSearch` prop, `comp/PlaceSearchField.tsx`): a RAC ComboBox in a row **above** the map — not floating over it, because both top corners already carry controls and a popover in normal flow can't be clipped by the container's `overflow-hidden`. On the waypoints page and in the route editor the row is **below** the map (`searchBelow`), because that map's top right corner carries the floating window's size buttons and its top edge the window's grabber (`components/FloatingWindow.tsx`); it is not shown on the small window, nor in the map's place in the page on a phone, both of which are pictures of the map and take no input. Typing a town or region and picking a result flies the view there: `fitToBounds(bounds)` when the geocoder gave the feature an extent (40 px padding, `maxZoom` 12), else `panTo(lat, lon, 10)`. It answers the case the two fits above can't — a competition with no waypoints yet, whose map therefore opens on the whole globe. Off by default and passed only on editing surfaces (the route editor; the waypoints page for admins), because each search is a billed Geocoding request; see `react/lib/geocode.ts` for the API choice, the 300 ms debounce, and the temporary-tier rule that keeps a result on the camera and out of any record.
 
+## Hazards and Areas of Interest
+
+A competition's own set of points, lines and areas, drawn by its organisers
+on a Google My Maps map and copied in ([area-features.md](area-features.md)).
+Set via `setAreaFeatures(collection)` / cleared via `clearAreaFeatures()`; the
+collection is GeoJSON, and each feature carries `{ name, description?, layer?,
+colour? }`. Re-applied on style reload (`restoreData()`). `RouteMap` passes
+the set on the waypoints page.
+
+- **Colour**: each feature's own (`colour`, `#rrggbb`), because the colour is
+  its author's meaning (red for "do not land"). Amber `#b45309` where the
+  author gave none. Nothing is classified from a name.
+- **Areas** (`area-fill`, `area-outline`): fill opacity 0.22, outline 2px.
+- **Lines** (`area-line-casing`, `area-line`): 3.5px in the feature's colour
+  on a 6px white casing (opacity 0.9), round joins and caps, so a powerline
+  holds on any imagery.
+- **Points** (`area-points`): circle radius 6, 2px white stroke. One pixel
+  larger than a waypoint's dot, and coloured, so the two are not confused.
+- **Names** (`area-labels`): one label for each feature, at its anchor (the
+  point; a line's middle vertex; an area's centre), from a second source of
+  points so that a line's name is not repeated along it. Text size 12, colour
+  `#1e293b`, white halo 1.8px, offset `[0, 0.9]`, shown at **zoom ≥ 11**.
+- **Draped on the terrain**: these are ordinary layers on a map with terrain,
+  so a line down a hill is drawn down the hill. No altitude is stored or
+  drawn: the ground under a feature is its height.
+- **Tap (select mode = `view`)**: a tap within **10 px** of a feature opens a
+  popup with its name, its layer (when that is not also its name) and its
+  description, as text. Where features overlap, the top one answers: a point
+  over a line over an area. The tap is taken before waypoint picking, so a
+  hazard that covers a waypoint answers first; a tap that hits no feature
+  falls through to the waypoints as before.
+- **Locate from the list**: a row of the hazards list fits the view to that
+  feature's bounds (40 px padding, `maxZoom` 15), not `panTo`: a line 3 km
+  long must come into view whole. For an organiser the row opens the
+  feature's page, and its pin does this.
+- **Hidden layers**: a layer the reader hid on the waypoints page (`?hide=`)
+  is not drawn. The page passes the provider only the layers that are shown.
+- **Fit on load**: the view is fitted to the waypoints. Only a competition
+  with no waypoints is fitted to its hazards.
+
 ## Open Distance Line
 
 Shown for open-distance tasks (single TAKEOFF turnpoint): one line per visible pilot from the point they exit the take-off cylinder to the furthest fix they reached — the geometry of the scored distance.
@@ -329,17 +369,23 @@ When enabled via the "Show Track Metrics" command palette option, displays glide
 12. `speed-fastest-segment` — red overlay for fastest speed segment
 13. `task-points` — turnpoint dots
 14. `task-labels` — turnpoint name labels
-15. `waypoints` — pickable waypoint marker dots (route editor)
-16. `waypoint-labels` — pickable waypoint code labels (route editor, zoom ≥ 10)
-17. `task-segment-labels` — leg distance labels
-18. `open-distance-line` — dashed scored open-distance line per pilot
-19. `open-distance-labels` — distance label along each open-distance line
-20. `best-progress-route-line` — solid amber routed line from the best-progress point to goal
-21. `best-progress-route-label` — remaining-distance label along that line
-22. `multi-track-name-labels` — pilot name at each track's landing point
-23. `annotation-strokes-layer` — committed annotation strokes
-24. `annotation-live-layer` — in-progress annotation stroke preview
-25. `threebox-layer` — 3D custom rendering layer (Threebox)
+15. `area-fill` — hazard and area-of-interest fills
+16. `area-outline` — their outlines
+17. `area-line-casing` — white casing under each hazard line
+18. `area-line` — hazard lines (a powerline)
+19. `area-points` — hazard and area-of-interest points
+20. `area-labels` — their names (zoom ≥ 11)
+21. `waypoints` — pickable waypoint marker dots (route editor)
+22. `waypoint-labels` — pickable waypoint code labels (route editor, zoom ≥ 10)
+23. `task-segment-labels` — leg distance labels
+24. `open-distance-line` — dashed scored open-distance line per pilot
+25. `open-distance-labels` — distance label along each open-distance line
+26. `best-progress-route-line` — solid amber routed line from the best-progress point to goal
+27. `best-progress-route-label` — remaining-distance label along that line
+28. `multi-track-name-labels` — pilot name at each track's landing point
+29. `annotation-strokes-layer` — committed annotation strokes
+30. `annotation-live-layer` — in-progress annotation stroke preview
+31. `threebox-layer` — 3D custom rendering layer (Threebox)
 
 ## 3D Drone Follow Camera
 

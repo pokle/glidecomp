@@ -134,7 +134,9 @@ function resultsRecordDev(): Plugin {
                 '/results-record/waypoints-map.ts'
               )) as typeof import('./src/results-record/waypoints-map');
               const [, segment] = path.match(wm.WAYPOINTS_MAP_PATTERN)!;
-              response = await wm.serveWaypointsMap({ ...common, segment });
+              // The hazards the reader hid stay off the paper (`?hide=`).
+              const hiddenLayers = new URL(req.url ?? '/', 'http://dev').searchParams.getAll(wm.HIDDEN_LAYER_PARAM);
+              response = await wm.serveWaypointsMap({ ...common, segment, hiddenLayers });
             } else {
               const [, segment, format] = path.match(mod.RESULTS_RECORD_PATTERN)!;
               response = await mod.serveResultsRecord({ ...common, segment, format: format as 'pdf' | 'zip' });

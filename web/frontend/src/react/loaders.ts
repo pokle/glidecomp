@@ -19,7 +19,14 @@ import type {
   CompAnalysisData,
   TaskAnalysisData,
 } from "./analysis/types";
-import { readTraces, traceToleranceMetres, type PilotTrace, type WaypointFileRecord } from "@glidecomp/engine";
+import {
+  readTraces,
+  traceToleranceMetres,
+  type AreaFeatureCollection,
+  type AreaFeatureSource,
+  type PilotTrace,
+  type WaypointFileRecord,
+} from "@glidecomp/engine";
 import type { AuditEntry, AuditResponse } from "./comp/types";
 import { todayInZone } from "./lib/format";
 import { fetchWithRetry, retry } from "./lib/retry";
@@ -304,6 +311,19 @@ export interface CompWaypointsLoaderData {
   /** GET /api/comp/:id — the API adds a server-computed `is_admin` flag. */
   comp: CompDetailData & { is_admin?: boolean };
   waypoints: WaypointFileRecord[];
+  /**
+   * The comp's hazards and areas of interest (docs/area-features.md). Null
+   * when the fetch failed: the page then asks again itself, because "could
+   * not ask" must never be shown as "there are no hazards" (#481).
+   */
+  areaFeatures: AreaFeaturesData | null;
+}
+
+/** GET /api/comp/:id/area-features. */
+export interface AreaFeaturesData {
+  features: AreaFeatureCollection;
+  source: AreaFeatureSource | null;
+  updated_at: string | null;
 }
 
 export async function loadCompWaypoints(
@@ -311,15 +331,18 @@ export async function loadCompWaypoints(
   compId: string
 ): Promise<CompWaypointsLoaderData> {
   const cid = encodeURIComponent(compId);
-  const [comp, wpRes] = await Promise.all([
+  const [comp, wpRes, areaRes] = await Promise.all([
     getJson<CompDetailData & { is_admin?: boolean }>(f, `/api/comp/${cid}`),
     f(`/api/comp/${cid}/waypoints`),
+    // Never fails the page: a rejection is the same "could not ask" as a 5xx.
+    f(`/api/comp/${cid}/area-features`).catch(() => null),
   ]);
   // The waypoint set is non-critical: a failed fetch renders the empty state.
   const waypoints = wpRes.ok
     ? ((await wpRes.json()) as { waypoints: WaypointFileRecord[] }).waypoints
     : [];
-  return { comp, waypoints };
+  const areaFeatures = areaRes?.ok ? ((await areaRes.json()) as AreaFeaturesData) : null;
+  return { comp, waypoints, areaFeatures };
 }
 
 // ── /comp/:compId/task/:taskId ───────────────────────────────────────────────

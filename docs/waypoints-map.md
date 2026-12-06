@@ -60,10 +60,38 @@ sit over the map:
   waypoint furthest from the names already placed. A name that has no room
   is left out. The cross is always drawn.
 
+## Hazards and areas of interest
+
+The competition's hazards and areas of interest
+([area-features.md](area-features.md)) are drawn on the map. Code:
+`area-features-pdf.ts`.
+
+- **Each vertex goes through the same projection as a waypoint**, so a
+  powerline sits on the hill that it crosses.
+- **An area** is an outline with a light wash of its colour. **A line** is
+  1.4 pt on a white casing. **A point** is a dot with a white ring.
+- **They are named before the waypoints are.** There are few of them, and a
+  pilot was not going to learn of them another way. A hazard's name is in the
+  regular face and a waypoint's is in bold. A hazard beside a town keeps its
+  own name (a waypoint there takes the town's).
+- **The title panel gets one more line** when the comp has a set: "In colour:
+  hazards and areas of interest." It is `AREA_FEATURES_LINE`.
+- **A feature wholly off the page is left out.** The page is fitted to the
+  waypoints, not to the hazards. A long line that leaves the page is named at
+  a vertex that is on it.
+- **A layer the reader hid is left out.** The waypoints page's link to the
+  PDF carries `?hide=<layer>` for each layer the reader hid there, and
+  `serveWaypointsMap()` takes those layers off (`forThisReader()`). With
+  every layer hidden, the title panel has no colour line.
+
 ## Print
 
 - Every ink is a flat grey or black, and the base map's colours are pale.
   The page reads the same off a greyscale printer.
+- The hazards and areas of interest are the exception (owner decision,
+  2026-12-06): they are in the colours their author drew them in. They still read in greyscale, because
+  each has an outline or a casing and a name. On a screen or a colour
+  printer, the colour is what the organiser meant by it.
 - Each cross is drawn over a slightly wider white cross, so that it stays
   clear on the relief.
 - The panels sit 20 pt in from the edge of the page, clear of the margin
@@ -86,6 +114,8 @@ fetched with the visitor's own cookie, so:
 
 - The comp or its waypoints fail to load (after retries): `503`. A map
   without the waypoints would be wrong, not smaller.
+- The hazards and areas of interest fail to load (after retries): `503`
+  also. A map that left the powerlines off would say that there are none.
 - The comp has no waypoints: `404`. The ⋯ row shows only when the saved set
   has waypoints.
 - The base map fails: the failure is logged and the map is white under the

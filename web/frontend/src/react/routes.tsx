@@ -129,6 +129,13 @@ const CompWaypointNewPage = lazy(() =>
 const CompAltitudeReviewPage = lazy(() =>
   import("./pages/CompAltitudeReviewPage").then((m) => ({ default: m.CompAltitudeReviewPage }))
 );
+// Bringing in the hazards and areas of interest (docs/area-features.md).
+const CompHazardsImportPage = lazy(() =>
+  import("./pages/CompHazardsImportPage").then((m) => ({ default: m.CompHazardsImportPage }))
+);
+const CompHazardPage = lazy(() =>
+  import("./pages/CompHazardPage").then((m) => ({ default: m.CompHazardPage }))
+);
 const CompNewTaskPage = lazy(() =>
   import("./pages/CompNewTaskPage").then((m) => ({ default: m.CompNewTaskPage }))
 );
@@ -358,6 +365,15 @@ export function AppRoutes() {
             <Route
               path="/comp/:compId/waypoints/altitudes/:rowId"
               element={<CompAltitudeReviewPage />}
+            />
+            <Route
+              path="/comp/:compId/waypoints/hazards"
+              element={<CompHazardsImportPage />}
+            />
+            {/* One hazard: its words, and removing it or its layer. Admin-only. */}
+            <Route
+              path="/comp/:compId/waypoints/hazards/:featureId"
+              element={<CompHazardPage />}
             />
             <Route path="/comp/:compId/waypoints/:rowId" element={<CompWaypointPage />} />
             {/* Copying this competition into a new one — admin-only, reached

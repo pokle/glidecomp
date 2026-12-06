@@ -4,7 +4,7 @@
  * Abstraction layer for map visualization, backed by MapBox GL JS.
  */
 
-import type { IGCFix, XCTask, FlightEvent, FlightSegments } from '@glidecomp/engine';
+import type { IGCFix, XCTask, FlightEvent, FlightSegments, AreaFeatureCollection } from '@glidecomp/engine';
 import type { TrackStanding } from './field-scores';
 import type { MapAnnotationLayer } from './map-annotations';
 
@@ -249,6 +249,17 @@ export interface MapProvider {
      *  centre point alone would tell us nothing about how big it is.
      *  `maxZoom` caps how far a pin-sized box pulls the camera in. */
     fitToBounds(bounds: MapBounds, options?: { maxZoom?: number }): void;
+
+    // ── A competition's hazards and areas of interest ──
+
+    /** Draw a competition's hazards and areas of interest (engine
+     *  `area-features.ts`): areas, lines and points in the colours their
+     *  author gave them, named once zoomed in. A tap on one opens a popup
+     *  with its name, layer and description. Replaces any set drawn before. */
+    setAreaFeatures(collection: AreaFeatureCollection): void;
+
+    /** Clear the hazards and areas of interest */
+    clearAreaFeatures(): void;
 
     /** Register callback for when the user clicks a pickable waypoint marker */
     onWaypointClick(callback: (waypoint: MapWaypoint) => void): void;

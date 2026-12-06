@@ -55,9 +55,9 @@ const COMMIT_WORDS = ["Save", "Create", "Add", "Done"];
  */
 const OTHER_COMMIT_WORDS: Record<string, string> = {
   Submit: "Submit track: the track goes to the organiser; nothing of the reader's is saved",
-  Import: "Roster import: brings in the rows read from a CSV. The dev-only competition import: brings in what Load fetched",
+  Import: "Roster import: brings in the rows read from a CSV. The dev-only competition import: brings in what Load fetched. The hazards import: brings in the chosen layers of the map Load fetched",
   Fill: "Roster: fills pilots' details from the CIVL rankings, as the row that opens it says",
-  Load: "Fetches a route from XContest into the draft, and can fail; its page saves it later. The dev-only competition import: fetches a competition from another instance to review before Import",
+  Load: "Fetches a route from XContest into the draft, and can fail; its page saves it later. The dev-only competition import: fetches a competition from another instance to review before Import. The hazards import: fetches a Google My Maps map, and can fail; Import on the next step brings its layers in",
 };
 
 /** Every commit button's label, as the source spells it. */
@@ -168,9 +168,9 @@ Object.assign(ICON_MEANINGS, {
   SettingsIcon: { means: "Settings", labels: ["Settings", "Task settings"] },
   ImportIcon: {
     means: "Bring a file in",
-    labels: ["Import CSV…", "Import .xctsk…", "Upload file"],
+    labels: ["Import CSV…", "Import .xctsk…", "Upload file", "Import hazards"],
   },
-  DownloadIcon: { means: "Take a file out", labels: ["Export .xctsk", "Area map (PDF)"] },
+  DownloadIcon: { means: "Take a file out", labels: ["Export .xctsk", "Area map (PDF)", "Hazards (KML)"] },
   FileSpreadsheetIcon: {
     means: "Take a CSV out",
     labels: ["Export CSV", "Export .csv", "CSV spreadsheet"],
@@ -213,6 +213,10 @@ Object.assign(ICON_MEANINGS, {
   },
   IdCardIcon: { means: "Fill pilots' details from the CIVL rankings", labels: ["Fill from CIVL…"] },
   ListFilterIcon: { means: "Show all rows, or only the ones that need a look", labels: ["showAll"] },
+  EyeOffIcon: {
+    means: "Hide part of the page from this reader's view, or show it again",
+    labels: ['allHidden ? "Show hazards" : "Hide hazards"'],
+  },
 });
 
 describe("5.5: one icon means one thing", () => {
@@ -308,6 +312,7 @@ describe("5.7: lists", () => {
 const PAGE_BUTTONS: Record<string, { count: number; why: string }> = {};
 
 Object.assign(PAGE_BUTTONS, {
+  "pages/CompHazardPage.tsx": { count: 2, why: "The destructive actions at the foot of the form: this hazard, and its whole layer" },
   "pages/CompAltitudeReviewPage.tsx": { count: 1, why: "Check altitudes, where the review has not been run: the page's one act" },
   "pages/CompWaypointPage.tsx": { count: 2, why: "The radius chips, and the destructive action at the foot of the form" },
   "pages/CompWaypoints.tsx": { count: 1, why: "Stop, beside the map, while placing a waypoint on it (the list and the full-size map are this one page)" },

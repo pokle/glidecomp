@@ -545,6 +545,98 @@ test.describe("SSR — a hidden comp's share link", () => {
   });
 });
 
+/**
+ * A competition's hazards and areas of interest (docs/area-features.md) are
+ * on the waypoints page for every reader, so they are in the server's HTML,
+ * like the waypoints: a pilot with a poor connection at launch gets the list
+ * with the first response, and a crawler gets it at all. A comp of its own,
+ * so the seeded one is left as found.
+ */
+test.describe("SSR — hazards and areas of interest on the waypoints page", () => {
+  const NAME = e2eCompName("SSR hazards");
+  let admin: APIRequestContext;
+  let compId: string;
+
+  test.beforeAll(async ({ playwright }) => {
+    const baseURL = test.info().project.use.baseURL;
+    admin = await playwright.request.newContext({ baseURL });
+    const signIn = await admin.post("/api/auth/dev-login", {
+      data: { name: "SSR Hazards", email: "ssr-hazards@test.local" },
+    });
+    expect(signIn.ok(), `dev-login failed: ${signIn.status()}`).toBeTruthy();
+    const res = await admin.post("/api/comp", { data: { name: NAME, category: "hg" } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    compId = ((await res.json()) as { comp_id: string }).comp_id;
+    // Public, so a visitor's request renders it.
+    expect((await admin.patch(`/api/comp/${compId}`, { data: { test: false } })).ok()).toBeTruthy();
+    const waypoints = [
+      { code: "ELLIOT", name: "Mt Elliot", latitude: -36.186, longitude: 147.976, altitude: 1100, radius: 400 },
+    ];
+    expect((await admin.put(`/api/comp/${compId}/waypoints`, { data: { waypoints } })).ok()).toBeTruthy();
+    const put = await admin.put(`/api/comp/${compId}/area-features`, {
+      data: {
+        features: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              id: "f1",
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [147.976, -36.186],
+                  [147.93, -36.195],
+                ],
+              },
+              properties: {
+                name: "Elliot powerline",
+                description: "Runs down the front face to the plains.",
+                layer: "Power lines",
+                colour: "#c2185b",
+              },
+            },
+          ],
+        },
+        source: { kind: "google-my-maps", mid: "1EL6-UKKBs79GKtzDuCr", name: "Corryong hazards", layers: ["Power lines"] },
+      },
+    });
+    expect(put.ok(), await put.text()).toBeTruthy();
+  });
+
+  test.afterAll(async () => {
+    if (compId) await admin.delete(`/api/comp/${compId}`);
+    await admin.dispose();
+  });
+
+  test("the list is in the server's HTML, with the map it came from", async ({ request }) => {
+    const res = await request.get(`/comp/${compId}/waypoints`);
+    expect(res.ok()).toBeTruthy();
+    const html = await res.text();
+    expect(html).toContain("Hazards and areas of interest");
+    expect(html).toContain("Elliot powerline");
+    expect(html).toContain("Runs down the front face to the plains.");
+    expect(html).toContain("https://www.google.com/maps/d/viewer?mid=1EL6-UKKBs79GKtzDuCr");
+  });
+
+  test("and the page hydrates cleanly with it", async ({ page }) => {
+    const isHydrationError = (text: string) =>
+      /hydrat|did not match|#418|#423|server rendered/i.test(text);
+    const hydrationErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error" && isHydrationError(msg.text())) hydrationErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => {
+      if (isHydrationError(err.message)) hydrationErrors.push(err.message);
+    });
+    await page.goto(`/comp/${compId}/waypoints`);
+    const rows = page.getByRole("grid", { name: "Hazards and areas of interest" }).getByRole("row");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Elliot powerline");
+    await page.waitForLoadState("networkidle");
+    expect(hydrationErrors, hydrationErrors.join("\n")).toHaveLength(0);
+  });
+});
+
 test.describe("URL canonicalisation (301 to slug-id)", () => {
   test("a bare comp id 301s to the lowercase slugged canonical", async ({ request }) => {
     const { compId, compName } = await discover(request);

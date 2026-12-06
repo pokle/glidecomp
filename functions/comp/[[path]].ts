@@ -42,6 +42,7 @@ import {
 } from "../../web/frontend/src/results-record/serve";
 import { r2BaseMapSource, type BucketLike } from "../../web/frontend/src/results-record/base-map";
 import {
+  HIDDEN_LAYER_PARAM,
   serveWaypointsMap,
   WAYPOINTS_MAP_PATTERN,
 } from "../../web/frontend/src/results-record/waypoints-map";
@@ -708,6 +709,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     return serveWaypointsMap({
       fetch: compFetcher(env, cookie),
       segment: waypointsMapMatch[1],
+      // The hazards the reader hid on the waypoints page stay off the paper.
+      hiddenLayers: url.searchParams.getAll(HIDDEN_LAYER_PARAM),
       origin: url.origin,
       loadFonts: () => recordFonts(env, url.origin),
       baseMap: env.BASE_MAP ? () => r2BaseMapSource(env.BASE_MAP!) : undefined,

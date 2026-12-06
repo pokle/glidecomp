@@ -48,6 +48,7 @@ export const TRANSFER_TABLES: readonly TransferTable[] = [
   { name: "comp", where: IN_COMP, orderBy: `"comp_id"`, refs: {} },
   { name: "comp_admin", where: IN_COMP, orderBy: `"user_id"`, refs: { user_id: "user" } },
   { name: "comp_waypoints", where: IN_COMP, orderBy: `"comp_id"`, refs: {} },
+  { name: "comp_area_features", where: IN_COMP, orderBy: `"comp_id"`, refs: {} },
   {
     name: "comp_pilot",
     where: IN_COMP,

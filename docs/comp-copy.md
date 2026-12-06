@@ -30,7 +30,10 @@ timezone, open uploads and open registration.
 
 **Copied unless the organiser unticks it:**
 
-- the waypoints (`comp_waypoints`, copied inside the database);
+- the waypoints (`comp_waypoints`, copied inside the database), and with
+  them the hazards and areas of interest (`comp_area_features`,
+  [area-features.md](area-features.md)). Both are what is known of the area,
+  so one tick box, "Waypoints", brings both or neither;
 - the pilots (see "Copying pilots", below);
 - the other organisers (`comp_admin` rows).
 

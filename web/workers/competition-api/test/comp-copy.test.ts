@@ -7,6 +7,16 @@ const WP = [
   { code: "CORRYG", name: "Corryong", latitude: -36.197, longitude: 147.902, altitude: 290, radius: 400 },
 ];
 
+const AREA_FEATURES = {
+  features: {
+    type: "FeatureCollection",
+    features: [
+      { type: "Feature", geometry: { type: "Point", coordinates: [147.9, -36.19] }, properties: { name: "The pub" } },
+    ],
+  },
+  source: { kind: "file", name: "site.kml", layers: [] },
+};
+
 /** Seed a roster through the bulk save, as an organiser would. */
 async function seedRoster(compId: string, pilots: Array<Record<string, unknown>>) {
   const res = await authRequest("POST", `/api/comp/${compId}/pilot/bulk`, { pilots, remove: [] });
@@ -48,6 +58,7 @@ describe("POST /api/comp/:comp_id/clone", () => {
       organiser_notes: "Briefing 9:30 at the launch shelter",
     });
     await authRequest("PUT", `/api/comp/${from}/waypoints`, { waypoints: WP });
+    await authRequest("PUT", `/api/comp/${from}/area-features`, AREA_FEATURES);
     await seedRoster(from, [
       {
         registered_pilot_name: "Jane Doe",
@@ -70,11 +81,17 @@ describe("POST /api/comp/:comp_id/clone", () => {
       comp_id: string;
       share_key: string;
       test: boolean;
-      copied: { waypoints: number; pilots: number; admins: number };
+      copied: { waypoints: number; area_features: number; pilots: number; admins: number };
     };
     expect(made.test).toBe(true);
     expect(made.share_key).toMatch(/^[a-z0-9]+$/);
-    expect(made.copied).toEqual({ waypoints: 2, pilots: 2, admins: 0 });
+    expect(made.copied).toEqual({ waypoints: 2, area_features: 1, pilots: 2, admins: 0 });
+    // The hazards and areas of interest go with the waypoints, source and all.
+    const hazards = (await (
+      await authRequest("GET", `/api/comp/${made.comp_id}/area-features`)
+    ).json()) as { features: { features: Array<{ properties: { name: string } }> }; source: unknown };
+    expect(hazards.features.features.map((f) => f.properties.name)).toEqual(["The pub"]);
+    expect(hazards.source).toEqual(AREA_FEATURES.source);
 
     const comp = (await (await authRequest("GET", `/api/comp/${made.comp_id}`)).json()) as Record<
       string,
@@ -127,7 +144,7 @@ describe("POST /api/comp/:comp_id/clone", () => {
     const res = await clone(from, { name: "Copy", waypoints: false, pilots: false });
     expect(res.status).toBe(201);
     const made = (await res.json()) as { comp_id: string; copied: Record<string, number> };
-    expect(made.copied).toEqual({ waypoints: 0, pilots: 0, admins: 0 });
+    expect(made.copied).toEqual({ waypoints: 0, area_features: 0, pilots: 0, admins: 0 });
     expect(await roster(made.comp_id)).toEqual([]);
   });
 

@@ -1,12 +1,15 @@
 // @vitest-environment node
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { PDFDict, PDFDocument, PDFHexString, PDFName } from "pdf-lib";
-import type { WaypointFileRecord } from "@glidecomp/engine";
+import { PDFDict, PDFDocument, PDFHexString, PDFName, rgb } from "pdf-lib";
+import type { AreaFeatureCollection, WaypointFileRecord } from "@glidecomp/engine";
+import { AREA_FEATURE_DEFAULT_COLOUR, areaFeatureColour } from "./area-features-pdf";
 import { overlaps, type Box } from "../react/comp/label-geometry";
 import type { BaseMapSource, PlacedTown } from "./base-map";
 import { fixture, openDistanceFixture, ORIGIN, readFonts } from "./test-fixture";
 import {
+  AREA_FEATURES_LINE,
   buildWaypointsMap,
+  forThisReader,
   layoutWaypointsMap,
   placeWaypointLabels,
   serveWaypointsMap,
@@ -140,7 +143,10 @@ describe("buildWaypointsMap", () => {
     waypoints: landmarks(),
   });
 
-  async function build(d: ReturnType<typeof data>, baseMap?: BaseMapSource) {
+  async function build(
+    d: ReturnType<typeof data> & { areaFeatures?: AreaFeatureCollection },
+    baseMap?: BaseMapSource
+  ) {
     let drawing: WaypointsMapDrawing | null = null;
     const bytes = await buildWaypointsMap(d, {
       origin: ORIGIN,
@@ -215,6 +221,97 @@ describe("buildWaypointsMap", () => {
     // No credit for a map that was not drawn.
     expect(drawing.panels).toHaveLength(2);
   });
+
+  describe("hazards and areas of interest", () => {
+    // Round the first two landmarks, so they are on the page whatever it is.
+    const [a, b] = landmarks();
+    const feature = (
+      id: string,
+      name: string,
+      geometry: AreaFeatureCollection["features"][number]["geometry"],
+      colour?: string
+    ): AreaFeatureCollection["features"][number] => ({
+      type: "Feature",
+      id,
+      geometry,
+      properties: { name, ...(colour ? { colour } : {}) },
+    });
+    const hazards = (): AreaFeatureCollection => ({
+      type: "FeatureCollection",
+      features: [
+        feature("f1", "Pub", { type: "Point", coordinates: [a.longitude, a.latitude] }, "#0288d1"),
+        feature("f2", "Powerline", {
+          type: "LineString",
+          coordinates: [
+            [a.longitude, a.latitude],
+            [b.longitude, b.latitude],
+          ],
+        }),
+        feature("f3", "No landing", {
+          type: "Polygon",
+          coordinates: [
+            [
+              [b.longitude, b.latitude],
+              [b.longitude + 0.01, b.latitude],
+              [b.longitude + 0.01, b.latitude + 0.01],
+              [b.longitude, b.latitude],
+            ],
+          ],
+        }),
+        // Another continent: no part of it is on this page.
+        feature("f4", "Far away", { type: "Point", coordinates: [a.longitude + 60, a.latitude] }),
+      ],
+    });
+
+    test("each is drawn where the map puts that place, and one off the page is left out", async () => {
+      const { drawing } = await build({ ...data(), areaFeatures: hazards() });
+      expect(drawing.areaFeatures.map((f) => f.feature.id)).toEqual(["f1", "f2", "f3"]);
+      expect(drawing.areaFeatures.map((f) => f.shape)).toEqual(["point", "line", "area"]);
+      // The pub is at the first landmark, and the powerline runs from it to the second.
+      const [pub, line] = drawing.areaFeatures;
+      expect(pub.paths[0][0].x).toBeCloseTo(drawing.points[0].x, 3);
+      expect(pub.paths[0][0].y).toBeCloseTo(drawing.points[0].y, 3);
+      expect(line.paths[0][1].x).toBeCloseTo(drawing.points[1].x, 3);
+      expect(line.paths[0][1].y).toBeCloseTo(drawing.points[1].y, 3);
+    });
+
+    test("they are named, the names clear of the waypoints' names, and the panel says what the colour is", async () => {
+      const { drawing } = await build({ ...data(), areaFeatures: hazards() });
+      const named = drawing.areaLabels.map((l) => l.text).sort();
+      expect(named).toEqual(["No landing", "Powerline", "Pub"]);
+      for (const h of drawing.areaLabels) {
+        for (const l of drawing.labels) expect(overlaps(h.box, l.box, 0)).toBe(false);
+        for (const p of drawing.panels) expect(overlaps(h.box, p, 0)).toBe(false);
+      }
+      expect(drawing.printed).toContain(AREA_FEATURES_LINE);
+    });
+
+    test("a layer the reader hid on the waypoints page is not printed", async () => {
+      const layered = hazards();
+      layered.features[0].properties.layer = "Pubs";
+      layered.features[1].properties.layer = "Districts";
+      layered.features[2].properties.layer = "Districts";
+      const mine = forThisReader({ ...data(), areaFeatures: layered }, "unungra-cup-2020-c1", ["Districts"]);
+      const { drawing } = await build(mine);
+      expect(drawing.areaFeatures.map((f) => f.feature.id)).toEqual(["f1"]);
+      // Every layer hidden: no colour key either.
+      const none = forThisReader({ ...data(), areaFeatures: layered }, "unungra-cup-2020-c1", ["Districts", "Pubs", ""]);
+      expect((await build(none)).drawing.printed).not.toContain(AREA_FEATURES_LINE);
+    });
+
+    test("a competition with none prints as it always did", async () => {
+      const { drawing } = await build(data());
+      expect(drawing.areaFeatures).toEqual([]);
+      expect(drawing.areaLabels).toEqual([]);
+      expect(drawing.printed).not.toContain(AREA_FEATURES_LINE);
+    });
+
+    test("a colour the author gave is the colour drawn; without one, the default", () => {
+      expect(areaFeatureColour("#ff0000")).toEqual(rgb(1, 0, 0));
+      expect(areaFeatureColour(undefined)).toEqual(areaFeatureColour(AREA_FEATURE_DEFAULT_COLOUR));
+      expect(areaFeatureColour("red; drop table")).toEqual(areaFeatureColour(AREA_FEATURE_DEFAULT_COLOUR));
+    });
+  });
 });
 
 describe("serveWaypointsMap", () => {
@@ -227,6 +324,9 @@ describe("serveWaypointsMap", () => {
       calls.push(path);
       if (path === prefix) return json(comp);
       if (path === `${prefix}/waypoints`) return json({ waypoints, updated_at: null });
+      if (path === `${prefix}/area-features`) {
+        return json({ features: { type: "FeatureCollection", features: [] }, source: null, updated_at: null });
+      }
       return json({ error: "Not found" }, 404);
     };
     return { fetch, calls };
@@ -294,6 +394,21 @@ describe("serveWaypointsMap", () => {
   test("a comp this visitor cannot see is not found", async () => {
     const res = await serve({ fetch: async () => json({ error: "Not found" }, 404) });
     expect(res.status).toBe(404);
+  });
+
+  test("hazards that did not load fail the file: a map must not say there are none", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const api = fakeApi(fixture().comp, landmarks());
+    const fetch = async (path: string) =>
+      path.endsWith("/area-features") ? json({ error: "boom" }, 500) : api.fetch(path);
+    vi.useFakeTimers();
+    try {
+      const pending = serve({ fetch });
+      await vi.runAllTimersAsync();
+      expect((await pending).status).toBe(503);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("a comp with no waypoints has no map", async () => {

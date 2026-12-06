@@ -9,7 +9,7 @@
 import * as mapboxgl from 'mapbox-gl';
 import { Threebox } from 'threebox-plugin';
 import { taskMapFeatures, trackLineFeatures } from './map-geometry';
-import { getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, calculateBearing, ellipsoidDistance, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult } from '@glidecomp/engine';
+import { areaFeatureAnchor, getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, calculateBearing, ellipsoidDistance, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult, type AreaFeatureCollection } from '@glidecomp/engine';
 import type { TrackStanding } from './field-scores';
 import type { MapProvider, MapBounds, MapCamera, MapPickDetails, LoadedTrack, OpenDistanceLine, BestProgressRoute } from './map-provider';
 import { config } from './config';
@@ -31,6 +31,13 @@ import { createCoordinateCopyRow } from './coordinate-copy';
 import { attachPointCoordinates } from './point-coordinates';
 
 const MAPBOX_ACCESS_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
+
+/** A hazard or area of interest drawn with no colour of its own: amber. */
+const AREA_FEATURE_COLOUR = '#b45309';
+/** Its layers, top first (the order `addCustomLayers` removes them in). */
+const AREA_FEATURE_LAYERS = ['area-labels', 'area-points', 'area-line', 'area-line-casing', 'area-outline', 'area-fill'];
+/** The ones a tap can land on. */
+const AREA_FEATURE_HIT_LAYERS = ['area-points', 'area-line', 'area-fill'];
 
 /** A popup's content as DOM — `Popup.setHTML` would be a string sink. */
 function popupContent(content: TemplateResult): DocumentFragment {
@@ -396,6 +403,11 @@ export function createMapBoxProvider(
       // finger, so exact aim at the small marker is never required on touch.
       const WAYPOINT_TAP_TOLERANCE_PX = 44;
 
+      // A competition's hazards and areas of interest; replayed on style reload
+      let areaFeaturesData: AreaFeatureCollection | null = null;
+      // A tap this many screen px from a line or a point still chooses it.
+      const AREA_FEATURE_TAP_PX = 10;
+
       // Click callbacks (mutable refs — registered once, updated via setter)
       let trackClickCallback: ((fixIndex: number) => void) | null = null;
       let turnpointClickCallback: ((turnpointIndex: number) => void) | null = null;
@@ -678,6 +690,39 @@ export function createMapBoxProvider(
       }
 
       /**
+       * Say what the hazard or area of interest under a tap is: its name, the
+       * layer it was drawn in and its description, in a popup. Returns
+       * whether there was one. Text only — a description came from a file.
+       */
+      function openAreaFeaturePopup(e: mapboxgl.MapMouseEvent): boolean {
+        const r = AREA_FEATURE_TAP_PX;
+        const layers = AREA_FEATURE_HIT_LAYERS.filter((id) => map.getLayer(id));
+        if (layers.length === 0) return false;
+        const hits = map.queryRenderedFeatures(
+          [
+            [e.point.x - r, e.point.y - r],
+            [e.point.x + r, e.point.y + r],
+          ],
+          { layers },
+        );
+        // The top-most hit: a point over a line over an area.
+        const id = hits[0]?.properties?.id as string | undefined;
+        const feature = areaFeaturesData?.features.find((f) => f.id === id);
+        if (!feature) return false;
+        const { name, layer, description } = feature.properties;
+        if (activePopup) activePopup.remove();
+        activePopup = new mapboxgl.Popup({ offset: 6, maxWidth: '280px', className: 'area-feature-popup' })
+          .setLngLat(e.lngLat)
+          .setDOMContent(popupContent(html`<div style="font:13px/1.35 ${MAP_FONT_FAMILY};color:#0f172a;">
+            <strong style="display:block;">${name || 'Unnamed'}</strong>
+            ${layer && layer !== name ? html`<span style="display:block;color:#475569;">${layer}</span>` : ''}
+            ${description ? html`<span style="display:block;margin-top:4px;white-space:pre-line;">${description}</span>` : ''}
+          </div>`))
+          .addTo(map);
+        return true;
+      }
+
+      /**
        * Add custom sources and layers for track/task visualization
        */
       function addCustomLayers(): void {
@@ -685,6 +730,7 @@ export function createMapBoxProvider(
         const customLayers = [
           'waypoint-labels',
           'waypoints',
+          ...AREA_FEATURE_LAYERS,
           'multi-track-name-labels',
           'open-distance-labels',
           'open-distance-line',
@@ -728,7 +774,7 @@ export function createMapBoxProvider(
         }
 
         // Other sources with default simplification
-        const sourcesToAdd = ['task-line', 'task-points', 'task-cylinders', 'task-exit-arrows', 'task-goal-line', 'task-segment-labels', 'highlight-segment', 'speed-fastest-segment', 'open-distance-lines', 'best-progress-route', 'multi-track-names', 'waypoints'];
+        const sourcesToAdd = ['task-line', 'task-points', 'task-cylinders', 'task-exit-arrows', 'task-goal-line', 'task-segment-labels', 'highlight-segment', 'speed-fastest-segment', 'open-distance-lines', 'best-progress-route', 'multi-track-names', 'waypoints', 'area-features', 'area-feature-labels'];
         for (const sourceId of sourcesToAdd) {
           if (!map.getSource(sourceId)) {
             map.addSource(sourceId, {
@@ -1011,6 +1057,77 @@ export function createMapBoxProvider(
           },
         });
 
+        // 7a. A competition's hazards and areas of interest, in the colours
+        // their author drew them in: filled areas, lines on a white casing so
+        // they hold on any imagery, and points. Draped on the terrain like
+        // every layer here, so a line down a hill is drawn down the hill.
+        // Under the waypoints: a waypoint inside a paddock stays visible.
+        const areaColour: mapboxgl.ExpressionSpecification = ['coalesce', ['get', 'colour'], AREA_FEATURE_COLOUR];
+        map.addLayer({
+          id: 'area-fill',
+          type: 'fill',
+          source: 'area-features',
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: { 'fill-color': areaColour, 'fill-opacity': 0.22 },
+        });
+        map.addLayer({
+          id: 'area-outline',
+          type: 'line',
+          source: 'area-features',
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          layout: { 'line-join': 'round' },
+          paint: { 'line-color': areaColour, 'line-width': 2 },
+        });
+        map.addLayer({
+          id: 'area-line-casing',
+          type: 'line',
+          source: 'area-features',
+          filter: ['==', ['geometry-type'], 'LineString'],
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.9 },
+        });
+        map.addLayer({
+          id: 'area-line',
+          type: 'line',
+          source: 'area-features',
+          filter: ['==', ['geometry-type'], 'LineString'],
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': areaColour, 'line-width': 3.5 },
+        });
+        map.addLayer({
+          id: 'area-points',
+          type: 'circle',
+          source: 'area-features',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: {
+            'circle-radius': 6,
+            'circle-color': areaColour,
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#ffffff',
+          },
+        });
+        // Names, once there is room for them. One label a feature, at its
+        // anchor (a source of points: a symbol on a line would repeat).
+        map.addLayer({
+          id: 'area-labels',
+          type: 'symbol',
+          source: 'area-feature-labels',
+          minzoom: 11,
+          layout: {
+            'text-field': ['get', 'name'],
+            'text-size': 12,
+            'text-max-width': 9,
+            'text-offset': [0, 0.9],
+            'text-anchor': 'top',
+            'text-allow-overlap': false,
+          },
+          paint: {
+            'text-color': '#1e293b',
+            'text-halo-color': '#ffffff',
+            'text-halo-width': 1.8,
+          },
+        });
+
         // 7b. Pickable waypoint markers (task route editor) — loaded from a
         // waypoint file, drawn as secondary slate dots the user can click to
         // add as turnpoints. Labels appear only when zoomed in, to avoid
@@ -1183,6 +1300,9 @@ export function createMapBoxProvider(
         }
         if (waypointsData.length > 0) {
           renderer.setWaypoints(waypointsData);
+        }
+        if (areaFeaturesData) {
+          renderer.setAreaFeatures(areaFeaturesData);
         }
         updateTrackRendering();
       }
@@ -1618,6 +1738,10 @@ export function createMapBoxProvider(
             });
             return;
           }
+          // A hazard or an area of interest under the tap says what it is.
+          // Asked first, and exactly: a waypoint is chosen from 44 px away,
+          // which would take every tap inside a paddock that has one.
+          if (areaFeaturesData && openAreaFeaturePopup(e)) return;
           if (!waypointsClickCallback || waypointsData.length === 0) return;
           let best: MapWaypoint | null = null;
           let bestDist = WAYPOINT_TAP_TOLERANCE_PX;
@@ -3160,6 +3284,36 @@ export function createMapBoxProvider(
           interactionMode = mode;
           isHoveringInteractive = false;
           syncCursor();
+        },
+
+        setAreaFeatures(collection: AreaFeatureCollection) {
+          areaFeaturesData = collection;
+          updateGeoJSONSource(
+            map,
+            'area-features',
+            collection.features.map((f) => ({
+              type: 'Feature' as const,
+              geometry: f.geometry,
+              properties: { id: f.id, ...f.properties },
+            })),
+          );
+          updateGeoJSONSource(
+            map,
+            'area-feature-labels',
+            collection.features
+              .filter((f) => f.properties.name)
+              .map((f) => ({
+                type: 'Feature' as const,
+                geometry: { type: 'Point' as const, coordinates: areaFeatureAnchor(f.geometry) },
+                properties: { name: f.properties.name },
+              })),
+          );
+        },
+
+        clearAreaFeatures() {
+          areaFeaturesData = null;
+          updateGeoJSONSource(map, 'area-features', []);
+          updateGeoJSONSource(map, 'area-feature-labels', []);
         },
 
         setWaypoints(waypoints: MapWaypoint[]) {

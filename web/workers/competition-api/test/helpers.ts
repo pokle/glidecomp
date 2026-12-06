@@ -155,6 +155,7 @@ export async function clearCompData(): Promise<void> {
     env.DB.prepare("DELETE FROM comp_pilot"),
     env.DB.prepare("DELETE FROM comp_admin"),
     env.DB.prepare("DELETE FROM comp_waypoints"),
+    env.DB.prepare("DELETE FROM comp_area_features"),
     env.DB.prepare("DELETE FROM comp"),
     env.DB.prepare("DELETE FROM pilot"),
     // The search index (migration 0026) mostly cascades away with its comps,
