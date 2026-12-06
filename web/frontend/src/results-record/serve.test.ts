@@ -3,14 +3,25 @@ import { describe, expect, test } from "vitest";
 import { loadResultsRecord } from "../react/loaders";
 import { serveResultsRecord } from "./serve";
 import { readRecord, readZip } from "./read-pdf";
-import { fixture, ORIGIN, readFonts } from "./test-fixture";
+import {
+  bundleOf,
+  fixture,
+  openDistanceFixture,
+  openDistanceTracks,
+  ORIGIN,
+  readFonts,
+} from "./test-fixture";
 
 const NOW = new Date("2020-12-21T01:02:03Z");
 
 /** The competition API as the loader sees it, from the fixture, recording
  * every path asked for. `override` answers a path first. */
-function fakeApi(override: (path: string) => Response | null = () => null) {
-  const data = fixture();
+function fakeApi(
+  override: (path: string) => Response | null = () => null,
+  data = fixture(),
+  /** Each task's 3D replay bundle; a task with none answers 404. */
+  bundles: Record<string, ArrayBuffer> = {}
+) {
   const calls: string[] = [];
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -21,6 +32,13 @@ function fakeApi(override: (path: string) => Response | null = () => null) {
     if (path === "/api/comp/c1") return json(data.comp);
     if (path === "/api/comp/c1/scores") return json(data.scores);
     if (path.startsWith("/api/comp/c1/audit")) return json({ entries: data.audit, has_more: false, next_before: null });
+    // As the route answers: an empty list for a comp with no waypoint set.
+    if (path === "/api/comp/c1/waypoints") return json({ waypoints: data.waypoints ?? [], updated_at: null });
+    const replay = path.match(/^\/api\/comp\/c1\/task\/(t\d)\/3dvis$/);
+    if (replay) {
+      const bundle = bundles[replay[1]];
+      return bundle ? new Response(bundle) : json({ error: "No tracks to draw" }, 404);
+    }
     const m = path.match(/^\/api\/comp\/c1\/task\/(t\d)(\/score)?$/);
     if (m) {
       const t = data.tasks.find((x) => x.task.task_id === m[1])!;
@@ -145,4 +163,71 @@ describe("loadResultsRecord", () => {
     // Tasks come back in the comp's own order.
     expect(data.tasks.map((t) => t.task.task_id)).toEqual(["t1", "t2"]);
   });
+
+  test("an open-distance comp brings its waypoints for the diagram, and no other comp asks", async () => {
+    const open = fakeApi(undefined, openDistanceFixture());
+    const data = await loadResultsRecord(open.fetch, "c1");
+    expect(data.waypoints?.map((w) => w.name)).toContain("Swan Hill");
+
+    const gap = fakeApi();
+    expect((await loadResultsRecord(gap.fetch, "c1")).waypoints).toBeUndefined();
+    expect(gap.calls).not.toContain("/api/comp/c1/waypoints");
+  });
+
+  test("an open-distance PDF brings every pilot's tracklog, under their public id", async () => {
+    const api = fakeApi(undefined, openDistanceFixture(), { t1: await bundleOf(openDistanceTracks()) });
+    const data = await loadResultsRecord(api.fetch, "c1", { traces: true });
+    const traces = data.tasks[0].traces!;
+    expect(traces.map((t) => t.id)).toEqual(["p1", "p2", "p4"]);
+    // Thinned: the circles and the bowed glides keep their shape, the
+    // straight runs of 1 s fixes do not survive as thousands of points.
+    const raw = openDistanceTracks()[0].fixes.length;
+    expect(traces[0].points.length / 2).toBeLessThan(raw / 2);
+    expect(traces[0].points.length / 2).toBeGreaterThan(30);
+  });
+
+  test("only an open-distance PDF asks for tracklogs", async () => {
+    const zip = fakeApi(undefined, openDistanceFixture());
+    await serve(zip, "unungra-cup-2020-c1", "zip");
+    expect(zip.calls.some((p) => p.endsWith("/3dvis"))).toBe(false);
+
+    const gap = fakeApi();
+    await loadResultsRecord(gap.fetch, "c1", { traces: true });
+    expect(gap.calls.some((p) => p.endsWith("/3dvis"))).toBe(false);
+  });
+
+  test("a task with no track to draw is an answer, and the record is still made", async () => {
+    const api = fakeApi(undefined, openDistanceFixture());
+    const data = await loadResultsRecord(api.fetch, "c1", { traces: true });
+    expect(data.tasks[0].traces).toEqual([]);
+    expect((await serve(api)).status).toBe(200);
+  });
+
+  test(
+    "tracklogs that will not load fail the export rather than leave the field out",
+    async () => {
+      const api = fakeApi(
+        (path) => (path.endsWith("/3dvis") ? new Response("boom", { status: 500 }) : null),
+        openDistanceFixture()
+      );
+      const res = await serve(api);
+      expect(res.status).toBe(503);
+      expect(api.calls.filter((p) => p === "/api/comp/c1/task/t1/3dvis")).toHaveLength(3);
+    },
+    10_000
+  );
+
+  test(
+    "an open-distance comp whose waypoints will not load fails the export",
+    async () => {
+      const api = fakeApi(
+        (path) => (path === "/api/comp/c1/waypoints" ? new Response("boom", { status: 500 }) : null),
+        openDistanceFixture()
+      );
+      const res = await serve(api);
+      expect(res.status).toBe(503);
+      expect(api.calls.filter((p) => p === "/api/comp/c1/waypoints")).toHaveLength(3);
+    },
+    10_000
+  );
 });

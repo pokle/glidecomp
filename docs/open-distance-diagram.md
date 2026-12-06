@@ -10,7 +10,8 @@ open-distance task draws the country round the launch instead:
 
 - **Rings** at round distances from the edge of the take-off cylinder. Scored
   distance starts at that edge, so each ring is a line of equal score. The
-  rings are counted in the reader's distance unit.
+  rings are counted in the reader's distance unit. Where each ring's distance
+  is lettered is under [Ring distances](#ring-distances).
 - **The comp's waypoints.** On these comps the waypoints are landmarks: towns,
   lakes, hills. Each one in the frame gets a cross. A name is added where
   there is room, and the names are spread over the view. A waypoint is shown
@@ -39,23 +40,57 @@ waypoints. It zooms in until the first ring past the furthest flight is at the
 edge of the frame. That ring is the margin, and it is the last ring drawn. So
 the furthest that a pilot flew is about the furthest thing in the view.
 
+The rings are a scale, so there are at most 12 of them (`maxRings`). The step
+is the finest that leaves room to letter each ring and reaches the margin in
+12 rings or fewer. So when the field went a long way, the step is coarser
+(every 25 km, not every 10 km), and the rings never stop short of the
+furthest flight.
+
 - Every flight is in the frame, whichever way it went.
 - A waypoint past the frame is not drawn.
 - The sector still decides `data-view` and the side the launch name goes on.
 
 Every waypoint that falls inside the frame is drawn, in every view.
 
+## Ring distances
+
+Before the task has flights, the distances are lettered along one bearing,
+like the figures on a ruler: the bearing that shows the most of them, and
+level if it can be.
+
+Once it has flights, each ring's distance is lettered beside the field
+(`open-distance-ring-labels.ts`). A reader finds how far a flight got by
+following a ring from the flight's end to its distance. A distance on a
+bearing clear of the flights could be nearly a quarter of the way round the
+diagram, which is a long way to follow a dashed line. So:
+
+- Each distance sits where its ring leaves the field: just outside the
+  outermost flight that crosses the ring.
+- All the distances go on one side of the field, so they read down that side
+  like a ruler laid along it. The side is the one that letters the most rings,
+  then the one that keeps them nearest the field.
+- A distance that would have to go a long way round on that side, past a name
+  already lettered, goes on the other side if it is much nearer there.
+- A ring that no flight reaches has its distance on the field's own line.
+- A ring with no room for its distance on either side is not lettered.
+
+The furthest flight's name and the launch name are lettered first, then the
+distances, then the waypoint names.
+
 ## Where the data comes from
 
 - **Waypoints**: `GET /api/comp/:id/waypoints`. The task loader asks for them
   for an open-distance comp only (`loadTaskDetail` in `loaders.ts`), so the
-  diagram is in the server's HTML.
+  diagram is in the server's HTML. `openDistanceWaypoints()` in the layout
+  module turns them into landmarks.
 - **Flights**: `furthest_point` on each pilot of the task score. The scorer
   keeps it with the distance (`scoreOpenDistanceTask` in
   `competition-api/src/scoring/task-score.ts`). For a manual flight it is the
   landing point.
   - A score stored before the field existed does not have it. The diagram
     then draws no flights. The next re-score of the task adds them.
+  - `openDistanceFlights()` in the layout module collects them, all classes
+    together.
 - **Wind**: the task weather the page already loads.
 
 The diagram is complete without any of the three. A failed request costs the
@@ -67,15 +102,80 @@ Names are painted at 13px at every width (interaction guide 3.13). A phone
 draws the same drawing narrower, so fewer names fit. Every waypoint keeps its
 cross. A name with no room is left out. It is never made smaller.
 
+## In the results record
+
+The results record (`scores.pdf`, [results-record.md](results-record.md))
+draws a map for each task of an open-distance comp. It takes the place of the
+route diagram and the route's QR code, which show only the take-off cylinder.
+The drawing is `web/frontend/src/results-record/open-distance-diagram-pdf.ts`.
+It starts from this diagram: the same layout and the same inputs
+(`openDistanceWaypoints()` and `openDistanceFlights()`), so the frame, the
+rings, the landmarks and the launch are the task page's. On paper the map is
+the record of where each pilot went, so it is different in these ways:
+
+- **Every pilot's tracklog**, not one straight line per pilot. The tracks come
+  from the task's 3D replay bundle (`GET /api/comp/:id/task/:id/3dvis`,
+  `src/results-record/traces.ts`): one request per task, cached by the API,
+  holding exactly the tracks the scorer reads (a track withheld by a HARD
+  data-quality check is in neither), each under the pilot's public id. Each
+  track is thinned to what shows at print size. The furthest flight's track is
+  drawn dark and heavier, on top. A pilot with no tracklog (a manual flight,
+  scored from the landing point the pilot reported) keeps the straight line
+  from the cylinder's edge, because that is all there is. A pilot who never
+  left the cylinder has a track but no dot and no name.
+- **Every pilot's name and distance** ("Ada Farflight · 84.3 km"), not the
+  furthest flight's alone (`src/results-record/flight-labels.ts`). A name goes
+  beside its dot where no other dot is near enough to be mistaken for its own,
+  else at the nearest clear place with a leader to the dot, else in a column
+  at the edge of the map with a leader. A leader is darker and finer than a
+  track, so it can be told from one. A landmark or ring name that would sit
+  under a pilot's name, or across a leader, is left out.
+- **The ring distances go beside the tracks**, by the same rule as on the
+  page ([Ring distances](#ring-distances)), with the tracklogs as the field.
+  The record places them itself (`ringFiguresWithFlights: "caller"`), after
+  every pilot's name. A distance goes round the names and does not sit across
+  a leader. A leader is not part of the field, so a distance does not follow
+  a long leader out to the edge of the map.
+- **Up to 18 rings**, not 12, because the map is the width of the page.
+- **The map is white, with a hairline edge**, not the page's tinted panel,
+  because it is printed. Each name sits on a white box.
+- **The cylinder is an outline**, because the tracks start inside it.
+- **No wind.** The record shows no modelled weather anywhere, and a request
+  for it can start a fetch from an outside provider. When a task has flights,
+  the view is fitted to the flights with or without a wind.
+- **The map is the width of the page**, under the task's summary, and names
+  print at 7 pt.
+- **Distances are in kilometres**, as in the rest of the record.
+- **A failed request fails the export.** The record never leaves out a piece
+  (issue #481). `loadResultsRecord` asks for the waypoints and for each task's
+  tracklogs with retries, and a failure after the retries is a `503`, as for a
+  task's scores. A task with no track to draw answers `404` from `3dvis`, which
+  is an answer: its map draws each flight's scored line.
+
 ## Not changed
 
 - The task-list glyph on the comp page still draws the take-off ring.
-- The results record (`scores.pdf`) still draws the route diagram.
 
 ## Tests
 
 - `open-distance-diagram-layout.test.ts`: the framing rule, the rings, the
-  lettering.
+  lettering, and each ring's distance beside the field once there are flights.
 - `OpenDistanceDiagram.test.ts`: the server render.
+- `results-record/open-distance-diagram-pdf.test.ts`: the record draws the
+  map for an open-distance task, with each pilot's tracklog where there is one
+  and a name and distance for every flight, and the route diagram and QR for a
+  race.
+- `results-record/flight-labels.test.ts`: where names go, that none overlaps
+  another, and that a leader can be followed.
+- `open-distance-ring-labels.test.ts`: each ring's distance is on its ring,
+  close beside the field and all on one side, and keeps clear of the names
+  and leaders.
+- `results-record/traces.test.ts`: reading the 3D replay bundle back into
+  degrees, and the thinning.
+- `results-record/serve.test.ts`: the record's loader asks for the waypoints
+  for an open-distance comp only, and the tracklogs for its PDF only; a `404`
+  for the tracklogs is no tracks, and any other failure fails the export.
+- `competition-api/test/track-quality.test.ts`: a task whose only track is
+  withheld answers `3dvis` with a `404`, not a server error.
 - `e2e/open-distance-diagram.spec.ts`: the page's data reaches the drawing,
   and the names are readable on a phone and a desktop.

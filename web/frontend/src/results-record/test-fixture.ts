@@ -7,7 +7,13 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseXCTask } from "@glidecomp/engine";
+import {
+  destinationPoint,
+  packTracks,
+  parseXCTask,
+  type TrackFix,
+  type WaypointFileRecord,
+} from "@glidecomp/engine";
 import type {
   ClassScore,
   CompDetailData,
@@ -20,6 +26,8 @@ import type { Fonts } from "./pdf-writer";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SAMPLES = resolve(HERE, "../../../samples/comps/unungra-cup-2020-open-t4");
+/** The bundled open-distance comp: one take-off, and towns for landmarks. */
+const OPEN_DISTANCE_SAMPLES = resolve(HERE, "../../../samples/comps");
 const FONT_DIR = resolve(HERE, "../../public/fonts/results-record");
 
 export function readFonts(): Fonts {
@@ -216,4 +224,159 @@ export function fixture(): ResultsRecordLoaderData {
     ],
     auditTruncated: false,
   };
+}
+
+/** The furthest flight in the open-distance fixture, as its diagram names it. */
+export const OPEN_DISTANCE_BEST = { name: "Ada Farflight" } as const;
+
+const OD_TAKEOFF = { lat: -35.86, lon: 142.89, radius: 5000 };
+
+/** Where a pilot of the open-distance fixture got to: `km` past the
+ * cylinder's edge on `bearing` degrees. */
+function odEnd(km: number, bearing: number) {
+  return destinationPoint(OD_TAKEOFF.lat, OD_TAKEOFF.lon, OD_TAKEOFF.radius + km * 1000, (bearing * Math.PI) / 180);
+}
+
+/**
+ * A tracklog: three climbs in circles on the way, the straight glides between
+ * them bowed off the direct line, so a drawing of it cannot be mistaken for
+ * the straight scored line. Ends at the furthest point. `km` 0 never leaves
+ * the cylinder.
+ */
+function odFixes(km: number, bearing: number): TrackFix[] {
+  const fixes: TrackFix[] = [];
+  let t = Date.parse("2020-12-12T02:00:00Z") / 1000;
+  const at = (metres: number, deg: number) =>
+    destinationPoint(OD_TAKEOFF.lat, OD_TAKEOFF.lon, metres, (deg * Math.PI) / 180);
+  const reach = km > 0 ? OD_TAKEOFF.radius + km * 1000 : 1500;
+  const path = (f: number) => at(reach * f, bearing + Math.sin(f * Math.PI * 3) * 6);
+  for (let leg = 0; leg < 3; leg++) {
+    // A climb where the last glide ended, drifting with the wind.
+    const centre = path(leg / 3);
+    for (let i = 0; i < 90; i++) {
+      const a = (i / 30) * 2 * Math.PI;
+      const drift = i * 0.000004;
+      fixes.push({
+        lat: centre.lat + 0.0015 * Math.sin(a) + drift,
+        lon: centre.lon + 0.0018 * Math.cos(a) + drift,
+        alt: 600 + i * 4,
+        t: t++,
+      });
+    }
+    for (let i = 1; i <= 120; i++) {
+      const p = path((leg + i / 120) / 3);
+      fixes.push({ lat: p.lat, lon: p.lon, alt: 900 - i * 2, t: t++ });
+    }
+  }
+  return fixes;
+}
+
+/**
+ * The open-distance fixture's tracklogs, as the API's 3D replay bundle
+ * carries them. Petr Beneš has none: his flight is a manual one, scored from
+ * the landing point he reported.
+ */
+export function openDistanceTracks(): Array<{ id: string; name: string; fixes: TrackFix[] }> {
+  return [
+    { id: "p1", name: OPEN_DISTANCE_BEST.name, fixes: odFixes(84.3, 40) },
+    { id: "p2", name: NAMES.polish, fixes: odFixes(52.6, 25) },
+    { id: "p4", name: NAMES.plain, fixes: odFixes(0, 200) },
+  ];
+}
+
+/**
+ * The same comp scored as open distance (the bundled Big Chip route and
+ * landmarks): one task from a single take-off, three flights that went
+ * north-east, and one pilot who never left the cylinder.
+ */
+export function openDistanceFixture(): ResultsRecordLoaderData {
+  const base = fixture();
+  const xctsk = parseXCTask(readFileSync(resolve(OPEN_DISTANCE_SAMPLES, "big-chip-t1/task.xctsk"), "utf8"));
+  const bigChip = JSON.parse(readFileSync(resolve(OPEN_DISTANCE_SAMPLES, "big-chip/comp.json"), "utf8")) as {
+    landmarks: WaypointFileRecord[];
+  };
+  /** A pilot who flew `km` past the cylinder's edge on `bearing` degrees. */
+  const flown = (name: string, id: string, rank: number, km: number, bearing: number): PilotScoreEntry => {
+    const end = odEnd(km, bearing);
+    return entry(name, id, rank, km * 10, {
+      made_goal: false,
+      reached_ess: false,
+      flown_distance: km * 1000,
+      speed_section_time: null,
+      arrival_position: null,
+      ess_time_ms: null,
+      time_points: 0,
+      leading_points: 0,
+      distance_points: km * 10,
+      distance_linear_points: km * 10,
+      furthest_point: { latitude: end.lat, longitude: end.lon },
+    });
+  };
+  const pilots = [
+    flown(OPEN_DISTANCE_BEST.name, "p1", 1, 84.3, 40),
+    flown(NAMES.polish, "p2", 2, 52.6, 25),
+    flown(NAMES.czech, "p3", 3, 18.9, 60),
+    entry(NAMES.plain, "p4", 4, 0, { made_goal: false, reached_ess: false, flown_distance: 0, furthest_point: null }),
+  ];
+
+  const task: TaskDetailData = { ...base.tasks[0].task, xctsk, weather_notes: "" };
+  const score: TaskScoreData = {
+    ...base.tasks[0].score!,
+    scoring_format: "open_distance",
+    class_scores: [{ ...classScore("open", pilots) }],
+  };
+  return {
+    ...base,
+    comp: {
+      ...base.comp,
+      scoring_format: "open_distance",
+      pilot_classes: ["open"],
+      tasks: [base.comp.tasks[0]],
+    },
+    scores: {
+      ...base.scores!,
+      class_scores: [
+        {
+          pilot_class: "open",
+          pilots: pilots.map((e) => ({
+            pilot_name: e.pilot_name,
+            comp_pilot_id: e.comp_pilot_id,
+            team_name: null,
+            rank: e.rank,
+            total_score: e.total_score,
+            tasks: [{ task_id: "t1", task_date: "2020-12-12", score: e.total_score, rank: e.rank }],
+          })),
+        },
+      ],
+    },
+    tasks: [
+      {
+        task,
+        score,
+        // What the loader makes of the bundle, before any thinning.
+        traces: openDistanceTracks().map((t) => ({
+          id: t.id,
+          name: t.name,
+          points: t.fixes.flatMap((f) => [f.lat, f.lon]),
+        })),
+      },
+    ],
+    waypoints: bigChip.landmarks,
+  };
+}
+
+/** A bundle exactly as the API frames one (competition-api visualization.ts). */
+export async function bundleOf(pilots: Array<{ id: string; name: string; fixes: TrackFix[] }>): Promise<ArrayBuffer> {
+  const { manifest, data } = packTracks({ pilots });
+  const zipped = new Uint8Array(
+    await new Response(
+      new Response(data.buffer as ArrayBuffer).body!.pipeThrough(new CompressionStream("gzip"))
+    ).arrayBuffer()
+  );
+  const json = new TextEncoder().encode(JSON.stringify(manifest));
+  const out = new Uint8Array(4 + json.length + zipped.length);
+  new DataView(out.buffer).setUint32(0, json.length, true);
+  out.set(json, 4);
+  out.set(zipped, 4 + json.length);
+  return out.buffer;
 }

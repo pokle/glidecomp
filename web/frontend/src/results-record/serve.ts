@@ -48,7 +48,8 @@ export async function serveResultsRecord({
   const compId = idFromSegment(segment);
   let data: Awaited<ReturnType<typeof loadResultsRecord>>;
   try {
-    data = await loadResultsRecord(fetch, compId);
+    // Only the PDF draws tracklogs; the ZIP never asks for them.
+    data = await loadResultsRecord(fetch, compId, { traces: format === "pdf" });
   } catch (err) {
     if (err instanceof NotFoundError) return plain(404, "Competition not found");
     console.error("results record error for", redactShareKeys(compId), redactedError(err));

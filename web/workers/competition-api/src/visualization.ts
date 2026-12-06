@@ -109,6 +109,15 @@ export async function compute3dvisCacheKey(
 }
 
 /**
+ * Thrown when a task has no track the replay can draw: none uploaded, every
+ * one withheld by a HARD data-quality check, or none that parses. That is an
+ * answer about the task, not a server failure, so the route says 404. A
+ * caller that retries a 5xx, as the results record does (issue #481), must
+ * be able to tell "nothing to draw" from a blip.
+ */
+export class NoTracksToPack extends Error {}
+
+/**
  * Build the 3D-replay bundle for a task: fetch every track's IGC from R2,
  * decompress, pack, and frame the manifest + gzipped vertex data into one
  * binary blob.
@@ -246,15 +255,26 @@ export async function buildTask3dvisBundle(
       `in ${(performance.now() - tFetchStart).toFixed(0)}ms total`
   );
 
-  if (pilots.length === 0) throw new Error("No tracks to pack");
+  if (pilots.length === 0) throw new NoTracksToPack("No tracks to pack");
 
   const tPackStart = performance.now();
-  const { manifest, data } = packTracksFromIgc({
-    pilots,
-    taskXctsk: taskRow.xctsk,
-    timezone,
-    gapParams,
-  });
+  let packed: ReturnType<typeof packTracksFromIgc>;
+  try {
+    packed = packTracksFromIgc({
+      pilots,
+      taskXctsk: taskRow.xctsk,
+      timezone,
+      gapParams,
+    });
+  } catch (err) {
+    // The packer refuses a set in which no file had a usable fix: every one
+    // failed to parse. Nothing to draw, as above.
+    if (err instanceof Error && err.message.startsWith("packTracks: no pilots with fixes")) {
+      throw new NoTracksToPack(err.message);
+    }
+    throw err;
+  }
+  const { manifest, data } = packed;
   console.log(
     `[3dvis] task ${taskId}: packed ${pilots.length} tracks (${data.length} floats) ` +
       `in ${(performance.now() - tPackStart).toFixed(0)}ms`

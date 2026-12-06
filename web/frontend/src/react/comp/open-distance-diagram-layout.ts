@@ -21,14 +21,71 @@
  *
  * Rings are measured from the cylinder's EDGE, which is where the scored
  * distance starts (open-distance-scoring.ts), so each ring is a line of equal
- * score.
+ * score. Their distances are lettered along one bearing before there are
+ * flights, and beside the field once there are (open-distance-ring-labels.ts),
+ * so a reader can follow a ring from a flight's end to its distance.
  *
  * Pure math, no DOM, and deterministic: the page that draws this is
  * server-rendered, so the same input must give the same numbers twice. Every
  * coordinate is rounded for the same reason.
  */
-import { bearingFromComponents, localEastNorth, type XCTask } from "@glidecomp/engine";
+import {
+  bearingFromComponents,
+  localEastNorth,
+  type WaypointFileRecord,
+  type XCTask,
+} from "@glidecomp/engine";
+import { placeRingLabels } from "./open-distance-ring-labels";
 import type { DiagramPoint } from "./task-diagram-layout";
+import type { TaskScoreData } from "./types";
+
+/**
+ * The drawing's size and marks, in diagram units. The task page
+ * (OpenDistanceDiagram.tsx) and the results record
+ * (results-record/open-distance-diagram-pdf.ts) both draw at these, so the
+ * record shows the drawing an organiser already knows from the page.
+ */
+export const OPEN_DISTANCE_DIAGRAM = {
+  /** Wider than the route diagram's pane: this one has names to find room for. */
+  width: 540,
+  height: 380,
+  padding: 34,
+  dotRadius: 3.4,
+  /** The furthest flight's line; every other flight is a hairline. */
+  lineWidth: 1.8,
+  labelMaxChars: 18,
+} as const;
+
+/**
+ * The comp's waypoint set as the diagram's landmarks. A landmark is known by
+ * its name; the code is for an instrument, so it is only the fallback.
+ */
+export function openDistanceWaypoints(records: readonly WaypointFileRecord[]): OpenDistanceWaypoint[] {
+  return records.map((w) => ({ name: w.name || w.code, lat: w.latitude, lon: w.longitude }));
+}
+
+/**
+ * Every scored flight of a task, all classes together, as the diagram draws
+ * them. A score stored before `furthest_point` existed has none, and the
+ * diagram then draws no flights.
+ */
+export function openDistanceFlights(score: Pick<TaskScoreData, "class_scores"> | null): OpenDistanceFlight[] {
+  return (score?.class_scores ?? []).flatMap((c) =>
+    c.pilots.flatMap((p) =>
+      p.furthest_point && p.flown_distance > 0
+        ? [
+            {
+              id: p.comp_pilot_id,
+              name: p.pilot_name,
+              distanceM: p.flown_distance,
+              lat: p.furthest_point.latitude,
+              lon: p.furthest_point.longitude,
+            },
+          ]
+        : []
+    )
+  );
+}
 
 /** A landmark from the comp's waypoint set. */
 export interface OpenDistanceWaypoint {
@@ -75,6 +132,16 @@ export interface OpenDistanceDiagramOptions {
   reserved?: { width: number; height: number } | null;
   /** Names longer than this are cut short with an ellipsis. */
   labelMaxChars?: number;
+  /** At most this many labelled rings (default 12): past it, a coarser step. */
+  maxRings?: number;
+  /**
+   * With flights, who letters the rings' distances: this layout, beside the
+   * flights' lines (the default), or the caller, round a drawing of its own.
+   * The results record draws every tracklog and names every pilot first, so
+   * it places them itself. With no flights they are lettered here either way,
+   * along one bearing.
+   */
+  ringFiguresWithFlights?: "here" | "caller";
 }
 
 export interface OpenDistanceLabel {
@@ -148,7 +215,7 @@ const RING_STEPS: Array<{ step: number; minor: number | null }> = [
   { step: 500, minor: 250 },
   { step: 1000, minor: 500 },
 ];
-/** More rings than this is a target, not a scale. */
+/** More rings than this is a target, not a scale (unless asked for more). */
 const MAX_MAJOR_RINGS = 12;
 
 interface Box {
@@ -207,6 +274,7 @@ export function buildOpenDistanceDiagram(
   if (!Number.isFinite(lat0) || !Number.isFinite(lon0)) return null;
 
   const { width, height, padding, dotRadius, ringUnitMetres, labelMaxChars } = options;
+  const maxRings = options.maxRings ?? MAX_MAJOR_RINGS;
   const fontSize = options.labelFontSize;
   const radiusM = Math.max(0, takeoff.radius || 0);
 
@@ -284,9 +352,20 @@ export function buildOpenDistanceDiagram(
       midN: (minN + maxN) / 2,
     };
   };
-  const ringStep = (scale: number) =>
-    RING_STEPS.find((s) => s.step * ringUnitMetres * scale >= fontSize * RING_SPACING_EM) ??
-    RING_STEPS[RING_STEPS.length - 1];
+  /**
+   * The finest step whose rings are far enough apart to letter, and few
+   * enough to read as a scale. `count` is how many rings a step needs: a step
+   * too fine for the reach goes up to the next, so the rings always run as far
+   * as they have to, rather than stopping short of the furthest flight.
+   */
+  const ringStep = (scale: number, count: (step: number) => number) =>
+    RING_STEPS.find(
+      (s) => s.step * ringUnitMetres * scale >= fontSize * RING_SPACING_EM && count(s.step) <= maxRings
+    ) ?? RING_STEPS[RING_STEPS.length - 1];
+  /** Rings to the first one past `reachM` (the flights' margin ring). */
+  const ringsPast = (reachM: number) => (step: number) => Math.floor(reachM / ringUnitMetres / step + 1e-9) + 1;
+  /** Rings to the first one at or past `reachM`. */
+  const ringsTo = (reachM: number) => (step: number) => Math.max(1, Math.ceil(reachM / ringUnitMetres / step - 1e-9));
 
   // Before there are flights, the view holds the sector's landmarks. Once
   // there are, the flights are the day and the view closes in on them: it
@@ -301,8 +380,8 @@ export function buildOpenDistanceDiagram(
     // The ring step depends on the scale, and the scale on the ring. A wider
     // view only ever asks for a coarser step, so this settles in a few turns.
     for (let turn = 0; turn < 5; turn++) {
-      const step = ringStep(frame.scale).step;
-      const value = (Math.floor((furthestM - radiusM) / ringUnitMetres / step + 1e-9) + 1) * step;
+      const step = ringStep(frame.scale, ringsPast(furthestM - radiusM)).step;
+      const value = ringsPast(furthestM - radiusM)(step) * step;
       if (value === flightReach) break;
       flightReach = value;
       // Every flight's end pushed out by the same factor, so the ring shows
@@ -326,6 +405,11 @@ export function buildOpenDistanceDiagram(
   const visible = waypoints.map((w) => ({ name: w.name, point: toUnits(w.east, w.north) })).filter((w) => inFrame(w.point));
   const marks = visible.map((w) => w.point);
   const ends = flights.map((f) => toUnits(f.east, f.north));
+  /** Where a scored line starts: on the cylinder's edge, towards its far end. */
+  const edgePoint = (f: { east: number; north: number; distance: number }) => {
+    const k = f.distance > 0 ? radiusM / f.distance : 0;
+    return toUnits(f.east * k, f.north * k);
+  };
 
   // ---- lettering ------------------------------------------------------------
   const taken: Box[] = [];
@@ -414,17 +498,39 @@ export function buildOpenDistanceDiagram(
   let reach = 0;
   if (reachM > 0 && fontSize > 0) {
     const unitsPerValue = ringUnitMetres * scale;
-    const chosen = ringStep(scale);
-    const count = Math.min(
-      MAX_MAJOR_RINGS,
-      Math.max(1, Math.ceil(reachM / ringUnitMetres / chosen.step - 1e-9))
-    );
+    const chosen = ringStep(scale, ringsTo(reachM));
+    const count = Math.min(maxRings, ringsTo(reachM)(chosen.step));
     reach = count * chosen.step;
     const ringRadius = (value: number) => (radiusM + value * ringUnitMetres) * scale;
     const majors = Array.from({ length: count }, (_, i) => (i + 1) * chosen.step);
 
-    // The labels ride one bearing, like the figures on a ruler: the bearing
-    // that shows the most of them, clear of the flights, and level if it can be.
+    // With flights, each figure sits beside the field, where its ring leaves
+    // the flights, so a reader can follow the ring from a flight's end to it
+    // (open-distance-ring-labels.ts).
+    const besideField =
+      flights.length > 0
+        ? options.ringFiguresWithFlights === "caller"
+          ? majors.map(() => null)
+          : placeRingLabels(
+              majors.map((value) => {
+                const text = options.ringLabel(value);
+                return { value, radius: ringRadius(value), text, width: text.length * GLYPH_ADVANCE * fontSize };
+              }),
+              {
+                width,
+                height,
+                fontSize,
+                centre,
+                field: flights.map((f, i) => [edgePoint(f), ends[i]]),
+                ends,
+                marks: [...marks, centre],
+                avoid: taken,
+              }
+            )
+        : null;
+
+    // Before there are flights, the labels ride one bearing, like the figures
+    // on a ruler: the bearing that shows the most of them, level if it can be.
     const labelAt = (value: number, bearing: number) => {
       const rad = (bearing * Math.PI) / 180;
       const r = ringRadius(value);
@@ -442,12 +548,10 @@ export function buildOpenDistanceDiagram(
       ![...marks, ...ends].some((p) => covers(box, p, 2));
     let bestBearing = 90;
     let bestScore = -Infinity;
-    for (let bearing = 0; bearing < 360; bearing += 5) {
+    for (let bearing = 0; besideField == null && bearing < 360; bearing += 5) {
       const shown = majors.filter((value) => clear(labelAt(value, bearing).box)).length;
-      const awayFromFlights =
-        flights.length > 0 && centreBearing != null ? Math.min(bearingDifference(bearing, centreBearing), 60) : 0;
       const offLevel = Math.min(bearingDifference(bearing, 90), bearingDifference(bearing, 270));
-      const score = shown * 1000 + awayFromFlights * 3 - offLevel;
+      const score = shown * 1000 - offLevel;
       if (score > bestScore) {
         bestScore = score;
         bestBearing = bearing;
@@ -459,11 +563,19 @@ export function buildOpenDistanceDiagram(
       if (minorOk) {
         rings.push({ value: value - chosen.minor!, radius: round(ringRadius(value - chosen.minor!)), major: false, label: null });
       }
-      const at = labelAt(value, bestBearing);
       let label: OpenDistanceLabel | null = null;
-      if (clear(at.box)) {
-        taken.push(at.box);
-        label = { text: at.text, x: round(at.x), y: round(at.y), anchor: "middle" };
+      if (besideField) {
+        const placed = besideField[majors.indexOf(value)];
+        if (placed) {
+          taken.push(placed.box);
+          label = { text: placed.text, x: round(placed.x), y: round(placed.y), anchor: "middle" };
+        }
+      } else {
+        const at = labelAt(value, bestBearing);
+        if (clear(at.box)) {
+          taken.push(at.box);
+          label = { text: at.text, x: round(at.x), y: round(at.y), anchor: "middle" };
+        }
       }
       rings.push({ value, radius: round(ringRadius(value)), major: true, label });
     }
@@ -514,17 +626,13 @@ export function buildOpenDistanceDiagram(
     },
     rings,
     waypoints: visible.map((w, i) => ({ name: w.name, x: w.point.x, y: w.point.y, label: labels.get(i) ?? null })),
-    flights: flights.map((f, i) => {
-      // The scored line starts on the cylinder's edge, towards its far end.
-      const k = f.distance > 0 ? radiusM / f.distance : 0;
-      return {
-        id: f.flight.id,
-        name: f.flight.name,
-        from: toUnits(f.east * k, f.north * k),
-        to: ends[i],
-        best: i === 0,
-      };
-    }),
+    flights: flights.map((f, i) => ({
+      id: f.flight.id,
+      name: f.flight.name,
+      from: edgePoint(f),
+      to: ends[i],
+      best: i === 0,
+    })),
     bestLabel,
     reach,
     metresPerUnit: 1 / scale,

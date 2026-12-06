@@ -62,12 +62,25 @@ task. The record contains, in this order:
 4. **One section per task:**
    - the route: task type, gates, launch window, deadline, optimised distance,
      the task page's own route diagram (`task-diagram-pdf.ts`, drawn from the
-     same `buildTaskDiagram` layout and `md` preset), a scannable QR code, and
-     the turnpoint table with optimised legs
+     same `buildTaskDiagram` layout and `md` preset, but white with a hairline
+     edge, not the page's tinted pane, because it is printed), a scannable QR
+     code, and the turnpoint table with optimised legs
    - the QR is the same XCTrack `XCTSK:` payload as the task page's "QR code":
      the turnpoints and radii, without gates or the SSS/ESS roles (those are in
      the attached `.xctsk`). Scan it to reuse a past route. A route too long
      for one QR (`XCTSK_QR_MAX_BYTES`) gets none, as on the task page
+   - **an open-distance comp's tasks are different.** The route is one
+     take-off cylinder, so the route diagram shows only a ring and a name,
+     and the QR loads only that cylinder. Neither tells the reader anything.
+     So the section draws a map instead, the width of the page
+     (`open-distance-diagram-pdf.ts`; see
+     [open-distance-diagram.md](open-distance-diagram.md#in-the-results-record)):
+     the task page's open-distance diagram (the comp's waypoints and rings of
+     equal score), every pilot's tracklog, and every pilot's name and
+     distance. Each ring's distance is lettered beside the field, so a reader
+     can follow the ring from a pilot's dot to it. There is no QR. The summary above the map gives the task type,
+     the launch window and a stop, and no start, goal or optimised distance.
+     The attached `.xctsk` still has the take-off
    - the organiser's weather notes
    - for each class: the validity arithmetic with its inputs, the available
      points, the GAP parameters, the full results table, and a **Notes** list
@@ -128,6 +141,9 @@ src/results-record/serve.ts           the handler: load, build the PDF or ZIP, r
 src/results-record/build.ts           what goes on which page
 src/results-record/pdf-writer.ts      pages, wrapped text, tables, links, bookmarks, QR (pdf-lib)
 src/results-record/task-diagram-pdf.ts  the task page's route diagram, drawn with pdf-lib
+src/results-record/open-distance-diagram-pdf.ts  an open-distance task's map, drawn with pdf-lib
+src/results-record/traces.ts          every pilot's tracklog for that map, from the 3D replay bundle
+src/results-record/flight-labels.ts   where each pilot's name goes on that map
 src/results-record/attachments.ts     the CSV / JSON / .xctsk files
 src/results-record/zip.ts             the same files as a ZIP (fflate)
 src/react/loaders.ts               loadResultsRecord()
@@ -140,7 +156,9 @@ src/react/loaders.ts               loadResultsRecord()
 - **Nothing is partial.** The loader sends every request through
   `fetchWithRetry`. If a task's scores still fail after the retries, the whole
   export fails with a `503`. It does not produce a record that silently lacks a
-  day (issue #481).
+  day (issue #481). The same goes for an open-distance task's tracklogs, which
+  only the PDF asks for: a `404` is an answer (the task has no track to draw),
+  and anything else that is still failing after the retries fails the export.
 - **The engine generation comes from the stored row.** The task score
   endpoint's `engine_generation` is read from the stored `task_scores` row, so
   a stale body names the engine that computed it.

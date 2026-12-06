@@ -396,6 +396,16 @@ describe("hard-failed tracks in the 3D replay bundle", () => {
     expect(dirty.t1 - dirty.t0).toBe(pure.t1 - pure.t0);
   });
 
+  // Nothing to draw is an answer about the task, not a server failure: the
+  // results record retries a 5xx and would fail its export on one.
+  test("a task whose only track is withheld answers 404, not a server error", async () => {
+    const { compId, taskId } = await seedTask({ good: 0, bad: true });
+    await getFreshScores(`/api/comp/${compId}/task/${taskId}/score`);
+    const res = await request("GET", `/api/comp/${compId}/task/${taskId}/3dvis`);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "No tracks to draw" });
+  });
+
   // S7A §4.4.6: the organiser's call overrules the heuristic here too, and the
   // cache key has to carry it or the bundle it was cut from would be served on.
   test("a scorekeeper override puts the track back into the replay", async () => {

@@ -37,9 +37,8 @@ import type { PdfWriter } from "./pdf-writer";
 const PRESET = TASK_DIAGRAM_PRESETS.md;
 
 /** Opacity on white, as flat greys: prints the same on every printer. */
-const ink = (opacity: number): Color => rgb(1 - 0.91 * opacity, 1 - 0.91 * opacity, 1 - 0.89 * opacity);
-const PAPER = rgb(1, 1, 1);
-const FRAME = rgb(0.975, 0.975, 0.98);
+export const ink = (opacity: number): Color => rgb(1 - 0.91 * opacity, 1 - 0.91 * opacity, 1 - 0.89 * opacity);
+export const PAPER = rgb(1, 1, 1);
 
 /** The diagram's size in points at `scale`. */
 export function taskDiagramSize(scale: number): { width: number; height: number } {
@@ -77,8 +76,10 @@ export function drawTaskDiagram(
   const height = layout.height * s;
 
   // The frame, then clip to it: a cylinder is drawn at its true size and may
-  // run past the box, exactly as the SVG viewport clips it on the page.
-  page.drawRectangle({ x: left, y: top - height, width, height, color: FRAME });
+  // run past the box, exactly as the SVG viewport clips it on the page. White,
+  // not the page's tinted pane: it is printed, and a tint only costs ink. A
+  // hairline outline (drawn last) marks where the diagram stops.
+  page.drawRectangle({ x: left, y: top - height, width, height, color: PAPER });
   page.pushOperators(pushGraphicsState(), rectangle(left, top - height, width, height), clip(), endPath());
 
   const line = (
@@ -160,7 +161,7 @@ export function drawTaskDiagram(
   }
 
   // Names last, over the geometry. The page paints a background-coloured
-  // halo under each; here it is a small frame-coloured box, because a halo
+  // halo under each; here it is a small white box, because a halo
   // faked by drawing the name several times in white would put each name in
   // the PDF's extracted text several times over.
   const size = PRESET.labelFontSize * s;
@@ -176,12 +177,13 @@ export function drawTaskDiagram(
       y: p.y - size * 0.25,
       width: textWidth + 2 * pad,
       height: size * 1.1,
-      color: FRAME,
+      color: PAPER,
       opacity: 0.85,
     });
     page.drawText(text, { x, y: p.y, size, font, color: ink(1) });
   }
 
   page.pushOperators(popGraphicsState());
+  page.drawRectangle({ x: left, y: top - height, width, height, borderColor: ink(0.3), borderWidth: 0.5 });
   return true;
 }
