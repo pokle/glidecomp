@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { XCTask } from "@glidecomp/engine";
+import { localEastNorth, type XCTask } from "@glidecomp/engine";
 import {
   bearingDifference,
   buildOpenDistanceDiagram,
@@ -7,6 +7,7 @@ import {
   type OpenDistanceFlight,
   type OpenDistanceWaypoint,
 } from "./open-distance-diagram-layout";
+import { crosses, labelBox } from "./label-geometry";
 
 const BOX: OpenDistanceDiagramOptions = {
   width: 540,
@@ -54,6 +55,16 @@ const AROUND: OpenDistanceWaypoint[] = [
   at("NNE", 20, 120),
   at("ENE", 70, 125),
 ];
+
+/** A track given as [lat, lon, …], in metres east and north of the launch. */
+function metres(latLon: number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < latLon.length; i += 2) {
+    const { east, north } = localEastNorth(LAUNCH.lat, LAUNCH.lon, latLon[i], latLon[i + 1]);
+    out.push(east, north);
+  }
+  return out;
+}
 
 function flight(id: string, bearing: number, km: number): OpenDistanceFlight {
   const p = at(id, bearing, km + 5);
@@ -299,6 +310,65 @@ describe("buildOpenDistanceDiagram", () => {
     // With no flights there is nothing to letter round, and the ruler stays.
     const none = buildOpenDistanceDiagram({ task: task(), waypoints: AROUND, windFromDeg: null, flights: [] }, caller)!;
     expect(none.rings.filter((r) => r.label).length).toBeGreaterThan(0);
+  });
+
+  it("projects each tracklog onto the frame the flights chose, thinned, the furthest last", () => {
+    const flights = [flight("Short", 40, 30), flight("Long", 50, 89.2)];
+    // Each track a straight run of fixes out to its flight's end, fix by
+    // fix: thinning keeps its two ends and drops the rest.
+    const run = (f: OpenDistanceFlight, n = 400) =>
+      Array.from({ length: n + 1 }, (_, i) => [
+        LAUNCH.lat + ((f.lat - LAUNCH.lat) * i) / n,
+        LAUNCH.lon + ((f.lon - LAUNCH.lon) * i) / n,
+      ]).flat();
+    const tracks = flights.map((f) => ({ id: f.id, metres: metres(run(f)) }));
+    const input = { task: task(), waypoints: AROUND, windFromDeg: null, flights };
+    const plain = buildOpenDistanceDiagram(input, BOX)!;
+    const traced = buildOpenDistanceDiagram({ ...input, tracks }, BOX)!;
+
+    // The same frame, rings and landmarks as without the tracks.
+    expect(traced.rings.map((r) => r.radius)).toEqual(plain.rings.map((r) => r.radius));
+    expect(traced.waypoints.map((w) => [w.x, w.y])).toEqual(plain.waypoints.map((w) => [w.x, w.y]));
+    expect(traced.launch.center).toEqual(plain.launch.center);
+    expect(plain.tracks).toEqual([]);
+
+    // Each track from the launch to its flight's dot, two points left of 401.
+    expect(traced.tracks.map((t) => [t.id, t.best])).toEqual([
+      ["Short", false],
+      ["Long", true],
+    ]);
+    for (const t of traced.tracks) {
+      const f = traced.flights.find((x) => x.id === t.id)!;
+      expect(t.points).toHaveLength(2);
+      expect(t.points[0].x).toBeCloseTo(traced.launch.center.x, 1);
+      expect(t.points[0].y).toBeCloseTo(traced.launch.center.y, 1);
+      expect(t.points[1].x).toBeCloseTo(f.to.x, 1);
+      expect(t.points[1].y).toBeCloseTo(f.to.y, 1);
+    }
+  });
+
+  it("letters the rings beside the tracklogs, not across them", () => {
+    // Straight scored lines to the north-east, but every track swings out to
+    // the east on the way, so the field as drawn is wider than its lines.
+    const flights = [44, 46, 48, 50].map((bearing, i) => flight(`F${i}`, bearing, 50 + i * 12));
+    const swing = (f: OpenDistanceFlight) => {
+      const out = at("swing", 95, 60);
+      const pts: number[] = [];
+      for (let i = 0; i <= 50; i++) pts.push(LAUNCH.lat + ((out.lat - LAUNCH.lat) * i) / 50, LAUNCH.lon + ((out.lon - LAUNCH.lon) * i) / 50);
+      for (let i = 1; i <= 50; i++) pts.push(out.lat + ((f.lat - out.lat) * i) / 50, out.lon + ((f.lon - out.lon) * i) / 50);
+      return pts;
+    };
+    const tracks = flights.map((f) => ({ id: f.id, metres: metres(swing(f)) }));
+    const layout = buildOpenDistanceDiagram({ task: task(), waypoints: [], windFromDeg: null, flights, tracks }, BOX)!;
+    const lettered = layout.rings.filter((r) => r.label);
+    expect(lettered.length).toBeGreaterThan(0);
+    for (const ring of lettered) {
+      const l = ring.label!;
+      const box = labelBox(l.x, l.y, l.text.length * 0.58 * BOX.labelFontSize, BOX.labelFontSize, l.anchor);
+      for (const t of layout.tracks) {
+        for (let i = 1; i < t.points.length; i++) expect(crosses(box, t.points[i - 1], t.points[i])).toBe(false);
+      }
+    }
   });
 
   it("never letters one name over another, over a mark, or off the frame", () => {

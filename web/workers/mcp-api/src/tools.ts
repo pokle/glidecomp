@@ -19,6 +19,7 @@
 import { McpServer, type AuthInfo, type ContentBlock, type ResourceLink } from "@modelcontextprotocol/server";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/server/validators/cf-worker";
 import {
+  diagramTrackLatLon,
   encodeXctskQR,
   parseXCTask,
   toXctskJSON,
@@ -402,6 +403,60 @@ export function buildServer(env: ToolsEnv, caller: Caller, authInfo: AuthInfo, o
             { type: "resource_link", uri: downloadUrl, name: filename, description: `XCTrack task file for ${task.name}`, mimeType: "application/xctsk" },
             link,
           ]
+        );
+      } catch (err) {
+        return failure(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "get_task_tracks",
+    {
+      title: "Get a task's tracklogs",
+      description:
+        "Every pilot's tracklog on a task, as the task page's diagram draws them: each track a list of " +
+        "[lat, lon] points, thinned so that no dropped fix lies further than tolerance_m from the line kept " +
+        "(a thousandth of how far the field went, never coarser than 250 m). Only the tracks the scorer " +
+        "reads; a track withheld by a data-quality check is not here. Where the pilots went, not the " +
+        "scores: get_task and the task page have those.",
+      inputSchema: z.object({ comp_id: ID, task_id: ID }),
+      annotations: READ_ONLY,
+    },
+    async ({ comp_id, task_id }) => {
+      try {
+        const { comp, task, taskUrl, link } = await taskWithRoute(comp_id, task_id);
+        const takeoff = task.xctsk?.turnpoints?.[0]?.waypoint;
+        if (!takeoff) return refusal(`${task.name} has no route yet, so its tracks cannot be placed. ${taskUrl}`);
+        let body: { grid_m: number; tolerance_m: number; tracks: Array<{ id: string; name: string; steps: number[] }> };
+        try {
+          body = await api(
+            `/api/comp/${encodeURIComponent(comp_id)}/task/${encodeURIComponent(task.task_id)}/diagram-tracks`
+          );
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 404) {
+            return refusal(`${task.name} has no tracklogs to show: none uploaded, or every one withheld. ${taskUrl}`);
+          }
+          throw err;
+        }
+        const pilots = body.tracks.map((t) => ({
+          comp_pilot_id: t.id,
+          name: t.name,
+          points: diagramTrackLatLon(t.steps, body.grid_m, takeoff),
+        }));
+        return answer(
+          `${pilots.length} ${pilots.length === 1 ? "tracklog" : "tracklogs"} on ${task.name} (${task.task_date}), ` +
+            `thinned to ${body.tolerance_m} m. ${taskUrl}`,
+          {
+            task_id: task.task_id,
+            name: task.name,
+            task_date: task.task_date,
+            competition: comp.name,
+            tolerance_m: body.tolerance_m,
+            pilots,
+            url: taskUrl,
+          },
+          [link]
         );
       } catch (err) {
         return failure(err);

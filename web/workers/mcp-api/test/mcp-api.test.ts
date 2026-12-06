@@ -164,6 +164,16 @@ function makeEnv(opts: { waypoints?: object[]; xctsk?: unknown } = {}): {
           return Response.json(task);
         case "/api/comp/abcde/waypoints":
           return Response.json({ waypoints: opts.waypoints ?? WAYPOINTS });
+        case "/api/comp/abcde/task/fghij/diagram-tracks":
+          // Two pilots: one 1 km east of the take-off, one 500 m north.
+          return Response.json({
+            grid_m: 50,
+            tolerance_m: 250,
+            tracks: [
+              { id: "p1", name: "Ada Farflight", steps: [0, 0, 20, 0] },
+              { id: "p2", name: "Ben Nearby", steps: [0, 0, 0, 10] },
+            ],
+          });
         default:
           return Response.json({ error: "Competition not found" }, { status: 404 });
       }
@@ -277,7 +287,7 @@ describe("the protocol", () => {
     const { json } = await rpc(env, "tools/list", {}, token("tok-read"));
     const tools = json.result.tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>;
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ["get_competition", "get_task", "get_task_file", "get_task_qr", "list_competitions", "list_waypoints", "search", "whoami"].sort()
+      ["get_competition", "get_task", "get_task_file", "get_task_qr", "get_task_tracks", "list_competitions", "list_waypoints", "search", "whoami"].sort()
     );
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
   });
@@ -442,6 +452,7 @@ describe("the tools", () => {
       ["list_waypoints", { comp_id: "abcde" }],
       ["get_task_qr", { comp_id: "abcde", task_id: "fghij" }],
       ["get_task_file", { comp_id: "abcde", task_id: "fghij" }],
+      ["get_task_tracks", { comp_id: "abcde", task_id: "fghij" }],
       ["create_task", { comp_id: "abcde", name: "Task 2", task_date: "2026-01-06" }],
       ["update_task", { comp_id: "abcde", task_id: "fghij", name: "Task 1b" }],
       ["preview_route", { comp_id: "abcde", task_id: "fghij", line: "ELL to, ELLIOT 5k sss, towo, CORRY goal" }],
@@ -475,6 +486,29 @@ describe("the tools", () => {
     expect(file).toMatchObject({ uri: download, mimeType: "application/xctsk" });
     expect(JSON.parse(file.text!)).toEqual(r.structuredContent!.xctsk);
     expect(r.content.find((c) => c.type === "resource_link" && c.uri === download)).toMatchObject({ name: "task-1.xctsk" });
+  });
+
+  test("get_task_tracks places each pilot's thinned track, by name, from the take-off", async () => {
+    const { env, compCalls } = makeEnv();
+    const r = await callTool(env, "get_task_tracks", { comp_id: "abcde", task_id: "fghij" });
+    expect(r.isError).toBeUndefined();
+    expect(compCalls.some((c) => c.path === "/api/comp/abcde/task/fghij/diagram-tracks")).toBe(true);
+    const data = r.structuredContent as {
+      tolerance_m: number;
+      pilots: Array<{ comp_pilot_id: string; name: string; points: Array<[number, number]> }>;
+    };
+    expect(data.tolerance_m).toBe(250);
+    expect(data.pilots.map((p) => [p.comp_pilot_id, p.name])).toEqual([
+      ["p1", "Ada Farflight"],
+      ["p2", "Ben Nearby"],
+    ]);
+    const [ada, ben] = data.pilots;
+    // Both start at the take-off; one ends east of it, the other north.
+    expect(ada.points[0]).toEqual(ben.points[0]);
+    expect(ada.points[1][1]).toBeGreaterThan(ada.points[0][1]);
+    expect(ada.points[1][0]).toBe(ada.points[0][0]);
+    expect(ben.points[1][0]).toBeGreaterThan(ben.points[0][0]);
+    expect(r.content[0]!.text).toContain("2 tracklogs on Task 1");
   });
 
   test("a task with no route has no QR code and no file, and says so", async () => {
@@ -729,7 +763,7 @@ describe("the 2026-07-28 protocol", () => {
     // The list differs by grant, so no shared cache may keep it.
     expect(read.json.result.cacheScope).toBe("private");
     expect((read.json.result.tools as Array<{ name: string }>).map((t) => t.name).sort()).toEqual(
-      ["get_competition", "get_task", "get_task_file", "get_task_qr", "list_competitions", "list_waypoints", "search", "whoami"].sort()
+      ["get_competition", "get_task", "get_task_file", "get_task_qr", "get_task_tracks", "list_competitions", "list_waypoints", "search", "whoami"].sort()
     );
     const write = await rpc2026(env, "tools/list", {});
     expect((write.json.result.tools as Array<{ name: string }>).map((t) => t.name)).toContain("set_task_route");

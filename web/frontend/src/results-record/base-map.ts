@@ -48,12 +48,11 @@ import {
 import { unzlibSync } from "fflate";
 import { VectorTile } from "@mapbox/vector-tile";
 import Pbf from "pbf";
-import { metresPerDegree } from "@glidecomp/engine";
+import { metresPerDegree, simplifyLine } from "@glidecomp/engine";
 import { decodeTerrainPng } from "../analysis/terrain-elevation";
 import type { DiagramPoint } from "../react/comp/task-diagram-layout";
 import { covers, crosses, labelBox, overlaps, type Box, type LabelAnchor } from "../react/comp/label-geometry";
 import type { PdfWriter } from "./pdf-writer";
-import { simplifyLine } from "./traces";
 
 /** Where the map sits on the earth: the layout's frame, in its own terms. */
 export interface MapFrame {

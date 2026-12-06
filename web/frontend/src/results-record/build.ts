@@ -64,7 +64,7 @@ import {
 } from "../react/comp/open-distance-diagram-layout";
 import { drawOpenDistanceDiagram, openDistanceMapFrame } from "./open-distance-diagram-pdf";
 import { attributionHeight, loadBaseMap, mapSourceNotices, type BaseMap, type BaseMapSource } from "./base-map";
-import type { PilotTrace } from "./traces";
+import type { PilotTrace } from "@glidecomp/engine";
 import { drawTaskDiagram, taskDiagramFrame, taskDiagramSize } from "./task-diagram-pdf";
 import {
   CONTENT_WIDTH,

@@ -225,7 +225,7 @@ src/results-record/pdf-writer.ts      pages, wrapped text, tables, links, bookma
 src/results-record/task-diagram-pdf.ts  the task page's route diagram, drawn with pdf-lib
 src/results-record/open-distance-diagram-pdf.ts  an open-distance task's map, drawn with pdf-lib
 src/results-record/base-map.ts        the base map under both: relief, water, roads, towns
-src/results-record/traces.ts          every pilot's tracklog for that map, from the 3D replay bundle
+engine src/track-traces.ts            every pilot's tracklog for that map, from the 3D replay bundle
 src/results-record/flight-labels.ts   where each pilot's name goes on that map
 src/results-record/attachments.ts     the CSV / JSON / .xctsk files
 src/results-record/zip.ts             the same files as a ZIP (fflate)

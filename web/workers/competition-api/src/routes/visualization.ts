@@ -8,6 +8,8 @@ import { hiddenFromViewer } from "../comp-visibility";
 import { SAMPLE_COMP_NAME } from "../sample";
 import { encodeId } from "../sqids";
 import { buildTask3dvisBundle, compute3dvisCacheKey, NoTracksToPack } from "../visualization";
+import { diagramTrackResolution, diagramTracks, parseXCTask, readTraces, tracesReach } from "@glidecomp/engine";
+import type { Context } from "hono";
 
 /**
  * Response header on the sample route: `<comp id>/<task id>`, the public ids
@@ -116,6 +118,48 @@ function etagMatches(ifNoneMatch: string, cacheKey: string): boolean {
     .some((t) => t === mine || t === "*");
 }
 
+/**
+ * The rule `diagram-tracks` thins by (engine diagramTrackResolution). Bump it
+ * when the rule or the answer's shape changes, so every cached answer is
+ * made again.
+ */
+const DIAGRAM_TRACKS_REV = 2;
+
+/**
+ * KV key and ETag of a task's diagram tracks: the 3D replay bundle's key,
+ * which content-addresses every input (route, tracks, verdicts), under its
+ * own prefix and with the rule's revision in it. The thinning is decided
+ * from the tracks themselves, so the bundle's key settles it too.
+ */
+export function diagramTracksKey(bundleKey: string): string {
+  return `diagram-tracks:v${DIAGRAM_TRACKS_REV}:${bundleKey.replace(/^3dvis:/, "")}`;
+}
+
+/**
+ * The task named by the URL, if the caller may see it: the same gate for the
+ * bundle and the tracks thinned from it. A hidden comp answers 404 to anyone
+ * who is neither its admin nor holding its share link (hiddenFromViewer).
+ */
+async function visibleTask(
+  c: Context<AuthedEnv>
+): Promise<{ taskId: number; xctsk: string } | Response> {
+  const compId = c.var.ids.comp_id!;
+  const taskId = c.var.ids.task_id!;
+  const comp = await c.env.DB.prepare("SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?")
+    .bind(compId)
+    .first<{ comp_id: number; test: number; share_key: string | null }>();
+  if (!comp) return c.json({ error: "Not found" }, 404);
+  if (await hiddenFromViewer(c.env.DB, compId, comp, c.var.user, c.var.ids.comp_key)) {
+    return c.json({ error: "Not found" }, 404);
+  }
+  const task = await c.env.DB.prepare("SELECT task_id, xctsk FROM task WHERE task_id = ? AND comp_id = ?")
+    .bind(taskId, compId)
+    .first<{ task_id: number; xctsk: string | null }>();
+  if (!task) return c.json({ error: "Task not found" }, 404);
+  if (!task.xctsk) return c.json({ error: "Task has no xctsk defined" }, 422);
+  return { taskId, xctsk: task.xctsk };
+}
+
 export const visualizationRoutes = new Hono<AuthedEnv>()
 
   // ── GET /api/comp/sample-3dvis ── the public sample, resolved by name so the
@@ -161,30 +205,10 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
     optionalAuth,
     sqidsMiddleware,
     async (c) => {
-      const compId = c.var.ids.comp_id!;
-      const taskId = c.var.ids.task_id!;
+      const visible = await visibleTask(c);
+      if (visible instanceof Response) return visible;
+      const { taskId } = visible;
       const user = c.var.user;
-
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
-      if (!comp) return c.json({ error: "Not found" }, 404);
-
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
-
-      const task = await c.env.DB.prepare(
-        "SELECT task_id, xctsk FROM task WHERE task_id = ? AND comp_id = ?"
-      )
-        .bind(taskId, compId)
-        .first<{ task_id: number; xctsk: string | null }>();
-      if (!task) return c.json({ error: "Task not found" }, 404);
-      if (!task.xctsk) return c.json({ error: "Task has no xctsk defined" }, 422);
 
       const served = await serve3dvisOrNothing(c.env, taskId, c.req.header("If-None-Match"));
       if (!served) return c.json({ error: "No tracks to draw" }, 404);
@@ -195,5 +219,55 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
       };
       if (!body) return c.body(null, 304, headers);
       return c.body(body, 200, headers);
+    }
+  )
+
+  // ── GET /api/comp/:comp_id/task/:task_id/diagram-tracks ── every pilot's
+  // track, thinned for the task page's open-distance diagram: the bundle
+  // above, decoded here and cut down to what a screen can show (engine
+  // diagramTracks). The thinning is a thousandth of the furthest any track
+  // went from the take-off, never coarser than 250 m, and the points are
+  // written in metres from the take-off on a grid a fifth of that. A few
+  // kilobytes where the bundle is hundreds or thousands. The same gate, the
+  // same freshness (its key derives from the bundle's), and the same 404
+  // when the task has no track to draw. Also read by assistants through
+  // mcp-api's get_task_tracks (middleware/mcp-fence.ts). JSON:
+  // { grid_m, tolerance_m, tracks: [{ id, name, steps }] }.
+  .get(
+    "/api/comp/:comp_id/task/:task_id/diagram-tracks",
+    optionalAuth,
+    sqidsMiddleware,
+    async (c) => {
+      const visible = await visibleTask(c);
+      if (visible instanceof Response) return visible;
+      const { taskId, xctsk } = visible;
+
+      const key = diagramTracksKey(await compute3dvisCacheKey(taskId, c.env.DB));
+      const headers = {
+        "Content-Type": "application/json",
+        "Cache-Control": bundleHeaders(key, c.var.user != null)["Cache-Control"],
+        ETag: `"${key}"`,
+      };
+      const ifNoneMatch = c.req.header("If-None-Match");
+      if (ifNoneMatch && etagMatches(ifNoneMatch, key)) return c.body(null, 304, headers);
+
+      const cached = await c.env.glidecomp_scores_cache.get(key, "text");
+      if (cached) return c.body(cached, 200, { ...headers, "X-Cache": "HIT" });
+
+      const served = await serve3dvisOrNothing(c.env, taskId);
+      if (!served?.body) return c.json({ error: "No tracks to draw" }, 404);
+      const takeoff = parseXCTask(xctsk).turnpoints[0]?.waypoint;
+      if (!takeoff) return c.json({ error: "Task has no take-off" }, 422);
+      // Read finely first: the thinning depends on how far the field went,
+      // and that is only known once the tracks are.
+      const traces = await readTraces(served.body, 5);
+      const thinned = diagramTracks(traces, takeoff, diagramTrackResolution(tracesReach(traces, takeoff)));
+      const json = JSON.stringify({
+        grid_m: thinned.gridMetres,
+        tolerance_m: thinned.toleranceMetres,
+        tracks: thinned.tracks,
+      });
+      await c.env.glidecomp_scores_cache.put(key, json, { expirationTtl: 604800 });
+      return c.body(json, 200, { ...headers, "X-Cache": "MISS" });
     }
   );

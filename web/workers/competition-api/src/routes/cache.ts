@@ -36,6 +36,7 @@ const REINDEX_PASSES_PER_REQUEST = 100;
 
 const SCORE_CACHE_PREFIXES: Array<[string, string]> = [
   ["3dvis:", "3D replay bundles"],
+  ["diagram-tracks:", "Open-distance diagram tracks"],
   ["score:", "Task scores (legacy)"],
   ["compscore:", "Comp scores (legacy)"],
   ["od:", "Open-distance analysis (legacy)"],
