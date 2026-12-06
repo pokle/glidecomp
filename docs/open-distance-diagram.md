@@ -138,7 +138,10 @@ the record of where each pilot went, so it is different in these ways:
   a long leader out to the edge of the map.
 - **Up to 18 rings**, not 12, because the map is the width of the page.
 - **The map is white, with a hairline edge**, not the page's tinted panel,
-  because it is printed. Each name sits on a white box.
+  because it is printed. Each name sits on a white box. Where the record has
+  a base map, relief, water, major roads and towns are drawn under it, and a
+  waypoint's name gives way to a town's
+  ([results-record.md](results-record.md#the-base-map)).
 - **The cylinder is an outline**, because the tracks start inside it.
 - **No wind.** The record shows no modelled weather anywhere, and a request
   for it can start a fetch from an outside provider. When a task has flights,

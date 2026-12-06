@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { metresPerDegree } from "@glidecomp/engine";
-import { loadBaseMap, placeTownLabels, type BaseMapSource, type MapFrame } from "./base-map";
+import {
+  cachedTerrain,
+  loadBaseMap,
+  mapSourceNotices,
+  placeTownLabels,
+  r2BaseMapSource,
+  type BaseMapSource,
+  type BucketLike,
+  type MapFrame,
+} from "./base-map";
 
 // Big Chip's take-off, at about the record's scale.
 const frame: MapFrame = {
@@ -117,5 +126,72 @@ describe("placeTownLabels", () => {
       [{ x: 0, y: 110 }, { x: 300, y: 110 }],
     ];
     expect(placeTownLabels([town], { ...opts, lines })).toEqual([]);
+  });
+});
+
+/** An R2 bucket in memory, counting what was asked of it. */
+function memoryBucket(seed: Record<string, Uint8Array> = {}) {
+  const store = new Map(Object.entries(seed));
+  const log = { gets: [] as string[], puts: [] as string[] };
+  const bucket: BucketLike = {
+    async get(key) {
+      log.gets.push(key);
+      const v = store.get(key);
+      return v ? { etag: "e", arrayBuffer: async () => v.slice().buffer } : null;
+    },
+    async put(key, value) {
+      log.puts.push(key);
+      store.set(key, value);
+    },
+  };
+  return { bucket, store, log };
+}
+
+describe("the R2 base map source", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+
+  it("fetches a terrain tile it does not hold, and keeps it", async () => {
+    const { bucket, store, log } = memoryBucket();
+    const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(PNG));
+    expect(await cachedTerrain(bucket, "terrain/10/1/2.png", 10, 1, 2)).toEqual(PNG);
+    expect(fetched).toHaveBeenCalledWith("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/10/1/2.png");
+    expect(log.puts).toEqual(["terrain/10/1/2.png"]);
+    expect(store.get("terrain/10/1/2.png")).toEqual(PNG);
+  });
+
+  it("serves a tile it holds without going out", async () => {
+    const { bucket, log } = memoryBucket({ "terrain/10/1/2.png": PNG });
+    const fetched = vi.spyOn(globalThis, "fetch");
+    expect(await cachedTerrain(bucket, "terrain/10/1/2.png", 10, 1, 2)).toEqual(PNG);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(log.puts).toEqual([]);
+  });
+
+  it("still draws when the cache cannot be written", async () => {
+    const { bucket } = memoryBucket();
+    bucket.put = async () => {
+      throw new Error("R2 down");
+    };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(PNG));
+    expect(await cachedTerrain(bucket, "terrain/1/0/0.png", 1, 0, 0)).toEqual(PNG);
+  });
+
+  it("refuses to start without the extract's pointer", async () => {
+    await expect(r2BaseMapSource(memoryBucket().bucket)).rejects.toThrow("osm/current.json");
+  });
+});
+
+describe("mapSourceNotices", () => {
+  it("names the global sources always, and a region's only where a task flew", () => {
+    const corryong = mapSourceNotices([{ lat: -36.2, lon: 147.9 }]);
+    expect(corryong.some((n) => n.includes("OpenStreetMap contributors"))).toBe(true);
+    expect(corryong.some((n) => n.includes("U.S. Geological Survey"))).toBe(true);
+    expect(corryong.some((n) => n.includes("Geoscience Australia"))).toBe(true);
+    expect(corryong.some((n) => n.includes("Canada"))).toBe(false);
+    const annecy = mapSourceNotices([{ lat: 45.9, lon: 6.1 }]);
+    expect(annecy.some((n) => n.includes("EU-DEM"))).toBe(true);
+    expect(annecy.some((n) => n.includes("Geoscience Australia"))).toBe(false);
   });
 });

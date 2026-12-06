@@ -63,10 +63,7 @@ import {
   type OpenDistanceWaypoint,
 } from "../react/comp/open-distance-diagram-layout";
 import { drawOpenDistanceDiagram, openDistanceMapFrame } from "./open-distance-diagram-pdf";
-import { ATTRIBUTION_PT, loadBaseMap, type BaseMap, type BaseMapSource } from "./base-map";
-
-/** Room under a map for its base map's credit. */
-const ATTRIBUTION_LINE = ATTRIBUTION_PT + 4;
+import { attributionHeight, loadBaseMap, mapSourceNotices, type BaseMap, type BaseMapSource } from "./base-map";
 import type { PilotTrace } from "./traces";
 import { drawTaskDiagram, taskDiagramFrame, taskDiagramSize } from "./task-diagram-pdf";
 import {
@@ -185,7 +182,15 @@ export async function buildResultsRecord(
     comp.scoring_format === "open_distance" ? openDistanceWaypoints(data.waypoints ?? []) : null;
 
   const files = buildRecordFiles(data, { origin, generatedAt });
-  const contentsAnchor = drawCover(w, data, { compUrl, generated, generatedAt, zone, files });
+  // With a base map, the cover names every source the maps were drawn from.
+  const mapSources = options.baseMap
+    ? mapSourceNotices(
+        data.tasks.flatMap(({ task }) =>
+          (task.xctsk?.turnpoints ?? []).map((tp) => ({ lat: tp.waypoint.lat, lon: tp.waypoint.lon }))
+        )
+      )
+    : null;
+  const contentsAnchor = drawCover(w, data, { compUrl, generated, generatedAt, zone, files, mapSources });
 
   if (scores && scores.class_scores.length > 0) {
     for (const cls of scores.class_scores) {
@@ -305,7 +310,9 @@ function drawCover(
     generatedAt,
     zone,
     files,
+    mapSources,
   }: {
+    mapSources: string[] | null;
     compUrl: string;
     generated: string;
     generatedAt: Date;
@@ -419,6 +426,12 @@ function drawCover(
     size: 8.5,
     width: COVER_LEFT_WIDTH,
   });
+
+  if (mapSources) {
+    w.space(4);
+    w.heading("Map sources", 3, { keepWith: 30 });
+    w.text(mapSources.join(" "), { size: 7.5, width: COVER_LEFT_WIDTH });
+  }
 
   return {
     pageIndex: 0,
@@ -739,7 +752,7 @@ async function drawRaceBlock(
       console.error("results record: base map failed", err instanceof Error ? err.message : String(err));
     }
   }
-  const credit = baseMap ? ATTRIBUTION_LINE : 0;
+  const credit = baseMap ? attributionHeight(w, diagram.width) : 0;
   w.ensure(diagram.height + 8 + credit);
   const blockTop = w.y;
   const blockPage = w.page;
@@ -783,7 +796,7 @@ async function drawOpenDistanceBlock(
   w.space(6);
   w.ensure(OPEN_DISTANCE_MAP_MIN + 4);
   // With a base map, a line under the map carries its credit.
-  const credit = baseMapSource ? ATTRIBUTION_LINE : 0;
+  const credit = baseMapSource ? attributionHeight(w, CONTENT_WIDTH) : 0;
   const height = Math.min(w.room - 4 - credit, OPEN_DISTANCE_MAP_MAX);
   const input = { task: xctsk, waypoints, flights, traces };
   // PROTOTYPE: a failed base map falls back to the white map (see the PR's

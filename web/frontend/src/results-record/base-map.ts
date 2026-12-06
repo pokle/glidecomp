@@ -571,39 +571,207 @@ const TOWN_INK = rgb(0.38, 0.36, 0.34);
 // ── Attribution ──────────────────────────────────────────────────────────────
 
 /** The credit printed under every map with a base map (owner-approved
- * wording, 2026-12-06). */
+ * wording, 2026-12-06). The full notices are on the cover (mapSourceNotices). */
 export const BASE_MAP_ATTRIBUTION =
-  "Base map: © OpenStreetMap contributors · Terrain: Mapzen Terrain Tiles (SRTM, GMTED, ETOPO1 and others)";
+  "Base map: Protomaps © OpenStreetMap contributors · Terrain: USGS (SRTM, GMTED2010), NOAA (ETOPO1), " +
+  "© Commonwealth of Australia (Geoscience Australia) 2017 and others";
 export const ATTRIBUTION_PT = 5.5;
+const ATTRIBUTION_LEADING = ATTRIBUTION_PT + 1.5;
 
-/** The credit, right-aligned under the map whose bottom-right is (right, bottom). */
-export function drawAttribution(w: PdfWriter, right: number, bottom: number): void {
-  const text = w.clean(BASE_MAP_ATTRIBUTION);
-  const width = w.width(text, ATTRIBUTION_PT);
-  w.page.drawText(text, { x: right - width, y: bottom - ATTRIBUTION_PT - 1.5, size: ATTRIBUTION_PT, font: w.font(false), color: TOWN_INK });
+/** The credit's lines at `width`: one under a page-wide map, two under a
+ * route diagram. */
+export function attributionLines(w: PdfWriter, width: number): string[] {
+  return w.wrap(w.clean(BASE_MAP_ATTRIBUTION), ATTRIBUTION_PT, width);
 }
 
-// ── The prototype's source: the public sets, fetched live ───────────────────
+/** Points a credit `width` wide takes under its map. */
+export function attributionHeight(w: PdfWriter, width: number): number {
+  return attributionLines(w, width).length * ATTRIBUTION_LEADING + 2.5;
+}
 
-/** Terrain from the AWS Open Data registry; OSM water from a PMTiles file
- * (the Protomaps daily build in development; in production a copy on our
- * own R2, see the PR). */
+/** The credit, right-aligned under the map whose bottom-right is (right, bottom). */
+export function drawAttribution(w: PdfWriter, right: number, bottom: number, width: number): void {
+  attributionLines(w, width).forEach((line, i) => {
+    const lineWidth = w.width(line, ATTRIBUTION_PT);
+    w.page.drawText(line, {
+      x: right - lineWidth,
+      y: bottom - 1.5 - ATTRIBUTION_PT - i * ATTRIBUTION_LEADING,
+      size: ATTRIBUTION_PT,
+      font: w.font(false),
+      color: TOWN_INK,
+    });
+  });
+}
+
+/**
+ * Every source's notice, for the cover. The Terrain Tiles are a composite:
+ * each regional elevation model asks to be credited where it is used
+ * (tilezen/joerd docs/attribution.md), so a region's notice is listed when
+ * any task of the record flew within reach of it. Quoted as the sources give
+ * them, so spelt as they spell them.
+ */
+export function mapSourceNotices(points: Array<{ lat: number; lon: number }>): string[] {
+  // A map reaches well past its turnpoints; 1.5° covers a page-wide field.
+  const PAD = 1.5;
+  const near = (r: TerrainRegion) =>
+    points.some(
+      (p) =>
+        p.lon >= r.west - PAD && p.lon <= r.east + PAD && p.lat >= r.south - PAD && p.lat <= r.north + PAD
+    );
+  return [
+    "Roads, towns and water: Protomaps, © OpenStreetMap contributors, under the Open Database Licence (openstreetmap.org/copyright).",
+    "Terrain: the Terrain Tiles on the AWS Open Data registry (registry.opendata.aws/terrain-tiles).",
+    "SRTM and GMTED2010 terrain data courtesy of the U.S. Geological Survey.",
+    "Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration.",
+    ...TERRAIN_REGIONS.filter(near).map((r) => r.notice),
+  ];
+}
+
+interface TerrainRegion {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+  notice: string;
+}
+
+/** The regional models in the Terrain Tiles, by a box round each. */
+const TERRAIN_REGIONS: TerrainRegion[] = [
+  {
+    west: 112, south: -44, east: 154, north: -10,
+    notice: "Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017, licensed under CC BY 4.0.",
+  },
+  {
+    west: 166, south: -48, east: 179, north: -34,
+    notice:
+      "New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government. All rights reserved.",
+  },
+  { west: -180, south: 17, east: -65, north: 72, notice: "United States 3DEP (formerly NED) terrain data courtesy of the U.S. Geological Survey." },
+  { west: -141, south: 41, east: -52, north: 84, notice: "Canada: Contains information licensed under the Open Government Licence – Canada." },
+  { west: -118, south: 14, east: -86, north: 33, notice: "Mexico: Source: INEGI, Continental relief, 2016." },
+  {
+    west: -32, south: 27, east: 45, north: 72,
+    notice: "Europe: Produced using Copernicus data and information funded by the European Union - EU-DEM layers.",
+  },
+  { west: 9.5, south: 46.3, east: 17.2, north: 49.1, notice: "Austria: © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich." },
+  { west: 4, south: 57.8, east: 31.5, north: 71.5, notice: "Norway: © Kartverket." },
+  {
+    west: -8.7, south: 49.8, east: 1.8, north: 60.9,
+    notice: "United Kingdom: © Environment Agency copyright and/or database right 2015. All rights reserved.",
+  },
+  {
+    west: -180, south: 60, east: 180, north: 90,
+    notice:
+      "ArcticDEM: DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736.",
+  },
+];
+
+// ── Where the tiles come from ────────────────────────────────────────────────
+
+const TERRAIN_URL = (z: number, x: number, y: number) =>
+  `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+
+/** Most detailed zoom a map asks the vector set for (the R2 extract is cut
+ * here: 345 MB for Australia and New Zealand, against 718 MB at 13). */
+export const MAX_VECTOR_ZOOM = 12;
+
+async function fetchTerrain(z: number, x: number, y: number): Promise<Uint8Array | null> {
+  const res = await fetch(TERRAIN_URL(z, x, y));
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`terrain ${z}/${x}/${y} -> ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** Development: terrain from the AWS registry, OSM from a PMTiles URL (the
+ * Protomaps daily build). Nothing is cached. */
 export async function openDataBaseMapSource(pmtilesUrl: string): Promise<BaseMapSource> {
   const { PMTiles } = await import("pmtiles");
   const pm = new PMTiles(pmtilesUrl);
   const header = await pm.getHeader();
   return {
     maxTerrainZoom: 15,
-    maxVectorZoom: header.maxZoom,
-    async terrain(z, x, y) {
-      const res = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`);
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error(`terrain ${z}/${x}/${y} -> ${res.status}`);
-      return new Uint8Array(await res.arrayBuffer());
+    maxVectorZoom: Math.min(MAX_VECTOR_ZOOM, header.maxZoom),
+    terrain: fetchTerrain,
+    async vector(z, x, y) {
+      const t = await pm.getZxy(z, x, y);
+      return t ? new Uint8Array(t.data) : null;
+    },
+  };
+}
+
+/** The part of an R2 bucket binding this file uses, so it needs no Workers
+ * types and a test can stand in for it. */
+export interface BucketLike {
+  get(
+    key: string,
+    options?: { range?: { offset: number; length: number } }
+  ): Promise<{ arrayBuffer(): Promise<ArrayBuffer>; etag: string } | null>;
+  put(key: string, value: Uint8Array, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+}
+
+/** What `osm/current.json` says: which extract is live. Written by the
+ * monthly workflow (.github/workflows/base-map.yml) AFTER the file it names
+ * is uploaded, so a reader never sees a half-written extract. */
+export interface CurrentExtract {
+  key: string;
+  build: string;
+}
+
+/**
+ * Production: both sets from our own R2 bucket (docs/results-record.md, "The
+ * base map").
+ *
+ * - OpenStreetMap: our copy of a Protomaps extract (`osm/<build>.pmtiles`,
+ *   named by `osm/current.json`), read by byte range.
+ * - Terrain: a read-through cache. A tile is read from `terrain/z/x/y.png`;
+ *   on a miss it is fetched from the AWS registry and written back. The
+ *   bucket's lifecycle rule deletes it 30 days later, so the cache needs no
+ *   code to expire it. A failed write-back is not a failed map.
+ */
+export async function r2BaseMapSource(bucket: BucketLike): Promise<BaseMapSource> {
+  const pointer = await bucket.get("osm/current.json");
+  if (!pointer) throw new Error("osm/current.json is missing: run the base-map workflow");
+  const current = JSON.parse(new TextDecoder().decode(await pointer.arrayBuffer())) as CurrentExtract;
+  const { PMTiles } = await import("pmtiles");
+  const pm = new PMTiles({
+    getKey: () => current.key,
+    async getBytes(offset: number, length: number) {
+      const obj = await bucket.get(current.key, { range: { offset, length } });
+      if (!obj) throw new Error(`${current.key} is missing`);
+      return { data: await obj.arrayBuffer(), etag: obj.etag };
+    },
+  });
+  const header = await pm.getHeader();
+  // One record's tasks are mostly flown from one site: each tile is read
+  // once per record, however many maps it is under.
+  const seen = new Map<string, Promise<Uint8Array | null>>();
+  return {
+    maxTerrainZoom: 15,
+    maxVectorZoom: Math.min(MAX_VECTOR_ZOOM, header.maxZoom),
+    terrain(z, x, y) {
+      const key = `terrain/${z}/${x}/${y}.png`;
+      let tile = seen.get(key);
+      if (!tile) {
+        tile = cachedTerrain(bucket, key, z, x, y);
+        seen.set(key, tile);
+      }
+      return tile;
     },
     async vector(z, x, y) {
       const t = await pm.getZxy(z, x, y);
       return t ? new Uint8Array(t.data) : null;
     },
   };
+}
+
+export async function cachedTerrain(bucket: BucketLike, key: string, z: number, x: number, y: number) {
+  const hit = await bucket.get(key);
+  if (hit) return new Uint8Array(await hit.arrayBuffer());
+  const bytes = await fetchTerrain(z, x, y);
+  if (bytes) {
+    await bucket.put(key, bytes, { httpMetadata: { contentType: "image/png" } }).catch((err: unknown) => {
+      console.error("base map: terrain cache write failed", key, err instanceof Error ? err.message : String(err));
+    });
+  }
+  return bytes;
 }

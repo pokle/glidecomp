@@ -40,6 +40,7 @@ import {
   RESULTS_RECORD_PATTERN,
   serveResultsRecord,
 } from "../../web/frontend/src/results-record/serve";
+import { r2BaseMapSource, type BucketLike } from "../../web/frontend/src/results-record/base-map";
 import { findTaskAnalysisSection } from "../../web/frontend/src/react/analysis/sections";
 import {
   COMP_SHELL_ROUTES,
@@ -85,9 +86,10 @@ interface Env {
   COMPETITION_API: Fetcher;
   AUTH_API: Fetcher;
   ASSETS: Fetcher;
-  /** PROTOTYPE: OSM water PMTiles for the results record's base map. Unset in
-   * production, so the record's open-distance map stays white. */
-  RESULTS_RECORD_BASE_MAP_PMTILES?: string;
+  /** The results record's base map: our copy of the OSM extract and the
+   * terrain cache (docs/results-record.md, "The base map"). Unbound, the
+   * record's maps are white. */
+  BASE_MAP?: BucketLike;
 }
 
 /** Who the visitor is, plus any cookies auth-api re-issued while finding out. */
@@ -691,7 +693,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       format: recordMatch[2] as "pdf" | "zip",
       origin: url.origin,
       loadFonts: () => recordFonts(env, url.origin),
-      baseMapPmtiles: env.RESULTS_RECORD_BASE_MAP_PMTILES,
+      baseMap: env.BASE_MAP ? () => r2BaseMapSource(env.BASE_MAP!) : undefined,
     });
   }
 

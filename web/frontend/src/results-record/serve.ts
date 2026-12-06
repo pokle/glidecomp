@@ -15,7 +15,7 @@ import { compUrlId, idFromSegment, redactShareKeys, redactedError } from "../rea
 import { loadResultsRecord, NotFoundError, type FetchFn } from "../react/loaders";
 import { buildResultsRecord, resultsRecordFilename, type Fonts } from "./build";
 import { buildResultsZip } from "./zip";
-import { openDataBaseMapSource } from "./base-map";
+import type { BaseMapSource } from "./base-map";
 
 /** Where the embedded fonts are served from (web/frontend/public/fonts/…). */
 export const RESULTS_RECORD_FONT_PATHS = {
@@ -34,7 +34,7 @@ export async function serveResultsRecord({
   format,
   origin,
   loadFonts,
-  baseMapPmtiles,
+  baseMap,
   now = new Date(),
 }: {
   /** The API, carrying the visitor's cookie. */
@@ -45,10 +45,9 @@ export async function serveResultsRecord({
   origin: string;
   /** Only the PDF draws text; the ZIP never asks for them. */
   loadFonts: () => Promise<Fonts>;
-  /** PROTOTYPE: the OSM PMTiles URL. Set, every task's map (open distance)
-   * or route diagram (GAP) gets a base map (base-map.ts); unset, they are
-   * white as before. */
-  baseMapPmtiles?: string;
+  /** Where the base map under each task's map comes from (base-map.ts).
+   * Absent, the maps are white. Asked only for the PDF. */
+  baseMap?: () => Promise<BaseMapSource>;
   now?: Date;
 }): Promise<Response> {
   const compId = idFromSegment(segment);
@@ -76,8 +75,8 @@ export async function serveResultsRecord({
             generatedAt: now,
             fonts: await loadFonts(),
             baseMap:
-              baseMapPmtiles
-                ? await openDataBaseMapSource(baseMapPmtiles).catch((err) => {
+              baseMap
+                ? await baseMap().catch((err) => {
                     console.error("results record: base map source failed", redactedError(err));
                     return undefined;
                   })

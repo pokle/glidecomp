@@ -18,3 +18,13 @@ service = "competition-api"
 [[services]]
 binding = "MCP_API"
 service = "mcp-api"
+
+# The results record's base map (docs/results-record.md, "The base map"): our
+# copy of OpenStreetMap (osm/, refreshed monthly by .github/workflows/base-map.yml)
+# and the terrain tile cache (terrain/, deleted by a 30-day lifecycle rule).
+# Available in Pages Functions as env.BASE_MAP; unbound, the maps are white.
+# Uncomment once the bucket exists and the workflow has run once — a binding
+# to a missing bucket fails the deploy.
+# [[r2_buckets]]
+# binding = "BASE_MAP"
+# bucket_name = "glidecomp-basemap"

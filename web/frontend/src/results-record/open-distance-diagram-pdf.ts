@@ -415,7 +415,7 @@ function drawLayout(
 
   page.pushOperators(popGraphicsState());
   page.drawRectangle({ x: left, y: top - height, width, height, borderColor: ink(0.3), borderWidth: 0.5 });
-  if (baseMap) drawAttribution(w, left + width, top - height);
+  if (baseMap) drawAttribution(w, left + width, top - height, width);
   return {
     traced: traces.map((t) => t.id),
     straight: straight.map((f) => f.id),
