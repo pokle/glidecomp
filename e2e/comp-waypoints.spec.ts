@@ -918,8 +918,12 @@ test("the device rows follow the SAVED set, not the editor's rows", async ({ pag
     expect(await deviceRows()).toEqual([]);
 
     await saveButton(page).click();
+    // Not `toBeDisabled()` alone: the kit's Save is busy, and so disabled,
+    // while the save is still in flight, before the saved set moves. The
+    // toast is the save landing; the menu is read after it.
+    await expect(page.getByText("Saved 1 waypoint", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(saveButton(page)).toBeDisabled();
-    expect(await deviceRows()).toHaveLength(2);
+    await expect.poll(deviceRows).toHaveLength(2);
   } finally {
     const restore = await page.request.put(`/api/comp/${compId}/waypoints`, {
       data: { waypoints: original.waypoints },
