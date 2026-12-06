@@ -88,8 +88,8 @@ The competition's hazards and areas of interest
 
 - Every ink is a flat grey or black, and the base map's colours are pale.
   The page reads the same off a greyscale printer.
-- The hazards and areas of interest are the exception: they are in the
-  colours their author drew them in. They still read in greyscale, because
+- The hazards and areas of interest are the exception (owner decision,
+  2026-12-06): they are in the colours their author drew them in. They still read in greyscale, because
   each has an outline or a casing and a name. On a screen or a colour
   printer, the colour is what the organiser meant by it.
 - Each cross is drawn over a slightly wider white cross, so that it stays
