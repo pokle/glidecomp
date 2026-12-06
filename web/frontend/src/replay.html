@@ -23,6 +23,10 @@
       --rp-dial-tick: rgba(148, 163, 184, 0.55);
       --rp-dial-strong: rgba(226, 232, 240, 0.9);
       --rp-dial-label: rgba(148, 163, 184, 0.8);
+      /* climb figures as TEXT (the --rp-climb-* pair above are marks) */
+      --rp-climb-pos-ink: #a3e635;
+      --rp-climb-neg-ink: #38bdf8;
+      --rp-unit-ink: #94a3b8;
     }
     html.light {
       color-scheme: light;
@@ -34,6 +38,9 @@
       --rp-dial-tick: rgba(30, 41, 59, 0.45);
       --rp-dial-strong: rgba(15, 23, 42, 0.85);
       --rp-dial-label: rgba(51, 65, 85, 0.9);
+      --rp-climb-pos-ink: #3f6212;
+      --rp-climb-neg-ink: #075985;
+      --rp-unit-ink: #475569;
     }
     html, body { height: 100%; margin: 0; overflow: hidden; background: var(--rp-bg); }
     /* range inputs that read well over the canvas */
@@ -45,6 +52,16 @@
     #scrubber::-webkit-slider-runnable-track { height: 6px; }
     #scrubber::-webkit-slider-thumb { margin-top: -5px; }
     .panel { background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(8px); border: 1px solid rgba(148, 163, 184, 0.18); }
+    /* The pilot readout is an instrument read over a moving scene, so its
+       surface is near-solid: at the panels' 82% a bright snowfield or a dark
+       valley showed through enough to take the grey labels under 4.5:1. At
+       94% every reading holds 4.5:1 over white and over black, both themes. */
+    #callout.panel { background: rgba(15, 23, 42, 0.94); }
+    html.light #callout.panel { background: rgba(251, 250, 246, 0.94); }
+    /* a reading's unit: after the figure, smaller, in the label ink */
+    .rp-unit { margin-left: 0.2em; font-size: 11px; color: var(--rp-unit-ink); }
+    .rp-up { color: var(--rp-climb-pos-ink); }
+    .rp-down { color: var(--rp-climb-neg-ink); }
     /* key caps in the shortcuts popover */
     kbd {
       display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.5rem;
@@ -142,39 +159,43 @@
       <!-- vario gauge: static dial + phosphor-trail needle (painted by main.ts).
            The needle shows near-instantaneous climb and is allowed to flicker;
            the fading glow marks where it has been over the last few seconds. -->
-      <div class="relative mx-auto mt-1 h-[72px] w-[168px]">
-        <canvas id="gaugeScale" width="168" height="72" class="absolute inset-0 h-full w-full"></canvas>
-        <canvas id="gaugeTrail" width="168" height="72" class="absolute inset-0 h-full w-full"></canvas>
+      <div class="relative mx-auto mt-1 h-[80px] w-[168px]">
+        <canvas id="gaugeScale" width="168" height="80" class="absolute inset-0 h-full w-full"></canvas>
+        <canvas id="gaugeTrail" width="168" height="80" class="absolute inset-0 h-full w-full"></canvas>
       </div>
       <!-- Under the dial, not over it: at a readable size the readout is
-           wider than the gap between the dial's -4 and +4. -->
-      <div class="-mt-3 text-center leading-none">
+           wider than the gap between the dial's -4 and +4. The figure sits in
+           a fixed-width, right-aligned box so the row holds still while the
+           sign and the digits change. -->
+      <div class="-mt-3 text-center leading-none whitespace-nowrap">
         <span class="text-[11px] uppercase tracking-wide text-slate-400">Climb</span>
-        <span id="coClimb" class="ml-1 text-[15px] tabular-nums">—</span>
-        <span id="coClimbAvg" class="ml-0.5 text-[11px] text-slate-500"></span>
+        <span id="coClimb" class="rp-figure ml-1 inline-block min-w-[4.5ch] text-right text-[15px] tabular-nums">—</span><span id="coClimbUnit" class="rp-unit"></span>
+        <span id="coClimbAvg" class="ml-0.5 text-[11px] text-slate-400"></span>
       </div>
+      <!-- Each reading is label / figure / unit: the figure in the value ink
+           at 15px, the unit after it smaller and in the label ink. -->
       <div class="grid grid-cols-3 gap-x-3 px-3 pb-2.5 pt-1.5">
         <div>
           <div class="text-xs uppercase tracking-wide text-slate-400 leading-none">Altitude</div>
-          <div id="coAlt" class="text-[13px] tabular-nums leading-tight mt-0.5 whitespace-nowrap">—</div>
+          <div class="leading-tight mt-0.5 whitespace-nowrap"><span id="coAlt" class="rp-figure text-[15px] tabular-nums">—</span><span id="coAltUnit" class="rp-unit"></span></div>
           <!-- height above ground from the Mapbox terrain DEM — only the
                terrain backdrop has ground data, so this hides elsewhere.
                The figure inherits the value ink; grey is for labels. -->
-          <div id="coAgl" class="text-xs tabular-nums leading-tight whitespace-nowrap hidden"><span id="coAglVal"></span> <span class="text-xs uppercase tracking-wide text-slate-400">AGL</span></div>
+          <div id="coAgl" class="text-[13px] tabular-nums leading-tight whitespace-nowrap hidden"><span id="coAglVal"></span><span id="coAglUnit" class="rp-unit"></span> <span class="text-[11px] uppercase tracking-wide text-slate-400">AGL</span></div>
         </div>
         <div>
           <div class="text-xs uppercase tracking-wide text-slate-400 leading-none">Speed</div>
-          <div id="coSpeed" class="text-[13px] tabular-nums leading-tight mt-0.5 whitespace-nowrap">—</div>
+          <div class="leading-tight mt-0.5 whitespace-nowrap"><span id="coSpeed" class="rp-figure text-[15px] tabular-nums">—</span><span id="coSpeedUnit" class="rp-unit"></span></div>
         </div>
         <div>
           <div class="text-xs uppercase tracking-wide text-slate-400 leading-none">Glide</div>
-          <div id="coGlide" class="text-[13px] tabular-nums leading-tight mt-0.5 whitespace-nowrap">—</div>
+          <div id="coGlide" class="rp-figure text-[15px] tabular-nums leading-tight mt-0.5 whitespace-nowrap">—</div>
         </div>
         <!-- glide (L/D over ground) needed to reach the next turnpoint; hidden
              when the bundle has no task/turnpoint data to compute it from -->
         <div id="coReqRow" class="col-span-3 mt-1.5 hidden">
           <div class="text-xs uppercase tracking-wide text-slate-400 leading-none">Req. glide</div>
-          <div id="coReq" class="text-[13px] tabular-nums leading-tight mt-0.5 truncate">—</div>
+          <div id="coReq" class="rp-figure text-[15px] tabular-nums leading-tight mt-0.5 truncate">—</div>
         </div>
       </div>
     </div>
@@ -489,12 +510,14 @@
          (gaggle ribbon) and was covering them. -->
     <div class="absolute right-3 top-20 z-20 hidden md:flex flex-col items-end gap-2">
       <button id="compassBtn" class="rounded-full panel w-12 h-12 relative grid place-items-center cursor-pointer hover:bg-slate-700/40 transition-colors" title="Click to face north">
-        <svg id="compass" viewBox="0 0 40 40" class="w-9 h-9">
+        <!-- 40 units drawn at 40px, so the N is painted at 11px. The N turns
+             with the needle: it marks north, not the top of the screen. -->
+        <svg id="compass" viewBox="0 0 40 40" class="w-10 h-10" aria-hidden="true">
           <g id="compassRot">
-            <polygon points="20,5 16,22 24,22" fill="#f87171"></polygon>
-            <polygon points="20,35 16,22 24,22" fill="#94a3b8"></polygon>
+            <polygon points="20,12.5 16.5,20 23.5,20" fill="#f87171"></polygon>
+            <polygon points="20,32 16.5,20 23.5,20" fill="#94a3b8"></polygon>
+            <text x="20" y="6" text-anchor="middle" dominant-baseline="central" font-size="11" fill="#e2e8f0" font-weight="700">N</text>
           </g>
-          <text x="20" y="11" text-anchor="middle" font-size="7" fill="#e2e8f0" font-weight="700">N</text>
         </svg>
       </button>
       <div class="rounded-md panel px-2 py-1.5">

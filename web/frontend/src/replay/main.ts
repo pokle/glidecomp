@@ -28,6 +28,7 @@ import {
 import { MAP_STYLES, DEFAULT_MAP_STYLE } from './map-styles';
 import { GLIDE_HI, GLIDE_LO, SPEED_MAX, SPEED_MIN, VARIO_MAX } from './flight-scene';
 import { GaggleUI } from './gaggle-ui';
+import { signedFigure } from './readout';
 import { parseThermalParam } from './thermal-link';
 import {
   applyPublishedScores,
@@ -946,16 +947,33 @@ async function main(): Promise<void> {
   });
 
   // --- metrics callout (draggable, leader line to the followed pilot) ---
+
+  /** Paint one reading as figure + unit, or a dash with no unit when absent. */
+  function showReading(
+    figure: HTMLElement,
+    unit: HTMLElement,
+    v: { formatted: string; unit: string } | null,
+  ): void {
+    const text = v ? signedFigure(v.formatted) : '—';
+    const u = v ? v.unit : '';
+    if (figure.textContent !== text) figure.textContent = text;
+    if (unit.textContent !== u) unit.textContent = u;
+  }
+
   const callout = $('callout');
   const calloutStatus = $('calloutStatus');
   const leader = $('leader');
   const leaderLine = $('leaderLine');
   const leaderDot = $('leaderDot');
   const coAlt = $('coAlt');
+  const coAltUnit = $('coAltUnit');
   const coAgl = $('coAgl');
   const coAglVal = $('coAglVal');
+  const coAglUnit = $('coAglUnit');
   const coClimb = $('coClimb');
+  const coClimbUnit = $('coClimbUnit');
   const coSpeed = $('coSpeed');
+  const coSpeedUnit = $('coSpeedUnit');
   const coGlide = $('coGlide');
   const coReqRow = $('coReqRow');
   const coReq = $('coReq');
@@ -975,10 +993,11 @@ async function main(): Promise<void> {
    */
   const gauge = (() => {
     const W = 168;
-    const H = 72;
+    const H = 80;
     const CX = W / 2;
     const CY = H - 16; // needle pivot (climb readout sits below)
     const R = 46;
+    const LABEL_PX = 11; // the guide's floor for painted labels (3.13)
     const HISTORY = 180; // ~3 s of needle positions at 60 fps
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const sctx = $<HTMLCanvasElement>('gaugeScale').getContext('2d')!;
@@ -1018,7 +1037,7 @@ async function main(): Promise<void> {
     // m/s to match the vario colour ramp; only the labels convert).
     const dialLabel = (v: number): string => {
       const u = config.getUnits().climbRate;
-      return formatClimbRate(v, { decimals: u === 'm/s' ? 0 : undefined }).formatted;
+      return signedFigure(formatClimbRate(v, { decimals: u === 'm/s' ? 0 : undefined }).formatted);
     };
     const drawScale = (): void => {
       sctx.clearRect(0, 0, W, H);
@@ -1027,19 +1046,23 @@ async function main(): Promise<void> {
       sctx.beginPath();
       sctx.arc(CX, CY, R, Math.PI, 2 * Math.PI);
       sctx.stroke();
-      sctx.textAlign = 'center';
       sctx.textBaseline = 'middle';
-      sctx.font = '8px system-ui, sans-serif';
+      sctx.font = `${LABEL_PX}px system-ui, sans-serif`;
       for (let v = -VARIO_MAX; v <= VARIO_MAX; v++) {
         const a = angleOf(v);
         sctx.strokeStyle = v === 0 ? palette.strong : palette.tick;
         sctx.lineWidth = v === 0 ? 1.5 : 1;
         ray(sctx, a, R - (v % 2 === 0 ? 6 : 3.5), R);
-        if (v === -VARIO_MAX || v === 0 || v === VARIO_MAX) {
-          sctx.fillStyle = palette.label;
-          sctx.fillText(dialLabel(v), CX + Math.cos(a) * (R - 13), CY + Math.sin(a) * (R - 13));
-        }
       }
+      // Labels sit OUTSIDE the arc — the ends beside it, zero above it — so
+      // at 11px they clear the ticks and the needle's sweep.
+      sctx.fillStyle = palette.label;
+      sctx.textAlign = 'right';
+      sctx.fillText(dialLabel(-VARIO_MAX), CX - R - 4, CY);
+      sctx.textAlign = 'left';
+      sctx.fillText(dialLabel(VARIO_MAX), CX + R + 4, CY);
+      sctx.textAlign = 'center';
+      sctx.fillText(dialLabel(0), CX, CY - R - 4 - LABEL_PX / 2);
       sctx.fillStyle = palette.strong;
       sctx.beginPath();
       sctx.arc(CX, CY, 2, 0, 2 * Math.PI);
@@ -1253,7 +1276,7 @@ async function main(): Promise<void> {
 
     // Every frame: altitude (steady by nature), the gauge needle (flicker is
     // the point — the phosphor trail turns it into a variance band), leader.
-    coAlt.textContent = s.active ? formatAltitude(s.altMsl).withUnit : '—';
+    showReading(coAlt, coAltUnit, s.active ? formatAltitude(s.altMsl) : null);
     gauge.tick(flying ? s.climbInst : null);
     updateLeader(s);
 
@@ -1271,15 +1294,18 @@ async function main(): Promise<void> {
       ? viewer.groundElevationAt(latOfZ(s.worldZ), lonOfX(s.worldX))
       : null;
     if (ground != null) {
-      coAglVal.textContent = formatAltitude(Math.max(0, s.altMsl - ground)).withUnit;
+      showReading(coAglVal, coAglUnit, formatAltitude(Math.max(0, s.altMsl - ground)));
       coAgl.classList.remove('hidden');
     } else {
       coAgl.classList.add('hidden');
     }
-    coClimb.textContent = flying ? formatClimbRate(s.climb).withUnit : '—';
-    coClimb.classList.toggle('text-lime-400', flying && s.climb >= 0);
-    coClimb.classList.toggle('text-sky-400', flying && s.climb < 0);
-    coSpeed.textContent = flying ? formatSpeed(s.speed).withUnit : '—';
+    const climb = flying ? formatClimbRate(s.climb) : null;
+    showReading(coClimb, coClimbUnit, climb);
+    // the colour repeats the sign, which the figure always carries
+    const climbFigure = coClimb.textContent ?? '';
+    coClimb.classList.toggle('rp-up', climbFigure.startsWith('+'));
+    coClimb.classList.toggle('rp-down', climbFigure.startsWith('\u2212'));
+    showReading(coSpeed, coSpeedUnit, flying ? formatSpeed(s.speed) : null);
     coGlide.textContent = flying ? fmtGlide(s.speed, s.climb) : '—';
     if (reqGlideAvailable) coReq.textContent = flying ? fmtReqGlide(display, s) : '—';
     const status = [
