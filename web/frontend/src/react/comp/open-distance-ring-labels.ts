@@ -1,28 +1,33 @@
 /**
- * The distances of the rings on the results record's open-distance map
- * (open-distance-diagram-pdf.ts), lettered beside the field.
+ * Where each ring's distance is lettered on the open-distance diagram once
+ * the task has flights: beside the field.
  *
- * The task page letters its rings along one bearing, clear of the flights,
- * like the figures on a ruler (open-distance-diagram-layout.ts). On a screen
- * that is out of the way of the one flight it names. On paper every flight is
- * drawn, and a reader reads how far a pilot got by following a ring from the
- * pilot's dot to its figure. A figure a quarter of the way round the map is a
- * long way to follow a dashed line. So each ring's figure sits where the ring
- * leaves the field: just outside the outermost track that crosses it, on the
- * same side of the field for every ring, so they read down that side like a
- * ruler laid along the field. A ring that no track reaches has its figure on
- * the field's own line.
+ * A reader finds how far a flight got by following a ring from the flight's
+ * end to its figure. A figure on a bearing clear of the flights can be a
+ * quarter of the way round the diagram, and that is a long way to follow a
+ * dashed line. So each ring's figure sits where the ring leaves the field:
+ * just outside the outermost flight that crosses it, on the same side of the
+ * field for every ring, so they read down that side like a ruler laid along
+ * the field. A ring that no flight reaches has its figure on the field's own
+ * line.
  *
  * The side is the one that letters the most rings, then the one that keeps
  * them nearest the field. A ring whose figure would have to go a long way
- * round on that side, past the pilots' names, goes on the other side if it is
- * much nearer there; one with room on neither is left without a figure.
+ * round on that side, past the names already lettered, goes on the other
+ * side if it is much nearer there; one with room on neither is left without
+ * a figure.
  *
- * Pure geometry in diagram units (y down), no PDF: the caller passes each
- * figure's measured width, and the tests run without a font.
+ * Two callers. The task page's layout (open-distance-diagram-layout.ts),
+ * where the field is each flight's straight scored line; and the results
+ * record's map (results-record/open-distance-diagram-pdf.ts), where it is
+ * every pilot's tracklog and the pilots' names are lettered first. Before a
+ * task has flights, the layout letters its rings along one bearing instead.
+ *
+ * Pure geometry in diagram units (y down): the caller passes each figure's
+ * width, and the tests run without a font.
  */
-import type { DiagramPoint } from "../react/comp/task-diagram-layout";
-import { crosses, labelBox, overlaps, type Box } from "./flight-labels";
+import { crosses, labelBox, overlaps, type Box } from "./label-geometry";
+import type { DiagramPoint } from "./task-diagram-layout";
 
 export interface RingLabelRequest {
   /** The ring's value in the reader's unit. */
@@ -50,30 +55,31 @@ export interface RingLabelOptions {
   fontSize: number;
   /** The launch: the rings' centre. */
   centre: DiagramPoint;
-  /** Every flight as drawn: its tracklog, or its straight scored line. */
+  /** Every flight as drawn: a tracklog, or a straight scored line. */
   field: DiagramPoint[][];
   /**
    * Other lines a figure must not sit across, which are not the field: the
-   * pilots' leaders. A leader to a name at the frame's edge runs a long way
-   * out of the field, and a ring's figure is not wanted out there with it.
+   * record's leaders from a pilot's name to its dot. A leader to a name at the
+   * frame's edge runs a long way out of the field, and a ring's figure is not
+   * wanted out there with it.
    */
   lines?: DiagramPoint[][];
   /** Every flight's end. */
   ends: DiagramPoint[];
   /** Other marks a figure must not cover: the landmarks, the launch. */
   marks: DiagramPoint[];
-  /** Boxes already lettered: the launch's name. */
+  /** Boxes already lettered: the launch's name, the flights' names. */
   avoid: Box[];
   /** Kept clear inside the frame's edge. */
   inset?: number;
 }
 
-/** How far round a ring a figure may move from the field, diagram units. */
-const MAX_ARC = 220;
-/** The step it moves in, diagram units of arc. */
-const STEP = 2.5;
-/** How much nearer the field the other side must be to take a figure. */
-const SIDE_COST = 40;
+/** How far round a ring a figure may move from the field, in font sizes. */
+const MAX_ARC_EM = 30;
+/** The step it moves in, in font sizes of arc. */
+const STEP_EM = 1 / 3;
+/** How much nearer the field the other side must be to take a figure, in font sizes. */
+const SIDE_COST_EM = 5;
 
 interface Segment {
   a: DiagramPoint;
@@ -152,7 +158,7 @@ export function placeRingLabels(rings: RingLabelRequest[], options: RingLabelOpt
     const edge = angles.length > 0 ? Math.max(...angles.map((a) => side * a)) : 0;
     const slack = ring.width / 2 + fs * 1.5;
     const nearby = barriers.filter((s) => s.near <= r + slack && s.far >= r - slack);
-    for (let arc = 0; arc <= MAX_ARC; arc += STEP) {
+    for (let arc = 0; arc <= MAX_ARC_EM * fs; arc += STEP_EM * fs) {
       const turn = side * (edge + arc / r);
       if (Math.abs(turn) > Math.PI) break;
       const angle = axis + turn;
@@ -192,7 +198,7 @@ export function placeRingLabels(rings: RingLabelRequest[], options: RingLabelOpt
   return rings.map((ring) => {
     const here = placeOn(ring, preferred, taken);
     const there = placeOn(ring, preferred === 1 ? -1 : 1, taken);
-    const found = !here ? there : !there ? here : there.arc + SIDE_COST < here.arc ? there : here;
+    const found = !here ? there : !there ? here : there.arc + SIDE_COST_EM * fs < here.arc ? there : here;
     if (!found) return null;
     taken.push(found.label.box);
     return found.label;

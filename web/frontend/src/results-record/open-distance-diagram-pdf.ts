@@ -57,16 +57,10 @@ import {
   type OpenDistanceWaypoint,
 } from "../react/comp/open-distance-diagram-layout";
 import type { DiagramPoint } from "../react/comp/task-diagram-layout";
-import {
-  crosses,
-  labelBox,
-  overlaps,
-  placeFlightLabels,
-  type Box,
-  type PlacedFlightLabel,
-} from "./flight-labels";
+import { crosses, labelBox, overlaps, type Box } from "../react/comp/label-geometry";
+import { placeRingLabels } from "../react/comp/open-distance-ring-labels";
+import { placeFlightLabels, type PlacedFlightLabel } from "./flight-labels";
 import type { PdfWriter } from "./pdf-writer";
-import { placeRingLabels } from "./ring-labels";
 import { ink, PAPER } from "./task-diagram-pdf";
 import { simplifyLine, type PilotTrace } from "./traces";
 
@@ -133,6 +127,8 @@ export function drawOpenDistanceDiagram(
       // A page-wide map has room for more rings than a screen, and each one
       // is a distance a reader can read a pilot's dot against.
       maxRings: 18,
+      // Placed here, round the tracklogs and after the pilots' names.
+      ringFiguresWithFlights: "caller",
       reserved: null,
     }
   );

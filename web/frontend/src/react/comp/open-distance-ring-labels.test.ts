@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { crosses, labelBox, overlaps } from "./flight-labels";
-import { placeRingLabels, type RingLabelOptions, type RingLabelRequest } from "./ring-labels";
+import { crosses, labelBox, overlaps } from "./label-geometry";
+import { placeRingLabels, type RingLabelOptions, type RingLabelRequest } from "./open-distance-ring-labels";
 
 const FS = 7.5;
 const CENTRE = { x: 100, y: 300 };

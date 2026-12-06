@@ -266,6 +266,41 @@ describe("buildOpenDistanceDiagram", () => {
     expect(layout.launch.label?.text).toBe("JILJIL");
   });
 
+  it("with flights, letters each ring beside the field, where the ring leaves it", () => {
+    // A field strung out between 40° and 50°, the furthest 89 km.
+    const flights = [40, 42, 44, 46, 48, 50].map((bearing, i) => flight(`F${i}`, bearing, 30 + i * 11.8));
+    const layout = buildOpenDistanceDiagram({ task: task(), waypoints: AROUND, windFromDeg: null, flights }, BOX)!;
+    const majors = layout.rings.filter((r) => r.major);
+    const lettered = majors.filter((r) => r.label);
+    expect(lettered.length).toBe(majors.length);
+    const { center } = layout.launch;
+    const bearingOf = (p: { x: number; y: number }) =>
+      ((Math.atan2(p.x - center.x, -(p.y - center.y)) * 180) / Math.PI + 360) % 360;
+    for (const ring of lettered) {
+      // The figure sits across its ring...
+      const label = ring.label!;
+      const across = { x: label.x, y: label.y - BOX.labelFontSize * 0.34 };
+      expect(Math.hypot(across.x - center.x, across.y - center.y)).toBeCloseTo(ring.radius, 0);
+      // ...close beside the field, not round on a bearing of its own: its
+      // middle within half its width and a font size of the field's edge.
+      const bearing = bearingOf(across);
+      const offField = Math.max(0, 40 - bearing, bearing - 50);
+      const arc = (offField * Math.PI * ring.radius) / 180;
+      expect(arc).toBeLessThan(label.text.length * 0.58 * BOX.labelFontSize * 0.5 + BOX.labelFontSize);
+    }
+  });
+
+  it("leaves the figures to a caller that letters them round its own drawing", () => {
+    const flights = [flight("Short", 40, 30), flight("Long", 50, 89.2)];
+    const caller = { ...BOX, ringFiguresWithFlights: "caller" as const };
+    const withFlights = buildOpenDistanceDiagram({ task: task(), waypoints: AROUND, windFromDeg: null, flights }, caller)!;
+    expect(withFlights.rings.some((r) => r.major)).toBe(true);
+    expect(withFlights.rings.filter((r) => r.label)).toHaveLength(0);
+    // With no flights there is nothing to letter round, and the ruler stays.
+    const none = buildOpenDistanceDiagram({ task: task(), waypoints: AROUND, windFromDeg: null, flights: [] }, caller)!;
+    expect(none.rings.filter((r) => r.label).length).toBeGreaterThan(0);
+  });
+
   it("never letters one name over another, over a mark, or off the frame", () => {
     // A crowd: fifty landmarks in a narrow band, far more than can be named.
     const crowd = Array.from({ length: 50 }, (_, i) => at(`Landmark ${i}`, 30 + (i % 10) * 3, 20 + i * 2));

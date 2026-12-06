@@ -62,8 +62,9 @@ task. The record contains, in this order:
 4. **One section per task:**
    - the route: task type, gates, launch window, deadline, optimised distance,
      the task page's own route diagram (`task-diagram-pdf.ts`, drawn from the
-     same `buildTaskDiagram` layout and `md` preset), a scannable QR code, and
-     the turnpoint table with optimised legs
+     same `buildTaskDiagram` layout and `md` preset, but white with a hairline
+     edge, not the page's tinted pane, because it is printed), a scannable QR
+     code, and the turnpoint table with optimised legs
    - the QR is the same XCTrack `XCTSK:` payload as the task page's "QR code":
      the turnpoints and radii, without gates or the SSS/ESS roles (those are in
      the attached `.xctsk`). Scan it to reuse a past route. A route too long
@@ -143,7 +144,6 @@ src/results-record/task-diagram-pdf.ts  the task page's route diagram, drawn wit
 src/results-record/open-distance-diagram-pdf.ts  an open-distance task's map, drawn with pdf-lib
 src/results-record/traces.ts          every pilot's tracklog for that map, from the 3D replay bundle
 src/results-record/flight-labels.ts   where each pilot's name goes on that map
-src/results-record/ring-labels.ts     where each ring's distance goes on that map, beside the field
 src/results-record/attachments.ts     the CSV / JSON / .xctsk files
 src/results-record/zip.ts             the same files as a ZIP (fflate)
 src/react/loaders.ts               loadResultsRecord()
