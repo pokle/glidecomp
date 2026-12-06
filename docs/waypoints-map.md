@@ -108,7 +108,8 @@ fetched with the visitor's own cookie, so:
   key (`compUrlId()`), so the QR does not download "not found".
 - The response is `private, no-store` and `noindex`. A log line names the
   comp only through `redactShareKeys()`.
-- The tile requests carry a tile address and nothing else.
+- The tile requests carry a tile address and nothing else, and a kept map
+  is stored under a hash that names nothing.
 
 ## When something fails
 
@@ -144,6 +145,11 @@ Measured on 2026-12-06 with Big K 2026 (66 waypoints, an A4 landscape page):
   pixel.
 - **The fonts and the base map's source load side by side**, not one after
   the other.
+- **A finished base map is kept in R2** (`maps/`,
+  [results-record.md](results-record.md#the-bucket)). The first download of
+  a comp's map still reads every tile. The next one, by anyone, reads the
+  kept map: one read of about 0.6 MB instead of about 130. Notes that change
+  the title panel's height move the map on the page, so they make a new map.
 
 The number of tiles follows from the terrain zoom: the coarsest whose pixels
 are no larger than the hillshade's (half a point). One zoom coarser needs a

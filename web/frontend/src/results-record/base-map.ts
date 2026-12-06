@@ -45,7 +45,7 @@ import {
   stroke,
   type PDFOperator,
 } from "pdf-lib";
-import { unzlibSync } from "fflate";
+import { unzlibSync, zlibSync } from "fflate";
 import { VectorTile } from "@mapbox/vector-tile";
 import Pbf from "pbf";
 import { metresPerDegree, simplifyLine } from "@glidecomp/engine";
@@ -78,6 +78,23 @@ export interface BaseMapSource {
   /** Most detailed zoom each set has. */
   maxTerrainZoom: number;
   maxVectorZoom: number;
+  /** Where finished maps are kept, so the same map is made from tiles only
+   * once. Absent, every map is made from its tiles. */
+  maps?: BaseMapStore;
+}
+
+/**
+ * Finished base maps, each under a key made from everything that decides it
+ * (`baseMapKey`). A page-wide map is about 130 tile reads, and a Worker reads
+ * six at a time; a kept one is a single read. Every failure here is a miss:
+ * the map is made from its tiles instead.
+ */
+export interface BaseMapStore {
+  /** Names the vector data (the OpenStreetMap extract), so a new extract
+   * makes new maps. The terrain does not change. */
+  build: string;
+  get(key: string): Promise<Uint8Array | null>;
+  put(key: string, bytes: Uint8Array): Promise<void>;
 }
 
 export interface BaseMapOptions {
@@ -108,8 +125,9 @@ export interface BaseMap {
    * after the names that come first (placeTownLabels). Also how the
    * alignment is proved: a waypoint's cross against the town it names. */
   towns: Town[];
-  /** What was asked for, for the report. */
-  stats: { terrainZoom: number; terrainTiles: number; vectorZoom: number; vectorTiles: number };
+  /** What was asked for, for the report; `kept` when the map came whole
+   * from the store rather than from its tiles. */
+  stats: { terrainZoom: number; terrainTiles: number; vectorZoom: number; vectorTiles: number; kept?: boolean };
 }
 
 // ── Web Mercator, in tile units at zoom z ──────────────────────────────────
@@ -408,6 +426,24 @@ export async function loadBaseMap(
     exaggeration: options.exaggeration ?? 2,
     shadeStrength: options.shadeStrength ?? 0.45,
   };
+  const store = source.maps;
+  if (!store) return makeBaseMap(frame, source, opts);
+  const key = await baseMapKey(frame, source, opts, store.build);
+  const kept = await store.get(key).catch((err: unknown) => (logStoreFailure("read", key, err), null));
+  if (kept) {
+    try {
+      return await decodeBaseMap(kept);
+    } catch (err) {
+      logStoreFailure("decode", key, err);
+    }
+  }
+  const map = await makeBaseMap(frame, source, opts);
+  // Only a whole map is kept: a tile that failed has already thrown.
+  await store.put(key, await encodeBaseMap(map)).catch((err: unknown) => logStoreFailure("write", key, err));
+  return map;
+}
+
+async function makeBaseMap(frame: MapFrame, source: BaseMapSource, opts: Required<BaseMapOptions>): Promise<BaseMap> {
   const [shade, water] = await Promise.all([loadShade(frame, source, opts), loadVector(frame, source)]);
   return {
     shade: shade.shade,
@@ -422,6 +458,91 @@ export async function loadBaseMap(
       vectorTiles: water.tiles,
     },
   };
+}
+
+// ── Keeping finished maps ────────────────────────────────────────────────────
+
+/**
+ * The revision of what a map is made of. A kept map is used for as long as
+ * its key matches, so ANY change to what `makeBaseMap` returns for the same
+ * frame (the hillshade, the layers and kinds read, the thinning, the zoom
+ * chosen, MAX_VECTOR_ZOOM) must bump this, or old maps are served until the
+ * bucket's lifecycle rule deletes them. base-map.test.ts holds a fingerprint
+ * of a map made from fixed tiles, and fails when the output moves.
+ */
+export const BASE_MAP_REV = 1;
+
+/** The key a finished map is kept under: a hash of everything that decides
+ * it. It names no comp and no place, only the hash. */
+export async function baseMapKey(
+  frame: MapFrame,
+  source: Pick<BaseMapSource, "maxTerrainZoom" | "maxVectorZoom">,
+  opts: Required<BaseMapOptions>,
+  build: string
+): Promise<string> {
+  const what = JSON.stringify([
+    BASE_MAP_REV,
+    build,
+    source.maxTerrainZoom,
+    source.maxVectorZoom,
+    frame.lat0,
+    frame.lon0,
+    frame.centre.x,
+    frame.centre.y,
+    frame.metresPerUnit,
+    frame.width,
+    frame.height,
+    opts.pixelsPerPoint,
+    opts.exaggeration,
+    opts.shadeStrength,
+  ]);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(what));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** A kept map: zlib over [4-byte length][JSON of everything but the
+ * hillshade's pixels][the pixels]. */
+export async function encodeBaseMap(map: BaseMap): Promise<Uint8Array> {
+  const { shade, ...rest } = map;
+  const head = new TextEncoder().encode(
+    JSON.stringify({ rev: BASE_MAP_REV, ...rest, shade: shade && { width: shade.width, height: shade.height } })
+  );
+  const pixels = shade?.pixels ?? new Uint8Array();
+  const raw = new Uint8Array(4 + head.length + pixels.length);
+  new DataView(raw.buffer).setUint32(0, head.length);
+  raw.set(head, 4);
+  raw.set(pixels, 4 + head.length);
+  return deflate(raw);
+}
+
+export async function decodeBaseMap(bytes: Uint8Array): Promise<BaseMap> {
+  const raw = await inflate(bytes);
+  const length = new DataView(raw.buffer, raw.byteOffset, raw.byteLength).getUint32(0);
+  const head = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + length))) as Omit<BaseMap, "shade"> & {
+    rev: number;
+    shade: { width: number; height: number } | null;
+  };
+  if (head.rev !== BASE_MAP_REV) throw new Error(`kept map is revision ${head.rev}, not ${BASE_MAP_REV}`);
+  const { rev: _rev, shade, ...rest } = head;
+  const pixels = raw.slice(4 + length);
+  if (shade && pixels.length !== shade.width * shade.height) throw new Error("kept map's hillshade is short");
+  return { ...rest, shade: shade && { ...shade, pixels }, stats: { ...rest.stats, kept: true } };
+}
+
+function logStoreFailure(what: string, key: string, err: unknown): void {
+  console.error(`base map: kept map ${what} failed`, key, err instanceof Error ? err.message : String(err));
+}
+
+/** zlib, by the runtime where it can, as `inflate`. */
+async function deflate(data: Uint8Array): Promise<Uint8Array> {
+  if (typeof CompressionStream !== "function") return zlibSync(data, { level: 4 });
+  const source = new ReadableStream<BufferSource>({
+    start(controller) {
+      controller.enqueue(data as Uint8Array<ArrayBuffer>);
+      controller.close();
+    },
+  });
+  return new Uint8Array(await new Response(source.pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
 }
 
 // ── Drawing ──────────────────────────────────────────────────────────────────
@@ -773,6 +894,7 @@ export async function r2BaseMapSource(bucket: BucketLike): Promise<BaseMapSource
   return {
     maxTerrainZoom: 15,
     maxVectorZoom: Math.min(MAX_VECTOR_ZOOM, header.maxZoom),
+    maps: r2MapStore(bucket, current.key),
     terrain(z, x, y) {
       const key = `terrain/${z}/${x}/${y}.png`;
       let tile = seen.get(key);
@@ -785,6 +907,24 @@ export async function r2BaseMapSource(bucket: BucketLike): Promise<BaseMapSource
     async vector(z, x, y) {
       const t = await pm.getZxy(z, x, y);
       return t ? new Uint8Array(t.data) : null;
+    },
+  };
+}
+
+/**
+ * Finished maps, under `maps/` in the same bucket. The bucket's lifecycle
+ * rule for `maps/` deletes each one 30 days after it was written, so the
+ * store needs no code to expire it (docs/results-record.md, "The bucket").
+ */
+export function r2MapStore(bucket: BucketLike, build: string): BaseMapStore {
+  return {
+    build,
+    async get(key) {
+      const obj = await bucket.get(`maps/${key}.bin`);
+      return obj ? new Uint8Array(await obj.arrayBuffer()) : null;
+    },
+    async put(key, bytes) {
+      await bucket.put(`maps/${key}.bin`, bytes, { httpMetadata: { contentType: "application/octet-stream" } });
     },
   };
 }
