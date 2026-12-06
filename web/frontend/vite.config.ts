@@ -128,7 +128,20 @@ function resultsRecordDev(): Plugin {
             });
             res.statusCode = response.status;
             response.headers.forEach((value, key) => res.setHeader(key, value));
-            res.end(Buffer.from(await response.arrayBuffer()));
+            // Headers first, as production sends them: the PDF is built
+            // while the body is read, so the browser's download starts at
+            // once. A build that fails errors the stream, and destroying
+            // the socket is how the browser learns the download failed.
+            res.flushHeaders();
+            if (!response.body) return void res.end();
+            const reader = response.body.getReader();
+            try {
+              for (let r = await reader.read(); !r.done; r = await reader.read()) res.write(r.value);
+              res.end();
+            } catch (err) {
+              console.error('results record (dev) build failed', err);
+              res.destroy(err as Error);
+            }
           } catch (err) {
             console.error('results record (dev) failed', err);
             res.statusCode = 502;
