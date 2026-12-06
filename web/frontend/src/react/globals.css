@@ -203,6 +203,69 @@
   --chart-5: #ff375f;
 }
 
+/*
+ * More contrast, for a reader who asked for it: iOS and macOS "Increase
+ * Contrast", Windows' contrast themes, and any browser that reports
+ * `prefers-contrast: more`. A competition is run from a hill, on a phone, and
+ * sunlight on the glass adds the same light to every pixel, so what fades first
+ * is whatever was faint to begin with. Text already holds 4.66:1 or more in
+ * both themes; the marks did not. A field's outline, a checkbox, a radio and a
+ * switch that is off are drawn in --input, 1.38:1 on a card in light, and a
+ * card's hairline is 1.32:1. Measured under a glare veil, those vanish while
+ * every line of text is still readable (docs/interaction-guide.md 3.2).
+ *
+ * So this block deepens the grey text to 7:1 (WCAG 1.4.6) on every surface,
+ * takes --input to 3:1 on every surface (a mark, WCAG 1.4.11), darkens the
+ * hairlines and the focus ring, and swaps the chart tones for Apple's own
+ * increased-contrast variants, which hold 3:1 as marks. The coloured text
+ * tokens stay: they hold 4.66:1 already, and darkening them further trades
+ * the hue that carries their meaning for little.
+ *
+ * Every token set in `:root` here is set in `.dark` too. Both selectors match
+ * <html>, so a token this `:root` set and this `.dark` did not would override
+ * the dark theme. accent-text.test.ts holds that, and the numbers.
+ */
+@media (prefers-contrast: more) {
+  :root {
+    --foreground: #000000;
+    --card-foreground: #000000;
+    --popover-foreground: #000000;
+    --secondary-foreground: #000000;
+    --accent-foreground: #000000;
+    /* 7.00:1 on --accent, the darkest surface it sits on; 8.95:1 on a card. */
+    --muted-foreground: #49494e;
+    /* 2.1:1 on a card: a card is also its tint and its shadow, so its edge
+       need not carry it alone. A field's outline must, so --input is 3:1 on
+       the ground, a card and --muted. */
+    --border: rgba(0, 0, 0, 0.3);
+    --input: rgba(0, 0, 0, 0.45);
+    --ring: #0040dd;
+    --chart-1: #0040dd;
+    --chart-2: #248a3d;
+    --chart-3: #c93400;
+    --chart-4: #8944ab;
+    --chart-5: #d30f45;
+  }
+
+  .dark {
+    --foreground: #ffffff;
+    --card-foreground: #ffffff;
+    --popover-foreground: #ffffff;
+    --secondary-foreground: #ffffff;
+    --accent-foreground: #ffffff;
+    /* 7.01:1 on --accent; 10.5:1 on a card. */
+    --muted-foreground: #cbcbcd;
+    --border: rgba(255, 255, 255, 0.3);
+    --input: rgba(255, 255, 255, 0.42);
+    --ring: #409cff;
+    --chart-1: #409cff;
+    --chart-2: #30db5b;
+    --chart-3: #ffb340;
+    --chart-4: #da8fff;
+    --chart-5: #ff6482;
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

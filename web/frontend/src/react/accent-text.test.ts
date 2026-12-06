@@ -42,11 +42,17 @@ const CSS = readFileSync(join(ROOT, "src/react/globals.css"), "utf8");
 
 type Rgb = [number, number, number];
 
-/** The `#rrggbb` tokens declared in one block of globals.css. */
-function tokens(selector: ":root" | ".dark"): Record<string, Rgb> {
-  const start = CSS.indexOf(`\n${selector} {`);
-  expect(start, `${selector} block in globals.css`).toBeGreaterThan(-1);
-  const block = CSS.slice(start, CSS.indexOf("\n}", start));
+/**
+ * A theme, and the same theme when the reader asks for more contrast
+ * (`@media (prefers-contrast: more)` in globals.css). Every rule in this file
+ * runs on all four, so the high-contrast tokens cannot drop under a line the
+ * ordinary ones hold.
+ */
+type Variant = ":root" | ".dark" | ":root, more contrast" | ".dark, more contrast";
+const VARIANTS = [":root", ".dark", ":root, more contrast", ".dark, more contrast"] as const;
+const MORE = "\n@media (prefers-contrast: more) {";
+
+function declarations(block: string): Record<string, Rgb> {
   const out: Record<string, Rgb> = {};
   for (const m of block.matchAll(/--([a-z0-9-]+):\s*#([0-9a-f]{6})\s*;/gi)) {
     const n = parseInt(m[2], 16);
@@ -54,6 +60,24 @@ function tokens(selector: ":root" | ".dark"): Record<string, Rgb> {
   }
   return out;
 }
+
+/** The text of one selector's block, at the top level or inside the media block. */
+function blockOf(selector: ":root" | ".dark", more: boolean): string {
+  const from = more ? CSS.indexOf(MORE) : 0;
+  expect(from, "the prefers-contrast block in globals.css").toBeGreaterThan(-1);
+  const opening = more ? `\n  ${selector} {` : `\n${selector} {`;
+  const start = CSS.indexOf(opening, from);
+  expect(start, `${selector} block in globals.css`).toBeGreaterThan(-1);
+  return CSS.slice(start, CSS.indexOf(more ? "\n  }" : "\n}", start));
+}
+
+/** The `#rrggbb` tokens of a theme, with the more-contrast ones laid over it. */
+function tokens(variant: Variant): Record<string, Rgb> {
+  const selector = variant.startsWith(".dark") ? ".dark" : ":root";
+  const base = declarations(blockOf(selector, false));
+  return variant.endsWith("more contrast") ? { ...base, ...declarations(blockOf(selector, true)) } : base;
+}
+const themeOf = (variant: Variant): Theme => (variant.startsWith(".dark") ? ".dark" : ":root");
 
 /** WCAG 2 relative luminance and contrast ratio. */
 function luminance([r, g, b]: Rgb): number {
@@ -74,7 +98,7 @@ function wash(fill: Rgb, alpha: number, under: Rgb): Rgb {
 
 const AA = 4.5;
 
-describe.each([":root", ".dark"] as const)("accent contrast in %s", (selector) => {
+describe.each(VARIANTS)("accent contrast in %s", (selector) => {
   const t = tokens(selector);
 
   it("the fill holds its label", () => {
@@ -139,7 +163,7 @@ const TONES = [
 ] as const;
 
 describe.each(
-  TONES.flatMap((tone) => ([":root", ".dark"] as const).map((selector) => [tone.name, selector, tone] as const))
+  TONES.flatMap((tone) => VARIANTS.map((selector) => [tone.name, selector, tone] as const))
 )("%s contrast in %s", (_name, selector, tone) => {
   const t = tokens(selector);
   const surface: Record<string, Rgb> = {
@@ -161,7 +185,7 @@ describe.each(
   );
 
   it.each(
-    tone.washes[selector].flatMap((alpha) =>
+    tone.washes[themeOf(selector)].flatMap((alpha) =>
       tone.under.map((where) => [`${alpha * 100}%`, where, alpha] as const)
     )
   )(`${tone.name} text reads on a %s wash of the fill over %s`, (_label, where, alpha) => {
@@ -169,7 +193,7 @@ describe.each(
   });
 });
 
-describe.each([":root", ".dark"] as const)("red's own cases in %s", (selector) => {
+describe.each(VARIANTS)("red's own cases in %s", (selector) => {
   const t = tokens(selector);
 
   // rac/alert.tsx draws a destructive alert's description as `text-danger/90`.
@@ -192,8 +216,8 @@ describe.each([":root", ".dark"] as const)("red's own cases in %s", (selector) =
 // The analysis page (/analysis.html) never sets `.dark`, so it is drawn with
 // the light tokens only. Two of its surfaces are washes of the ACCENT fill
 // with coloured text of another tone on them.
-describe("the analysis page's own surfaces", () => {
-  const t = tokens(":root");
+describe.each([":root", ":root, more contrast"] as const)("the analysis page's own surfaces in %s", (variant) => {
+  const t = tokens(variant);
 
   // A turnpoint's number is `bg-primary/10` with its type's colour: blue for
   // a turnpoint, green for the start, amber for the end of the speed section.
@@ -351,7 +375,7 @@ describe("text is not dimmed below 4.5:1", () => {
   const DIMMED = /((?:[\w-]+:)*)text-([a-z][a-z-]*)\/(\d+)\b/g;
 
   it("every dimmed text colour holds 4.5:1 on every surface it can sit on", () => {
-    const themes = { ":root": tokens(":root"), ".dark": tokens(".dark") };
+    const themes = Object.fromEntries(VARIANTS.map((v) => [v, tokens(v)])) as Record<Variant, Record<string, Rgb>>;
     const offenders: string[] = [];
     let measured = 0;
     for (const f of SOURCES) {
@@ -364,8 +388,8 @@ describe("text is not dimmed below 4.5:1", () => {
         measured++;
         const alpha = Number(m[3]) / 100;
         // A `dark:` class is drawn on dark only; any other is drawn on both.
-        const selectors = variants.includes("dark:") ? [".dark"] : [":root", ".dark"];
-        for (const selector of selectors as Theme[]) {
+        const selectors = VARIANTS.filter((v) => !variants.includes("dark:") || themeOf(v) === ".dark");
+        for (const selector of selectors) {
           const t = themes[selector];
           for (const surface of DRAWN_ON[cls] ?? SURFACES) {
             const ratio = contrast(wash(t[token], alpha, t[surface]), t[surface]);
@@ -388,5 +412,58 @@ describe("text is not dimmed below 4.5:1", () => {
         .map((cls) => `${file}: ${cls}`);
     });
     expect(stale).toEqual([]);
+  });
+});
+
+/**
+ * What `@media (prefers-contrast: more)` promises a reader who asked for it.
+ *
+ * Glare from the sun adds the same light to every pixel, so what fades first
+ * is what was faint: a field's outline, a switch that is off, a hairline, a
+ * chart line. Text held 4.66:1 or more in both themes; those marks did not.
+ */
+describe.each([":root, more contrast", ".dark, more contrast"] as const)("more contrast in %s", (variant) => {
+  const t = tokens(variant);
+  const plain = tokens(themeOf(variant));
+  const SURFACES = ["background", "card", "popover", "muted", "secondary", "accent"];
+  /** `--input` and `--border` are translucent; this reads the alpha and composites it. */
+  function translucent(name: string, under: Rgb): Rgb {
+    const block = blockOf(themeOf(variant), true);
+    const m = block.match(new RegExp(`--${name}:\\s*rgba\\((\\d+),\\s*(\\d+),\\s*(\\d+),\\s*([\\d.]+)\\)`));
+    expect(m, `--${name} as rgba() in the prefers-contrast block`).not.toBeNull();
+    return wash([Number(m![1]), Number(m![2]), Number(m![3])], Number(m![4]), under);
+  }
+
+  it.each(SURFACES)("the text is 7:1 on --%s (WCAG 1.4.6)", (surface) => {
+    expect(contrast(t.foreground, t[surface])).toBeGreaterThanOrEqual(7);
+    expect(contrast(t["muted-foreground"], t[surface])).toBeGreaterThanOrEqual(7);
+  });
+
+  // A field's outline, a checkbox, a radio and a switch that is off.
+  it.each(SURFACES)("--input is a mark on --%s", (surface) => {
+    expect(contrast(translucent("input", t[surface]), t[surface])).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(["background", "card", "muted"])("the focus ring and every chart tone are marks on --%s", (surface) => {
+    for (const mark of ["ring", "chart-1", "chart-2", "chart-3", "chart-4", "chart-5"]) {
+      expect(contrast(t[mark], t[surface]), `--${mark}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("every token is at least as far from a card as it was", () => {
+    for (const name of ["foreground", "muted-foreground", "ring"]) {
+      expect(contrast(t[name], t.card), `--${name}`).toBeGreaterThanOrEqual(contrast(plain[name], plain.card));
+    }
+    expect(contrast(translucent("border", t.card), t.card)).toBeGreaterThan(2);
+  });
+});
+
+describe("the prefers-contrast block", () => {
+  // Both selectors match <html>. A token the block's `:root` set and its
+  // `.dark` did not would carry the LIGHT value into the dark theme.
+  it("sets the same tokens for both themes", () => {
+    const names = (selector: ":root" | ".dark") =>
+      [...blockOf(selector, true).matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]).sort();
+    expect(names(".dark")).toEqual(names(":root"));
   });
 });

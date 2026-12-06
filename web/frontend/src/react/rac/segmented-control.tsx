@@ -63,7 +63,10 @@ export function SegmentedControl({
             "inline-flex min-w-0 flex-1 cursor-default items-center justify-center rounded-md border border-transparent px-3 text-sm font-medium outline-none select-none pointer-coarse:text-base",
             "data-hovered:text-foreground",
             "data-focus-visible:border-ring data-focus-visible:ring-3 data-focus-visible:ring-ring/50",
-            "data-selected:bg-background data-selected:text-foreground data-selected:shadow-sm dark:data-selected:border-input dark:data-selected:bg-input/30"
+            "data-selected:bg-background data-selected:text-foreground data-selected:shadow-sm dark:data-selected:border-input dark:data-selected:bg-input/30",
+            // A tint and a shadow tell the selected segment apart at 1.08:1;
+            // asked for more contrast, it gets an outline too (globals.css).
+            "contrast-more:data-selected:border-input"
           )}
         >
           <span className="truncate">{o.label}</span>
