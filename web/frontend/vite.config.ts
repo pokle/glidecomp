@@ -114,6 +114,8 @@ function resultsRecordDev(): Plugin {
                 regular: new Uint8Array(readFileSync(resolve(__dirname, 'public', mod.RESULTS_RECORD_FONT_PATHS.regular.slice(1)))),
                 bold: new Uint8Array(readFileSync(resolve(__dirname, 'public', mod.RESULTS_RECORD_FONT_PATHS.bold.slice(1)))),
               }),
+              // PROTOTYPE: opt in to the base map under an open-distance map.
+              baseMapPmtiles: process.env.RESULTS_RECORD_BASE_MAP_PMTILES || undefined,
             });
             res.statusCode = response.status;
             response.headers.forEach((value, key) => res.setHeader(key, value));

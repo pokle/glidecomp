@@ -62,7 +62,8 @@ import {
   openDistanceWaypoints,
   type OpenDistanceWaypoint,
 } from "../react/comp/open-distance-diagram-layout";
-import { drawOpenDistanceDiagram } from "./open-distance-diagram-pdf";
+import { drawOpenDistanceDiagram, openDistanceMapFrame } from "./open-distance-diagram-pdf";
+import { loadBaseMap, type BaseMap, type BaseMapSource } from "./base-map";
 import type { PilotTrace } from "./traces";
 import { drawTaskDiagram, taskDiagramSize } from "./task-diagram-pdf";
 import {
@@ -81,6 +82,9 @@ export interface ResultsRecordOptions {
   origin: string;
   generatedAt: Date;
   fonts: Fonts;
+  /** PROTOTYPE: where an open-distance map's base map comes from (base-map.ts).
+   * Absent: the map is white, as before. */
+  baseMap?: BaseMapSource;
 }
 
 /** "corryong-cup-2026-results-2026-02-08.pdf" — dated, because an organiser
@@ -198,7 +202,7 @@ export async function buildResultsRecord(
     }
   }
 
-  data.tasks.forEach(({ task, score, traces }) => {
+  for (const { task, score, traces } of data.tasks) {
     const label = taskLabels.get(task.task_id)!;
     w.newPage();
     w.heading(task.name, 1, {
@@ -216,11 +220,12 @@ export async function buildResultsRecord(
         .join("  ·  "),
       { muted: true, after: 6 }
     );
-    drawRoute(
+    await drawRoute(
       w,
       task,
       zone,
-      landmarks ? { waypoints: landmarks, flights: openDistanceFlights(score), traces: traces ?? [] } : null
+      landmarks ? { waypoints: landmarks, flights: openDistanceFlights(score), traces: traces ?? [] } : null,
+      options.baseMap
     );
     if (task.weather_notes.trim()) {
       w.heading("Organiser's weather notes", 3, { keepWith: 20 });
@@ -234,7 +239,7 @@ export async function buildResultsRecord(
           : "No route was set for this task, so it was not scored.",
         { muted: true }
       );
-      return;
+      continue;
     }
     if (score.stale) {
       w.notice(
@@ -246,7 +251,7 @@ export async function buildResultsRecord(
       w.heading(cls.pilot_class, 2, { keepWith: 90 });
       drawTaskClass(w, data, task, cls, score.scoring_format, zone, origin);
     }
-  });
+  }
 
   drawContents(w, contentsAnchor, contents);
 
@@ -608,12 +613,13 @@ interface OpenDistanceRoute {
 const OPEN_DISTANCE_MAP_MIN = 320;
 const OPEN_DISTANCE_MAP_MAX = 470;
 
-function drawRoute(
+async function drawRoute(
   w: PdfWriter,
   task: TaskDetailData,
   zone: string,
-  openDistance: OpenDistanceRoute | null
-): void {
+  openDistance: OpenDistanceRoute | null,
+  baseMapSource: BaseMapSource | undefined
+): Promise<void> {
   const xctsk: XCTask | null = task.xctsk;
   if (!xctsk) return;
   const ref = taskMidday(task.task_date, zone);
@@ -662,7 +668,7 @@ function drawRoute(
   }
   if (course) rows.push(["Optimised distance", km(course.totalMeters, 2)]);
 
-  if (openDistance) drawOpenDistanceBlock(w, xctsk, rows, openDistance);
+  if (openDistance) await drawOpenDistanceBlock(w, xctsk, rows, openDistance, baseMapSource);
   else drawRaceBlock(w, xctsk, rows);
   w.space(4);
 
@@ -746,24 +752,30 @@ function drawRaceBlock(w: PdfWriter, xctsk: XCTask, rows: Array<[string, CellInp
  * every pilot's tracklog and every pilot's name and distance. The attached
  * .xctsk still has the take-off for a flight app.
  */
-function drawOpenDistanceBlock(
+async function drawOpenDistanceBlock(
   w: PdfWriter,
   xctsk: XCTask,
   rows: Array<[string, CellInput]>,
-  { waypoints, flights, traces }: OpenDistanceRoute
-): void {
+  { waypoints, flights, traces }: OpenDistanceRoute,
+  baseMapSource: BaseMapSource | undefined
+): Promise<void> {
   w.keyValues(rows, { labelWidth: 112, width: CONTENT_WIDTH });
   w.space(6);
   w.ensure(OPEN_DISTANCE_MAP_MIN + 4);
   const height = Math.min(w.room - 4, OPEN_DISTANCE_MAP_MAX);
-  const drawn = drawOpenDistanceDiagram(
-    w,
-    { task: xctsk, waypoints, flights, traces },
-    MARGIN_X,
-    w.y,
-    CONTENT_WIDTH,
-    height
-  );
+  const input = { task: xctsk, waypoints, flights, traces };
+  // PROTOTYPE: a failed base map falls back to the white map (see the PR's
+  // decisions); the map's own data still fails the export as before.
+  let baseMap: BaseMap | null = null;
+  const frame = baseMapSource ? openDistanceMapFrame(input, CONTENT_WIDTH, height) : null;
+  if (frame && baseMapSource) {
+    try {
+      baseMap = await loadBaseMap(frame, baseMapSource);
+    } catch (err) {
+      console.error("results record: base map failed", err instanceof Error ? err.message : String(err));
+    }
+  }
+  const drawn = drawOpenDistanceDiagram(w, input, MARGIN_X, w.y, CONTENT_WIDTH, height, baseMap);
   if (drawn) w.y -= height + 4;
 }
 

@@ -63,6 +63,7 @@ import { placeFlightLabels, type PlacedFlightLabel } from "./flight-labels";
 import type { PdfWriter } from "./pdf-writer";
 import { ink, PAPER } from "./task-diagram-pdf";
 import { simplifyLine, type PilotTrace } from "./traces";
+import { drawBaseMap, type BaseMap, type MapFrame } from "./base-map";
 
 /** Points the landmarks, rings and launch are named at. */
 const MAP_PT = 7.5;
@@ -110,9 +111,39 @@ export function drawOpenDistanceDiagram(
   left: number,
   top: number,
   width: number,
-  height: number
+  height: number,
+  baseMap: BaseMap | null = null
 ): OpenDistanceDrawing | null {
-  const layout = buildOpenDistanceDiagram(
+  const layout = layoutFor(input, width, height);
+  if (!layout) return null;
+  return drawLayout(w, input, layout, left, top, width, height, baseMap);
+}
+
+/**
+ * Where the map will sit on the earth, before it is drawn: what a base map
+ * is fetched for. The same layout `drawOpenDistanceDiagram` draws, so the
+ * two cannot disagree. Null where it would draw nothing.
+ */
+export function openDistanceMapFrame(
+  input: OpenDistanceDiagramPdfInput,
+  width: number,
+  height: number
+): MapFrame | null {
+  const layout = layoutFor(input, width, height);
+  if (!layout) return null;
+  const takeoff = input.task.turnpoints[0].waypoint;
+  return {
+    lat0: takeoff.lat,
+    lon0: takeoff.lon,
+    centre: layout.launch.center,
+    metresPerUnit: layout.metresPerUnit,
+    width,
+    height,
+  };
+}
+
+function layoutFor(input: OpenDistanceDiagramPdfInput, width: number, height: number) {
+  return buildOpenDistanceDiagram(
     { task: input.task, waypoints: input.waypoints, windFromDeg: null, flights: input.flights },
     {
       width,
@@ -132,8 +163,18 @@ export function drawOpenDistanceDiagram(
       reserved: null,
     }
   );
-  if (!layout) return null;
+}
 
+function drawLayout(
+  w: PdfWriter,
+  input: OpenDistanceDiagramPdfInput,
+  layout: NonNullable<ReturnType<typeof layoutFor>>,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  baseMap: BaseMap | null
+): OpenDistanceDrawing {
   const page = w.page;
   const at = (p: DiagramPoint) => ({ x: left + p.x, y: top - p.y });
   const takeoff = input.task.turnpoints[0].waypoint;
@@ -237,6 +278,7 @@ export function drawOpenDistanceDiagram(
   // where the map stops.
   page.drawRectangle({ x: left, y: top - height, width, height, color: PAPER });
   page.pushOperators(pushGraphicsState(), rectangle(left, top - height, width, height), clip(), endPath());
+  if (baseMap) drawBaseMap(w, baseMap, left, top, width, height);
 
   const line = (a: DiagramPoint, b: DiagramPoint, thickness: number, color: Color) =>
     page.drawLine({ start: at(a), end: at(b), thickness, color, lineCap: LineCapStyle.Round });

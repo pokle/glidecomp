@@ -85,6 +85,9 @@ interface Env {
   COMPETITION_API: Fetcher;
   AUTH_API: Fetcher;
   ASSETS: Fetcher;
+  /** PROTOTYPE: OSM water PMTiles for the results record's base map. Unset in
+   * production, so the record's open-distance map stays white. */
+  RESULTS_RECORD_BASE_MAP_PMTILES?: string;
 }
 
 /** Who the visitor is, plus any cookies auth-api re-issued while finding out. */
@@ -688,6 +691,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       format: recordMatch[2] as "pdf" | "zip",
       origin: url.origin,
       loadFonts: () => recordFonts(env, url.origin),
+      baseMapPmtiles: env.RESULTS_RECORD_BASE_MAP_PMTILES,
     });
   }
 

@@ -1,0 +1,446 @@
+/**
+ * PROTOTYPE — a light base map under an open-distance task's map in the
+ * results record: the shape of the ground (a hillshade) and the water
+ * (lakes, reservoirs, the sea, rivers), so a reader of the printed record can
+ * find their way round it.
+ *
+ * Both layers come from open data, never from Mapbox: Mapbox's Product Terms
+ * (§1.7) count a PDF as printed media and allow none without bought print
+ * rights, and forbid storing what its APIs return (§1.9).
+ *
+ * - **Terrain**: the Terrain Tiles on the AWS Open Data registry (Mapzen's
+ *   "terrarium" PNG encoding), a composite of public elevation models.
+ * - **Water**: OpenStreetMap, as Protomaps vector tiles (one PMTiles file,
+ *   read by HTTP range requests). ODbL: print is allowed with attribution.
+ *
+ * NOTHING HERE IS WEB MERCATOR ON PAPER. Both sources are tiled in Web
+ * Mercator; the record's map is drawn on a local east/north plane round the
+ * take-off (`localEastNorth`, open-distance-diagram-layout.ts). So nothing is
+ * pasted as a picture: every hillshade pixel is computed AT its place on the
+ * record's plane (inverted to latitude and longitude, then sampled from the
+ * tile that holds it), and every water vertex goes through the same
+ * projection as a waypoint's cross. A town's cross therefore sits on the
+ * town by construction, at any field size.
+ *
+ * The requests carry a tile address (zoom, x, y) and nothing else: no comp,
+ * no task, no share key.
+ */
+import {
+  closePath,
+  concatTransformationMatrix,
+  drawObject,
+  fill,
+  lineTo,
+  LineCapStyle,
+  LineJoinStyle,
+  moveTo,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  setFillingColor,
+  setLineCap,
+  setLineJoin,
+  setLineWidth,
+  setStrokingColor,
+  stroke,
+  type PDFOperator,
+} from "pdf-lib";
+import { unzlibSync } from "fflate";
+import { VectorTile } from "@mapbox/vector-tile";
+import Pbf from "pbf";
+import { metresPerDegree } from "@glidecomp/engine";
+import { decodeTerrainPng } from "../analysis/terrain-elevation";
+import type { DiagramPoint } from "../react/comp/task-diagram-layout";
+import type { PdfWriter } from "./pdf-writer";
+import { simplifyLine } from "./traces";
+
+/** Where the map sits on the earth: the layout's frame, in its own terms. */
+export interface MapFrame {
+  /** The take-off: the origin of the east/north plane. */
+  lat0: number;
+  lon0: number;
+  /** The take-off's place on the map, in points. */
+  centre: DiagramPoint;
+  /** Metres of ground per point of paper. */
+  metresPerUnit: number;
+  width: number;
+  height: number;
+}
+
+/** Where the tiles come from. Each answers the tile's bytes, or null for a
+ * tile the source does not have (open sea in a vector set); it throws on a
+ * failure to fetch. */
+export interface BaseMapSource {
+  /** A terrarium-encoded 256 px elevation PNG. */
+  terrain(z: number, x: number, y: number): Promise<Uint8Array | null>;
+  /** An MVT vector tile with a `water` layer (Protomaps basemap schema). */
+  vector(z: number, x: number, y: number): Promise<Uint8Array | null>;
+  /** Most detailed zoom each set has. */
+  maxTerrainZoom: number;
+  maxVectorZoom: number;
+}
+
+export interface BaseMapOptions {
+  /** Hillshade pixels per point of paper. 2 ≈ 144 dpi. */
+  pixelsPerPoint?: number;
+  /** Vertical exaggeration of the hillshade. */
+  exaggeration?: number;
+  /** How dark the darkest slope prints, 0–1. */
+  shadeStrength?: number;
+}
+
+export interface BaseMap {
+  /** Grey hillshade, one byte a pixel, row 0 at the top. White is flat. */
+  shade: { width: number; height: number; pixels: Uint8Array } | null;
+  /** Water areas, each a set of rings (outer and holes, nonzero winding). */
+  water: DiagramPoint[][][];
+  /** Rivers and canals. */
+  rivers: DiagramPoint[][];
+  /** OSM's towns, where the base map puts them: not drawn, but how the
+   * alignment is proved (a waypoint's cross against the town it names). */
+  places: Array<{ name: string; at: DiagramPoint }>;
+  /** What was asked for, for the report. */
+  stats: { terrainZoom: number; terrainTiles: number; vectorZoom: number; vectorTiles: number };
+}
+
+// ── Web Mercator, in tile units at zoom z ──────────────────────────────────
+
+const tileX = (lon: number, z: number) => ((lon + 180) / 360) * 2 ** z;
+const tileY = (lat: number, z: number) => {
+  const φ = (lat * Math.PI) / 180;
+  return ((1 - Math.log(Math.tan(φ) + 1 / Math.cos(φ)) / Math.PI) / 2) * 2 ** z;
+};
+const lonOf = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
+const latOf = (y: number, z: number) =>
+  (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
+
+/** Metres a Web Mercator pixel spans at this latitude, for a 256 px tile. */
+const mercatorMetresPerPixel = (lat: number, z: number) =>
+  (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** z;
+
+/** The plane's two directions: map point ↔ latitude/longitude. */
+function planeOf(frame: MapFrame) {
+  const { mPerDegLat, mPerDegLon } = metresPerDegree(frame.lat0);
+  const k = frame.metresPerUnit;
+  return {
+    toLatLon(x: number, y: number) {
+      return {
+        lat: frame.lat0 + ((frame.centre.y - y) * k) / mPerDegLat,
+        lon: frame.lon0 + ((x - frame.centre.x) * k) / mPerDegLon,
+      };
+    },
+    toMap(lat: number, lon: number): DiagramPoint {
+      return {
+        x: frame.centre.x + ((lon - frame.lon0) * mPerDegLon) / k,
+        y: frame.centre.y - ((lat - frame.lat0) * mPerDegLat) / k,
+      };
+    },
+  };
+}
+
+/** The tiles at zoom z that cover the frame (plus a margin of `pad` tiles). */
+function tilesOver(frame: MapFrame, z: number, pad = 0) {
+  const plane = planeOf(frame);
+  const nw = plane.toLatLon(0, 0);
+  const se = plane.toLatLon(frame.width, frame.height);
+  const max = 2 ** z - 1;
+  const clampT = (v: number) => Math.max(0, Math.min(max, v));
+  const x0 = clampT(Math.floor(tileX(nw.lon, z)) - pad);
+  const x1 = clampT(Math.floor(tileX(se.lon, z)) + pad);
+  const y0 = clampT(Math.floor(tileY(nw.lat, z)) - pad);
+  const y1 = clampT(Math.floor(tileY(se.lat, z)) + pad);
+  const out: Array<{ x: number; y: number }> = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push({ x, y });
+  return out;
+}
+
+async function pool<T, R>(items: T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await run(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+// ── Terrain → hillshade ──────────────────────────────────────────────────────
+
+const TILE = 256;
+
+async function loadShade(
+  frame: MapFrame,
+  source: BaseMapSource,
+  opts: Required<BaseMapOptions>
+): Promise<{ shade: BaseMap["shade"]; zoom: number; tiles: number }> {
+  const plane = planeOf(frame);
+  const nx = Math.round(frame.width * opts.pixelsPerPoint);
+  const ny = Math.round(frame.height * opts.pixelsPerPoint);
+  const cellX = frame.width / nx;
+  const cellY = frame.height / ny;
+  const cellMetres = cellX * frame.metresPerUnit;
+
+  // The coarsest zoom whose pixels are no larger than ours.
+  let z = Math.ceil(Math.log2(mercatorMetresPerPixel(frame.lat0, 0) / cellMetres));
+  z = Math.max(0, Math.min(source.maxTerrainZoom, z));
+
+  const tiles = tilesOver(frame, z);
+  const grids = new Map<string, Float32Array | null>();
+  await pool(tiles, 8, async ({ x, y }) => {
+    const bytes = await source.terrain(z, x, y);
+    if (!bytes) return grids.set(`${x}/${y}`, null);
+    const png = await decodeTerrainPng(bytes, (d) => unzlibSync(d));
+    const g = new Float32Array(TILE * TILE);
+    for (let i = 0; i < TILE * TILE; i++) {
+      const o = i * png.channels;
+      g[i] = png.data[o] * 256 + png.data[o + 1] + png.data[o + 2] / 256 - 32768;
+    }
+    grids.set(`${x}/${y}`, g);
+  });
+
+  // Elevation at a global pixel position (tile units × 256), bilinear.
+  const at = (gx: number, gy: number) => {
+    const ix = Math.floor(gx);
+    const iy = Math.floor(gy);
+    const read = (px: number, py: number) => {
+      const g = grids.get(`${Math.floor(px / TILE)}/${Math.floor(py / TILE)}`);
+      return g ? g[(py % TILE) * TILE + (px % TILE)] : 0;
+    };
+    const fx = gx - ix;
+    const fy = gy - iy;
+    const a = read(ix, iy);
+    const b = read(ix + 1, iy);
+    const c = read(ix, iy + 1);
+    const d = read(ix + 1, iy + 1);
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+  };
+
+  // Elevations on OUR grid, with a one-cell border for the slope.
+  const W = nx + 2;
+  const H = ny + 2;
+  const elev = new Float32Array(W * H);
+  for (let j = 0; j < H; j++) {
+    const y = (j - 0.5) * cellY;
+    for (let i = 0; i < W; i++) {
+      const { lat, lon } = plane.toLatLon((i - 0.5) * cellX, y);
+      // Pixel CENTRES sit at +0.5 in a tile; sample against them.
+      elev[j * W + i] = at(tileX(lon, z) * TILE - 0.5, tileY(lat, z) * TILE - 0.5);
+    }
+  }
+
+  // Horn's slope, lit from the north-west at 45°, the cartographic custom.
+  const az = (315 * Math.PI) / 180;
+  const alt = (45 * Math.PI) / 180;
+  const flat = Math.sin(alt);
+  const pixels = new Uint8Array(nx * ny);
+  const zf = opts.exaggeration;
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const e = (di: number, dj: number) => elev[(j + 1 + dj) * W + (i + 1 + di)];
+      // x east, y NORTH (rows run south, so the row difference is negated).
+      const dzdx =
+        (e(1, -1) + 2 * e(1, 0) + e(1, 1) - (e(-1, -1) + 2 * e(-1, 0) + e(-1, 1))) / (8 * cellMetres);
+      const dzdy =
+        (e(-1, -1) + 2 * e(0, -1) + e(1, -1) - (e(-1, 1) + 2 * e(0, 1) + e(1, 1))) / (8 * cellMetres);
+      const gx = dzdx * zf;
+      const gy = dzdy * zf;
+      // Light from azimuth az (clockwise from north): direction (sin az, cos az).
+      const shade =
+        (Math.sin(alt) - Math.cos(alt) * (gx * Math.sin(az) + gy * Math.cos(az))) /
+        Math.sqrt(1 + gx * gx + gy * gy);
+      // Flat ground prints as paper; only slopes turned from the light darken.
+      const dark = Math.max(0, Math.min(1, (flat - shade) / flat));
+      pixels[j * nx + i] = Math.round(255 * (1 - opts.shadeStrength * dark));
+    }
+  }
+  return { shade: { width: nx, height: ny, pixels }, zoom: z, tiles: tiles.length };
+}
+
+// ── Water ────────────────────────────────────────────────────────────────────
+
+/** Line kinds drawn from the water layer. Streams and drains are left out:
+ * at a 150 km field they are a mesh, not a landmark. */
+const RIVER_KINDS = new Set(["river", "canal"]);
+
+async function loadWater(frame: MapFrame, source: BaseMapSource) {
+  const plane = planeOf(frame);
+  // About one tile pixel (of 256) to a point of paper: what the set was
+  // generalised for at that zoom is what reads at print size.
+  let z = Math.round(Math.log2(mercatorMetresPerPixel(frame.lat0, 0) / frame.metresPerUnit));
+  z = Math.max(0, Math.min(source.maxVectorZoom, z));
+  const tiles = tilesOver(frame, z);
+  const water: DiagramPoint[][][] = [];
+  const rivers: DiagramPoint[][] = [];
+  const places: BaseMap["places"] = [];
+  const inside = (pts: DiagramPoint[]) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) {
+      if (p.x < x0) x0 = p.x;
+      if (p.x > x1) x1 = p.x;
+      if (p.y < y0) y0 = p.y;
+      if (p.y > y1) y1 = p.y;
+    }
+    return { visible: x1 >= 0 && y1 >= 0 && x0 <= frame.width && y0 <= frame.height, area: (x1 - x0) * (y1 - y0) };
+  };
+  const thin = (pts: DiagramPoint[]) => {
+    const xy: number[] = [];
+    for (const p of pts) xy.push(p.x, p.y);
+    const s = simplifyLine(xy, 0.2);
+    const out: DiagramPoint[] = [];
+    for (let i = 0; i < s.length; i += 2) out.push({ x: s[i], y: s[i + 1] });
+    return out;
+  };
+
+  await pool(tiles, 8, async (t) => {
+    const bytes = await source.vector(z, t.x, t.y);
+    if (!bytes) return;
+    const tile = new VectorTile(new Pbf(bytes));
+    const towns = tile.layers.places;
+    for (let i = 0; towns && i < towns.length; i++) {
+      const f = towns.feature(i);
+      const [[p]] = f.loadGeometry();
+      if (typeof f.properties.name !== "string" || !p) continue;
+      const at = plane.toMap(latOf(t.y + p.y / towns.extent, z), lonOf(t.x + p.x / towns.extent, z));
+      places.push({ name: f.properties.name, at });
+    }
+    const layer = tile.layers.water;
+    if (!layer) return;
+    const toMap = (p: { x: number; y: number }) =>
+      plane.toMap(latOf(t.y + p.y / layer.extent, z), lonOf(t.x + p.x / layer.extent, z));
+    for (let i = 0; i < layer.length; i++) {
+      const f = layer.feature(i);
+      if (f.type === 3) {
+        const rings = f.loadGeometry().map((r) => thin(r.map(toMap)));
+        const { visible, area } = inside(rings[0] ?? []);
+        // A lake smaller than about a point across says nothing on paper.
+        if (visible && area >= 1) water.push(rings);
+      } else if (f.type === 2 && RIVER_KINDS.has(String(f.properties.kind))) {
+        for (const r of f.loadGeometry()) {
+          const line = thin(r.map(toMap));
+          if (line.length > 1 && inside(line).visible) rivers.push(line);
+        }
+      }
+    }
+  });
+  return { water, rivers, places, zoom: z, tiles: tiles.length };
+}
+
+export async function loadBaseMap(
+  frame: MapFrame,
+  source: BaseMapSource,
+  options: BaseMapOptions = {}
+): Promise<BaseMap> {
+  const opts: Required<BaseMapOptions> = {
+    pixelsPerPoint: options.pixelsPerPoint ?? 2,
+    exaggeration: options.exaggeration ?? 2,
+    shadeStrength: options.shadeStrength ?? 0.45,
+  };
+  const [shade, water] = await Promise.all([loadShade(frame, source, opts), loadWater(frame, source)]);
+  return {
+    shade: shade.shade,
+    water: water.water,
+    rivers: water.rivers,
+    places: water.places,
+    stats: {
+      terrainZoom: shade.zoom,
+      terrainTiles: shade.tiles,
+      vectorZoom: water.zoom,
+      vectorTiles: water.tiles,
+    },
+  };
+}
+
+// ── Drawing ──────────────────────────────────────────────────────────────────
+
+/** Water's colour: a pale blue that prints as a light, flat grey on a
+ * greyscale printer (luminance ≈ 0.88), lighter than any track. */
+export const WATER = rgb(0.8, 0.88, 0.95);
+const RIVER = rgb(0.62, 0.76, 0.88);
+
+/** Draw the base map into the frame whose top-left is (left, top). The
+ * caller has already clipped to the frame. */
+export function drawBaseMap(w: PdfWriter, map: BaseMap, left: number, top: number, width: number, height: number): void {
+  const page = w.page;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  if (map.shade) {
+    const { width: iw, height: ih, pixels } = map.shade;
+    const ctx = w.doc.context;
+    const image = ctx.flateStream(pixels, {
+      Type: "XObject",
+      Subtype: "Image",
+      Width: iw,
+      Height: ih,
+      BitsPerComponent: 8,
+      ColorSpace: "DeviceGray",
+      Interpolate: true,
+    });
+    const name = page.node.newXObject("BaseMap", ctx.register(image));
+    page.pushOperators(
+      pushGraphicsState(),
+      concatTransformationMatrix(width, 0, 0, height, left, top - height),
+      drawObject(name),
+      popGraphicsState()
+    );
+  }
+  if (map.water.length > 0) {
+    const ops: PDFOperator[] = [pushGraphicsState(), setFillingColor(WATER)];
+    for (const rings of map.water) {
+      for (const ring of rings) {
+        if (ring.length < 3) continue;
+        ring.forEach((p, i) => {
+          const x = r2(left + p.x);
+          const y = r2(top - p.y);
+          ops.push(i === 0 ? moveTo(x, y) : lineTo(x, y));
+        });
+        ops.push(closePath());
+      }
+      // One fill per feature, so its holes stay holes (MVT winding, nonzero).
+      ops.push(fill());
+    }
+    ops.push(popGraphicsState());
+    page.pushOperators(...ops);
+  }
+  if (map.rivers.length > 0) {
+    const ops: PDFOperator[] = [
+      pushGraphicsState(),
+      setStrokingColor(RIVER),
+      setLineWidth(0.5),
+      setLineJoin(LineJoinStyle.Round),
+      setLineCap(LineCapStyle.Round),
+    ];
+    for (const line of map.rivers) {
+      line.forEach((p, i) => ops.push(i === 0 ? moveTo(r2(left + p.x), r2(top - p.y)) : lineTo(r2(left + p.x), r2(top - p.y))));
+      ops.push(stroke());
+    }
+    ops.push(popGraphicsState());
+    page.pushOperators(...ops);
+  }
+}
+
+// ── The prototype's source: the public sets, fetched live ───────────────────
+
+/** Terrain from the AWS Open Data registry; OSM water from a PMTiles file
+ * (the Protomaps daily build in development; in production a copy on our
+ * own R2, see the PR). */
+export async function openDataBaseMapSource(pmtilesUrl: string): Promise<BaseMapSource> {
+  const { PMTiles } = await import("pmtiles");
+  const pm = new PMTiles(pmtilesUrl);
+  const header = await pm.getHeader();
+  return {
+    maxTerrainZoom: 15,
+    maxVectorZoom: header.maxZoom,
+    async terrain(z, x, y) {
+      const res = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`terrain ${z}/${x}/${y} -> ${res.status}`);
+      return new Uint8Array(await res.arrayBuffer());
+    },
+    async vector(z, x, y) {
+      const t = await pm.getZxy(z, x, y);
+      return t ? new Uint8Array(t.data) : null;
+    },
+  };
+}
