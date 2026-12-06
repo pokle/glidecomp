@@ -63,7 +63,7 @@ import {
   type OpenDistanceWaypoint,
 } from "../react/comp/open-distance-diagram-layout";
 import { drawOpenDistanceDiagram } from "./open-distance-diagram-pdf";
-import type { PilotTrace } from "./traces";
+import type { PilotTrace } from "../react/comp/open-distance-traces";
 import { drawTaskDiagram, taskDiagramSize } from "./task-diagram-pdf";
 import {
   CONTENT_WIDTH,

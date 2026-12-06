@@ -44,7 +44,7 @@ viewer was built from) as background.
     loads (`viewer.loadBundle`). A task with no track to draw (none uploaded,
     or every one withheld) answers `404` `{ error: "No tracks to draw" }`, not
     a server error: the results record reads the same bundle for an
-    open-distance task's map (`src/results-record/traces.ts`), and a `5xx`
+    open-distance task's map (`src/react/comp/open-distance-traces.ts`), and a `5xx`
     there would fail the export after its retries.
   - **Offline (CLI):** the `build-3dvis` CLI writes the same manifest +
     `tracks.bin.gz` to the gitignored `web/engine/out/3dvis/`, for offline

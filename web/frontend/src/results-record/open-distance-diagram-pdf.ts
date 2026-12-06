@@ -13,7 +13,7 @@
  * Paper is the record of where each pilot went, so it carries more than the
  * page does:
  *
- * - **Each pilot's tracklog**, as the scorer read it (traces.ts), not the
+ * - **Each pilot's tracklog**, as the scorer read it (react/comp/open-distance-traces.ts), not the
  *   straight scored line the page draws. A pilot with no tracklog — a manual
  *   flight, scored from the landing point the pilot reported — keeps the
  *   straight line from the cylinder's edge, because that is all there is.
@@ -62,7 +62,7 @@ import { placeRingLabels } from "../react/comp/open-distance-ring-labels";
 import { placeFlightLabels, type PlacedFlightLabel } from "./flight-labels";
 import type { PdfWriter } from "./pdf-writer";
 import { ink, PAPER } from "./task-diagram-pdf";
-import { simplifyLine, type PilotTrace } from "./traces";
+import { simplifyLine, type PilotTrace } from "../react/comp/open-distance-traces";
 
 /** Points the landmarks, rings and launch are named at. */
 const MAP_PT = 7.5;

@@ -22,7 +22,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SAMPLE_COMP_NAME } from "../web/workers/competition-api/src/sample";
-import { e2eCompName } from "./fixtures/stack";
+import { e2eCompName, SUPER_ADMIN } from "./fixtures/stack";
+import { execSync } from "node:child_process";
 
 /**
  * SSR verification against the REAL Pages runtime (wrangler pages dev on the
@@ -1008,6 +1009,81 @@ test.describe("SSR — hydration is clean (real browser)", () => {
       expect(hydrationErrors, hydrationErrors.join("\n")).toHaveLength(0);
     });
   }
+});
+
+/**
+ * The open-distance diagram's tracklogs (comp/use-open-distance-traces.ts):
+ * the server's HTML draws each flight's straight line and no track, and the
+ * browser fetches every pilot's tracklog after hydration and swaps them in,
+ * with no mismatch. Against the bundled "Big Chip" open-distance fixture,
+ * seeded here when the store does not have it. It is hidden, so a visitor
+ * opens it through its keyed URL, and the bundle request carries the key.
+ */
+test.describe("SSR — the open-distance diagram's tracklogs", () => {
+  let taskUrl: string;
+
+  test.beforeAll(async ({ playwright }) => {
+    test.setTimeout(300_000);
+    const baseURL = test.info().project.use.baseURL;
+    const admin = await playwright.request.newContext({ baseURL });
+    const signIn = await admin.post("/api/auth/dev-login", { data: SUPER_ADMIN });
+    expect(signIn.ok(), `dev-login failed: ${signIn.status()}`).toBeTruthy();
+    const find = async () => {
+      const res = await admin.get("/api/comp");
+      const comps = res.ok()
+        ? ((await res.json()) as { comps: Array<{ comp_id: string; name: string }> }).comps
+        : [];
+      return comps.find((c) => c.name === "Big Chip");
+    };
+    let comp = await find();
+    if (!comp) {
+      execSync("bun run seed big-chip", { stdio: "inherit", timeout: 240_000 });
+      comp = await find();
+    }
+    expect(comp, 'the seeded comp "Big Chip"').toBeDefined();
+    const detail = (await (await admin.get(`/api/comp/${comp!.comp_id}`)).json()) as {
+      share_key: string;
+      tasks: Array<{ task_id: string }>;
+    };
+    const taskId = detail.tasks[0].task_id;
+    await expect
+      .poll(async () => (await admin.get(`/api/comp/${comp!.comp_id}/task/${taskId}/score`)).status(), {
+        timeout: 120_000,
+      })
+      .toBe(200);
+    taskUrl = `/comp/${comp!.comp_id}_${detail.share_key}/task/${taskId}`;
+    await admin.dispose();
+  });
+
+  test("the server draws straight lines and no track", async ({ request }) => {
+    const res = await request.get(taskUrl);
+    expect(res.status()).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('data-tracks="0"');
+    expect(html).toMatch(/data-flight="/);
+    expect(html).not.toMatch(/data-track="/);
+  });
+
+  test("the browser swaps the tracklogs in after hydration, with no mismatch", async ({ page }) => {
+    const isHydrationError = (text: string) =>
+      /hydrat|did not match|#418|#423|server rendered/i.test(text);
+    const hydrationErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error" && isHydrationError(msg.text())) hydrationErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => {
+      if (isHydrationError(err.message)) hydrationErrors.push(err.message);
+    });
+    const bundle = page.waitForResponse((res) => res.url().includes("/3dvis"));
+    await page.goto(taskUrl);
+    expect((await bundle).status()).toBe(200);
+    const diagram = page.getByRole("img", { name: /^Open distance from / });
+    await expect
+      .poll(async () => Number(await diagram.getAttribute("data-tracks")), { timeout: 30_000 })
+      .toBeGreaterThan(0);
+    await expect(diagram.locator("path[data-track]").first()).toBeAttached();
+    expect(hydrationErrors, hydrationErrors.join("\n")).toHaveLength(0);
+  });
 });
 
 /**

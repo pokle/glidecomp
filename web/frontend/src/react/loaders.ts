@@ -20,7 +20,7 @@ import type {
   TaskAnalysisData,
 } from "./analysis/types";
 import type { WaypointFileRecord } from "@glidecomp/engine";
-import { readTraces, traceToleranceMetres, type PilotTrace } from "../results-record/traces";
+import { readTraces, traceToleranceMetres, type PilotTrace } from "./comp/open-distance-traces";
 import type { AuditEntry, AuditResponse } from "./comp/types";
 import { todayInZone } from "./lib/format";
 import { fetchWithRetry, retry } from "./lib/retry";
@@ -158,7 +158,7 @@ export interface ResultsRecordTask {
   score: TaskScoreData | null;
   /**
    * Every pilot's tracklog, thinned for paper: an open-distance comp's PDF
-   * draws them (results-record/traces.ts). Absent everywhere else, and empty
+   * draws them (react/comp/open-distance-traces.ts). Absent everywhere else, and empty
    * for a task with no track to draw.
    */
   traces?: PilotTrace[];

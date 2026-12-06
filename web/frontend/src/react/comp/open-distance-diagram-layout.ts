@@ -36,6 +36,7 @@ import {
   type XCTask,
 } from "@glidecomp/engine";
 import { placeRingLabels } from "./open-distance-ring-labels";
+import { simplifyLine } from "./open-distance-traces";
 import type { DiagramPoint } from "./task-diagram-layout";
 import type { TaskScoreData } from "./types";
 
@@ -111,6 +112,14 @@ export interface OpenDistanceDiagramInput {
   /** Degrees the wind blows FROM, or null when there is no weather yet. */
   windFromDeg: number | null;
   flights: OpenDistanceFlight[];
+  /**
+   * Each pilot's tracklog, by the pilot's public id, as latitude and
+   * longitude alternating (open-distance-traces.ts). Optional: without them
+   * each flight is its straight scored line. The view is fitted to the
+   * flights' furthest points either way, so a drawing with tracks has the
+   * same frame, rings and landmarks as one without.
+   */
+  traces?: ReadonlyArray<{ id: string; points: readonly number[] }>;
 }
 
 export interface OpenDistanceDiagramOptions {
@@ -142,6 +151,12 @@ export interface OpenDistanceDiagramOptions {
    * along one bearing.
    */
   ringFiguresWithFlights?: "here" | "caller";
+  /**
+   * How finely `traces` are kept, diagram units: a point nearer the line than
+   * this is dropped (simplifyLine). Default half a unit, below what a screen
+   * shows at the diagram's width.
+   */
+  traceTolerance?: number;
 }
 
 export interface OpenDistanceLabel {
@@ -181,6 +196,13 @@ export interface OpenDistanceDiagramLayout {
   /** Each scored line, cylinder edge to furthest point. The furthest is first. */
   flights: Array<{ id: string; name: string; from: DiagramPoint; to: DiagramPoint; best: boolean }>;
   bestLabel: OpenDistanceLabel | null;
+  /**
+   * Each tracklog in `traces`, projected and thinned, the furthest flight's
+   * last so it is drawn on top. Empty without traces. A pilot with a track
+   * may have no flight (they never left the cylinder), and a flight with no
+   * track (a manual flight) keeps its straight line in `flights`.
+   */
+  tracks: Array<{ id: string; points: DiagramPoint[]; best: boolean }>;
   /** The value of the outermost ring, in the reader's unit; 0 with no rings. */
   reach: number;
   metresPerUnit: number;
@@ -227,6 +249,14 @@ interface Box {
 
 function round(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+/** A drawn line thinned again, for geometry that needs less than the eye. */
+function coarser(points: DiagramPoint[], tolerance: number): DiagramPoint[] {
+  const thin = simplifyLine(points.flatMap((p) => [p.x, p.y]), tolerance);
+  const out: DiagramPoint[] = [];
+  for (let i = 0; i < thin.length; i += 2) out.push({ x: thin[i], y: thin[i + 1] });
+  return out;
 }
 
 /** Smallest angle between two bearings, degrees. */
@@ -411,6 +441,30 @@ export function buildOpenDistanceDiagram(
     return toUnits(f.east * k, f.north * k);
   };
 
+  // ---- tracklogs ------------------------------------------------------------
+  // Projected onto the frame the flights' ends chose, then thinned at the
+  // drawing's own scale: a 1 Hz track has thousands of fixes, and at this
+  // size most of them land on the same spot.
+  const bestId = flights[0]?.flight.id ?? null;
+  const tolerance = options.traceTolerance ?? 0.5;
+  const tracks = (input.traces ?? [])
+    .map((trace) => {
+      const xy: number[] = [];
+      for (let i = 0; i + 1 < trace.points.length; i += 2) {
+        const { east, north } = localEastNorth(lat0, lon0, trace.points[i], trace.points[i + 1]);
+        xy.push(width / 2 + (east - midE) * scale, height / 2 - (north - midN) * scale);
+      }
+      const thin = simplifyLine(xy, tolerance);
+      const points: DiagramPoint[] = [];
+      for (let i = 0; i < thin.length; i += 2) points.push({ x: round(thin[i]), y: round(thin[i + 1]) });
+      return { id: trace.id, points, best: trace.id === bestId };
+    })
+    .filter((t) => t.points.length >= 2)
+    // The furthest last, so it is drawn over the field; the rest by id, so
+    // the order never depends on the order the bundle listed them in.
+    .sort((a, b) => Number(a.best) - Number(b.best) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const traced = new Set(tracks.map((t) => t.id));
+
   // ---- lettering ------------------------------------------------------------
   const taken: Box[] = [];
   if (options.reserved) {
@@ -521,7 +575,13 @@ export function buildOpenDistanceDiagram(
                 height,
                 fontSize,
                 centre,
-                field: flights.map((f, i) => [edgePoint(f), ends[i]]),
+                // The field as drawn: each tracklog, and the straight line of
+                // a flight that has none.
+                // Coarser than drawn: a figure only has to miss the tracks.
+                field: [
+                  ...tracks.map((t) => coarser(t.points, 1.5)),
+                  ...flights.flatMap((f, i) => (traced.has(f.flight.id) ? [] : [[edgePoint(f), ends[i]]])),
+                ],
                 ends,
                 marks: [...marks, centre],
                 avoid: taken,
@@ -634,6 +694,7 @@ export function buildOpenDistanceDiagram(
       best: i === 0,
     })),
     bestLabel,
+    tracks,
     reach,
     metresPerUnit: 1 / scale,
   };

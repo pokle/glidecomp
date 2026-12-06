@@ -19,6 +19,8 @@ open-distance task draws the country round the launch instead:
 - **The wind**, as the corner arrow the route diagram uses.
 - **The flights**, once the task has scores: a line for each pilot from the
   cylinder's edge to the furthest point, with the furthest flight named.
+- **The tracklogs**, once the browser has them: each pilot's track in place
+  of their straight line. See [Tracklogs](#tracklogs).
 
 ## The three views
 
@@ -77,6 +79,39 @@ diagram, which is a long way to follow a dashed line. So:
 The furthest flight's name and the launch name are lettered first, then the
 distances, then the waypoint names.
 
+## Tracklogs
+
+The server's HTML draws each flight as a straight line. After the page has
+hydrated, the browser fetches every pilot's tracklog and draws it in place of
+the straight line (`use-open-distance-traces.ts`).
+
+- **One request per task**: the task's 3D replay bundle,
+  `GET /api/comp/:id/task/:id/3dvis`, the bundle the results record reads.
+  It holds exactly the tracks the scorer reads, each under the pilot's public
+  id. The comp id is built with `compUrlId()`, so a hidden comp's share key
+  goes with it, and the route gates the comp like every read route.
+- **Never on the server.** The bundle is hundreds of kilobytes to megabytes,
+  so it stays out of the SSR loader. The tracks are decoration over figures
+  the page already shows, so the server's drawing is complete without them.
+- **Thinned twice.** `readTraces()` keeps each track to the diagram's reach
+  as it decodes it. The layout then projects each track onto the frame the
+  flights' end points chose and thins it to half a diagram unit
+  (`traceTolerance`). The frame, the rings and the landmarks are the same
+  with or without the tracks.
+- **One path per pilot.** Every track is drawn in `--muted-foreground` at
+  full strength, one screen pixel wide at every width (`non-scaling-stroke`).
+  The furthest flight's track is drawn in the foreground colour, two pixels
+  wide, on top. Each flight keeps its dot. Weight and order tell the furthest
+  flight from the field, and its name is lettered beside its dot, so colour
+  is not the only cue.
+- **A flight with no tracklog** (a manual flight) keeps its straight line.
+- **The ring distances go beside the tracks**: the tracks are the field that
+  `placeRingLabels()` letters beside, with the straight line of any flight
+  that has no track.
+- **A failure keeps the straight lines.** A dropped request or a `5xx` is
+  retried (`fetchWithRetry`), then given up. A `404` is the route's answer
+  that the task has no track to draw.
+
 ## Where the data comes from
 
 - **Waypoints**: `GET /api/comp/:id/waypoints`. The task loader asks for them
@@ -92,6 +127,8 @@ distances, then the waypoint names.
   - `openDistanceFlights()` in the layout module collects them, all classes
     together.
 - **Wind**: the task weather the page already loads.
+- **Tracklogs**: the task's 3D replay bundle, in the browser only. See
+  [Tracklogs](#tracklogs).
 
 The diagram is complete without any of the three. A failed request costs the
 landmarks or the flights, and nothing else.
@@ -113,16 +150,14 @@ It starts from this diagram: the same layout and the same inputs
 rings, the landmarks and the launch are the task page's. On paper the map is
 the record of where each pilot went, so it is different in these ways:
 
-- **Every pilot's tracklog**, not one straight line per pilot. The tracks come
-  from the task's 3D replay bundle (`GET /api/comp/:id/task/:id/3dvis`,
-  `src/results-record/traces.ts`): one request per task, cached by the API,
-  holding exactly the tracks the scorer reads (a track withheld by a HARD
-  data-quality check is in neither), each under the pilot's public id. Each
-  track is thinned to what shows at print size. The furthest flight's track is
-  drawn dark and heavier, on top. A pilot with no tracklog (a manual flight,
-  scored from the landing point the pilot reported) keeps the straight line
-  from the cylinder's edge, because that is all there is. A pilot who never
-  left the cylinder has a track but no dot and no name.
+- **Every pilot's tracklog, always.** The page draws them too, once the
+  browser has them ([Tracklogs](#tracklogs)); the record fetches them before
+  it draws, from the same bundle (`src/react/comp/open-distance-traces.ts`).
+  Each track is thinned to what shows at print size, and the field is drawn
+  in a light grey that suits paper. A pilot with no tracklog (a manual
+  flight, scored from the landing point the pilot reported) keeps the
+  straight line from the cylinder's edge, because that is all there is. A
+  pilot who never left the cylinder has a track but no dot and no name.
 - **Every pilot's name and distance** ("Ada Farflight · 84.3 km"), not the
   furthest flight's alone (`src/results-record/flight-labels.ts`). A name goes
   beside its dot where no other dot is near enough to be mistaken for its own,
@@ -159,7 +194,9 @@ the record of where each pilot went, so it is different in these ways:
 ## Tests
 
 - `open-distance-diagram-layout.test.ts`: the framing rule, the rings, the
-  lettering, and each ring's distance beside the field once there are flights.
+  lettering, each ring's distance beside the field once there are flights,
+  and the tracklogs: projected onto the same frame, thinned, the furthest
+  last, with the ring distances beside them and not across them.
 - `OpenDistanceDiagram.test.ts`: the server render.
 - `results-record/open-distance-diagram-pdf.test.ts`: the record draws the
   map for an open-distance task, with each pilot's tracklog where there is one
@@ -170,7 +207,7 @@ the record of where each pilot went, so it is different in these ways:
 - `open-distance-ring-labels.test.ts`: each ring's distance is on its ring,
   close beside the field and all on one side, and keeps clear of the names
   and leaders.
-- `results-record/traces.test.ts`: reading the 3D replay bundle back into
+- `react/comp/open-distance-traces.test.ts`: reading the 3D replay bundle back into
   degrees, and the thinning.
 - `results-record/serve.test.ts`: the record's loader asks for the waypoints
   for an open-distance comp only, and the tracklogs for its PDF only; a `404`
@@ -178,4 +215,10 @@ the record of where each pilot went, so it is different in these ways:
 - `competition-api/test/track-quality.test.ts`: a task whose only track is
   withheld answers `3dvis` with a `404`, not a server error.
 - `e2e/open-distance-diagram.spec.ts`: the page's data reaches the drawing,
-  and the names are readable on a phone and a desktop.
+  and the names are readable on a phone and a desktop. On Big Chip, every
+  pilot's tracklog replaces the straight lines, with the share key on the
+  request; a manual flight's `404` and a failing bundle keep the straight
+  lines.
+- `e2e/ssr.spec.ts` ("the open-distance diagram's tracklogs"): the server's
+  HTML has straight lines and no track, and the browser swaps the tracks in
+  with no hydration mismatch.

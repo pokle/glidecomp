@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
 import type { TrackFix } from "@glidecomp/engine";
-import { readTraces, simplifyLine, traceToleranceMetres } from "./traces";
-import { bundleOf } from "./test-fixture";
+import { readTraces, simplifyLine, traceToleranceMetres } from "./open-distance-traces";
+import { bundleOf } from "../../results-record/test-fixture";
 
 /** A climb in circles over the launch, then a straight glide north-east. */
 function flight(lat0: number, lon0: number): TrackFix[] {

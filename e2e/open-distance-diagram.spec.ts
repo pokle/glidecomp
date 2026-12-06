@@ -10,7 +10,13 @@
  *
  * The weather request is refused throughout, so the view does not depend on
  * what a forecast model says about the fixture's day.
+ *
+ * The second block draws every pilot's tracklog over the seeded "Big Chip"
+ * sample (hidden, so opened as an admin through its keyed URL): the tracks
+ * arrive in the browser after the page has drawn its straight lines, and a
+ * failed request leaves the straight lines in place.
  */
+import { execSync } from "node:child_process";
 import { test, expect, type APIRequestContext, type Page } from "./fixtures/test";
 import { FRONTEND_URL, SUPER_ADMIN, e2eCompName } from "./fixtures/stack";
 
@@ -147,6 +153,13 @@ test.describe("the open-distance task diagram", () => {
     );
     expect(flightRes.ok(), await flightRes.text()).toBeTruthy();
 
+    // A manual flight has no tracklog, so the task has no 3D replay bundle:
+    // the route answers 404, and the flight keeps its straight line.
+    const bundles: number[] = [];
+    page.on("response", (res) => {
+      if (res.url().includes("/3dvis")) bundles.push(res.status());
+    });
+
     // Scores are stale-first: reload until the re-score that holds the flight
     // has been stored.
     await expect(async () => {
@@ -163,5 +176,111 @@ test.describe("the open-distance task diagram", () => {
     await expect(diagram.locator('[data-waypoint="South West Silo"]')).toHaveCount(0);
     await expect(diagram).toHaveAccessibleName(/1 flight drawn; the furthest is Ada Farflight, \d+\.\d km\./);
     await expect(diagram.getByText(/^Ada Farflight · \d+\.\d km$/)).toBeVisible();
+
+    await expect.poll(() => bundles.at(-1), { timeout: 15_000 }).toBe(404);
+    await expect(diagram).toHaveAttribute("data-tracks", "0");
+    await expect(diagram.locator("[data-flight] path")).toHaveCount(1);
+  });
+});
+
+test.describe("the open-distance task diagram, with every pilot's tracklog", () => {
+  let taskUrl: string;
+
+  test.beforeAll(async ({ playwright }) => {
+    test.setTimeout(300_000);
+    const api = await playwright.request.newContext({ baseURL: BASE_URL });
+    const login = await api.post("/api/auth/dev-login", { data: SUPER_ADMIN });
+    expect(login.ok(), `dev-login failed: ${login.status()}`).toBeTruthy();
+    const find = async () => {
+      const res = await api.get("/api/comp");
+      const comps = res.ok()
+        ? ((await res.json()) as { comps: Array<{ comp_id: string; name: string }> }).comps
+        : [];
+      return comps.find((c) => c.name === "Big Chip");
+    };
+    let comp = await find();
+    if (!comp) {
+      execSync("bun run seed big-chip", { stdio: "inherit", timeout: 240_000 });
+      comp = await find();
+    }
+    expect(comp, 'the seeded comp "Big Chip"').toBeDefined();
+    const detail = (await (await api.get(`/api/comp/${comp!.comp_id}`)).json()) as {
+      share_key: string | null;
+      tasks: Array<{ task_id: string }>;
+    };
+    expect(detail.share_key, "Big Chip is hidden, so it has a share key").toBeTruthy();
+    // The keyed id, as the comp's own pages build it (compUrlId).
+    taskUrl = `/comp/${comp!.comp_id}_${detail.share_key}/task/${detail.tasks[0].task_id}`;
+    // The scores must be stored before the page can draw any flight.
+    await expect
+      .poll(async () => (await api.get(`/api/comp/${comp!.comp_id}/task/${detail.tasks[0].task_id}/score`)).status(), {
+        timeout: 120_000,
+      })
+      .toBe(200);
+    await api.dispose();
+  });
+
+  async function openBigChip(page: Page) {
+    await devLogin(page);
+    await page.route("**/api/comp/*/task/*/weather", (route) =>
+      route.fulfill({ status: 404, contentType: "application/json", body: "{}" })
+    );
+    await page.goto(`${BASE_URL}${taskUrl}`);
+    const diagram = page.getByRole("img", { name: /^Open distance from / });
+    await expect(diagram).toBeVisible({ timeout: 20_000 });
+    return diagram;
+  }
+
+  test("draws each pilot's tracklog in place of the straight line, the furthest on top", async ({ page }) => {
+    const bundle = page.waitForRequest((req) => req.url().includes("/3dvis"));
+    const diagram = await openBigChip(page);
+
+    // The share key goes with the request, so a hidden comp's link opens it.
+    expect((await bundle).url()).toMatch(/\/api\/comp\/[^/]+_[^/]+\/task\/[^/]+\/3dvis$/);
+
+    await expect
+      .poll(async () => Number(await diagram.getAttribute("data-tracks")), { timeout: 30_000 })
+      .toBeGreaterThan(40);
+    const tracks = Number(await diagram.getAttribute("data-tracks"));
+    await expect(diagram.locator("path[data-track]")).toHaveCount(tracks);
+
+    // A traced flight keeps its dot and loses its straight line.
+    const flights = await diagram.locator("[data-flight]").count();
+    expect(flights).toBeGreaterThan(40);
+    expect(await diagram.locator("[data-flight] > path:not([data-track])").count()).toBe(0);
+
+    // The furthest flight's track is heavier than the field's, and drawn
+    // after every other track, so it lies on top.
+    const order = await diagram.locator("path[data-track]").evaluateAll((els) =>
+      els.map((el) => parseFloat(getComputedStyle(el).strokeWidth))
+    );
+    expect(order.at(-1)).toBeGreaterThan(Math.max(...order.slice(0, -1)));
+
+    // The ring distances are still lettered, beside the tracks.
+    await expect(diagram.getByText(/^\d+ km$/).first()).toBeVisible();
+
+    // Each track is a screen pixel wide or more as painted, at any width.
+    const widths = await diagram.locator("path[data-track]").evaluateAll((els) =>
+      els.map((el) => parseFloat(getComputedStyle(el).strokeWidth))
+    );
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(1);
+
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    ).toBe(true);
+  });
+
+  test("keeps the straight lines when the tracklogs cannot be fetched", async ({ page }) => {
+    // A server error is retried (fetchWithRetry), then given up.
+    let asked = 0;
+    await page.route("**/api/comp/*/task/*/3dvis", (route) => {
+      asked++;
+      return route.fulfill({ status: 503, body: "" });
+    });
+    const diagram = await openBigChip(page);
+    await expect.poll(() => asked, { timeout: 15_000 }).toBe(3);
+    await expect(diagram).toHaveAttribute("data-tracks", "0");
+    expect(await diagram.locator("[data-flight] > path").count()).toBeGreaterThan(40);
+    await expect(diagram.locator("path[data-track]")).toHaveCount(0);
   });
 });

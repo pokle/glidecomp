@@ -12,7 +12,11 @@
  *   know where they are by: towns, lakes, hills;
  * - **the wind**, which decides which way the view opens;
  * - **the flights**, once the task is scored: each pilot's scored line from
- *   the cylinder's edge to their furthest point, the furthest one named.
+ *   the cylinder's edge to their furthest point, the furthest one named;
+ * - **the tracklogs**, once the browser has them (use-open-distance-traces.ts):
+ *   each pilot's track in place of their straight line, the furthest flight's
+ *   darker and heavier, on top. A flight with no tracklog (a manual flight)
+ *   keeps its straight line.
  *
  * Which of those exist changes through a comp day, and the drawing follows:
  * the full circle before there is a forecast, the downwind sector once there
@@ -28,10 +32,12 @@
  * SSR-safe: geometry comes from the pure layout module and coordinates are
  * rounded, so the server and the browser emit the same markup. The flights
  * and the wind arrive with the page's own data and may be absent on the
- * first paint; the diagram is complete without them.
+ * first paint; the diagram is complete without them. The tracklogs never
+ * reach the server at all: they are fetched after hydration and swapped in.
  */
 import { useMemo } from "react";
 import type { XCTask } from "@glidecomp/engine";
+import type { PilotTrace } from "./open-distance-traces";
 import { cn } from "@/react/lib/utils";
 import { useUnits } from "../lib/units";
 import { unitDisplay } from "../analysis/units";
@@ -65,6 +71,11 @@ export interface OpenDistanceDiagramProps {
   wind?: { fromDeg: number; speedKmh: number } | null;
   /** Every scored flight that left the take-off cylinder. */
   flights?: OpenDistanceFlight[];
+  /**
+   * Each pilot's tracklog, or null before they arrive (and always on the
+   * server). Drawn in place of each traced flight's straight line.
+   */
+  traces?: PilotTrace[] | null;
   className?: string;
 }
 
@@ -75,6 +86,7 @@ export function OpenDistanceDiagram({
   waypoints,
   wind = null,
   flights = NO_FLIGHTS,
+  traces = null,
   className,
 }: OpenDistanceDiagramProps) {
   const units = useUnits();
@@ -92,7 +104,7 @@ export function OpenDistanceDiagram({
   const layout = useMemo(
     () =>
       buildOpenDistanceDiagram(
-        { task, waypoints, windFromDeg: wind?.fromDeg ?? null, flights },
+        { task, waypoints, windFromDeg: wind?.fromDeg ?? null, flights, traces: traces ?? undefined },
         {
           width: WIDTH,
           height: HEIGHT,
@@ -118,12 +130,14 @@ export function OpenDistanceDiagram({
       ),
     // The unit objects are rebuilt each render; their fields are what count.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [task, waypoints, wind, flights, fontSize, distance.factor, distance.unit, speed.factor, speed.unit]
+    [task, waypoints, wind, flights, traces, fontSize, distance.factor, distance.unit, speed.factor, speed.unit]
   );
 
   if (!layout) return null;
 
   const { launch } = layout;
+  const traced = new Set(layout.tracks.map((t) => t.id));
+  const bestTrack = layout.tracks.find((t) => t.best) ?? null;
   const best = flights.length > 0 && layout.flights.length > 0 ? layout.flights[0] : null;
   const bestFlight = best ? flights.find((f) => f.id === best.id) : undefined;
 
@@ -154,6 +168,7 @@ export function OpenDistanceDiagram({
       role="img"
       aria-label={sentences.join(" ")}
       data-view={layout.view}
+      data-tracks={layout.tracks.length}
     >
       {/* Rings run past the frame and nothing clips them explicitly: an
           outermost <svg> clips to its viewport already (see TaskDiagram). */}
@@ -183,17 +198,56 @@ export function OpenDistanceDiagram({
           />
         ))}
 
+        {/* The tracklogs, once the browser has them: one path per pilot, in
+            the muted ink at full strength so a lone track still meets 3:1
+            against the panel in both themes. A screen pixel wide at every
+            width (non-scaling), so a phone's narrower drawing does not thin
+            them to nothing. The furthest flight's is drawn with its dot,
+            below. */}
+        {layout.tracks.length > 0 ? (
+          <g
+            stroke="var(--muted-foreground)"
+            strokeWidth={1}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          >
+            {layout.tracks.map((t) =>
+              t.best ? null : (
+                <path
+                  key={`track-${t.id}`}
+                  data-track={t.id}
+                  d={trackPath(t.points)}
+                  vectorEffect="non-scaling-stroke"
+                />
+              )
+            )}
+          </g>
+        ) : null}
+
         {/* The field: a hairline to each pilot's furthest point, the furthest
             flight in the weight a race task's route is drawn in. Drawn
-            furthest last, so it lies on top. */}
+            furthest last, so it lies on top. A flight with a tracklog drawn
+            above keeps only its dot here. */}
         {[...layout.flights].reverse().map((f) => (
           <g key={`flight-${f.id}`} data-flight={f.id}>
-            <path
-              d={`M${f.from.x} ${f.from.y} L${f.to.x} ${f.to.y}`}
-              strokeWidth={f.best ? LINE_WIDTH : 0.75}
-              strokeOpacity={f.best ? 0.9 : 0.45}
-              strokeLinecap="round"
-            />
+            {f.best && bestTrack ? (
+              <path
+                data-track={bestTrack.id}
+                d={trackPath(bestTrack.points)}
+                strokeWidth={2}
+                strokeOpacity={0.9}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            ) : traced.has(f.id) ? null : (
+              <path
+                d={`M${f.from.x} ${f.from.y} L${f.to.x} ${f.to.y}`}
+                strokeWidth={f.best ? LINE_WIDTH : 0.75}
+                strokeOpacity={f.best ? 0.9 : 0.45}
+                strokeLinecap="round"
+              />
+            )}
             <circle
               cx={f.to.x}
               cy={f.to.y}
@@ -280,6 +334,13 @@ function Lettering({
       {label.text}
     </text>
   );
+}
+
+/** One tracklog as an SVG path: a move, then a line to each kept point. */
+function trackPath(points: ReadonlyArray<{ x: number; y: number }>): string {
+  let d = `M${points[0].x} ${points[0].y}L`;
+  for (let i = 1; i < points.length; i++) d += `${i > 1 ? " " : ""}${points[i].x} ${points[i].y}`;
+  return d;
 }
 
 /** Two decimals: below what an SVG can show, and the same on the server. */

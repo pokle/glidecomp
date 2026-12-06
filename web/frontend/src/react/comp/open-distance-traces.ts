@@ -1,8 +1,10 @@
 /**
- * Every pilot's tracklog for one task, thinned for paper.
+ * Every pilot's tracklog for one task, thinned for drawing.
  *
- * The results record draws an open-distance task with each pilot's real
- * track (open-distance-diagram-pdf.ts). The tracks come from the task's 3D
+ * Two drawings of an open-distance task show each pilot's real track: the
+ * results record's map (results-record/open-distance-diagram-pdf.ts), and the
+ * task page's diagram (OpenDistanceDiagram.tsx, which fetches them in the
+ * browser after hydration, use-open-distance-traces.ts). The tracks come from the task's 3D
  * replay bundle (`GET /api/comp/:id/task/:id/3dvis`), not from one IGC
  * download per pilot: it is ONE request per task, already cached by the API,
  * it holds every track the scorer reads (a track withheld by a HARD
@@ -22,7 +24,7 @@
  */
 import type { TrackManifest } from "@glidecomp/engine";
 
-/** One pilot's track as the record draws it. */
+/** One pilot's track, as both drawings take it. */
 export interface PilotTrace {
   /** The pilot's public comp_pilot id, as the score API spells it. */
   id: string;
