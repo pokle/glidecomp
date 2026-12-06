@@ -101,3 +101,33 @@ export function linkedAccountLine(pilot: CompPilot): string | null {
   if (parts.length === 0) return "Linked to a GlideComp account";
   return `Linked to the GlideComp account ${parts.join(" · ")}`;
 }
+
+/** How the unlink action names a linked account: its handle, else its address. */
+function accountHandle(pilot: CompPilot): string | null {
+  return pilot.linked_username ? `@${pilot.linked_username}` : pilot.linked_email;
+}
+
+/**
+ * The words of "Unlink account" on a linked pilot's page: its confirmation and
+ * the toast after it. Only the link goes — the entry, its tracks and its
+ * scores stay — and the confirmation says where this entry's emails go next,
+ * because while linked they went to the ACCOUNT (track-notice-email.ts).
+ */
+export function unlinkWords(pilot: CompPilot): {
+  title: string;
+  message: string;
+  done: string;
+} {
+  const account = accountHandle(pilot);
+  const name = pilot.name;
+  const emails = pilot.email
+    ? "emails about this entry will go to the address below instead"
+    : "nobody will be emailed about this entry until you add an address";
+  return {
+    title: account ? `Unlink ${name} from ${account}?` : `Unlink ${name} from their GlideComp account?`,
+    message:
+      `Their tracks and scores stay as they are. Tracks submitted as “Myself” from ` +
+      `${account ?? "that account"} will no longer go to ${name}, and ${emails}.`,
+    done: account ? `Unlinked ${name} from ${account}` : `Unlinked ${name} from their GlideComp account`,
+  };
+}

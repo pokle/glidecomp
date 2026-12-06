@@ -805,3 +805,13 @@ export function formatTrackAltitude(
 export function submitTrackAction(to: string): BarPrimary {
   return { label: "Submit your track", word: "Submit", to, icon: CloudUploadIcon };
 }
+
+/**
+ * Whether two names are the same person's spelling of one name: case,
+ * spacing and accents aside. Only ever decides whether to SAY something.
+ */
+export function sameName(a: string, b: string): boolean {
+  const norm = (s: string) =>
+    s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+  return norm(a) === norm(b);
+}

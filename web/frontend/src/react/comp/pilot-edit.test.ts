@@ -6,6 +6,7 @@ import {
   isBlankDraft,
   isDirtyDraft,
   linkedAccountLine,
+  unlinkWords,
   patchBody,
 } from "./pilot-edit";
 
@@ -134,5 +135,38 @@ describe("linkedAccountLine", () => {
 
   it("still says an account is linked when the payload names neither", () => {
     expect(linkedAccountLine(pilot({ linked: true }))).toBe("Linked to a GlideComp account");
+  });
+});
+
+describe("unlinkWords", () => {
+  const rohan = (over: Partial<CompPilot> = {}) =>
+    pilot({
+      name: "Rohan Holtkamp",
+      email: "rohanholtkamp@gmail.com",
+      linked: true,
+      linked_username: "piloty",
+      linked_email: "tushar.pokle@gmail.com",
+      ...over,
+    });
+
+  it("names the pilot and the account, and says where emails go next", () => {
+    expect(unlinkWords(rohan())).toEqual({
+      title: "Unlink Rohan Holtkamp from @piloty?",
+      message:
+        "Their tracks and scores stay as they are. Tracks submitted as “Myself” from @piloty will no longer go to Rohan Holtkamp, and emails about this entry will go to the address below instead.",
+      done: "Unlinked Rohan Holtkamp from @piloty",
+    });
+  });
+
+  it("says nobody will be emailed when the entry holds no address", () => {
+    expect(unlinkWords(rohan({ email: null })).message).toMatch(
+      /and nobody will be emailed about this entry until you add an address\.$/
+    );
+  });
+
+  it("names the account by its address when it has no username", () => {
+    expect(unlinkWords(rohan({ linked_username: null })).title).toBe(
+      "Unlink Rohan Holtkamp from tushar.pokle@gmail.com?"
+    );
   });
 });

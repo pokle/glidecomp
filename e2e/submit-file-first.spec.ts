@@ -540,3 +540,119 @@ test.describe("the submit form asks for the file first", () => {
     expect(list.filter((t) => t.pilot_name === nameOf("Twice"))).toHaveLength(1);
   });
 });
+
+// Big K 2026: the organiser's own email was on a pilot's roster entry, so
+// their account was linked to it. The picker said "Myself (E2E Organiser)" and
+// the line under it "Filing as" the pilot, which read both ways.
+test.describe("the submitter's own entry is named as it is filed", () => {
+  let admin: APIRequestContext;
+  let compId = "";
+
+  test.beforeAll(async ({ playwright }) => {
+    admin = await playwright.request.newContext({ baseURL: FRONTEND_URL });
+    expect((await admin.post("/api/auth/dev-login", { data: SUPER_ADMIN })).ok()).toBeTruthy();
+  });
+
+  test.afterAll(async () => {
+    if (compId) expect((await admin.delete(`/api/comp/${compId}`)).ok()).toBeTruthy();
+    await admin.dispose();
+  });
+
+  test("an organiser linked to a pilot's entry is told so", async ({ page }, testInfo) => {
+    await signIn(page, E2E_ORGANISER);
+    // A pilot profile, so a roster entry carrying this email links to it.
+    const profile = await page.request.patch("/api/comp/pilot", {
+      data: { name: E2E_ORGANISER.name },
+    });
+    expect(profile.ok(), await profile.text()).toBeTruthy();
+
+    const comp = await admin.post("/api/comp", {
+      data: { name: e2eCompName("own-entry"), category: "hg", pilot_classes: ["open"], test: false },
+    });
+    expect(comp.ok()).toBeTruthy();
+    compId = ((await comp.json()) as { comp_id: string }).comp_id;
+    const admins = await admin.patch(`/api/comp/${compId}`, {
+      data: { admin_emails: [E2E_ORGANISER.email] },
+    });
+    expect(admins.ok()).toBeTruthy();
+    const task = await admin.post(`/api/comp/${compId}/task`, {
+      data: { name: "Today's Task", task_date: TODAY, pilot_classes: ["open"] },
+    });
+    expect(task.ok()).toBeTruthy();
+    // The organiser's email, typed on another pilot's row.
+    for (const [name, email] of [
+      ["Rohan Ownentry", E2E_ORGANISER.email],
+      ["Other Ownentry", "own-entry-other@test.local"],
+    ]) {
+      const res = await admin.post(`/api/comp/${compId}/pilot`, {
+        data: { registered_pilot_name: name, pilot_class: "open", registered_pilot_email: email },
+      });
+      expect(res.ok(), `register ${name}`).toBeTruthy();
+    }
+
+    await page.goto(`${FRONTEND_URL}/submit?comp=${compId}`);
+    await fileInput(page).setInputFiles(
+      asFile("today.igc", flightIgc(TODAY, `0a1b2c3d-e${testInfo.retry}00-4a6b-8c9d-00000000000e`))
+    );
+    const card = page.getByTestId("file-card");
+    const pilot = card.getByRole("button", { name: "Pilot for today.igc" });
+    // Named by the entry it is filed under, never by the account.
+    await expect(pilot).toContainText("Rohan Ownentry (open) — your entry", { timeout: 15_000 });
+    await expect(pilot).not.toContainText("Myself");
+    await expect(
+      card.getByText(
+        `This entry is linked to your account (${E2E_ORGANISER.name}). If it isn't you, ask the organiser to unlink it.`
+      )
+    ).toBeVisible();
+
+    // And it is listed once, not again under its own name.
+    await pilot.click();
+    await expect(page.getByRole("option", { name: "Other Ownentry (open)" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "Rohan Ownentry (open)", exact: true })).toHaveCount(0);
+  });
+
+  test("an organiser asked which entry is theirs is told it is not for other pilots", async ({
+    page,
+  }, testInfo) => {
+    // The other way an organiser ends up on a pilot's entry: "Myself", then
+    // that pilot picked from "Which of these is you?".
+    await signIn(page, E2E_ORGANISER);
+    const comp = await admin.post("/api/comp", {
+      data: { name: e2eCompName("not-for-others"), category: "hg", pilot_classes: ["open"], test: false },
+    });
+    expect(comp.ok()).toBeTruthy();
+    const otherComp = ((await comp.json()) as { comp_id: string }).comp_id;
+    try {
+      const admins = await admin.patch(`/api/comp/${otherComp}`, {
+        data: { admin_emails: [E2E_ORGANISER.email] },
+      });
+      expect(admins.ok()).toBeTruthy();
+      const task = await admin.post(`/api/comp/${otherComp}/task`, {
+        data: { name: "Today's Task", task_date: TODAY, pilot_classes: ["open"] },
+      });
+      expect(task.ok()).toBeTruthy();
+      const pilot = await admin.post(`/api/comp/${otherComp}/pilot`, {
+        data: {
+          registered_pilot_name: "Unclaimed Ownentry",
+          pilot_class: "open",
+          registered_pilot_email: "own-entry-unclaimed@test.local",
+        },
+      });
+      expect(pilot.ok()).toBeTruthy();
+
+      await page.goto(`${FRONTEND_URL}/submit?comp=${otherComp}`);
+      await fileInput(page).setInputFiles(
+        asFile("today.igc", flightIgc(TODAY, `0a1b2c3d-f${testInfo.retry}00-4a6b-8c9d-00000000000f`))
+      );
+      const card = page.getByTestId("file-card");
+      await expect(card.getByText("Which of these is you?")).toBeVisible({ timeout: 15_000 });
+      await expect(
+        card.getByText(
+          "Filing for someone else? Choose them under Pilot instead. Picking their entry here links it to your account."
+        )
+      ).toBeVisible();
+    } finally {
+      expect((await admin.delete(`/api/comp/${otherComp}`)).ok()).toBeTruthy();
+    }
+  });
+});

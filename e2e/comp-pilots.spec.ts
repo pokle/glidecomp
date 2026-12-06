@@ -99,6 +99,8 @@ interface Pilot {
   team_name: string | null;
   driver_contact: string | null;
   pilot_class: string;
+  linked?: boolean;
+  email?: string | null;
 }
 
 async function rosterOf(compId: string): Promise<Pilot[]> {
@@ -543,6 +545,48 @@ test("a pilot with an account shows its email on their row and their page", asyn
   const other = await editorFor(page, "Ana Müller");
   await expect(other).toContainText("The address they sign in with");
   await expect(other).not.toContainText("Linked to");
+});
+
+test("an organiser unlinks an account from a pilot's entry", async ({ page }) => {
+  // Big K 2026: an organiser's account was on a pilot's entry, and nothing in
+  // the app could take it off. Linked here by the email, the way a test can.
+  const profile = await api.patch("/api/comp/pilot", { data: { name: TEST_USER.name } });
+  expect(profile.ok(), await profile.text()).toBe(true);
+  const me = await api.get("/api/auth/me");
+  const { user } = (await me.json()) as { user: { username: string } };
+  const compId = await makeComp([
+    { registered_pilot_name: "Rohan Claimed", registered_pilot_email: TEST_USER.email, pilot_class: "open" },
+    { registered_pilot_name: "Ana Müller", pilot_class: "sport" },
+  ]);
+  await openPage(page, compId);
+  await rows(page).filter({ hasText: "Rohan Claimed" }).click();
+  const sheet = await editorFor(page, "Rohan Claimed");
+  await expect(sheet).toContainText(`Linked to the GlideComp account @${user.username}`);
+
+  // It asks first, and says what stays and where the emails go.
+  await sheet.getByRole("button", { name: "Unlink account" }).click();
+  const ask = page.getByRole("alertdialog");
+  await expect(ask).toContainText(`Unlink Rohan Claimed from @${user.username}?`);
+  await expect(ask).toContainText(
+    `Their tracks and scores stay as they are. Tracks submitted as “Myself” from @${user.username} will no longer go to Rohan Claimed, and emails about this entry will go to the address below instead.`
+  );
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  expect((await rosterOf(compId)).find((p) => p.name === "Rohan Claimed")?.linked).toBe(true);
+
+  await sheet.getByRole("button", { name: "Unlink account" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Unlink" }).click();
+  await expect(page.getByText(`Unlinked Rohan Claimed from @${user.username}`)).toBeVisible();
+  // The page says so at once: no account line, no button, and the field's
+  // own explanation back.
+  await expect(sheet).not.toContainText("Linked to the GlideComp account");
+  await expect(sheet.getByRole("button", { name: "Unlink account" })).toHaveCount(0);
+  await expect(sheet).toContainText("The address they sign in with");
+
+  const after = (await rosterOf(compId)).find((p) => p.name === "Rohan Claimed");
+  expect(after?.linked).toBe(false);
+  expect(after?.email).toBe(TEST_USER.email); // the entry itself is untouched
+  const log = await api.get(`/api/comp/${compId}/audit`);
+  expect(await log.text()).toMatch(/Unlinked \\?"Rohan Claimed\\?" from GlideComp account/);
 });
 
 test("Add test pilots: a refusal shows under the bar, never in a toast", async ({ page }) => {

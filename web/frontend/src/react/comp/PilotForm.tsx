@@ -54,6 +54,7 @@ import {
   isDirtyDraft,
   linkedAccountLine,
   patchBody,
+  unlinkWords,
 } from "./pilot-edit";
 import { TeamField } from "./TeamField";
 import { matchTeam, teamKey, type RosterTeam } from "./team-names";
@@ -234,6 +235,10 @@ function PilotFields({
   const { pending } = useFormState();
   // Its refusal goes in the form's banner, focused, like a failed Save.
   const removal = useFormAction();
+  // The same for Unlink account, which is not the form's submit either.
+  const unlinking = useFormAction();
+  // Set once the link is gone, so the page says so without a reload.
+  const [unlinked, setUnlinked] = useState(false);
 
   const set = (key: DraftKey, value: string) =>
     setDraft((d) =>
@@ -244,7 +249,24 @@ function PilotFields({
         : { ...d, [key]: value }
     );
   const text = (key: DraftKey) => (draft[key] ?? "") as string;
-  const account = pilot ? linkedAccountLine(pilot) : null;
+  const account = pilot && !unlinked ? linkedAccountLine(pilot) : null;
+
+  // Drops the account link and nothing else (routes/pilot.ts, .../unlink):
+  // the way to undo a registration somebody claimed by mistake.
+  async function unlink() {
+    if (!pilot) return;
+    const words = unlinkWords(pilot);
+    const ok = await confirm({ title: words.title, message: words.message, confirmLabel: "Unlink" });
+    if (!ok) return;
+    const res = await unlinking.run(() =>
+      api.api.comp[":comp_id"].pilot[":comp_pilot_id"].unlink.$post({
+        param: { comp_id: compId, comp_pilot_id: pilot.comp_pilot_id },
+      })
+    );
+    if (!res) return;
+    setUnlinked(true);
+    toast.success(words.done);
+  }
 
   async function remove() {
     if (!pilot) return;
@@ -320,7 +342,20 @@ function PilotFields({
               who joined by uploading a track. `break-words` because an
               address has no space to wrap at on a narrow phone. */}
           {account ? (
-            <p className="text-sm break-words text-muted-foreground">{account}</p>
+            <>
+              <p className="text-sm break-words text-muted-foreground">{account}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start"
+                isPending={unlinking.pending}
+                pendingLabel="Unlinking"
+                isDisabled={pending}
+                onPress={() => void unlink()}
+              >
+                Unlink account
+              </Button>
+            </>
           ) : null}
           <TextField
             label="Email"

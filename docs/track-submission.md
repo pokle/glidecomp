@@ -231,8 +231,34 @@ The pilot depends on who is submitting:
 | Who is submitting | Under "Pilot" on the card |
 |---|---|
 | Signed out | The fields that ask who the pilot is (an identifier the organiser registered). When the file's logger names a pilot, that pilot, the reason and **Not Name?** stand there instead. |
-| Signed in, for themselves | "Myself (Name)" as a line, and what the page knows of their registration: the entry the track is filed under, or that submitting adds them. When the roster holds entries nobody has claimed, the question "Which of these is you?" is there instead. |
-| Signed in, may submit for others | A row that opens the roster. When the pilot chosen is the submitter, the same line about their registration, or the same question. |
+| Signed in, for themselves | Their own entry as a line, named as it is filed: "Name (class) — your entry" once their account is linked to one, else "Myself (Name)" with what the page knows (that submitting adds them). When the roster holds entries nobody has claimed, the question "Which of these is you?" is there instead. |
+| Signed in, may submit for others | A row that opens the roster. Their own entry is its first option, named the same way, and is not listed a second time under its own name. When the pilot chosen is the submitter, the same line about their registration, or the same question. |
+
+**"Myself" is named by the entry, never the account.** An account is linked
+to a roster entry, and every "Myself" upload goes to that entry, whatever it
+is called. In Big K 2026 an organiser's own email was on a pilot's row, so
+their account was linked to it: the picker said "Myself (*their name*)"
+over "Filing as *the pilot*", and read both ways. Now the entry's name is the
+label, and when it is not the account's name (case, spacing and accents
+aside) the card says so: "This entry is linked to your account (*Name*). If
+it isn't you, ask the organiser to unlink it."
+
+The question "Which of these is you?" is the other way an account ends up on
+somebody else's entry: answering it with another pilot's entry links that
+entry to the submitter's account. So whoever may file for others (an
+organiser, or anyone where open upload is on) is told under it: "Filing for
+someone else? Choose them under Pilot instead. Picking their entry here links
+it to your account."
+
+**A wrong link is undone on the pilot's page.** An organiser presses
+**Unlink account** under the "Linked to the GlideComp account …" line, and
+confirms (`POST /api/comp/:comp_id/pilot/:comp_pilot_id/unlink`). Only the link
+goes: the entry, its tracks and its scores stay, and the audit log says
+"Unlinked "*name*" from GlideComp account". Editing the entry's email or IDs
+cannot do this for a link the pilot CLAIMED, because those columns did not
+make it, and `nextPilotLink()` deliberately leaves such a link alone. An
+account whose email or ID matches the entry can still link to it again the
+usual way, which is the right owner turning up.
 
 **What is asked once for several files is asked on the first card it is
 about.** Who a signed-out pilot is, and which roster entry a signed-in one
