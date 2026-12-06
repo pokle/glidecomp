@@ -79,6 +79,51 @@ describe("serveResultsRecord", () => {
     expect(head).toBe("%PDF-");
   });
 
+  test("the headers come back before the PDF is built, and the file follows", async () => {
+    let fontsAsked = 0;
+    let giveFonts!: () => void;
+    const fontsReady = new Promise<void>((r) => (giveFonts = r));
+    const res = await serveResultsRecord({
+      fetch: fakeApi().fetch,
+      segment: "unungra-cup-2020-c1",
+      format: "pdf",
+      origin: ORIGIN,
+      loadFonts: async () => {
+        fontsAsked++;
+        await fontsReady;
+        return readFonts();
+      },
+      now: NOW,
+    });
+    // The browser has its download already: status, type and filename.
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("application/pdf");
+    expect(res.headers.get("Content-Disposition")).toContain("attachment;");
+    // Nothing has been built yet: the build waits for the body to be read.
+    expect(fontsAsked).toBe(0);
+
+    const bytes = res.arrayBuffer();
+    giveFonts();
+    expect(new TextDecoder().decode((await bytes).slice(0, 5))).toBe("%PDF-");
+    expect(fontsAsked).toBe(1);
+  });
+
+  test("a build that fails after the headers have gone breaks the download", async () => {
+    const res = await serveResultsRecord({
+      fetch: fakeApi().fetch,
+      segment: "unungra-cup-2020-c1",
+      format: "pdf",
+      origin: ORIGIN,
+      loadFonts: async () => {
+        throw new Error("fonts gone");
+      },
+      now: NOW,
+    });
+    expect(res.status).toBe(200);
+    // Errored, never closed with partial bytes as if it were the whole file.
+    await expect(res.arrayBuffer()).rejects.toThrow("fonts gone");
+  });
+
   test("any visitor gets it, not only the comp's admins", async () => {
     const api = fakeApi((path) =>
       path === "/api/comp/c1"
@@ -123,6 +168,10 @@ describe("serveResultsRecord", () => {
   test("a comp that does not exist — or is hidden from this visitor — is a 404", async () => {
     const res = await serve(fakeApi(), "nope-zz");
     expect(res.status).toBe(404);
+    // Answered before any download begins: a message, not a stream.
+    expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    expect(res.headers.get("Content-Disposition")).toBeNull();
+    expect(await res.text()).toBe("Competition not found\n");
   });
 
   test(
@@ -133,6 +182,8 @@ describe("serveResultsRecord", () => {
       );
       const res = await serve(api);
       expect(res.status).toBe(503);
+      expect(res.headers.get("Content-Disposition")).toBeNull();
+      expect(await res.text()).toMatch(/could not be made right now/);
       // Retried before giving up (issue #481).
       expect(api.calls.filter((p) => p === "/api/comp/c1/task/t1/score")).toHaveLength(3);
     },
