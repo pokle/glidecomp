@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { buildResultsRecord } from "./build";
-import { drawOpenDistanceDiagram } from "./open-distance-diagram-pdf";
+import { drawOpenDistanceDiagram, type OpenDistanceDrawing } from "./open-distance-diagram-pdf";
+import { CONTENT_WIDTH } from "./pdf-writer";
 import { drawTaskDiagram } from "./task-diagram-pdf";
 import { PdfWriter } from "./pdf-writer";
 import { fixture, NAMES, OPEN_DISTANCE_BEST, openDistanceFixture, ORIGIN, readFonts } from "./test-fixture";
@@ -37,7 +38,30 @@ describe("an open-distance task in the results record", () => {
     expect(input.waypoints.map((w) => w.name)).toContain("Swan Hill");
     // Every pilot who left the cylinder; the one who never left it has no line.
     expect(input.flights.map((f) => f.name)).toEqual([OPEN_DISTANCE_BEST.name, NAMES.polish, NAMES.czech]);
-    expect(vi.mocked(drawOpenDistanceDiagram).mock.results[0].value).toBe(true);
+    // The map is the width of the page.
+    expect(vi.mocked(drawOpenDistanceDiagram).mock.calls[0][4]).toBe(CONTENT_WIDTH);
+
+    const drawn = vi.mocked(drawOpenDistanceDiagram).mock.results[0].value as OpenDistanceDrawing;
+    // Each tracklog drawn, the never-left-the-cylinder pilot's included; the
+    // manual flight, which has none, is its scored straight line.
+    expect(drawn.traced).toEqual(["p1", "p2", "p4"]);
+    expect(drawn.straight).toEqual(["p3"]);
+    // Every flight named with its distance.
+    expect(drawn.labels.map((l) => l.text)).toEqual([
+      `${OPEN_DISTANCE_BEST.name} · 84.3 km`,
+      `${NAMES.polish} · 52.6 km`,
+      `${NAMES.czech} · 18.9 km`,
+    ]);
+  });
+
+  test("with no tracklogs, each flight is its scored line", async () => {
+    const data = openDistanceFixture();
+    delete data.tasks[0].traces;
+    await build(data);
+    const drawn = vi.mocked(drawOpenDistanceDiagram).mock.results[0].value as OpenDistanceDrawing;
+    expect(drawn.traced).toEqual([]);
+    expect(drawn.straight).toEqual(["p1", "p2", "p3"]);
+    expect(drawn.labels).toHaveLength(3);
   });
 
   test("a race task keeps its route diagram and its QR", async () => {
@@ -53,10 +77,10 @@ describe("drawOpenDistanceDiagram", () => {
   test("draws round a take-off, and nothing without one", async () => {
     const w = await PdfWriter.create(readFonts());
     const task = openDistanceFixture().tasks[0].task.xctsk!;
-    expect(drawOpenDistanceDiagram(w, { task, waypoints: [], flights: [] }, 40, 500, 0.9)).toBe(true);
-    expect(drawOpenDistanceDiagram(w, { task: { ...task, turnpoints: [] }, waypoints: [], flights: [] }, 40, 500, 0.9)).toBe(
-      false
-    );
+    expect(drawOpenDistanceDiagram(w, { task, waypoints: [], flights: [] }, 40, 500, 760, 400)).not.toBeNull();
+    expect(
+      drawOpenDistanceDiagram(w, { task: { ...task, turnpoints: [] }, waypoints: [], flights: [] }, 40, 500, 760, 400)
+    ).toBeNull();
   });
 
   test("the font can draw the ellipsis a long name is cut short with", async () => {

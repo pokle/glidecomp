@@ -41,7 +41,11 @@ viewer was built from) as background.
     (and `GET /api/comp/sample-3dvis` for the public sample) reads each pilot's
     IGC from R2, packs, and returns one binary **bundle** — `[uint32 manifestLen]
     [manifest JSON][gzipped Float32 data]` — cached in KV. This is what the page
-    loads (`viewer.loadBundle`).
+    loads (`viewer.loadBundle`). A task with no track to draw (none uploaded,
+    or every one withheld) answers `404` `{ error: "No tracks to draw" }`, not
+    a server error: the results record reads the same bundle for an
+    open-distance task's map (`src/results-record/traces.ts`), and a `5xx`
+    there would fail the export after its retries.
   - **Offline (CLI):** the `build-3dvis` CLI writes the same manifest +
     `tracks.bin.gz` to the gitignored `web/engine/out/3dvis/`, for offline
     inspection and regression. Nothing serves it; the page never reads it.

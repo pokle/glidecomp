@@ -1,46 +1,54 @@
 /**
- * The task page's open-distance diagram, drawn into the results record.
+ * An open-distance task's map, drawn into the results record: every pilot's
+ * tracklog, and every pilot named with how far they got.
  *
  * An open-distance task has one turnpoint, the take-off, so the route
- * diagram (task-diagram-pdf.ts) draws a ring and a name, and the route's QR
- * loads one cylinder into a flight app. Neither says anything about the
- * task. The task page draws the country round the launch instead
- * (OpenDistanceDiagram.tsx, docs/open-distance-diagram.md), and so does the
- * record: the same layout (`buildOpenDistanceDiagram`), at the same size and
- * proportions (OPEN_DISTANCE_DIAGRAM), from the same inputs. This file only
- * translates the page's marks into pdf-lib calls:
+ * diagram (task-diagram-pdf.ts) would draw a ring and a name, and the route's
+ * QR would load one cylinder into a flight app. Neither says anything about
+ * the task. The task page draws the country round the launch instead
+ * (OpenDistanceDiagram.tsx, docs/open-distance-diagram.md), and the record
+ * starts from the same drawing: the same layout (`buildOpenDistanceDiagram`)
+ * gives the frame, the rings of equal score, the landmarks and the launch.
  *
- *   rings      dashed circles at round distances from the cylinder's edge
- *   waypoints  a cross each, fainter where its name had no room
- *   flights    a hairline from the cylinder's edge to each pilot's furthest
- *              point, the furthest flight heavier and named
- *   launch     the cylinder where it is big enough to see, and a dot
- *   labels     names on a frame-coloured box, so one crossing a ring or a
- *              flight stays legible
+ * Paper is the record of where each pilot went, so it carries more than the
+ * page does:
  *
- * Two things differ from the page, both on purpose:
- *
+ * - **Each pilot's tracklog**, as the scorer read it (traces.ts), not the
+ *   straight scored line the page draws. A pilot with no tracklog — a manual
+ *   flight, scored from the landing point the pilot reported — keeps the
+ *   straight line from the cylinder's edge, because that is all there is.
+ * - **A name and a distance for every flight** ("Ada Farflight · 84.3 km"),
+ *   beside its dot where there is room and otherwise in a column at the edge
+ *   with a leader (flight-labels.ts). A landmark or ring name that would sit
+ *   under one is left out: the pilots come first.
  * - **No wind.** The page draws the day's modelled wind, which can arrive
  *   late or not at all, and asking for it can start a fetch from an outside
- *   provider. The record prints no modelled weather anywhere, so it draws
- *   none here. With flights, the view is fitted to the flights either way.
- * - **Print-sized lettering.** The page paints names at 13 px on screen. On
- *   paper they print at the size of the record's tables, so more of the
- *   landmarks get their names.
+ *   provider. The record prints no modelled weather anywhere.
  *
- * Distances are in kilometres, as everywhere else in the record. Diagram
- * units are y-down; PDF space is y-up, so every point goes through `at()`.
+ * The map takes the page's full width; names print at a size close to the
+ * record's tables. Distances are in kilometres, as everywhere else in the
+ * record. Diagram units are points with y down; PDF space is y up, so every
+ * point goes through `at()`.
  */
 import {
   clip,
   endPath,
   LineCapStyle,
+  lineTo,
+  LineJoinStyle,
+  moveTo,
   popGraphicsState,
   pushGraphicsState,
   rectangle,
+  setLineCap,
+  setLineJoin,
+  setLineWidth,
+  setStrokingColor,
+  stroke,
   type Color,
+  type PDFOperator,
 } from "pdf-lib";
-import type { XCTask } from "@glidecomp/engine";
+import { localEastNorth, type XCTask } from "@glidecomp/engine";
 import {
   buildOpenDistanceDiagram,
   OPEN_DISTANCE_DIAGRAM,
@@ -48,12 +56,27 @@ import {
   type OpenDistanceLabel,
   type OpenDistanceWaypoint,
 } from "../react/comp/open-distance-diagram-layout";
+import type { DiagramPoint } from "../react/comp/task-diagram-layout";
+import {
+  crosses,
+  labelBox,
+  overlaps,
+  placeFlightLabels,
+  type Box,
+  type PlacedFlightLabel,
+} from "./flight-labels";
 import type { PdfWriter } from "./pdf-writer";
 import { FRAME, ink, PAPER } from "./task-diagram-pdf";
+import { simplifyLine, type PilotTrace } from "./traces";
 
-const D = OPEN_DISTANCE_DIAGRAM;
-/** Points the names print at: the size of the record's table text. */
-const LABEL_PT = 8.5;
+/** Points the landmarks, rings and launch are named at. */
+const MAP_PT = 7.5;
+/** Points the pilots are named at. */
+const PILOT_PT = 7;
+const PADDING = 18;
+const DOT = 2.4;
+/** A track is drawn to this many points of the true line, which no eye sees. */
+const TRACE_TOLERANCE = 0.25;
 
 export interface OpenDistanceDiagramPdfInput {
   task: XCTask;
@@ -61,121 +84,220 @@ export interface OpenDistanceDiagramPdfInput {
   waypoints: OpenDistanceWaypoint[];
   /** Every scored flight of the task, all classes together. */
   flights: OpenDistanceFlight[];
+  /** Every pilot's tracklog. Absent or empty: each flight's scored line. */
+  traces?: PilotTrace[];
 }
 
-/** The diagram's size in points at `scale`. */
-export function openDistanceDiagramSize(scale: number): { width: number; height: number } {
-  return { width: D.width * scale, height: D.height * scale };
+/** What was drawn, for the tests. */
+export interface OpenDistanceDrawing {
+  /** Pilots drawn from their tracklog. */
+  traced: string[];
+  /** Pilots drawn as a straight scored line, having no tracklog. */
+  straight: string[];
+  /** Every flight's name and distance, where it went. */
+  labels: PlacedFlightLabel[];
 }
 
 const km = (metres: number) => `${(metres / 1000).toFixed(1)} km`;
+const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Draw the diagram with its top-left corner at (left, top), `scale` points
- * per diagram unit. Returns false (drawing nothing) when the task has no
- * take-off to draw round.
+ * Draw the map with its top-left corner at (left, top), `width` × `height`
+ * points. Returns null (drawing nothing) when the task has no take-off to
+ * draw round.
  */
 export function drawOpenDistanceDiagram(
   w: PdfWriter,
   input: OpenDistanceDiagramPdfInput,
   left: number,
   top: number,
-  scale: number
-): boolean {
+  width: number,
+  height: number
+): OpenDistanceDrawing | null {
   const layout = buildOpenDistanceDiagram(
     { task: input.task, waypoints: input.waypoints, windFromDeg: null, flights: input.flights },
     {
-      width: D.width,
-      height: D.height,
-      padding: D.padding,
-      labelFontSize: LABEL_PT / scale,
-      dotRadius: D.dotRadius,
+      width,
+      height,
+      padding: PADDING,
+      labelFontSize: MAP_PT,
+      dotRadius: DOT,
       ringUnitMetres: 1000,
       ringLabel: (value) => `${value} km`,
       flightLabel: (flight) => `${flight.name} · ${km(flight.distanceM)}`,
-      labelMaxChars: D.labelMaxChars,
+      labelMaxChars: OPEN_DISTANCE_DIAGRAM.labelMaxChars,
       reserved: null,
     }
   );
-  if (!layout) return false;
+  if (!layout) return null;
 
   const page = w.page;
-  const s = scale;
-  const at = (p: { x: number; y: number }) => ({ x: left + p.x * s, y: top - p.y * s });
-  const width = layout.width * s;
-  const height = layout.height * s;
+  const at = (p: DiagramPoint) => ({ x: left + p.x, y: top - p.y });
+  const takeoff = input.task.turnpoints[0].waypoint;
+  const centre = layout.launch.center;
+  const project = (lat: number, lon: number): DiagramPoint => {
+    const { east, north } = localEastNorth(takeoff.lat, takeoff.lon, lat, lon);
+    return { x: centre.x + east / layout.metresPerUnit, y: centre.y - north / layout.metresPerUnit };
+  };
 
-  // The frame, then clip to it: rings run past the frame, as they do on the
-  // page, where the SVG viewport clips them.
+  // ---- who is drawn how -----------------------------------------------------
+  const flightsById = new Map(input.flights.map((f) => [f.id, f]));
+  const best = layout.flights[0]?.id ?? null;
+  const traces = input.traces ?? [];
+  const traced = new Set(traces.map((t) => t.id));
+  const straight = layout.flights.filter((f) => !traced.has(f.id));
+
+  // ---- every flight named ---------------------------------------------------
+  const ends = layout.flights.map((f) => f.to);
+  const launchBox = (label: OpenDistanceLabel) =>
+    labelBox(label.x, label.y, w.width(w.clean(label.text), MAP_PT, true), MAP_PT, label.anchor);
+  const pilotText = (id: string) => {
+    const f = flightsById.get(id)!;
+    return `${w.clean(f.name)} · ${km(f.distanceM)}`;
+  };
+  const labels = placeFlightLabels(
+    layout.flights.map((f) => {
+      const text = pilotText(f.id);
+      return { id: f.id, text, width: w.width(text, PILOT_PT, f.id === best), point: f.to };
+    }),
+    {
+      width,
+      height,
+      fontSize: PILOT_PT,
+      origin: centre,
+      avoid: layout.launch.label ? [launchBox(layout.launch.label)] : [],
+      marks: [...ends, ...layout.waypoints.map((p) => ({ x: p.x, y: p.y })), centre],
+      gap: DOT + 2,
+    }
+  );
+  // A landmark's or a ring's name under a pilot's, or across a leader, is
+  // left out: the map is the record of where the pilots went.
+  const pilotBoxes = labels.map((l) => l.box);
+  const leaders = labels.flatMap((l) => (l.leader ? [l.leader] : []));
+  const free = (label: OpenDistanceLabel, bold = false) => {
+    const box: Box = labelBox(label.x, label.y, w.width(w.clean(label.text), MAP_PT, bold), MAP_PT, label.anchor);
+    return !pilotBoxes.some((b) => overlaps(box, b, 0.5)) && !leaders.some((l) => crosses(box, l.from, l.to));
+  };
+  const ringLabels = layout.rings.flatMap((r) => (r.label && free(r.label) ? [r.label] : []));
+  const waypointLabels = new Map(
+    layout.waypoints.map((p, i) => [i, p.label && free(p.label) ? p.label : null] as const)
+  );
+
+  // ---- the frame, clipped as the page's SVG viewport clips -----------------
   page.drawRectangle({ x: left, y: top - height, width, height, color: FRAME });
   page.pushOperators(pushGraphicsState(), rectangle(left, top - height, width, height), clip(), endPath());
 
-  const line = (a: { x: number; y: number }, b: { x: number; y: number }, thickness: number, color: Color) =>
-    page.drawLine({ start: at(a), end: at(b), thickness: thickness * s, color, lineCap: LineCapStyle.Round });
+  const line = (a: DiagramPoint, b: DiagramPoint, thickness: number, color: Color) =>
+    page.drawLine({ start: at(a), end: at(b), thickness, color, lineCap: LineCapStyle.Round });
 
-  const centre = at(layout.launch.center);
+  const c = at(centre);
   for (const ring of layout.rings) {
     page.drawCircle({
-      x: centre.x,
-      y: centre.y,
-      size: ring.radius * s,
+      x: c.x,
+      y: c.y,
+      size: ring.radius,
       borderColor: ink(ring.major ? 0.4 : 0.2),
-      borderWidth: 0.75 * s,
-      borderDashArray: (ring.major ? [2, 3] : [1, 4]).map((d) => d * s),
+      borderWidth: 0.6,
+      borderDashArray: ring.major ? [2, 3] : [1, 4],
     });
   }
 
-  for (const wp of layout.waypoints) {
-    const color = ink(wp.label ? 0.8 : 0.55);
-    line({ x: wp.x - 2.6, y: wp.y }, { x: wp.x + 2.6, y: wp.y }, 1, color);
-    line({ x: wp.x, y: wp.y - 2.6 }, { x: wp.x, y: wp.y + 2.6 }, 1, color);
+  layout.waypoints.forEach((p, i) => {
+    const color = ink(waypointLabels.get(i) ? 0.75 : 0.5);
+    line({ x: p.x - 2.4, y: p.y }, { x: p.x + 2.4, y: p.y }, 0.8, color);
+    line({ x: p.x, y: p.y - 2.4 }, { x: p.x, y: p.y + 2.4 }, 0.8, color);
+  });
+
+  // ---- the tracks: everyone's, then the furthest on top ----------------------
+  const polyline = (points: DiagramPoint[], thickness: number, color: Color) => {
+    if (points.length < 2) return;
+    const ops: PDFOperator[] = [
+      pushGraphicsState(),
+      setStrokingColor(color),
+      setLineWidth(thickness),
+      setLineJoin(LineJoinStyle.Round),
+      setLineCap(LineCapStyle.Round),
+    ];
+    points.forEach((p, i) => {
+      const q = at(p);
+      ops.push(i === 0 ? moveTo(r2(q.x), r2(q.y)) : lineTo(r2(q.x), r2(q.y)));
+    });
+    ops.push(stroke(), popGraphicsState());
+    page.pushOperators(...ops);
+  };
+  const traceLine = (trace: PilotTrace): DiagramPoint[] => {
+    const xy: number[] = [];
+    for (let i = 0; i < trace.points.length; i += 2) {
+      const p = project(trace.points[i], trace.points[i + 1]);
+      xy.push(p.x, p.y);
+    }
+    const thin = simplifyLine(xy, TRACE_TOLERANCE);
+    const out: DiagramPoint[] = [];
+    for (let i = 0; i < thin.length; i += 2) out.push({ x: thin[i], y: thin[i + 1] });
+    return out;
+  };
+  const OTHERS = { thickness: 0.4, color: ink(0.32) };
+  const BEST = { thickness: 1.2, color: ink(0.92) };
+  for (const trace of traces) if (trace.id !== best) polyline(traceLine(trace), OTHERS.thickness, OTHERS.color);
+  for (const f of straight) if (f.id !== best) line(f.from, f.to, OTHERS.thickness, OTHERS.color);
+  const bestTrace = traces.find((t) => t.id === best);
+  if (bestTrace) polyline(traceLine(bestTrace), BEST.thickness, BEST.color);
+  else {
+    const f = straight.find((s) => s.id === best);
+    if (f) line(f.from, f.to, BEST.thickness, BEST.color);
   }
 
-  // Furthest last, so it lies on top.
-  for (const f of [...layout.flights].reverse()) {
-    line(f.from, f.to, f.best ? D.lineWidth : 0.75, ink(f.best ? 0.9 : 0.45));
-    const end = at(f.to);
-    page.drawCircle({ x: end.x, y: end.y, size: (f.best ? D.dotRadius : 1.5) * s, color: ink(f.best ? 1 : 0.6) });
-  }
-
+  // The launch: its cylinder as a ring (the tracks start inside it, so it is
+  // not filled as on the page), and the dot a turnpoint has.
   if (layout.launch.showCylinder) {
+    page.drawCircle({ x: c.x, y: c.y, size: layout.launch.radius, borderColor: ink(0.6), borderWidth: 0.75 });
+  }
+  page.drawCircle({ x: c.x, y: c.y, size: DOT, color: ink(1), borderColor: PAPER, borderWidth: 0.6 });
+
+  // ---- leaders, dots, then every name over the geometry ----------------------
+  // Darker and finer than a track, so a leader can be told from one.
+  for (const l of leaders) line(l.from, l.to, 0.3, ink(0.9));
+  for (const f of [...layout.flights].reverse()) {
+    const p = at(f.to);
     page.drawCircle({
-      x: centre.x,
-      y: centre.y,
-      size: layout.launch.radius * s,
-      color: PAPER,
-      borderColor: ink(0.55),
-      borderWidth: 0.75 * s,
+      x: p.x,
+      y: p.y,
+      size: f.best ? DOT : 1.6,
+      color: ink(1),
+      borderColor: PAPER,
+      borderWidth: 0.4,
     });
   }
-  page.drawCircle({ x: centre.x, y: centre.y, size: D.dotRadius * s, color: ink(1) });
 
-  // Names last, over the geometry, in the page's order: the ring distances,
-  // the landmarks, then the launch and the furthest flight. The page paints
-  // a background-coloured halo under each; here it is a small frame-coloured
-  // box, because a halo faked by drawing the name several times would put
-  // each name in the PDF's extracted text several times over.
-  const letter = (label: OpenDistanceLabel, opacity: number, bold: boolean) => {
-    const text = w.clean(label.text);
-    const textWidth = w.width(text, LABEL_PT, bold);
-    const p = at(label);
-    const x = label.anchor === "middle" ? p.x - textWidth / 2 : label.anchor === "end" ? p.x - textWidth : p.x;
-    const pad = LABEL_PT * 0.15;
+  // The page paints a background-coloured halo under each name; here it is a
+  // frame-coloured box, because a halo faked by drawing the name several
+  // times would put each name in the PDF's extracted text several times over.
+  const letter = (text: string, x: number, y: number, anchor: OpenDistanceLabel["anchor"], size: number, opacity: number, bold: boolean) => {
+    const clean = w.clean(text);
+    const box = labelBox(x, y, w.width(clean, size, bold), size, anchor);
     page.drawRectangle({
-      x: x - pad,
-      y: p.y - LABEL_PT * 0.25,
-      width: textWidth + 2 * pad,
-      height: LABEL_PT * 1.1,
+      x: left + box.x0,
+      y: top - box.y1,
+      width: box.x1 - box.x0,
+      height: box.y1 - box.y0,
       color: FRAME,
       opacity: 0.85,
     });
-    page.drawText(text, { x, y: p.y, size: LABEL_PT, font: w.font(bold), color: ink(opacity) });
+    const p = at({ x: box.x0 + size * 0.15, y });
+    page.drawText(clean, { x: p.x, y: p.y, size, font: w.font(bold), color: ink(opacity) });
   };
-  for (const ring of layout.rings) if (ring.label) letter(ring.label, 0.7, false);
-  for (const wp of layout.waypoints) if (wp.label) letter(wp.label, 0.85, false);
-  if (layout.launch.label) letter(layout.launch.label, 1, true);
-  if (layout.bestLabel) letter(layout.bestLabel, 1, true);
+  for (const l of ringLabels) letter(l.text, l.x, l.y, l.anchor, MAP_PT, 0.7, false);
+  for (const l of waypointLabels.values()) if (l) letter(l.text, l.x, l.y, l.anchor, MAP_PT, 0.85, false);
+  if (layout.launch.label) {
+    const l = layout.launch.label;
+    letter(l.text, l.x, l.y, l.anchor, MAP_PT, 1, true);
+  }
+  for (const l of labels) letter(l.text, l.x, l.y, l.anchor, PILOT_PT, 1, l.id === best);
 
   page.pushOperators(popGraphicsState());
-  return true;
+  return {
+    traced: traces.map((t) => t.id),
+    straight: straight.map((f) => f.id),
+    labels,
+  };
 }

@@ -62,7 +62,8 @@ import {
   openDistanceWaypoints,
   type OpenDistanceWaypoint,
 } from "../react/comp/open-distance-diagram-layout";
-import { drawOpenDistanceDiagram, openDistanceDiagramSize } from "./open-distance-diagram-pdf";
+import { drawOpenDistanceDiagram } from "./open-distance-diagram-pdf";
+import type { PilotTrace } from "./traces";
 import { drawTaskDiagram, taskDiagramSize } from "./task-diagram-pdf";
 import {
   CONTENT_WIDTH,
@@ -197,7 +198,7 @@ export async function buildResultsRecord(
     }
   }
 
-  data.tasks.forEach(({ task, score }) => {
+  data.tasks.forEach(({ task, score, traces }) => {
     const label = taskLabels.get(task.task_id)!;
     w.newPage();
     w.heading(task.name, 1, {
@@ -219,7 +220,7 @@ export async function buildResultsRecord(
       w,
       task,
       zone,
-      landmarks ? { waypoints: landmarks, flights: openDistanceFlights(score) } : null
+      landmarks ? { waypoints: landmarks, flights: openDistanceFlights(score), traces: traces ?? [] } : null
     );
     if (task.weather_notes.trim()) {
       w.heading("Organiser's weather notes", 3, { keepWith: 20 });
@@ -594,16 +595,18 @@ function drawTeams(
 
 // ── Tasks ───────────────────────────────────────────────────────────────────
 
-/** An open-distance task's diagram inputs: the comp's landmarks and the
- * task's scored flights (open-distance-diagram-pdf.ts). */
+/** An open-distance task's map inputs: the comp's landmarks, the task's
+ * scored flights and every pilot's tracklog (open-distance-diagram-pdf.ts). */
 interface OpenDistanceRoute {
   waypoints: OpenDistanceWaypoint[];
   flights: ReturnType<typeof openDistanceFlights>;
+  traces: PilotTrace[];
 }
 
-/** Points per diagram unit for the open-distance diagram: the page's
- * proportions, leaving the summary a column beside it. */
-const OPEN_DISTANCE_SCALE = 0.9;
+/** The open-distance map's height, in points: the rest of the page, within
+ * these bounds. Under the least, it starts a page of its own. */
+const OPEN_DISTANCE_MAP_MIN = 320;
+const OPEN_DISTANCE_MAP_MAX = 470;
 
 function drawRoute(
   w: PdfWriter,
@@ -738,33 +741,30 @@ function drawRaceBlock(w: PdfWriter, xctsk: XCTask, rows: Array<[string, CellInp
  * An open-distance task's summary block. Its route is one take-off cylinder,
  * so the route diagram would draw a ring and a name, and the route's QR would
  * load one cylinder into a flight app: neither says anything about the task.
- * Right: the task page's open-distance diagram instead
- * (open-distance-diagram-pdf.ts) — the comp's landmarks, rings of equal
- * score, and each pilot's scored line. Left: the summary. The attached .xctsk
- * still has the take-off for a flight app.
+ * The summary goes full width, and under it a map the full width of the page
+ * (open-distance-diagram-pdf.ts): the comp's landmarks, rings of equal score,
+ * every pilot's tracklog and every pilot's name and distance. The attached
+ * .xctsk still has the take-off for a flight app.
  */
 function drawOpenDistanceBlock(
   w: PdfWriter,
   xctsk: XCTask,
   rows: Array<[string, CellInput]>,
-  { waypoints, flights }: OpenDistanceRoute
+  { waypoints, flights, traces }: OpenDistanceRoute
 ): void {
-  const diagram = openDistanceDiagramSize(OPEN_DISTANCE_SCALE);
-  w.ensure(diagram.height + 8);
-  const blockTop = w.y;
-  const blockPage = w.page;
-  const drewDiagram = drawOpenDistanceDiagram(
+  w.keyValues(rows, { labelWidth: 112, width: CONTENT_WIDTH });
+  w.space(6);
+  w.ensure(OPEN_DISTANCE_MAP_MIN + 4);
+  const height = Math.min(w.room - 4, OPEN_DISTANCE_MAP_MAX);
+  const drawn = drawOpenDistanceDiagram(
     w,
-    { task: xctsk, waypoints, flights },
-    MARGIN_X + CONTENT_WIDTH - diagram.width,
-    blockTop,
-    OPEN_DISTANCE_SCALE
+    { task: xctsk, waypoints, flights, traces },
+    MARGIN_X,
+    w.y,
+    CONTENT_WIDTH,
+    height
   );
-  w.keyValues(rows, {
-    labelWidth: 112,
-    width: drewDiagram ? CONTENT_WIDTH - diagram.width - 24 : CONTENT_WIDTH,
-  });
-  if (drewDiagram && w.page === blockPage) w.y = Math.min(w.y, blockTop - diagram.height - 4);
+  if (drawn) w.y -= height + 4;
 }
 
 /**

@@ -73,23 +73,43 @@ cross. A name with no room is left out. It is never made smaller.
 ## In the results record
 
 The results record (`scores.pdf`, [results-record.md](results-record.md))
-draws this diagram for each task of an open-distance comp. It takes the place
-of the route diagram and the route's QR code, which show only the take-off
-cylinder. The drawing is
-`web/frontend/src/results-record/open-distance-diagram-pdf.ts`. It uses the
-same layout, at the same size (`OPEN_DISTANCE_DIAGRAM`), from the same inputs
-(`openDistanceWaypoints()` and `openDistanceFlights()`). Four things are
-different:
+draws a map for each task of an open-distance comp. It takes the place of the
+route diagram and the route's QR code, which show only the take-off cylinder.
+The drawing is `web/frontend/src/results-record/open-distance-diagram-pdf.ts`.
+It starts from this diagram: the same layout and the same inputs
+(`openDistanceWaypoints()` and `openDistanceFlights()`), so the frame, the
+rings, the landmarks and the launch are the task page's. On paper the map is
+the record of where each pilot went, so it is different in these ways:
 
+- **Every pilot's tracklog**, not one straight line per pilot. The tracks come
+  from the task's 3D replay bundle (`GET /api/comp/:id/task/:id/3dvis`,
+  `src/results-record/traces.ts`): one request per task, cached by the API,
+  holding exactly the tracks the scorer reads (a track withheld by a HARD
+  data-quality check is in neither), each under the pilot's public id. Each
+  track is thinned to what shows at print size. The furthest flight's track is
+  drawn dark and heavier, on top. A pilot with no tracklog (a manual flight,
+  scored from the landing point the pilot reported) keeps the straight line
+  from the cylinder's edge, because that is all there is. A pilot who never
+  left the cylinder has a track but no dot and no name.
+- **Every pilot's name and distance** ("Ada Farflight · 84.3 km"), not the
+  furthest flight's alone (`src/results-record/flight-labels.ts`). A name goes
+  beside its dot where no other dot is near enough to be mistaken for its own,
+  else at the nearest clear place with a leader to the dot, else in a column
+  at the edge of the map with a leader. A leader is darker and finer than a
+  track, so it can be told from one. A landmark or ring name that would sit
+  under a pilot's name, or across a leader, is left out.
+- **The cylinder is an outline**, because the tracks start inside it.
 - **No wind.** The record shows no modelled weather anywhere, and a request
   for it can start a fetch from an outside provider. When a task has flights,
   the view is fitted to the flights with or without a wind.
-- **Names print at 8.5 pt**, the size of the record's tables. More names fit
-  than on a screen.
+- **The map is the width of the page**, under the task's summary, and names
+  print at 7 pt.
 - **Distances are in kilometres**, as in the rest of the record.
 - **A failed request fails the export.** The record never leaves out a piece
-  (issue #481). `loadResultsRecord` asks for the waypoints with retries, and
-  a failure after the retries is a `503`, as for a task's scores.
+  (issue #481). `loadResultsRecord` asks for the waypoints and for each task's
+  tracklogs with retries, and a failure after the retries is a `503`, as for a
+  task's scores. A task with no track to draw answers `404` from `3dvis`, which
+  is an answer: its map draws each flight's scored line.
 
 ## Not changed
 
@@ -100,9 +120,18 @@ different:
 - `open-distance-diagram-layout.test.ts`: the framing rule, the rings, the
   lettering.
 - `OpenDistanceDiagram.test.ts`: the server render.
-- `results-record/open-distance-diagram-pdf.test.ts`: the record draws this
-  diagram for an open-distance task, and the route diagram and QR for a race.
+- `results-record/open-distance-diagram-pdf.test.ts`: the record draws the
+  map for an open-distance task, with each pilot's tracklog where there is one
+  and a name and distance for every flight, and the route diagram and QR for a
+  race.
+- `results-record/flight-labels.test.ts`: where names go, that none overlaps
+  another, and that a leader can be followed.
+- `results-record/traces.test.ts`: reading the 3D replay bundle back into
+  degrees, and the thinning.
 - `results-record/serve.test.ts`: the record's loader asks for the waypoints
-  for an open-distance comp only, and fails the export when they do not load.
+  for an open-distance comp only, and the tracklogs for its PDF only; a `404`
+  for the tracklogs is no tracks, and any other failure fails the export.
+- `competition-api/test/track-quality.test.ts`: a task whose only track is
+  withheld answers `3dvis` with a `404`, not a server error.
 - `e2e/open-distance-diagram.spec.ts`: the page's data reaches the drawing,
   and the names are readable on a phone and a desktop.

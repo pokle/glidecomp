@@ -7,7 +7,7 @@ import { optionalAuth } from "../middleware/auth";
 import { hiddenFromViewer } from "../comp-visibility";
 import { SAMPLE_COMP_NAME } from "../sample";
 import { encodeId } from "../sqids";
-import { buildTask3dvisBundle, compute3dvisCacheKey } from "../visualization";
+import { buildTask3dvisBundle, compute3dvisCacheKey, NoTracksToPack } from "../visualization";
 
 /**
  * Response header on the sample route: `<comp id>/<task id>`, the public ids
@@ -87,6 +87,24 @@ async function serve3dvis(
 }
 
 /**
+ * serve3dvis, or null when the task has no track to draw. The routes answer
+ * that 404: it is a fact about the task, and a 500 would be retried as a
+ * failure by any caller that retries one.
+ */
+async function serve3dvisOrNothing(
+  env: Env,
+  taskId: number,
+  ifNoneMatch?: string | null
+): Promise<Awaited<ReturnType<typeof serve3dvis>> | null> {
+  try {
+    return await serve3dvis(env, taskId, ifNoneMatch);
+  } catch (err) {
+    if (err instanceof NoTracksToPack) return null;
+    throw err;
+  }
+}
+
+/**
  * Does an If-None-Match header cover this key? Handles the comma-separated
  * list, the `W/` weak prefix a proxy may add, and `*`.
  */
@@ -118,11 +136,9 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
       .first<{ task_id: number }>();
     if (!task) return c.json({ error: "Sample competition has no task" }, 404);
 
-    const { body, cache, cacheKey } = await serve3dvis(
-      c.env,
-      task.task_id,
-      c.req.header("If-None-Match")
-    );
+    const served = await serve3dvisOrNothing(c.env, task.task_id, c.req.header("If-None-Match"));
+    if (!served) return c.json({ error: "No tracks to draw" }, 404);
+    const { body, cache, cacheKey } = served;
     // No auth middleware on this route: the sample comp is public by
     // definition (test = 0 enforced in the lookup), so shared-cacheable.
     //
@@ -170,11 +186,9 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
       if (!task) return c.json({ error: "Task not found" }, 404);
       if (!task.xctsk) return c.json({ error: "Task has no xctsk defined" }, 422);
 
-      const { body, cache, cacheKey } = await serve3dvis(
-        c.env,
-        taskId,
-        c.req.header("If-None-Match")
-      );
+      const served = await serve3dvisOrNothing(c.env, taskId, c.req.header("If-None-Match"));
+      if (!served) return c.json({ error: "No tracks to draw" }, 404);
+      const { body, cache, cacheKey } = served;
       const headers = {
         ...bundleHeaders(cacheKey, user != null),
         "X-Cache": cache,
