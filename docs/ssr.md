@@ -200,6 +200,14 @@ Served by the same Function from `loadResultsRecord`, and mirrored in dev by
 `resultsRecordDev`. Both call one handler, `src/results-record/serve.ts`.
 Full account: [results-record.md](results-record.md).
 
+## `/comp/:id/waypoints.pdf`
+
+The waypoints map: the comp's waypoints on one page to print, to get to
+know the area. Public like the waypoints, cookie-forwarded, and mirrored in
+dev by the same `resultsRecordDev`. One handler,
+`serveWaypointsMap()` in `src/results-record/waypoints-map.ts`. Full
+account: [waypoints-map.md](waypoints-map.md).
+
 ## Verifying
 
 Dev serves the SPA shell, with no SSR. To actually exercise it:

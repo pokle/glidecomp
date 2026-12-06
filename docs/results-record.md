@@ -213,6 +213,10 @@ In development, the Vite mirror reads the OSM layers straight from a PMTiles
 URL and the terrain uncached:
 `RESULTS_RECORD_BASE_MAP_PMTILES=https://build.protomaps.com/<YYYYMMDD>.pmtiles bun run dev`.
 
+**It is under the waypoints map too** (`waypoints.pdf`,
+[waypoints-map.md](waypoints-map.md)), with the same rules: towns before
+waypoint names, and the same credit and notices.
+
 **When it fails.** For now the base map is decoration: a failure is logged and
 the map is drawn white. The map's own data still fails the export.
 

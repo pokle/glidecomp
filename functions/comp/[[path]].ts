@@ -41,6 +41,10 @@ import {
   serveResultsRecord,
 } from "../../web/frontend/src/results-record/serve";
 import { r2BaseMapSource, type BucketLike } from "../../web/frontend/src/results-record/base-map";
+import {
+  serveWaypointsMap,
+  WAYPOINTS_MAP_PATTERN,
+} from "../../web/frontend/src/results-record/waypoints-map";
 import { findTaskAnalysisSection } from "../../web/frontend/src/react/analysis/sections";
 import {
   COMP_SHELL_ROUTES,
@@ -691,6 +695,19 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       fetch: compFetcher(env, cookie),
       segment: recordMatch[1],
       format: recordMatch[2] as "pdf" | "zip",
+      origin: url.origin,
+      loadFonts: () => recordFonts(env, url.origin),
+      baseMap: env.BASE_MAP ? () => r2BaseMapSource(env.BASE_MAP!) : undefined,
+    });
+  }
+
+  // The waypoints map: the comp's waypoints on one printable page, to get to
+  // know the area. Public like the waypoints — see results-record/waypoints-map.ts.
+  const waypointsMapMatch = path.match(WAYPOINTS_MAP_PATTERN);
+  if (waypointsMapMatch) {
+    return serveWaypointsMap({
+      fetch: compFetcher(env, cookie),
+      segment: waypointsMapMatch[1],
       origin: url.origin,
       loadFonts: () => recordFonts(env, url.origin),
       baseMap: env.BASE_MAP ? () => r2BaseMapSource(env.BASE_MAP!) : undefined,

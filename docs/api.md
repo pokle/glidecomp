@@ -509,6 +509,7 @@ a crawler, and they are a contract all the same.
 | `GET` | `/comp/:comp_id/scores.csv` | The scores page's downloadable twin |
 | `GET` | `/comp/:comp_id/scores.pdf` | The results record: every class, team and task in one PDF, with the data attached as CSV and JSON |
 | `GET` | `/comp/:comp_id/scores.zip` | The results record's attached data on its own, as a ZIP |
+| `GET` | `/comp/:comp_id/waypoints.pdf` | The waypoints map: the comp's waypoints on one page to print, with a QR to the `.cup` file — see [waypoints-map.md](waypoints-map.md) |
 | `GET` | `/api/civl-rankings.csv` | The same ranking data, under `/api/` |
 | `POST` | `/mcp` | The MCP endpoint (Streamable HTTP) an organiser's own assistant reads GlideComp through. Needs an OAuth access token from the provider under `/api/auth/oauth2/*`, never an API key; a request without one gets `401` and a challenge pointing at the metadata below — see [mcp.md](mcp.md) |
 | `GET` | `/mcp/server-card` | The MCP Server Card (SEP-2127): the endpoint's name, description and URL, and the protocol versions it speaks, so a client can find `/mcp` from the domain alone. Public, CORS-open, cached for an hour with an `ETag` |

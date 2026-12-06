@@ -82,7 +82,9 @@ function scoresCsvDev(): Plugin {
 
 /**
  * Dev stand-in for /comp/:id/scores.pdf, the results record, and
- * /comp/:id/scores.zip, its data (see src/results-record/serve.ts). The SAME handler the Pages Function calls,
+ * /comp/:id/scores.zip, its data (see src/results-record/serve.ts), and
+ * /comp/:id/waypoints.pdf, the waypoints map (results-record/waypoints-map.ts).
+ * The SAME handlers the Pages Function calls,
  * loaded through Vite's SSR module loader rather than imported here: it
  * pulls in the engine, which is raw workspace TypeScript the config bundle
  * cannot load. The fonts come off disk instead of the ASSETS binding.
@@ -93,30 +95,30 @@ function resultsRecordDev(): Plugin {
     configureServer(server) {
       server.middlewares.use((req: Connect.IncomingMessage, res: any, next) => {
         const path = req.url?.split('?')[0] ?? '';
-        if (!/^\/comp\/[^/]+\/scores\.(pdf|zip)$/.test(path)) return next();
+        const record = /^\/comp\/[^/]+\/scores\.(pdf|zip)$/.test(path);
+        // The waypoints map (src/results-record/waypoints-map.ts), the same way.
+        const waypointsMap = /^\/comp\/[^/]+\/waypoints\.pdf$/.test(path);
+        if (!record && !waypointsMap) return next();
         void (async () => {
           try {
             const mod = (await server.ssrLoadModule(
               '/results-record/serve.ts'
             )) as typeof import('./src/results-record/serve');
-            const [, segment, format] = path.match(mod.RESULTS_RECORD_PATTERN)!;
             const cookie = req.headers.cookie;
-            const response = await mod.serveResultsRecord({
-              fetch: (p, init) =>
+            const common = {
+              fetch: (p: string, init?: RequestInit) =>
                 fetch(`${DEV_API_ORIGIN}${p}`, {
                   ...init,
                   headers: { ...(init?.headers as Record<string, string>), ...(cookie ? { cookie } : {}) },
                 }),
-              segment,
-              format: format as 'pdf' | 'zip',
               origin: `http://${req.headers.host ?? 'localhost:3000'}`,
               loadFonts: async () => ({
                 regular: new Uint8Array(readFileSync(resolve(__dirname, 'public', mod.RESULTS_RECORD_FONT_PATHS.regular.slice(1)))),
                 bold: new Uint8Array(readFileSync(resolve(__dirname, 'public', mod.RESULTS_RECORD_FONT_PATHS.bold.slice(1)))),
               }),
-              // Opt in to the base map under each task's map: a PMTiles URL
-              // for the OSM layers (e.g. a Protomaps daily build). Dev has
-              // no R2 binding, so terrain is fetched uncached.
+              // Opt in to the base map under each map: a PMTiles URL for the
+              // OSM layers (e.g. a Protomaps daily build). Dev has no R2
+              // binding, so terrain is fetched uncached.
               baseMap: process.env.RESULTS_RECORD_BASE_MAP_PMTILES
                 ? async () => {
                     const { openDataBaseMapSource } = (await server.ssrLoadModule(
@@ -125,12 +127,23 @@ function resultsRecordDev(): Plugin {
                     return openDataBaseMapSource(process.env.RESULTS_RECORD_BASE_MAP_PMTILES!);
                   }
                 : undefined,
-            });
+            };
+            let response: Response;
+            if (waypointsMap) {
+              const wm = (await server.ssrLoadModule(
+                '/results-record/waypoints-map.ts'
+              )) as typeof import('./src/results-record/waypoints-map');
+              const [, segment] = path.match(wm.WAYPOINTS_MAP_PATTERN)!;
+              response = await wm.serveWaypointsMap({ ...common, segment });
+            } else {
+              const [, segment, format] = path.match(mod.RESULTS_RECORD_PATTERN)!;
+              response = await mod.serveResultsRecord({ ...common, segment, format: format as 'pdf' | 'zip' });
+            }
             res.statusCode = response.status;
             response.headers.forEach((value, key) => res.setHeader(key, value));
             res.end(Buffer.from(await response.arrayBuffer()));
           } catch (err) {
-            console.error('results record (dev) failed', err);
+            console.error(waypointsMap ? 'waypoints map (dev) failed' : 'results record (dev) failed', err);
             res.statusCode = 502;
             res.end(`API Workers not reachable at ${DEV_API_ORIGIN}\n`);
           }

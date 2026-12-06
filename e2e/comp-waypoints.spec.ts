@@ -25,7 +25,7 @@
  * - Anonymous visitors get the same list, read-only, and are sent to it from
  *   the editor's pages.
  * - The device rows of ⋯ (the download formats behind one row, the QR, the
- *   code/name swap).
+ *   code/name swap), and the area map to print (waypoints.pdf).
  * - One save round-trip against the real API, restored afterwards from the
  *   captured original so the seeded comp is left exactly as found.
  *
@@ -892,7 +892,9 @@ test("the device rows follow the SAVED set, not the editor's rows", async ({ pag
   // A file parsed into the editor is not yet on the server, so the device
   // rows — whose links are hosted endpoints — must not offer it.
   const deviceRows = async () =>
-    (await barActionLabels(page)).filter((l) => DEVICE_FILES.test(l) || l === "QR code");
+    (await barActionLabels(page)).filter(
+      (l) => DEVICE_FILES.test(l) || l === "QR code" || l === "Area map (PDF)"
+    );
   const origRes = await page.request.get(`/api/comp/${compId}/waypoints`);
   expect(origRes.ok()).toBe(true);
   const original = (await origRes.json()) as { waypoints: Waypoint[] };
@@ -923,7 +925,7 @@ test("the device rows follow the SAVED set, not the editor's rows", async ({ pag
     // toast is the save landing; the menu is read after it.
     await expect(page.getByText("Saved 1 waypoint", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(saveButton(page)).toBeDisabled();
-    await expect.poll(deviceRows).toHaveLength(2);
+    await expect.poll(deviceRows).toHaveLength(3);
   } finally {
     const restore = await page.request.put(`/api/comp/${compId}/waypoints`, {
       data: { waypoints: original.waypoints },
@@ -1009,12 +1011,18 @@ test("anonymous visitors get the same list, read-only, and no editor pages", asy
 
   await expectNoSidewaysScroll(page);
 
-  // No admin chrome, no Tabulator: ⋯ holds the device rows, which are for
-  // everyone, and nothing else; and there is no Save.
+  // No admin chrome, no Tabulator: ⋯ holds the device rows and the map to
+  // print, which are for everyone, and nothing else; and there is no Save.
   const labels = await barActionLabels(page);
-  expect(labels).toHaveLength(2);
+  expect(labels).toHaveLength(3);
   expect(labels[0]).toMatch(DEVICE_FILES);
   expect(labels[1]).toBe("QR code");
+  expect(labels[2]).toBe("Area map (PDF)");
+  // The map to print is public like the waypoints (results-record/waypoints-map.ts).
+  const pdf = await page.request.get(`/comp/${compId}/waypoints.pdf`);
+  expect(pdf.status()).toBe(200);
+  expect(pdf.headers()["content-type"]).toBe("application/pdf");
+  expect(pdf.headers()["content-disposition"]).toMatch(/^attachment; filename=".+-waypoints-\d{4}-\d{2}-\d{2}\.pdf"$/);
   await expect(page.getByRole("link", { name: "Add waypoint" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   // The map at full size is everyone's, read-only for a visitor. Its way
