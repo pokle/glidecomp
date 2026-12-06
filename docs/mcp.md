@@ -80,6 +80,7 @@ do not list it, and no tool here uses it.
 | `list_waypoints` | The competition's waypoints, filtered by code or name |
 | `get_task_qr` | The task's XCTrack `XCTSK:` QR code as a PNG, the one the task page shows. A route too long for one QR is refused |
 | `get_task_file` | The task's `.xctsk` file, the one the task page downloads: as data, as an embedded file, and as a download link |
+| `get_task_tracks` | Every pilot's tracklog on the task, as the task page's diagram draws them: `[lat, lon]` points, thinned to a thousandth of how far the field went and never coarser than 250 m. Only the tracks the scorer reads |
 
 Every answer carries the GlideComp page's URL, so the assistant can link you
 to it rather than retell it. Competitions and tasks also go out as
@@ -99,6 +100,14 @@ Gemini all give the model only the text blocks, and while the text was only
 the summary line they said "8 competitions matched" and could name none of
 them. A test in `mcp-api.test.ts` calls every tool and fails if its text lacks
 the JSON.
+
+`get_task_tracks` is the one reading tool with a fence row of its own:
+`GET /api/comp/:comp_id/task/:task_id/diagram-tracks`, the thinned tracks
+the task page draws ([open-distance-diagram.md](open-distance-diagram.md#tracklogs)),
+under `comp:read`. The raw 3D replay bundle stays out of reach. The route
+gives each point as grid steps from the take-off, and the tool turns them
+into latitude and longitude (engine `diagramTrackLatLon()`), so the model
+gets places, not an encoding.
 
 ### Tasks and routes
 

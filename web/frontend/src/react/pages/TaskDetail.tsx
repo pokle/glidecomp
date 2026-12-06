@@ -62,10 +62,12 @@ import { TaskScoresAdmin } from "../comp/TaskScoresAdmin";
 import { TurnpointsTable } from "../comp/TurnpointsTable";
 import { TaskDiagram } from "../comp/TaskDiagram";
 import { OpenDistanceDiagram } from "../comp/OpenDistanceDiagram";
+import { useOpenDistanceTracks } from "../comp/use-open-distance-tracks";
 import {
   openDistanceFlights as toOpenDistanceFlights,
   openDistanceWaypoints as toOpenDistanceWaypoints,
   type OpenDistanceFlight,
+  type OpenDistanceTrack,
   type OpenDistanceWaypoint,
 } from "../comp/open-distance-diagram-layout";
 import { goalSummary, startConfigSummary } from "../comp/route";
@@ -252,6 +254,16 @@ export function TaskDetail() {
     () => toOpenDistanceFlights(publishedScore),
     [publishedScore]
   );
+  // Every pilot's tracklog, drawn in place of the straight lines once it
+  // arrives. Fetched in the browser only, after hydration: the server's HTML
+  // is complete with the straight lines. A failure keeps the straight lines
+  // (use-open-distance-tracks.ts).
+  const openDistanceTracks = useOpenDistanceTracks({
+    compUrlId: compUrlId(comp, compId),
+    taskId,
+    enabled: openDistance && openDistanceFlights.length > 0,
+    revision: openDistanceFlights.map((f) => `${f.id}:${f.distanceM}`).join(","),
+  });
 
   const [shareOpen, setShareOpen] = useState(false);
 
@@ -519,7 +531,7 @@ export function TaskDetail() {
         isAdmin={isAdmin}
         openDistance={
           openDistance
-            ? { waypoints: openDistanceWaypoints, flights: openDistanceFlights }
+            ? { waypoints: openDistanceWaypoints, flights: openDistanceFlights, tracks: openDistanceTracks }
             : null
         }
       />
@@ -656,7 +668,11 @@ function TurnpointsSection({
    * Set for an open-distance task, which has no route: the diagram draws the
    * landmarks round the launch and the scored flights instead.
    */
-  openDistance: { waypoints: OpenDistanceWaypoint[]; flights: OpenDistanceFlight[] } | null;
+  openDistance: {
+    waypoints: OpenDistanceWaypoint[];
+    flights: OpenDistanceFlight[];
+    tracks: OpenDistanceTrack[] | null;
+  } | null;
 }) {
   // Which turnpoint the reader is pointing at, shared by the diagram and the
   // table so the shape and the numbers stay tied together — either one can
@@ -679,6 +695,7 @@ function TurnpointsSection({
               task={xctsk}
               waypoints={openDistance.waypoints}
               flights={openDistance.flights}
+              tracks={openDistance.tracks}
               wind={wind}
               // Scales down on a phone; the viewBox keeps the drawing whole.
               className="h-auto max-w-full"
