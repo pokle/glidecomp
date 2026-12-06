@@ -328,6 +328,7 @@ Returns one entry per submitted track (`comp_pilot_id`, `pilot_name`,
 | `GET` | `/api/comp/:comp_id/pilot/copy` | What copying another comp's roster in would do (`?from=` its id); writes nothing — **admin** of both |
 | `POST` | `/api/comp/:comp_id/pilot/copy` | Copy another comp's pilots in (`from_comp_id`). Adds only; a pilot already here is left out — **admin** of both |
 | `PATCH` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Edit a roster entry — **admin** |
+| `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/unlink` | Unlink the GlideComp account from a roster entry, keeping the entry, its tracks and scores — **admin** |
 | `DELETE` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Remove a pilot — **admin** |
 | `POST` | `/api/comp/:comp_id/registration/resolve` | Say which unclaimed roster entry you are, before uploading |
 | `POST` | `/api/comp/:comp_id/logger/resolve` | Which pilot of this comp each logger last flew for (`logger_ids`, at most 25). Public and read-only: an answer is a proposal for a person to confirm — see [track-submission.md](track-submission.md#which-logger-is-this) |
