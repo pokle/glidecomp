@@ -51,6 +51,7 @@ import Pbf from "pbf";
 import { metresPerDegree } from "@glidecomp/engine";
 import { decodeTerrainPng } from "../analysis/terrain-elevation";
 import type { DiagramPoint } from "../react/comp/task-diagram-layout";
+import { covers, crosses, labelBox, overlaps, type Box, type LabelAnchor } from "../react/comp/label-geometry";
 import type { PdfWriter } from "./pdf-writer";
 import { simplifyLine } from "./traces";
 
@@ -89,6 +90,12 @@ export interface BaseMapOptions {
   shadeStrength?: number;
 }
 
+export interface Town {
+  name: string;
+  at: DiagramPoint;
+  population: number;
+}
+
 export interface BaseMap {
   /** Grey hillshade, one byte a pixel, row 0 at the top. White is flat. */
   shade: { width: number; height: number; pixels: Uint8Array } | null;
@@ -96,9 +103,12 @@ export interface BaseMap {
   water: DiagramPoint[][][];
   /** Rivers and canals. */
   rivers: DiagramPoint[][];
-  /** OSM's towns, where the base map puts them: not drawn, but how the
-   * alignment is proved (a waypoint's cross against the town it names). */
-  places: Array<{ name: string; at: DiagramPoint }>;
+  /** Major roads: rank 0 highways, trunk and primary roads; rank 1 secondary. */
+  roads: Array<{ rank: 0 | 1; line: DiagramPoint[] }>;
+  /** OSM's cities, towns and villages, biggest first. Lettered by the caller,
+   * after the names that come first (placeTownLabels). Also how the
+   * alignment is proved: a waypoint's cross against the town it names. */
+  towns: Town[];
   /** What was asked for, for the report. */
   stats: { terrainZoom: number; terrainTiles: number; vectorZoom: number; vectorTiles: number };
 }
@@ -264,8 +274,18 @@ async function loadShade(
 /** Line kinds drawn from the water layer. Streams and drains are left out:
  * at a 150 km field they are a mesh, not a landmark. */
 const RIVER_KINDS = new Set(["river", "canal"]);
+/** Road grades drawn, and how heavily. Tertiary roads and lanes are left
+ * out: in farm country they are a grid, not a landmark. */
+const ROAD_RANK: Record<string, 0 | 1> = {
+  motorway: 0,
+  trunk: 0,
+  primary: 0,
+  secondary: 1,
+};
+/** Place grades lettered. Hamlets and suburbs are left out. */
+const TOWN_KINDS = new Set(["city", "town", "village"]);
 
-async function loadWater(frame: MapFrame, source: BaseMapSource) {
+async function loadVector(frame: MapFrame, source: BaseMapSource) {
   const plane = planeOf(frame);
   // About one tile pixel (of 256) to a point of paper: what the set was
   // generalised for at that zoom is what reads at print size.
@@ -274,7 +294,8 @@ async function loadWater(frame: MapFrame, source: BaseMapSource) {
   const tiles = tilesOver(frame, z);
   const water: DiagramPoint[][][] = [];
   const rivers: DiagramPoint[][] = [];
-  const places: BaseMap["places"] = [];
+  const roads: BaseMap["roads"] = [];
+  const towns = new Map<string, Town>();
   const inside = (pts: DiagramPoint[]) => {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of pts) {
@@ -298,13 +319,30 @@ async function loadWater(frame: MapFrame, source: BaseMapSource) {
     const bytes = await source.vector(z, t.x, t.y);
     if (!bytes) return;
     const tile = new VectorTile(new Pbf(bytes));
-    const towns = tile.layers.places;
-    for (let i = 0; towns && i < towns.length; i++) {
-      const f = towns.feature(i);
+    const places = tile.layers.places;
+    for (let i = 0; places && i < places.length; i++) {
+      const f = places.feature(i);
+      if (f.properties.kind !== "locality" || !TOWN_KINDS.has(String(f.properties.kind_detail))) continue;
       const [[p]] = f.loadGeometry();
-      if (typeof f.properties.name !== "string" || !p) continue;
-      const at = plane.toMap(latOf(t.y + p.y / towns.extent, z), lonOf(t.x + p.x / towns.extent, z));
-      places.push({ name: f.properties.name, at });
+      const name = f.properties.name;
+      if (typeof name !== "string" || !p) continue;
+      const at = plane.toMap(latOf(t.y + p.y / places.extent, z), lonOf(t.x + p.x / places.extent, z));
+      if (at.x < 0 || at.y < 0 || at.x > frame.width || at.y > frame.height) continue;
+      // A tile's buffer repeats its neighbour's places; one of each.
+      const key = `${name}@${Math.round(at.x / 4)},${Math.round(at.y / 4)}`;
+      if (!towns.has(key)) towns.set(key, { name, at, population: Number(f.properties.population) || 0 });
+    }
+    const streets = tile.layers.roads;
+    for (let i = 0; streets && i < streets.length; i++) {
+      const f = streets.feature(i);
+      const rank = ROAD_RANK[String(f.properties.kind_detail)];
+      if (f.type !== 2 || rank === undefined || !["highway", "major_road"].includes(String(f.properties.kind))) continue;
+      const toMap = (q: { x: number; y: number }) =>
+        plane.toMap(latOf(t.y + q.y / streets.extent, z), lonOf(t.x + q.x / streets.extent, z));
+      for (const r of f.loadGeometry()) {
+        const line = thin(r.map(toMap));
+        if (line.length > 1 && inside(line).visible) roads.push({ rank, line });
+      }
     }
     const layer = tile.layers.water;
     if (!layer) return;
@@ -325,7 +363,14 @@ async function loadWater(frame: MapFrame, source: BaseMapSource) {
       }
     }
   });
-  return { water, rivers, places, zoom: z, tiles: tiles.length };
+  return {
+    water,
+    rivers,
+    roads,
+    towns: [...towns.values()].sort((a, b) => b.population - a.population || (a.name < b.name ? -1 : 1)),
+    zoom: z,
+    tiles: tiles.length,
+  };
 }
 
 export async function loadBaseMap(
@@ -338,12 +383,13 @@ export async function loadBaseMap(
     exaggeration: options.exaggeration ?? 2,
     shadeStrength: options.shadeStrength ?? 0.45,
   };
-  const [shade, water] = await Promise.all([loadShade(frame, source, opts), loadWater(frame, source)]);
+  const [shade, water] = await Promise.all([loadShade(frame, source, opts), loadVector(frame, source)]);
   return {
     shade: shade.shade,
     water: water.water,
     rivers: water.rivers,
-    places: water.places,
+    roads: water.roads,
+    towns: water.towns,
     stats: {
       terrainZoom: shade.zoom,
       terrainTiles: shade.tiles,
@@ -418,6 +464,123 @@ export function drawBaseMap(w: PdfWriter, map: BaseMap, left: number, top: numbe
     ops.push(popGraphicsState());
     page.pushOperators(...ops);
   }
+  // Roads over the water (bridges), secondary first so a highway is on top.
+  for (const rank of [1, 0] as const) {
+    const style = ROAD_STYLE[rank];
+    const lines = map.roads.filter((r) => r.rank === rank);
+    if (lines.length === 0) continue;
+    const ops: PDFOperator[] = [
+      pushGraphicsState(),
+      setStrokingColor(style.color),
+      setLineWidth(style.width),
+      setLineJoin(LineJoinStyle.Round),
+      setLineCap(LineCapStyle.Round),
+    ];
+    for (const { line } of lines) {
+      line.forEach((p, i) => ops.push(i === 0 ? moveTo(r2(left + p.x), r2(top - p.y)) : lineTo(r2(left + p.x), r2(top - p.y))));
+      ops.push(stroke());
+    }
+    ops.push(popGraphicsState());
+    page.pushOperators(...ops);
+  }
+}
+
+/** Roads are wider and paler than any track, and warm, so neither colour nor
+ * a greyscale printer confuses the two: a track is 0.4 pt at grey 0.71. */
+const ROAD_STYLE = {
+  0: { color: rgb(0.96, 0.78, 0.56), width: 1.1 },
+  1: { color: rgb(0.97, 0.86, 0.72), width: 0.7 },
+} as const;
+
+// ── Towns ────────────────────────────────────────────────────────────────────
+
+/** Points a town is named at, and its dot's radius. */
+export const TOWN_PT = 6.5;
+const TOWN_DOT = 1.3;
+
+export interface PlacedTown extends Town {
+  label: { text: string; x: number; y: number; anchor: LabelAnchor };
+  box: Box;
+}
+
+/**
+ * Name the towns that fit, biggest first: beside the dot, else left of it,
+ * above or below. A name never sits on what comes before it (`avoid`), across
+ * a line that must stay visible (`lines`), on a mark, or on another town. A
+ * town with no room is left out, dot and all: an unnamed dot tells a reader
+ * nothing. What comes AFTER the towns (a waypoint's name) gives way to them.
+ */
+export function placeTownLabels(
+  towns: Town[],
+  opts: {
+    width: number;
+    height: number;
+    measure: (text: string) => number;
+    avoid: Box[];
+    lines: Array<[DiagramPoint, DiagramPoint]>;
+    marks: DiagramPoint[];
+  }
+): PlacedTown[] {
+  const placed: PlacedTown[] = [];
+  const fs = TOWN_PT;
+  const gap = TOWN_DOT + 1.5;
+  for (const town of towns) {
+    const { x, y } = town.at;
+    const width = opts.measure(town.name);
+    const candidates: Array<PlacedTown["label"]> = [
+      { text: town.name, x: x + gap, y: y + fs * 0.3, anchor: "start" },
+      { text: town.name, x: x - gap, y: y + fs * 0.3, anchor: "end" },
+      { text: town.name, x, y: y - gap - fs * 0.3, anchor: "middle" },
+      { text: town.name, x, y: y + gap + fs * 0.8, anchor: "middle" },
+    ];
+    const dotBox: Box = { x0: x - TOWN_DOT, y0: y - TOWN_DOT, x1: x + TOWN_DOT, y1: y + TOWN_DOT };
+    for (const label of candidates) {
+      const box = labelBox(label.x, label.y, width, fs, label.anchor);
+      const fits =
+        box.x0 >= 1 &&
+        box.y0 >= 1 &&
+        box.x1 <= opts.width - 1 &&
+        box.y1 <= opts.height - 1 &&
+        ![...opts.avoid, ...placed.flatMap((p) => [p.box, dotOf(p)])].some((b) => overlaps(box, b, 1) || overlaps(dotBox, b, 0.5)) &&
+        !opts.lines.some(([a, b]) => crosses(box, a, b)) &&
+        !opts.marks.some((m) => covers(box, m, 1.5));
+      if (fits) {
+        placed.push({ ...town, label, box });
+        break;
+      }
+    }
+  }
+  return placed;
+}
+
+const dotOf = (t: Town): Box => ({ x0: t.at.x - TOWN_DOT, y0: t.at.y - TOWN_DOT, x1: t.at.x + TOWN_DOT, y1: t.at.y + TOWN_DOT });
+
+/** A town is a small open ring, so it is never taken for a pilot's dot or a
+ * waypoint's cross; its name is lighter and smaller than a waypoint's. */
+export function drawTowns(w: PdfWriter, towns: PlacedTown[], left: number, top: number): void {
+  const page = w.page;
+  for (const t of towns) {
+    page.drawCircle({ x: left + t.at.x, y: top - t.at.y, size: TOWN_DOT, color: rgb(1, 1, 1), borderColor: TOWN_INK, borderWidth: 0.6 });
+    const { box, label } = t;
+    page.drawRectangle({ x: left + box.x0, y: top - box.y1, width: box.x1 - box.x0, height: box.y1 - box.y0, color: rgb(1, 1, 1), opacity: 0.85 });
+    page.drawText(w.clean(label.text), { x: left + box.x0 + TOWN_PT * 0.15, y: top - label.y, size: TOWN_PT, font: w.font(false), color: TOWN_INK });
+  }
+}
+const TOWN_INK = rgb(0.38, 0.36, 0.34);
+
+// ── Attribution ──────────────────────────────────────────────────────────────
+
+/** The credit printed under every map with a base map (owner-approved
+ * wording, 2026-12-06). */
+export const BASE_MAP_ATTRIBUTION =
+  "Base map: © OpenStreetMap contributors · Terrain: Mapzen Terrain Tiles (SRTM, GMTED, ETOPO1 and others)";
+export const ATTRIBUTION_PT = 5.5;
+
+/** The credit, right-aligned under the map whose bottom-right is (right, bottom). */
+export function drawAttribution(w: PdfWriter, right: number, bottom: number): void {
+  const text = w.clean(BASE_MAP_ATTRIBUTION);
+  const width = w.width(text, ATTRIBUTION_PT);
+  w.page.drawText(text, { x: right - width, y: bottom - ATTRIBUTION_PT - 1.5, size: ATTRIBUTION_PT, font: w.font(false), color: TOWN_INK });
 }
 
 // ── The prototype's source: the public sets, fetched live ───────────────────

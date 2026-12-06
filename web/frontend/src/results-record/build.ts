@@ -63,9 +63,12 @@ import {
   type OpenDistanceWaypoint,
 } from "../react/comp/open-distance-diagram-layout";
 import { drawOpenDistanceDiagram, openDistanceMapFrame } from "./open-distance-diagram-pdf";
-import { loadBaseMap, type BaseMap, type BaseMapSource } from "./base-map";
+import { ATTRIBUTION_PT, loadBaseMap, type BaseMap, type BaseMapSource } from "./base-map";
+
+/** Room under a map for its base map's credit. */
+const ATTRIBUTION_LINE = ATTRIBUTION_PT + 4;
 import type { PilotTrace } from "./traces";
-import { drawTaskDiagram, taskDiagramSize } from "./task-diagram-pdf";
+import { drawTaskDiagram, taskDiagramFrame, taskDiagramSize } from "./task-diagram-pdf";
 import {
   CONTENT_WIDTH,
   MARGIN_X,
@@ -669,7 +672,7 @@ async function drawRoute(
   if (course) rows.push(["Optimised distance", km(course.totalMeters, 2)]);
 
   if (openDistance) await drawOpenDistanceBlock(w, xctsk, rows, openDistance, baseMapSource);
-  else drawRaceBlock(w, xctsk, rows);
+  else await drawRaceBlock(w, xctsk, rows, baseMapSource);
   w.space(4);
 
   w.table(
@@ -716,14 +719,31 @@ async function drawRoute(
  * Gates and the SSS/ESS roles are not in it — they are in the attached
  * .xctsk — so the caption says what it loads.
  */
-function drawRaceBlock(w: PdfWriter, xctsk: XCTask, rows: Array<[string, CellInput]>): void {
+async function drawRaceBlock(
+  w: PdfWriter,
+  xctsk: XCTask,
+  rows: Array<[string, CellInput]>,
+  baseMapSource: BaseMapSource | undefined
+): Promise<void> {
   const diagram = taskDiagramSize(1);
   const leftWidth = CONTENT_WIDTH - diagram.width - 24;
   const qr = routeQr(xctsk);
-  w.ensure(diagram.height + 8);
+  // PROTOTYPE: a base map under the route too (owner, 2026-12-06), with its
+  // credit on a line under the diagram. A failed one falls back to white.
+  let baseMap: BaseMap | null = null;
+  const frame = baseMapSource ? taskDiagramFrame(xctsk, 1) : null;
+  if (frame && baseMapSource) {
+    try {
+      baseMap = await loadBaseMap(frame, baseMapSource);
+    } catch (err) {
+      console.error("results record: base map failed", err instanceof Error ? err.message : String(err));
+    }
+  }
+  const credit = baseMap ? ATTRIBUTION_LINE : 0;
+  w.ensure(diagram.height + 8 + credit);
   const blockTop = w.y;
   const blockPage = w.page;
-  const drewDiagram = drawTaskDiagram(w, xctsk, MARGIN_X + CONTENT_WIDTH - diagram.width, blockTop, 1);
+  const drewDiagram = drawTaskDiagram(w, xctsk, MARGIN_X + CONTENT_WIDTH - diagram.width, blockTop, 1, baseMap);
   w.keyValues(rows, { labelWidth: 112, width: drewDiagram ? leftWidth : CONTENT_WIDTH });
   if (qr && w.page === blockPage) {
     const qrTop = w.y - 8;
@@ -740,7 +760,7 @@ function drawRaceBlock(w: PdfWriter, xctsk: XCTask, rows: Array<[string, CellInp
     }
     w.y = qrTop - qr.size - 4;
   }
-  if (drewDiagram && w.page === blockPage) w.y = Math.min(w.y, blockTop - diagram.height - 4);
+  if (drewDiagram && w.page === blockPage) w.y = Math.min(w.y, blockTop - diagram.height - 4 - credit);
 }
 
 /**
@@ -762,7 +782,9 @@ async function drawOpenDistanceBlock(
   w.keyValues(rows, { labelWidth: 112, width: CONTENT_WIDTH });
   w.space(6);
   w.ensure(OPEN_DISTANCE_MAP_MIN + 4);
-  const height = Math.min(w.room - 4, OPEN_DISTANCE_MAP_MAX);
+  // With a base map, a line under the map carries its credit.
+  const credit = baseMapSource ? ATTRIBUTION_LINE : 0;
+  const height = Math.min(w.room - 4 - credit, OPEN_DISTANCE_MAP_MAX);
   const input = { task: xctsk, waypoints, flights, traces };
   // PROTOTYPE: a failed base map falls back to the white map (see the PR's
   // decisions); the map's own data still fails the export as before.
@@ -776,7 +798,7 @@ async function drawOpenDistanceBlock(
     }
   }
   const drawn = drawOpenDistanceDiagram(w, input, MARGIN_X, w.y, CONTENT_WIDTH, height, baseMap);
-  if (drawn) w.y -= height + 4;
+  if (drawn) w.y -= height + 4 + (baseMap ? credit : 0);
 }
 
 /**

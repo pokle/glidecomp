@@ -45,8 +45,9 @@ export async function serveResultsRecord({
   origin: string;
   /** Only the PDF draws text; the ZIP never asks for them. */
   loadFonts: () => Promise<Fonts>;
-  /** PROTOTYPE: the OSM water PMTiles URL. Set, an open-distance map gets a
-   * base map (base-map.ts); unset, it is white as before. */
+  /** PROTOTYPE: the OSM PMTiles URL. Set, every task's map (open distance)
+   * or route diagram (GAP) gets a base map (base-map.ts); unset, they are
+   * white as before. */
   baseMapPmtiles?: string;
   now?: Date;
 }): Promise<Response> {
@@ -75,7 +76,7 @@ export async function serveResultsRecord({
             generatedAt: now,
             fonts: await loadFonts(),
             baseMap:
-              baseMapPmtiles && data.comp.scoring_format === "open_distance"
+              baseMapPmtiles
                 ? await openDataBaseMapSource(baseMapPmtiles).catch((err) => {
                     console.error("results record: base map source failed", redactedError(err));
                     return undefined;

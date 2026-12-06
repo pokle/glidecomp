@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { metresPerDegree } from "@glidecomp/engine";
-import { loadBaseMap, type BaseMapSource, type MapFrame } from "./base-map";
+import { loadBaseMap, placeTownLabels, type BaseMapSource, type MapFrame } from "./base-map";
 
 // Big Chip's take-off, at about the record's scale.
 const frame: MapFrame = {
@@ -83,5 +83,39 @@ describe("loadBaseMap", () => {
         },
       })
     ).rejects.toThrow("503");
+  });
+});
+
+describe("placeTownLabels", () => {
+  const measure = (text: string) => text.length * 3.5;
+  const opts = { width: 300, height: 200, measure, avoid: [], lines: [], marks: [] };
+
+  it("names the biggest town first, and leaves out one with no room", () => {
+    const placed = placeTownLabels(
+      [
+        { name: "Bigtown", at: { x: 100, y: 100 }, population: 5000 },
+        // Right on top of Bigtown: no room for its name anywhere.
+        { name: "Smallton", at: { x: 101, y: 100 }, population: 50 },
+      ],
+      opts
+    );
+    expect(placed.map((t) => t.name)).toEqual(["Bigtown"]);
+  });
+
+  it("goes round what comes first: a pilot's name, a track", () => {
+    const town = { name: "Charlton", at: { x: 100, y: 100 }, population: 1000 };
+    const free = placeTownLabels([town], opts)[0];
+    expect(free.label.anchor).toBe("start");
+    // The place it would have taken is now a pilot's name; it moves.
+    const moved = placeTownLabels([town], { ...opts, avoid: [free.box] })[0];
+    expect(moved.label.anchor).not.toBe("start");
+    // A track through every place it could go: it is left out.
+    const lines: Array<[{ x: number; y: number }, { x: number; y: number }]> = [
+      [{ x: 0, y: 97 }, { x: 300, y: 97 }],
+      [{ x: 0, y: 104 }, { x: 300, y: 104 }],
+      [{ x: 0, y: 90 }, { x: 300, y: 90 }],
+      [{ x: 0, y: 110 }, { x: 300, y: 110 }],
+    ];
+    expect(placeTownLabels([town], { ...opts, lines })).toEqual([]);
   });
 });

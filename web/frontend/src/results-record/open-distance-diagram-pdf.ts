@@ -63,7 +63,15 @@ import { placeFlightLabels, type PlacedFlightLabel } from "./flight-labels";
 import type { PdfWriter } from "./pdf-writer";
 import { ink, PAPER } from "./task-diagram-pdf";
 import { simplifyLine, type PilotTrace } from "./traces";
-import { drawBaseMap, type BaseMap, type MapFrame } from "./base-map";
+import {
+  drawAttribution,
+  drawBaseMap,
+  drawTowns,
+  placeTownLabels,
+  TOWN_PT,
+  type BaseMap,
+  type MapFrame,
+} from "./base-map";
 
 /** Points the landmarks, rings and launch are named at. */
 const MAP_PT = 7.5;
@@ -71,6 +79,8 @@ const MAP_PT = 7.5;
 const PILOT_PT = 7;
 const PADDING = 18;
 const DOT = 2.4;
+/** A waypoint this close to a named town is taken to be that town. */
+const SAME_PLACE_M = 1500;
 /** A track is drawn to this many points of the true line, which no eye sees. */
 const TRACE_TOLERANCE = 0.25;
 
@@ -259,17 +269,43 @@ function drawLayout(
       : majors.flatMap((r) => (r.label ? [r.label] : []));
   const ringBoxes = ringLabels.map((l) => labelBox(l.x, l.y, w.width(l.text, MAP_PT), MAP_PT, l.anchor));
 
-  // A landmark's name under a pilot's or a ring's, or across a leader, is
-  // left out: the map is the record of where the pilots went.
+  // ---- the base map's towns, after the pilots and the rings ------------------
+  // A town's name goes round what comes first and never hides a track; a
+  // waypoint's name that would clash with it gives way (owner decision,
+  // 2026-12-06: many waypoints ARE the towns, and the town's name is the one
+  // a reader knows).
+  const towns = baseMap
+    ? placeTownLabels(baseMap.towns, {
+        width,
+        height,
+        measure: (text) => w.width(w.clean(text), TOWN_PT),
+        avoid: [...launchBoxes, ...pilotBoxes, ...ringBoxes],
+        lines: [
+          ...leaders.map((l) => [l.from, l.to] as [DiagramPoint, DiagramPoint]),
+          ...[...traces.map((t) => traceLine(t, 1)), ...straight.map((f) => [f.from, f.to])].flatMap((pts) =>
+            pts.slice(1).map((p, i) => [pts[i], p] as [DiagramPoint, DiagramPoint])
+          ),
+        ],
+        marks: [...ends, ...landmarks, centre],
+      })
+    : [];
+  const townBoxes = towns.map((t) => t.box);
+
+  // A landmark's name under a pilot's, a ring's or a town's, or across a
+  // leader, is left out: the map is the record of where the pilots went.
   const free = (label: OpenDistanceLabel, bold = false) => {
     const box: Box = labelBox(label.x, label.y, w.width(w.clean(label.text), MAP_PT, bold), MAP_PT, label.anchor);
     return (
-      ![...pilotBoxes, ...ringBoxes].some((b) => overlaps(box, b, 0.5)) &&
+      ![...pilotBoxes, ...ringBoxes, ...townBoxes].some((b) => overlaps(box, b, 0.5)) &&
       !leaders.some((l) => crosses(box, l.from, l.to))
     );
   };
+  // A waypoint that IS a town (its cross within SAME_PLACE_M of a named
+  // town) is the same clash in another form: the town's name stands for both.
+  const sameAsTown = (p: DiagramPoint) =>
+    towns.some((t) => Math.hypot(t.at.x - p.x, t.at.y - p.y) * layout.metresPerUnit <= SAME_PLACE_M);
   const waypointLabels = new Map(
-    layout.waypoints.map((p, i) => [i, p.label && free(p.label) ? p.label : null] as const)
+    layout.waypoints.map((p, i) => [i, p.label && free(p.label) && !sameAsTown(p) ? p.label : null] as const)
   );
 
   // ---- the frame, clipped as the page's SVG viewport clips -----------------
@@ -368,6 +404,7 @@ function drawLayout(
     const p = at({ x: box.x0 + size * 0.15, y });
     page.drawText(clean, { x: p.x, y: p.y, size, font: w.font(bold), color: ink(opacity) });
   };
+  drawTowns(w, towns, left, top);
   for (const l of ringLabels) letter(l.text, l.x, l.y, l.anchor, MAP_PT, 0.8, false);
   for (const l of waypointLabels.values()) if (l) letter(l.text, l.x, l.y, l.anchor, MAP_PT, 0.85, false);
   if (layout.launch.label) {
@@ -378,6 +415,7 @@ function drawLayout(
 
   page.pushOperators(popGraphicsState());
   page.drawRectangle({ x: left, y: top - height, width, height, borderColor: ink(0.3), borderWidth: 0.5 });
+  if (baseMap) drawAttribution(w, left + width, top - height);
   return {
     traced: traces.map((t) => t.id),
     straight: straight.map((f) => f.id),

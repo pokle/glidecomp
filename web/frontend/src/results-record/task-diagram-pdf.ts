@@ -33,6 +33,16 @@ import {
   TASK_DIAGRAM_PRESETS,
 } from "../react/comp/task-diagram-layout";
 import type { PdfWriter } from "./pdf-writer";
+import { labelBox, overlaps } from "../react/comp/label-geometry";
+import {
+  drawAttribution,
+  drawBaseMap,
+  drawTowns,
+  placeTownLabels,
+  TOWN_PT,
+  type BaseMap,
+  type MapFrame,
+} from "./base-map";
 
 const PRESET = TASK_DIAGRAM_PRESETS.md;
 
@@ -55,9 +65,32 @@ export function drawTaskDiagram(
   task: XCTask,
   left: number,
   top: number,
-  scale: number
+  scale: number,
+  baseMap: BaseMap | null = null
 ): boolean {
-  const layout = buildTaskDiagram(task, {
+  const layout = layoutOf(task);
+  if (!layout) return false;
+  drawLayout(w, layout, left, top, scale, baseMap);
+  return true;
+}
+
+/** Where the diagram sits on the earth at `scale`, for a base map. Null
+ * where it would draw nothing. */
+export function taskDiagramFrame(task: XCTask, scale: number): MapFrame | null {
+  const layout = layoutOf(task);
+  if (!layout) return null;
+  return {
+    lat0: layout.origin.lat0,
+    lon0: layout.origin.lon0,
+    centre: { x: layout.origin.at.x * scale, y: layout.origin.at.y * scale },
+    metresPerUnit: layout.metresPerUnit / scale,
+    width: layout.width * scale,
+    height: layout.height * scale,
+  };
+}
+
+function layoutOf(task: XCTask) {
+  return buildTaskDiagram(task, {
     width: PRESET.width,
     height: PRESET.height,
     padding: PRESET.padding,
@@ -67,11 +100,20 @@ export function drawTaskDiagram(
     dotRadius: PRESET.dotRadius,
     cylinders: PRESET.cylinders,
   });
-  if (!layout) return false;
+}
 
+function drawLayout(
+  w: PdfWriter,
+  layout: NonNullable<ReturnType<typeof layoutOf>>,
+  left: number,
+  top: number,
+  scale: number,
+  baseMap: BaseMap | null
+): void {
   const page = w.page;
   const s = scale;
   const at = (p: { x: number; y: number }) => ({ x: left + p.x * s, y: top - p.y * s });
+  const scaled = (p: { x: number; y: number }) => ({ x: p.x * s, y: p.y * s });
   const width = layout.width * s;
   const height = layout.height * s;
 
@@ -81,6 +123,7 @@ export function drawTaskDiagram(
   // hairline outline (drawn last) marks where the diagram stops.
   page.drawRectangle({ x: left, y: top - height, width, height, color: PAPER });
   page.pushOperators(pushGraphicsState(), rectangle(left, top - height, width, height), clip(), endPath());
+  if (baseMap) drawBaseMap(w, baseMap, left, top, width, height);
 
   const line = (
     a: { x: number; y: number },
@@ -167,7 +210,28 @@ export function drawTaskDiagram(
   const size = PRESET.labelFontSize * s;
   const font = w.font(false);
   const pad = size * 0.15;
-  for (const label of layout.labels) {
+
+  // The base map's towns go round the route and its markers. A turnpoint's
+  // name that would clash with a town's gives way to it (owner decision,
+  // 2026-12-06): many turnpoints ARE the towns, and the town's name is the one
+  // a reader knows. The turnpoint table beside the diagram still names each.
+  const towns = baseMap
+    ? placeTownLabels(baseMap.towns, {
+        width,
+        height,
+        measure: (text) => w.width(w.clean(text), TOWN_PT),
+        avoid: [],
+        lines: layout.path.slice(1).map((p, i) => [scaled(layout.path[i]), scaled(p)] as [typeof p, typeof p]),
+        marks: layout.turnpoints.map((tp) => scaled(tp.tag)),
+      })
+    : [];
+  const clashes = (label: (typeof layout.labels)[number]) => {
+    const box = labelBox(label.x * s, label.y * s, w.width(w.clean(label.text), size), size, label.anchor);
+    return towns.some((t) => overlaps(box, t.box, 0.5));
+  };
+  drawTowns(w, towns, left, top);
+
+  for (const label of layout.labels.filter((l) => !clashes(l))) {
     const text = w.clean(label.text);
     const textWidth = w.width(text, size);
     const p = at(label);
@@ -185,5 +249,5 @@ export function drawTaskDiagram(
 
   page.pushOperators(popGraphicsState());
   page.drawRectangle({ x: left, y: top - height, width, height, borderColor: ink(0.3), borderWidth: 0.5 });
-  return true;
+  if (baseMap) drawAttribution(w, left + width, top - height);
 }
