@@ -138,8 +138,9 @@ focus. It is gone on the next visit. **Hide** dismisses the card for good.
 
 Under each task's map (the open-distance map, and the route diagram of a race
 task) the record can draw a light base map, so a reader of the paper copy can
-find their way round it. It is drawn only when the Pages Function has the
-`BASE_MAP` bucket bound; unbound, the maps are white.
+find their way round it. It is drawn when the Pages Function has the
+`BASE_MAP` bucket bound, as production does; unbound (as in local dev, unless
+the URL below is set), the maps are white.
 
 **What it draws** (`src/results-record/base-map.ts`):
 
@@ -199,8 +200,8 @@ npx wrangler r2 bucket create glidecomp-basemap
 npx wrangler r2 bucket lifecycle add glidecomp-basemap terrain-30-days terrain/ --expire-days 30
 ```
 
-Then run the **Base map** workflow once, and uncomment the binding in
-`wrangler.toml`. The workflow writes with the deploy token
+Then run the **Base map** workflow once. (Done 2026-12-06; the binding is on
+in `wrangler.toml`.) The workflow writes with the deploy token
 (`CLOUDFLARE_API_TOKEN`) when that token has the "Workers R2 Storage Write"
 permission: Cloudflare derives S3 keys from any API token (its id, and the
 SHA-256 of its value). If it does not, create an R2 API token with Object

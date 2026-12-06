@@ -23,8 +23,8 @@ service = "mcp-api"
 # copy of OpenStreetMap (osm/, refreshed monthly by .github/workflows/base-map.yml)
 # and the terrain tile cache (terrain/, deleted by a 30-day lifecycle rule).
 # Available in Pages Functions as env.BASE_MAP; unbound, the maps are white.
-# Uncomment once the bucket exists and the workflow has run once — a binding
-# to a missing bucket fails the deploy.
-# [[r2_buckets]]
-# binding = "BASE_MAP"
-# bucket_name = "glidecomp-basemap"
+# The bucket must exist before a deploy (a binding to a missing bucket fails it),
+# and osm/current.json must be there for the maps to draw.
+[[r2_buckets]]
+binding = "BASE_MAP"
+bucket_name = "glidecomp-basemap"
