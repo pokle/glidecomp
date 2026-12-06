@@ -11,8 +11,13 @@
  * - a KML file goes to the second step, where each layer is a tick box that
  *   says what is in it; Import brings only the ticked layers and returns to
  *   the waypoints page;
- * - the waypoints page then lists them above the waypoints, the one filter
- *   searches both lists, and ⋯ offers the KML to download;
+ * - the waypoints page then lists them under the waypoints (it is their
+ *   page), the one filter searches both lists, and ⋯ offers the KML to
+ *   download;
+ * - any reader hides a layer, or all of them, for themselves: in the URL,
+ *   and on the PDF the page links to;
+ * - an organiser opens a hazard's page from its row, edits its words, and
+ *   removes it or its whole layer; anyone else is sent back to the list;
  * - a signed-out reader of a public competition sees the same list, and no
  *   way to change it;
  * - "Remove hazards" asks first, then takes them all away.
@@ -195,9 +200,14 @@ test("an organiser imports the layers pilots need, and every reader then sees th
   await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
   await expect(page.getByText("Imported 3 features")).toBeVisible();
 
-  // On the waypoints page, above the waypoints.
+  // On the waypoints page, under the waypoints: it is their page.
   await expect(page.getByRole("heading", { name: "Hazards and areas of interest" })).toBeVisible();
   await expect(hazardRows(page)).toHaveCount(3);
+  const waypointsFirst = await page.evaluate(() => {
+    const grids = [...document.querySelectorAll('[role="grid"]')].map((g) => g.getAttribute("aria-label"));
+    return grids.indexOf("Edit waypoints") < grids.indexOf("Hazards and areas of interest");
+  });
+  expect(waypointsFirst).toBe(true);
   await expect(hazardRows(page).filter({ hasText: "Elliot powerline" })).toContainText(
     "Runs down the front face to the plains."
   );
@@ -280,4 +290,145 @@ test("Remove hazards asks first, then takes them all away", async ({ page }, tes
     features: { features: unknown[] };
   };
   expect(stored.features.features).toEqual([]);
+});
+
+// ── Hiding, editing and removing ────────────────────────────────────────────
+
+const feature = (name: string, layer: string, geometry: unknown, description?: string) => ({
+  type: "Feature",
+  geometry,
+  properties: { name, layer, ...(description ? { description } : {}) },
+});
+/** The KML above, as the server stores it: four features in three layers. */
+const SET = {
+  features: {
+    type: "FeatureCollection",
+    features: [
+      feature(
+        "Elliot powerline",
+        "Hazards",
+        { type: "LineString", coordinates: [[147.976, -36.186], [147.95, -36.19], [147.93, -36.195]] },
+        "Runs down the front face to the plains."
+      ),
+      feature("No landing: bull paddock", "Hazards", {
+        type: "Polygon",
+        coordinates: [[[147.9, -36.2], [147.91, -36.2], [147.91, -36.21], [147.9, -36.21], [147.9, -36.2]]],
+      }),
+      feature("Courthouse Hotel", "Places", { type: "Point", coordinates: [147.902, -36.197] }),
+      feature("Towong Shire", "Shire boundary", {
+        type: "Polygon",
+        coordinates: [[[147.5, -36.0], [148.3, -36.0], [148.3, -36.5], [147.5, -36.5], [147.5, -36.0]]],
+      }),
+    ],
+  },
+  source: { kind: "file", name: "corryong-hazards.kml", layers: ["Hazards", "Places", "Shire boundary"] },
+};
+
+async function compWithHazards(name: string, opts: { public?: boolean } = {}): Promise<string> {
+  const compId = await createComp(name);
+  const put = await api.put(`/api/comp/${compId}/area-features`, { data: SET });
+  expect(put.ok(), await put.text()).toBe(true);
+  if (opts.public) expect((await api.patch(`/api/comp/${compId}`, { data: { test: false } })).ok()).toBe(true);
+  return compId;
+}
+
+/** Choose a row of the waypoints page's ⋯ menu. */
+async function menu(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+test("any reader hides a layer, or all of them, and the printed map leaves them off too", async ({
+  browser,
+}, testInfo) => {
+  const compId = await compWithHazards(e2eCompName(`Hazards Hide ${testInfo.project.name}`), { public: true });
+  const anon = await browser.newContext({ ...testInfo.project.use, storageState: undefined });
+  const page = await anon.newPage();
+  await page.goto(`/comp/${compId}/waypoints`);
+  await expect(h1(page, "Waypoints")).toBeVisible({ timeout: 20_000 });
+  await expect(hazardRows(page)).toHaveCount(4);
+
+  // One layer, for this reader only: the list, and the link to the PDF.
+  const layers = page.getByRole("group", { name: "Layers" });
+  await expect(layers.getByRole("checkbox")).toHaveCount(3);
+  await layers.getByText("Shire boundary").click();
+  await expect(hazardRows(page)).toHaveCount(3);
+  await expect(page.getByText("Towong Shire")).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]hide=Shire\+boundary/);
+  const pdf = page.locator('a[href*="waypoints.pdf"]').first();
+  await expect(pdf).toHaveAttribute("href", /\/waypoints\.pdf\?hide=Shire\+boundary$/);
+  // A view, so a reload shows the same one.
+  await page.reload();
+  await expect(hazardRows(page)).toHaveCount(3);
+
+  // Every layer at once, from ⋯, and back.
+  await menu(page, "Hide hazards");
+  // The list's one row is then its empty message (RAC draws it as a row).
+  await expect(hazardRows(page)).toHaveText(["Every layer is hidden. Tick one above to show it."]);
+  await expect(layers.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await menu(page, "Show hazards");
+  await expect(hazardRows(page)).toHaveCount(4);
+  await expect(page).not.toHaveURL(/hide=/);
+
+  // The competition did not change: a fresh reader sees all four.
+  const stored = (await (await api.get(`/api/comp/${compId}/area-features`)).json()) as {
+    features: { features: unknown[] };
+  };
+  expect(stored.features.features).toHaveLength(4);
+  // And a reader has no page to change a hazard on.
+  await page.goto(`/comp/${compId}/waypoints/hazards/f1`);
+  await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
+  await anon.close();
+});
+
+test("an organiser edits a hazard's words, removes one, then a whole layer", async ({ page }, testInfo) => {
+  const compId = await compWithHazards(e2eCompName(`Hazards Edit ${testInfo.project.name}`));
+  await signIn(page);
+  await page.goto(`/comp/${compId}/waypoints`);
+  await expect(h1(page, "Waypoints")).toBeVisible({ timeout: 20_000 });
+
+  // A row opens the hazard's page; its pin is the way to the map.
+  await expect(
+    hazardRows(page).filter({ hasText: "Elliot powerline" }).getByRole("button", { name: "Show Elliot powerline on the map" })
+  ).toBeVisible();
+  await hazardRows(page).filter({ hasText: "Elliot powerline" }).getByText("Elliot powerline").click();
+  await expect(page).toHaveURL(/\/waypoints\/hazards\/f1$/);
+  await expect(h1(page, "Elliot powerline")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+
+  // Save is live once something changed.
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeDisabled();
+  await page.getByRole("textbox", { name: "Name" }).fill("Elliot 66 kV line");
+  await page.getByRole("textbox", { name: "Description" }).fill("Pylons up the front face. Stay well clear.");
+  await save.click();
+  await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
+  await expect(hazardRows(page).filter({ hasText: "Elliot 66 kV line" })).toContainText("Stay well clear.");
+
+  // One hazard. A layer of one has no layer button: the hazard is the layer.
+  await hazardRows(page).filter({ hasText: "Courthouse Hotel" }).getByText("Courthouse Hotel").click();
+  await expect(h1(page, "Courthouse Hotel")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /Remove the layer/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove this hazard" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Remove Courthouse Hotel?");
+  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
+  await expect(hazardRows(page)).toHaveCount(3);
+
+  // A whole layer.
+  await hazardRows(page).filter({ hasText: "No landing: bull paddock" }).getByText("No landing: bull paddock").click();
+  await expect(h1(page, "No landing: bull paddock")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Remove the layer “Hazards” (2 features)" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove layer", exact: true }).click();
+  await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
+  await expect(hazardRows(page)).toHaveCount(1);
+  await expect(hazardRows(page)).toContainText("Towong Shire");
+
+  // Every change is in the public log, in a sentence.
+  const log = JSON.stringify(await (await api.get(`/api/comp/${compId}/audit`)).json());
+  expect(log).toContain('Edited \\"Elliot powerline\\" in the hazards and areas of interest: changed the name');
+  expect(log).toContain('Removed \\"Courthouse Hotel\\" (layer \\"Places\\") from the hazards and areas of interest');
+  expect(log).toContain('Removed the layer \\"Hazards\\" (2 features) from the hazards and areas of interest');
 });

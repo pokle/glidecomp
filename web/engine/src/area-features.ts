@@ -591,6 +591,32 @@ export function areaFeatureMatches(feature: AreaFeature, query: string): boolean
   return [p.name, p.description ?? '', p.layer ?? ''].some((text) => text.toLowerCase().includes(query));
 }
 
+// ── Hiding layers ────────────────────────────────────────────────────────────
+
+/**
+ * The query parameter that hides a layer from a reader's view of the set,
+ * once for each hidden layer: `?hide=Districts&hide=Power%20lines`. The
+ * waypoints page and its printed map read the same one, so the link to the
+ * PDF carries what the reader hid. A layer is named as its author named it;
+ * the features in no layer are `hide=` (empty).
+ */
+export const HIDDEN_LAYER_PARAM = 'hide';
+
+/** The layer a feature is in: its author's name, or "" for none. */
+export function areaFeatureLayer(feature: AreaFeature): string {
+  return feature.properties.layer ?? '';
+}
+
+/** The set without the features of the hidden layers. */
+export function withoutHiddenLayers(
+  collection: AreaFeatureCollection,
+  hidden: Iterable<string>
+): AreaFeatureCollection {
+  const out = new Set(hidden);
+  if (out.size === 0) return collection;
+  return { ...collection, features: collection.features.filter((f) => !out.has(areaFeatureLayer(f))) };
+}
+
 // ── Writing a set ────────────────────────────────────────────────────────────
 
 /**

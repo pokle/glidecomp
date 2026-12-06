@@ -2,7 +2,7 @@
 
 A competition can hold a set of hazards and areas of interest: a powerline
 down the front of a hill, a paddock not to land in, a pub. Pilots see them on
-the waypoints page (`/comp/:id/waypoints`), in a list above the waypoints
+the waypoints page (`/comp/:id/waypoints`), in a list under the waypoints
 and on the same map.
 
 The organiser does not draw them in GlideComp. They draw them on a
@@ -138,14 +138,46 @@ person to look at it, and with no line in the audit log.
 
 **Remove hazards**, on the same page, deletes the set. It asks first.
 
+## One feature: edit it, or remove it or its layer
+
+`/comp/:id/waypoints/hazards/:featureId`, for organisers and super admins,
+from a row of the list (`pages/CompHazardPage.tsx`). Anyone else is sent to
+the waypoints page.
+
+- **Name** and **Description** are a form, saved with
+  `PATCH /api/comp/:comp_id/area-features/:feature_id`. An organiser can put
+  a feature in their own words for this competition.
+- The shape, the layer and the colour are not edited here. They are the
+  map's: change them on the map and import again. The page says so.
+- **An import replaces every edit.** The set is a copy of the map, and an
+  import is a new copy (see above).
+- **Remove this hazard** and **Remove the layer "…"** are at the foot of the
+  form. Each asks first, then sends
+  `POST /api/comp/:comp_id/area-features/remove` with the ids to remove.
+  The layer button is there only when the layer has more than one feature.
+  A club's map can hold a layer that does not belong on a competition's (the
+  districts on the Corryong map). Removing it here is the same as importing
+  again with that layer unticked.
+- The page sends the ids it showed. If one of them has gone since (another
+  organiser, a new import), the server refuses all of them (409), and the
+  page says to reload.
+- **The ids stay.** A removal keeps every other feature's id, so a page open
+  on another feature still names the same one. Only an import gives the ids
+  out again.
+- After a removal, `source.layers` is the layers that are still there. The
+  next import of the same map ticks those, so a removed layer stays out
+  unless it is ticked again.
+
 ## What a reader sees
 
 On the waypoints page (`pages/CompWaypoints.tsx`), for every reader:
 
-- **A list above the waypoints** (`comp/AreaFeatureList.tsx`), with a line
+- **A list under the waypoints** (`comp/AreaFeatureList.tsx`), with a line
   that names the source. For a Google map, the name is a link to the map.
-  Each row shows the feature's shape in its colour, its name, its layer and
-  its description.
+  The waypoints come first, because it is their page. Each row shows the
+  feature's shape in its colour, its name, its layer and its description.
+  For an organiser a row opens the feature's page, and a pin at its left
+  shows it on the map.
 - **One filter for both lists.** The filter field searches the hazards'
   names, layers and descriptions (`areaFeatureMatches()`), and the count
   ("2 of 49 match") counts both.
@@ -154,6 +186,23 @@ On the waypoints page (`pages/CompWaypoints.tsx`), for every reader:
   A row of the list moves the map to its feature. A tap on a feature opens
   its name and description.
 - **Hazards (KML)** in the ⋯ menu downloads the set.
+
+### A reader hides layers for themselves
+
+Any reader can hide the hazards, a layer at a time or all at once:
+
+- **Layers**, above the list, has a tick box for each layer. A layer that is
+  not ticked is not in the list, on the map, or on the printed map.
+- **Hide hazards** in the ⋯ menu hides every layer. **Show hazards** shows
+  them again.
+
+This changes the reader's view only, not the competition. It is in the URL,
+as the guide says a view is (`?hide=Districts&hide=Power%20lines`,
+`HIDDEN_LAYER_PARAM`), and is written with a replace. So a reload, Back and
+a shared link keep it. The links to the full-size map and to
+`waypoints.pdf` carry it, and the PDF leaves those layers out. The features
+in no layer are `hide=` (empty). An organiser who wants a layer gone for
+everyone removes it (above).
 
 The page is server-rendered, and the list is in the HTML
 (`loadCompWaypoints()` in `loaders.ts`).
@@ -166,7 +215,8 @@ fetches through `fetchWithRetry` and shows an error if no answer came
 ## The printed map
 
 `waypoints.pdf` draws the set on the map, in colour, and names each feature.
-See [waypoints-map.md](waypoints-map.md#hazards-and-areas-of-interest).
+It leaves out the layers named by `?hide=`, which the waypoints page puts
+on its link. See [waypoints-map.md](waypoints-map.md#hazards-and-areas-of-interest).
 
 ## Downloads
 
@@ -184,8 +234,18 @@ file for the points. No instrument reads lines from a file.
 ## Rules
 
 - **Each change is in the audit log.** The route calls `audit()` with a
-  sentence that names the count and the source: `Added hazards and areas of
-  interest (29 features) from the Google map "…"`.
+  sentence that names what changed:
+  - an import: `Added hazards and areas of interest (29 features) from the
+    Google map "…"`;
+  - an edit: `Edited "Power line" in the hazards and areas of interest:
+    changed the name from "Power line" to "66 kV line"` (a description is
+    quoted up to 60 characters). An edit that changes nothing writes no line;
+  - a removal: `Removed "Corryong" (layer "Districts") from the hazards and
+    areas of interest`, or `Removed the layer "Districts" (12 features) from
+    …` for a whole layer.
+- **Only an organiser or a super admin changes the set.** Every writing
+  route is `requireCompAdmin`. A reader can only hide layers from their own
+  view.
 - **The set is not a scoring input.** It takes no
   `bumpAndRevalidateScores()`, as team names do not.
 - **A hidden competition's set is hidden.** Each read route goes through
@@ -202,6 +262,6 @@ file for the points. No instrument reads lines from a file.
 | What | Where |
 |---|---|
 | The KML parser, the limits, the simplifier, the KMZ reader, the exports | `web/engine/tests/area-features.test.ts` |
-| The routes, the audit lines, the Google door, a hidden competition | `web/workers/competition-api/test/area-features.test.ts` |
+| The routes, the edit and the removals, the audit lines, the Google door, a hidden competition | `web/workers/competition-api/test/area-features.test.ts` |
 | The printed map | `web/frontend/src/results-record/waypoints-map.test.ts` |
-| The import page and the waypoints page, on a desktop and a phone | `e2e/comp-hazards.spec.ts` |
+| The import page, the waypoints page, hiding layers, a hazard's page, on a desktop and a phone | `e2e/comp-hazards.spec.ts` |

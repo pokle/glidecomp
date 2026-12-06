@@ -79,6 +79,10 @@ The competition's hazards and areas of interest
 - **A feature wholly off the page is left out.** The page is fitted to the
   waypoints, not to the hazards. A long line that leaves the page is named at
   a vertex that is on it.
+- **A layer the reader hid is left out.** The waypoints page's link to the
+  PDF carries `?hide=<layer>` for each layer the reader hid there, and
+  `serveWaypointsMap()` takes those layers off (`forThisReader()`). With
+  every layer hidden, the title panel has no colour line.
 
 ## Print
 

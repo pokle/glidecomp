@@ -42,6 +42,7 @@
 import { encode as encodeQr } from "uqr";
 import {
   localEastNorth,
+  withoutHiddenLayers,
   type AreaFeatureCollection,
   type WaypointFileRecord,
 } from "@glidecomp/engine";
@@ -70,6 +71,9 @@ import { PdfWriter, type Fonts } from "./pdf-writer";
 import { ink, PAPER } from "./task-diagram-pdf";
 
 /** `/comp/<slug>-<id>/waypoints.pdf` → [, segment]. */
+/** The PDF link's parameter for a hidden layer of hazards (engine's). */
+export { HIDDEN_LAYER_PARAM } from "@glidecomp/engine";
+
 export const WAYPOINTS_MAP_PATTERN = /^\/comp\/([^/]+)\/waypoints\.pdf$/;
 
 /** The submission line, as the owner wrote it (2026-12-06). */
@@ -646,17 +650,40 @@ export function waypointsMapFilename(comp: { name: string; timezone: string | nu
  * Function (functions/comp/[[path]].ts) and the Vite dev mirror
  * (vite.config.ts) both call, so dev and production serve the same bytes.
  */
+/**
+ * The map as this reader asked for it: the QR built from the id in their
+ * URL, so on a hidden comp it carries the share key theirs carries, and the
+ * layers of hazards they hid on the waypoints page left off the paper.
+ */
+export function forThisReader(
+  data: WaypointsMapData,
+  urlCompId: string,
+  hiddenLayers: string[]
+): WaypointsMapData {
+  return {
+    ...data,
+    comp: { ...data.comp, comp_id: compUrlId(data.comp, urlCompId) },
+    areaFeatures: data.areaFeatures && withoutHiddenLayers(data.areaFeatures, hiddenLayers),
+  };
+}
+
 export async function serveWaypointsMap({
   fetch,
   segment,
   origin,
   loadFonts,
   baseMap,
+  hiddenLayers = [],
   now = new Date(),
 }: {
   /** The API, carrying the visitor's cookie. */
   fetch: FetchFn;
   segment: string;
+  /**
+   * The layers of hazards the reader hid on the waypoints page, from the
+   * PDF link's `?hide=` (`HIDDEN_LAYER_PARAM`): left off the paper too.
+   */
+  hiddenLayers?: string[];
   origin: string;
   loadFonts: () => Promise<Fonts>;
   /** Where the base map comes from (base-map.ts). Absent, the map is white. */
@@ -672,9 +699,7 @@ export async function serveWaypointsMap({
     console.error("waypoints map error for", redactShareKeys(compId), redactedError(err));
     return plain(503, "The waypoints map could not be made right now — please try again");
   }
-  // The QR is built from comp.comp_id, so on a hidden comp it carries the
-  // share key this reader's URL carries.
-  data = { ...data, comp: { ...data.comp, comp_id: compUrlId(data.comp, compId) } };
+  data = forThisReader(data, compId, hiddenLayers);
   if (drawableWaypoints(data.waypoints).length === 0) {
     return plain(404, "This competition has no waypoints yet");
   }

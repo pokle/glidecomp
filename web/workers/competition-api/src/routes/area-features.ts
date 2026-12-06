@@ -86,6 +86,62 @@ const bodySchema = z.object({
   source: sourceSchema.nullable(),
 });
 
+const removeSchema = z.object({
+  // The ids the set gave its features (`f1`, `f2`, …): one feature, or every
+  // feature of a layer.
+  ids: z.array(z.string().min(1).max(32)).min(1).max(MAX_AREA_FEATURES),
+});
+
+const editSchema = z.object({
+  name: oneLine(MAX_AREA_NAME).trim().min(1, "Give it a name"),
+  // Absent or empty: no description.
+  description: prose(MAX_AREA_DESCRIPTION).optional(),
+});
+
+/** A description in an audit line: its start, so one change is one line. */
+const clip = (text: string | undefined) =>
+  !text ? "(empty)" : `"${text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text}"`;
+
+/**
+ * What an edit changed, in one sentence for the audit log, or null when it
+ * changed nothing.
+ */
+export function describeEdit(
+  before: AreaFeature["properties"],
+  after: AreaFeature["properties"]
+): string | null {
+  const changes: string[] = [];
+  if (before.name !== after.name) changes.push(`changed the name from "${before.name}" to "${after.name}"`);
+  if ((before.description ?? "") !== (after.description ?? "")) {
+    changes.push(`changed the description from ${clip(before.description)} to ${clip(after.description)}`);
+  }
+  if (changes.length === 0) return null;
+  return `Edited ${quoted(before.name)} in the hazards and areas of interest: ${changes.join("; ")}`;
+}
+
+/** `"Power Line"`, quoted for an audit line. */
+const quoted = (name: string) => `"${name || "Unnamed"}"`;
+
+/**
+ * What a removal did, in one sentence for the audit log: one feature by its
+ * name, a whole layer by the layer's, and otherwise a count and the names.
+ */
+export function describeRemoval(removed: AreaFeature[], kept: AreaFeature[]): string {
+  if (removed.length === 1) {
+    const f = removed[0].properties;
+    const layer = f.layer && f.layer !== f.name ? ` (layer ${quoted(f.layer)})` : "";
+    return `Removed ${quoted(f.name)}${layer} from the hazards and areas of interest`;
+  }
+  const layers = new Set(removed.map((f) => f.properties.layer ?? ""));
+  const [layer] = layers;
+  if (layers.size === 1 && layer && !kept.some((f) => (f.properties.layer ?? "") === layer)) {
+    return `Removed the layer ${quoted(layer)} (${count(removed.length)}) from the hazards and areas of interest`;
+  }
+  const names = removed.slice(0, 5).map((f) => quoted(f.properties.name));
+  const more = removed.length > 5 ? ` and ${removed.length - 5} more` : "";
+  return `Removed ${count(removed.length)} from the hazards and areas of interest: ${names.join(", ")}${more}`;
+}
+
 /** Largest KML read from Google: the map that prompted this was 1.9 MB. */
 const MAX_KML_BYTES = 8_000_000;
 
@@ -266,6 +322,144 @@ export const areaFeaturesRoutes = new Hono<AuthedEnv>()
         features: collection,
         source,
         updated_at: empty ? null : now,
+      });
+    }
+  )
+
+  // ── PATCH …/:feature_id — rename one feature, or change its words ──
+  // Its shape, layer and colour are the map's: change those on the map and
+  // import again. An import replaces the set, edits included.
+  .patch(
+    "/api/comp/:comp_id/area-features/:feature_id",
+    requireAuth,
+    sqidsMiddleware,
+    requireCompAdmin,
+    validated("json", editSchema),
+    async (c) => {
+      const compId = c.var.ids.comp_id!;
+      const featureId = c.req.param("feature_id");
+      const edit = c.req.valid("json");
+      const row = await c.env.DB.prepare("SELECT features FROM comp_area_features WHERE comp_id = ?")
+        .bind(compId)
+        .first<{ features: string }>();
+      const collection = row ? (JSON.parse(row.features) as AreaFeatureCollection) : EMPTY_AREA_FEATURES;
+      const feature = collection.features.find((f) => f.id === featureId);
+      if (!feature) {
+        return c.json(
+          {
+            error:
+              "That is no longer in this competition's hazards and areas of interest. Reload the page to see them as they are now.",
+          },
+          404
+        );
+      }
+      const { description: _old, ...rest } = feature.properties;
+      const properties: AreaFeature["properties"] = {
+        ...rest,
+        name: edit.name,
+        ...(edit.description ? { description: edit.description } : {}),
+      };
+      const description = describeEdit(feature.properties, properties);
+      const updated: AreaFeature = { ...feature, properties };
+      if (description) {
+        const features = collection.features.map((f) => (f.id === featureId ? updated : f));
+        await c.env.DB.prepare(
+          "UPDATE comp_area_features SET features = ?, updated_at = ? WHERE comp_id = ?"
+        )
+          .bind(JSON.stringify({ type: "FeatureCollection", features }), new Date().toISOString(), compId)
+          .run();
+        // Not a scoring input: audited, and no score is bumped.
+        const comp = await c.env.DB.prepare("SELECT name FROM comp WHERE comp_id = ?")
+          .bind(compId)
+          .first<{ name: string }>();
+        await audit(c.env.DB, c.var.user, compId, {
+          subject_type: "comp",
+          subject_id: compId,
+          subject_name: comp?.name ?? "Competition",
+          description,
+        });
+      }
+      return c.json({ ok: true, feature: updated });
+    }
+  )
+
+  // ── POST …/remove — take features out of the set (admin only) ──
+  // One feature, or a whole layer: the parts of a club's map that do not
+  // belong on this competition's (the districts, say). The ids are kept as
+  // they are, so a page open on another feature still names the same one.
+  .post(
+    "/api/comp/:comp_id/area-features/remove",
+    requireAuth,
+    sqidsMiddleware,
+    requireCompAdmin,
+    validated("json", removeSchema),
+    async (c) => {
+      const compId = c.var.ids.comp_id!;
+      const { ids } = c.req.valid("json");
+      const row = await c.env.DB.prepare(
+        "SELECT features, source FROM comp_area_features WHERE comp_id = ?"
+      )
+        .bind(compId)
+        .first<{ features: string; source: string | null }>();
+      const collection = row ? (JSON.parse(row.features) as AreaFeatureCollection) : EMPTY_AREA_FEATURES;
+      const wanted = new Set(ids);
+      const removed = collection.features.filter((f) => wanted.has(f.id));
+      // Every id must name a feature that is here: a page left open across a
+      // fresh import would otherwise remove whatever now carries its id.
+      if (removed.length !== wanted.size) {
+        return c.json(
+          {
+            error:
+              "That is no longer in this competition's hazards and areas of interest. Reload the page to see them as they are now.",
+          },
+          409
+        );
+      }
+      const kept = collection.features.filter((f) => !wanted.has(f.id));
+      const prevSource = row?.source ? (JSON.parse(row.source) as AreaFeatureSource) : null;
+      // The layers still here: what an import of the same map ticks next
+      // time, so a layer removed here stays out unless it is chosen again.
+      const source: AreaFeatureSource | null =
+        kept.length === 0 || !prevSource
+          ? null
+          : {
+              ...prevSource,
+              layers: prevSource.layers.filter((l) => kept.some((f) => (f.properties.layer ?? "") === l)),
+            };
+
+      const now = new Date().toISOString();
+      if (kept.length === 0) {
+        await c.env.DB.prepare("DELETE FROM comp_area_features WHERE comp_id = ?").bind(compId).run();
+      } else {
+        await c.env.DB.prepare(
+          "UPDATE comp_area_features SET features = ?, source = ?, updated_at = ? WHERE comp_id = ?"
+        )
+          .bind(
+            JSON.stringify({ type: "FeatureCollection", features: kept }),
+            source ? JSON.stringify(source) : null,
+            now,
+            compId
+          )
+          .run();
+      }
+
+      // Not a scoring input: audited, and no score is bumped.
+      const comp = await c.env.DB.prepare("SELECT name FROM comp WHERE comp_id = ?")
+        .bind(compId)
+        .first<{ name: string }>();
+      await audit(c.env.DB, c.var.user, compId, {
+        subject_type: "comp",
+        subject_id: compId,
+        subject_name: comp?.name ?? "Competition",
+        description: describeRemoval(removed, kept),
+      });
+
+      return c.json({
+        ok: true,
+        removed: removed.length,
+        features: { type: "FeatureCollection", features: kept } as AreaFeatureCollection,
+        source,
+        updated_at: kept.length === 0 ? null : now,
       });
     }
   );

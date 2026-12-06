@@ -4,6 +4,7 @@ import {
   MAX_AREA_VERTICES,
   areaFeatureAnchor,
   areaFeatureBounds,
+  areaFeatureLayer,
   areaFeatureMatches,
   areaFeaturesToGeoJSON,
   areaFeaturesToKML,
@@ -13,6 +14,7 @@ import {
   parseAreaFeaturesKML,
   prepareAreaFeatures,
   readKmz,
+  withoutHiddenLayers,
   type AreaFeature,
   type LonLat,
 } from '../src/area-features';
@@ -293,6 +295,14 @@ describe('reading a set', () => {
     expect(areaFeatureMatches(paddock, 'gate')).toBe(true);
     expect(areaFeatureMatches(powerLine, 'horse farm')).toBe(true);
     expect(areaFeatureMatches(launch, 'horse')).toBe(false);
+  });
+
+  it('leaves out the layers a reader hid, and nothing else', () => {
+    const layers = result.collection.features.map(areaFeatureLayer);
+    const hidden = withoutHiddenLayers(result.collection, [powerLine.properties.layer ?? '', 'No such layer']);
+    expect(hidden.features.map(areaFeatureLayer)).toEqual(layers.filter((l) => l !== powerLine.properties.layer));
+    // Nothing hidden is the same set, not a copy of it.
+    expect(withoutHiddenLayers(result.collection, [])).toBe(result.collection);
   });
 
   it('has a box and a place to fly to', () => {

@@ -385,6 +385,8 @@ email or ID that matches a different account moves the link to that account.
 | `PUT` | `/api/comp/:comp_id/area-features` | Replace them; an empty set removes them — **admin** |
 | `GET` | `/api/comp/:comp_id/area-features/:format` | The same set as a file (`kml`, `geojson`) |
 | `GET` | `/api/comp/:comp_id/area-features/google-map` | A Google My Maps map's KML, by its `mid`, for the import page — **admin** |
+| `PATCH` | `/api/comp/:comp_id/area-features/:feature_id` | Change one feature's `name` and `description` — **admin** |
+| `POST` | `/api/comp/:comp_id/area-features/remove` | Remove the features with these `ids`: one, or a whole layer — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/weather` | Modelled weather for the route and date |
 | `POST` | `/api/comp/:comp_id/task/:task_id/weather/refresh` | Re-fetch from the provider — **admin** |
 

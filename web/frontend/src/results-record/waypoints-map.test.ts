@@ -9,6 +9,7 @@ import { fixture, openDistanceFixture, ORIGIN, readFonts } from "./test-fixture"
 import {
   AREA_FEATURES_LINE,
   buildWaypointsMap,
+  forThisReader,
   layoutWaypointsMap,
   placeWaypointLabels,
   serveWaypointsMap,
@@ -283,6 +284,19 @@ describe("buildWaypointsMap", () => {
         for (const p of drawing.panels) expect(overlaps(h.box, p, 0)).toBe(false);
       }
       expect(drawing.printed).toContain(AREA_FEATURES_LINE);
+    });
+
+    test("a layer the reader hid on the waypoints page is not printed", async () => {
+      const layered = hazards();
+      layered.features[0].properties.layer = "Pubs";
+      layered.features[1].properties.layer = "Districts";
+      layered.features[2].properties.layer = "Districts";
+      const mine = forThisReader({ ...data(), areaFeatures: layered }, "unungra-cup-2020-c1", ["Districts"]);
+      const { drawing } = await build(mine);
+      expect(drawing.areaFeatures.map((f) => f.feature.id)).toEqual(["f1"]);
+      // Every layer hidden: no colour key either.
+      const none = forThisReader({ ...data(), areaFeatures: layered }, "unungra-cup-2020-c1", ["Districts", "Pubs", ""]);
+      expect((await build(none)).drawing.printed).not.toContain(AREA_FEATURES_LINE);
     });
 
     test("a competition with none prints as it always did", async () => {

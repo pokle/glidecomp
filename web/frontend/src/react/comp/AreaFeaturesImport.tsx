@@ -72,7 +72,7 @@ export function featureCount(n: number): string {
 }
 
 /** "12 points, 3 lines, 2 areas", leaving out what a layer has none of. */
-function layerContents(layer: AreaLayerSummary): string {
+export function layerContents(layer: AreaLayerSummary): string {
   const part = (n: number, one: string, many: string) =>
     n === 0 ? null : `${n} ${n === 1 ? one : many}`;
   return [

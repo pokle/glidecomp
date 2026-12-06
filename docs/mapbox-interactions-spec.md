@@ -194,7 +194,10 @@ the set on the waypoints page.
   falls through to the waypoints as before.
 - **Locate from the list**: a row of the hazards list fits the view to that
   feature's bounds (40 px padding, `maxZoom` 15), not `panTo`: a line 3 km
-  long must come into view whole.
+  long must come into view whole. For an organiser the row opens the
+  feature's page, and its pin does this.
+- **Hidden layers**: a layer the reader hid on the waypoints page (`?hide=`)
+  is not drawn. The page passes the provider only the layers that are shown.
 - **Fit on load**: the view is fitted to the waypoints. Only a competition
   with no waypoints is fitted to its hazards.
 

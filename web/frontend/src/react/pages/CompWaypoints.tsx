@@ -65,8 +65,8 @@
  * the page is the waypoints. For an organiser the bar holds Save — live only
  * while the draft differs from what is saved — and, under ⋯, Add waypoint,
  * Add from map, Upload file, Check altitudes, the device rows and, while
- * there are changes, Discard changes. A visitor's ⋯ has the device rows
- * alone. The filter is the bar's second layer, so it stays in reach down a
+ * there are changes, Discard changes. A visitor's ⋯ has the device rows,
+ * and Hide hazards when there are hazards to hide. The filter is the bar's second layer, so it stays in reach down a
  * long list. Save was in a bar stuck to the foot of the screen until 2026-11;
  * nothing sticks to the bottom now.
  *
@@ -77,13 +77,14 @@
  * Nothing is saved until Save. Leaving the editor by a link with edits
  * outstanding asks first; Back and a reload keep the draft for later.
  */
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/react/lib/utils";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useInView } from "../lib/use-in-view";
 import { NotFound } from "@/react/components/NotFound";
 import {
   DownloadIcon,
+  EyeOffIcon,
   ImportIcon,
   MapPinPlusIcon,
   MapPinXIcon,
@@ -92,14 +93,18 @@ import {
   Undo2Icon,
 } from "lucide-react";
 import {
+  HIDDEN_LAYER_PARAM,
   areaFeatureAnchor,
   areaFeatureBounds,
+  areaFeatureLayer,
   areaFeatureMatches,
   cleanWaypointCodes,
   describeCodeChanges,
   googleMyMapsViewerUrl,
   parseWaypointFile,
+  summariseLayers,
   type AreaFeature,
+  type AreaFeatureCollection,
 } from "@glidecomp/engine";
 import type { MapBounds, MapWaypoint } from "../../analysis/map-provider";
 import { Button } from "@/react/rac/button";
@@ -116,6 +121,7 @@ import { floatMapClass, inertWhenPicture } from "../comp/float-map";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { Page, PageBar, commitClass, type BarAction, type BarAdd } from "@/react/rac/page-bar";
 import { SearchField } from "@/react/rac/field";
+import { CheckList } from "@/react/rac/choice-list";
 import { Form, FormErrorBanner, SubmitButton, refusal } from "@/react/rac/form";
 import { api } from "../../comp/api";
 import { toast } from "../lib/toast";
@@ -123,6 +129,7 @@ import { useConfirm } from "../lib/confirm";
 import { compPages, underComp, underCompWaypoints } from "../lib/crumbs";
 import {
   compAltitudeReviewPath,
+  compHazardPath,
   compHazardsImportPath,
   compPath,
   compWaypointPath,
@@ -136,6 +143,7 @@ import { parseCoords } from "../comp/route-editor";
 import { newWaypointSearch } from "../comp/AddWaypointForm";
 import { WaypointList } from "../comp/WaypointList";
 import { AreaFeatureList } from "../comp/AreaFeatureList";
+import { layerContents } from "../comp/AreaFeaturesImport";
 import { useAreaFeatures } from "../comp/use-area-features";
 import { useWaypointDeviceExport } from "../comp/WaypointDeviceExport";
 import {
@@ -218,7 +226,11 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   const addMode = view === "map" ? searchParams.get("add") === "1" : listAddMode;
   const setAddMode = (on: boolean) => {
     if (view === "map") {
-      setSearchParams(on ? { add: "1" } : {}, { replace: true, state: location.state });
+      // Merged, so the layers of hazards the reader hid stay hidden.
+      const next = new URLSearchParams(searchParams);
+      if (on) next.set("add", "1");
+      else next.delete("add");
+      setSearchParams(next, { replace: true, state: location.state });
     } else setListAddMode(on);
   };
   // Armed on the list, the full-size page opens armed (`fullTo`, below): the
@@ -263,10 +275,33 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   );
 
   // The competition's hazards and areas of interest (docs/area-features.md):
-  // listed above the waypoints, narrowed by the same filter and drawn on the
-  // same map. Read-only here for everyone; an organiser brings them in on
-  // their own page (⋯ → Import hazards).
+  // listed under the waypoints, narrowed by the same filter and drawn on the
+  // same map. An organiser brings them in on their own page (⋯ → Import
+  // hazards), and a row opens the feature's page for them.
   const area = useAreaFeatures(compId);
+  // Any reader may hide a layer of them, or all of them, from this page,
+  // its map and its printed map. A view of the page, not a change to it, so
+  // it is in the URL (guide 2.4): once for each hidden layer, written with a
+  // replace, and carried by the links to the full-size map and the PDF.
+  const hiddenLayers = searchParams.getAll(HIDDEN_LAYER_PARAM);
+  const hiddenKey = hiddenLayers.join("\u0000");
+  const setHiddenLayers = (layers: string[]) => {
+    const next = new URLSearchParams(searchParams);
+    next.delete(HIDDEN_LAYER_PARAM);
+    for (const l of layers) next.append(HIDDEN_LAYER_PARAM, l);
+    setSearchParams(next, { replace: true, state: location.state });
+  };
+  // What the map draws: one object for as long as neither changes, so the
+  // map does not draw the set again on every render.
+  const shownArea = useMemo((): AreaFeatureCollection | undefined => {
+    if (area.status !== "ready") return undefined;
+    const hidden = new Set(hiddenKey ? hiddenKey.split("\u0000") : []);
+    return {
+      type: "FeatureCollection",
+      features: area.features.features.filter((f) => !hidden.has(areaFeatureLayer(f))),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `hiddenKey` stands for the list
+  }, [area, hiddenKey]);
   const locateFeature = useCallback(
     (f: AreaFeature) => {
       const [lon, lat] = areaFeatureAnchor(f.geometry);
@@ -303,8 +338,19 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   const query = filter.trim().toLowerCase();
   const visibleRows = query ? rows.filter((r) => matchesFilter(r, query)) : rows;
   const features = area.status === "ready" ? area.features.features : [];
-  const visibleFeatures = query ? features.filter((f) => areaFeatureMatches(f, query)) : features;
+  const layers = summariseLayers(features);
+  const shownFeatures = shownArea?.features ?? [];
+  const visibleFeatures = query
+    ? shownFeatures.filter((f) => areaFeatureMatches(f, query))
+    : shownFeatures;
+  const allHidden = features.length > 0 && shownFeatures.length === 0;
   const areaSource = area.status === "ready" ? area.source : null;
+  // The hidden layers, for the links that leave this page for another view
+  // of the same waypoints: the full-size map and the PDF.
+  const hideQuery =
+    hiddenLayers.length > 0
+      ? `?${new URLSearchParams(hiddenLayers.map((l) => [HIDDEN_LAYER_PARAM, l]))}`
+      : "";
 
   // Map markers from the rows with valid coordinates.
   const mapWaypoints: MapWaypoint[] = rows.flatMap((r) => {
@@ -445,7 +491,20 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
           },
         ]
       : []),
-    ...device.actions.map((a, i) => (i === 0 && editing ? { ...a, group: true } : a)),
+    // Hiding the hazards is anyone's, and changes nothing but this view:
+    // every layer at once here, one layer at a time in the list's Layers.
+    ...(features.length > 0
+      ? [
+          {
+            id: "toggle-hazards",
+            icon: EyeOffIcon,
+            label: allHidden ? "Show hazards" : "Hide hazards",
+            group: editing,
+            onAction: () => setHiddenLayers(allHidden ? [] : layers.map((l) => l.name)),
+          },
+        ]
+      : []),
+    ...device.actions.map((a, i) => (i === 0 && (editing || features.length > 0) ? { ...a, group: true } : a)),
     // The waypoints on one page to print, to get to know the area
     // (results-record/waypoints-map.ts). Of the SAVED set, like the device
     // rows: the server draws what is published, not this tab's draft.
@@ -455,7 +514,8 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             id: "area-map",
             icon: DownloadIcon,
             label: "Area map (PDF)",
-            to: compWaypointsPdfPath(urlId, compName),
+            // What the reader hid here is left off the paper too.
+            to: compWaypointsPdfPath(urlId, compName) + hideQuery,
             download: true,
           },
         ]
@@ -503,7 +563,9 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   // 2026). It was the organisers' alone while it was only a place to add
   // points from.
   const fullTo =
-    editor.loading || editor.loadError ? undefined : compWaypointsMapPath(urlId, compName);
+    editor.loading || editor.loadError
+      ? undefined
+      : compWaypointsMapPath(urlId, compName) + hideQuery;
   const countLine = isAdmin
     ? `${rows.length} waypoint${rows.length === 1 ? "" : "s"}${
         invalidCount > 0 ? ` · ${invalidCount} need valid coordinates` : ""
@@ -555,7 +617,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             <RouteMap
               task={null}
               waypoints={mapWaypoints}
-              areaFeatures={area.status === "ready" ? area.features : undefined}
+              areaFeatures={shownArea}
               addMode={addMode}
               fitNonce={fitNonce}
               focus={focus}
@@ -630,10 +692,10 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
       // The filter is the bar's second layer.
       tallBar
       // Armed, the full-size page opens armed.
-      fullTo={fullTo && addMode ? `${fullTo}?add=1` : fullTo}
+      fullTo={fullTo && addMode ? `${fullTo}${hideQuery ? "&" : "?"}add=1` : fullTo}
       // It leaves the page as the bar's Back does: the full-size map is a
       // page (guide 2.1).
-      onLeaveFull={() => leave(compWaypointsPath(urlId, compName))}
+      onLeaveFull={() => leave(compWaypointsPath(urlId, compName) + hideQuery)}
     >
       {detail}
     </FloatingContent>
@@ -811,7 +873,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             {isAdmin ? <span role="status">{dirty ? "Unsaved changes" : ""}</span> : null}
             <span aria-live="polite">
               {query
-                ? `${visibleRows.length + visibleFeatures.length} of ${rows.length + features.length} match`
+                ? `${visibleRows.length + visibleFeatures.length} of ${rows.length + shownFeatures.length} match`
                 : ""}
             </span>
             {mode != null ? <span className="ms-auto">{countLine}</span> : null}
@@ -838,20 +900,35 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
               // the waypoint's page; a visitor's do not, and that is the only
               // difference (see WaypointList).
               <div ref={listRef} className={CLEAR}>
+                {/* The waypoints first: it is their page. The two lists are
+                    told apart by their headings. */}
+                {features.length > 0 ? <SectionHeader title="Waypoints" className="mb-2" /> : null}
+                <WaypointList
+                  rows={visibleRows}
+                  emptyMessage={
+                    rows.length > 0 && query ? `No waypoints match “${filter.trim()}”.` : undefined
+                  }
+                  onOpen={
+                    isAdmin
+                      ? (id) => navigate(compWaypointPath(urlId, compName, id))
+                      : undefined
+                  }
+                  onLocate={locate}
+                />
                 {area.status === "error" ? (
                   // Never "no hazards" (#481): they failed to arrive.
-                  <Alert variant="destructive" className="mb-4">
+                  <Alert variant="destructive" className="mt-6">
                     <AlertDescription>
                       Could not load this competition’s hazards and areas of interest. Reload
                       the page to try again.
                     </AlertDescription>
                   </Alert>
                 ) : area.status === "loading" ? (
-                  <Loading className="mb-4 text-sm">Loading hazards…</Loading>
+                  <Loading className="mt-6 text-sm">Loading hazards…</Loading>
                 ) : features.length > 0 ? (
                   <>
-                    <SectionHeader title="Hazards and areas of interest" />
-                    <p className="mt-1 mb-2 text-sm text-muted-foreground">
+                    <SectionHeader title="Hazards and areas of interest" className="mt-6" />
+                    <p className="mt-1 mb-3 text-sm text-muted-foreground">
                       {features.length === 1 ? "1 feature" : `${features.length} features`}
                       {areaSource?.kind === "google-my-maps" ? (
                         <>
@@ -867,29 +944,42 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
                           {" on Google Maps"}
                         </>
                       ) : null}
-                      . Choose one to see it on the map.
+                      {isAdmin
+                        ? ". Choose one to edit or remove it, or its pin to see it on the map."
+                        : ". Choose one to see it on the map."}
                     </p>
+                    {/* Which layers this reader sees: a view of the page, in
+                        its URL, never a change to the competition. */}
+                    <CheckList
+                      className="mb-3"
+                      label="Layers"
+                      description="Untick a layer to hide it here, on the map and on the printed map. Only your view changes."
+                      value={layers.map((l) => l.name).filter((l) => !hiddenLayers.includes(l))}
+                      onChange={(shown) =>
+                        setHiddenLayers(layers.map((l) => l.name).filter((l) => !shown.includes(l)))
+                      }
+                      options={layers.map((l) => ({
+                        value: l.name,
+                        label: l.name || "Not in a layer",
+                        description: layerContents(l),
+                      }))}
+                    />
                     <AreaFeatureList
                       features={visibleFeatures}
-                      emptyMessage={`No hazards or areas of interest match “${filter.trim()}”.`}
+                      emptyMessage={
+                        allHidden
+                          ? "Every layer is hidden. Tick one above to show it."
+                          : `No hazards or areas of interest match “${filter.trim()}”.`
+                      }
                       onLocate={locateFeature}
+                      onOpen={
+                        isAdmin
+                          ? (f) => navigate(compHazardPath(urlId, compName, f.id))
+                          : undefined
+                      }
                     />
-                    {/* The two lists are told apart by their headings. */}
-                    <SectionHeader title="Waypoints" className="mt-6 mb-2" />
                   </>
                 ) : null}
-                <WaypointList
-                  rows={visibleRows}
-                  emptyMessage={
-                    rows.length > 0 && query ? `No waypoints match “${filter.trim()}”.` : undefined
-                  }
-                  onOpen={
-                    isAdmin
-                      ? (id) => navigate(compWaypointPath(urlId, compName, id))
-                      : undefined
-                  }
-                  onLocate={locate}
-                />
               </div>
             }
           />

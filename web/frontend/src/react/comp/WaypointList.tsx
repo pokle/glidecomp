@@ -73,7 +73,7 @@ import { cn } from "@/react/lib/utils";
  * `overflow-hidden` clips it into the card's corner — and an inset focus ring
  * for the same reason: a 3 px ring on the outside would be half clipped.
  */
-const LOCATE_STRIP =
+export const LOCATE_STRIP =
   "-my-2.5 -ml-4 h-auto w-12 self-stretch rounded-none px-4 data-focus-visible:ring-inset";
 
 /** What the list needs of a row. Matches the page's WpRow. */

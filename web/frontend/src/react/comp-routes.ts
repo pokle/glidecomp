@@ -87,7 +87,8 @@ export const COMP_SHELL_ROUTES: readonly CompShellRoute[] = [
       "The waypoints editor's pages (#811): one waypoint (`/:n`), Add waypoint (`/new`), " +
       "the map at full size (`/map`) and the altitude review (`/altitudes`, `/altitudes/:n`), " +
       "all editing a draft only the browser has, and the import of the hazards and areas of " +
-      "interest (`/hazards`). Only BELOW the list: the list itself is SSR'd.",
+      "interest (`/hazards`) and one of them (`/hazards/:featureId`). Only BELOW the list: the " +
+      "list itself is SSR'd.",
   },
   {
     path: "/comp/:compId/copy",

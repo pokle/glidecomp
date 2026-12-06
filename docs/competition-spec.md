@@ -318,6 +318,8 @@ for a `test` comp.
 | GET | `/api/comp/:comp_id/area-features/:format` | Optional | Export them (`kml`, `geojson`; anything else 404s). |
 | GET | `/api/comp/:comp_id/area-features/google-map?mid=` | Admin | Fetch a Google My Maps map's KML for the import page. The address is built from the map id alone; no URL from the caller is fetched. |
 | PUT | `/api/comp/:comp_id/area-features` | Admin | Replace the comp's hazards and areas of interest; an empty set removes them. Audited; no score bump. |
+| PATCH | `/api/comp/:comp_id/area-features/:feature_id` | Admin | Change one feature's `name` (required) and `description` (absent or empty removes it). Its shape, layer and colour stay the map's. 404 when the id is not in the set. Audited when something changed; no score bump. |
+| POST | `/api/comp/:comp_id/area-features/remove` | Admin | `{ ids }`: remove these features, one or a whole layer. Every other feature keeps its id. 409 if any id is not in the set, and nothing is removed. Removing the last one removes the set. Audited; no score bump. |
 | GET | `/api/comp/:comp_id/task/:task_id/task-analysis` | Optional | Per-task behavioural-metric report. Stale-first (`task_analysis`, 0019) with **lazy** revalidation; a cold row returns `pending` rather than computing inline, and the UI polls. |
 | GET | `/api/comp/:comp_id/task-analysis` | Optional | Comp-level report — pure aggregation over the per-task rows, nothing extra materialized. |
 | POST | `/api/comp/:comp_id/task/:task_id/analysis/refresh` | Admin | Explicit "recompute now" for one task's report. Bumps only the analysis row. |

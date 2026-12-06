@@ -176,6 +176,132 @@ describe("competition hazards and areas of interest", () => {
     }
   });
 
+  describe("removing part of the set", () => {
+    const TOWN = {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [147.95, -36.2] },
+      properties: { name: "Corryong", layer: "Districts" },
+    };
+    const SHIRE = {
+      ...PADDOCK,
+      properties: { name: "Towong Shire", layer: "Districts" },
+    };
+    const seed = async () => {
+      const compId = await createComp();
+      await authRequest(
+        "PUT",
+        `/api/comp/${compId}/area-features`,
+        body([PADDOCK, POWER_LINE, TOWN, SHIRE, PUB], { ...SOURCE, layers: ["Horse farm", "Power lines", "Districts", ""] })
+      );
+      return compId;
+    };
+    const stored = async (compId: string) =>
+      (await (await request("GET", `/api/comp/${compId}/area-features`)).json()) as Stored;
+
+    test("one feature goes, the rest keep their ids, and the log names it", async () => {
+      const compId = await seed();
+      const res = await authRequest("POST", `/api/comp/${compId}/area-features/remove`, { ids: ["f2"] });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ ok: true, removed: 1 });
+      const now = await stored(compId);
+      expect(now.features.features.map((f) => f.id)).toEqual(["f1", "f3", "f4", "f5"]);
+      // The power line was the only feature on its layer.
+      expect(now.source?.layers).toEqual(["Horse farm", "Districts", ""]);
+      expect((await auditLines()).at(-1)).toBe(
+        'Removed "Power line" (layer "Power lines") from the hazards and areas of interest'
+      );
+    });
+
+    test("a whole layer goes in one change, and is named as a layer", async () => {
+      const compId = await seed();
+      const res = await authRequest("POST", `/api/comp/${compId}/area-features/remove`, { ids: ["f3", "f4"] });
+      expect(res.status).toBe(200);
+      const now = await stored(compId);
+      expect(now.features.features.map((f) => f.properties.name)).toEqual([
+        "DO NOT LAND HERE",
+        "Power line",
+        "The pub",
+      ]);
+      expect(now.source?.layers).toEqual(["Horse farm", "Power lines", ""]);
+      expect((await auditLines()).at(-1)).toBe(
+        'Removed the layer "Districts" (2 features) from the hazards and areas of interest'
+      );
+    });
+
+    test("an id that is not there refuses the whole change", async () => {
+      const compId = await seed();
+      const res = await authRequest("POST", `/api/comp/${compId}/area-features/remove`, { ids: ["f1", "f99"] });
+      expect(res.status).toBe(409);
+      expect((await stored(compId)).features.features).toHaveLength(5);
+    });
+
+    test("removing every feature removes the set", async () => {
+      const compId = await seed();
+      const res = await authRequest("POST", `/api/comp/${compId}/area-features/remove`, {
+        ids: ["f1", "f2", "f3", "f4", "f5"],
+      });
+      expect(res.status).toBe(200);
+      expect(await stored(compId)).toMatchObject({ source: null, updated_at: null });
+      const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM comp_area_features").first<{ n: number }>();
+      expect(row?.n).toBe(0);
+      expect((await auditLines()).at(-1)).toBe(
+        'Removed 5 features from the hazards and areas of interest: "DO NOT LAND HERE", "Power line", "Corryong", "Towong Shire", "The pub"'
+      );
+    });
+
+    test("an organiser can rename one and change its description, and the log says what changed", async () => {
+      const compId = await seed();
+      const res = await authRequest("PATCH", `/api/comp/${compId}/area-features/f2`, {
+        name: "  66 kV power line ",
+        description: "Crosses the front face of Mt Elliot",
+      });
+      expect(res.status).toBe(200);
+      const now = await stored(compId);
+      expect(now.features.features[1]).toMatchObject({
+        id: "f2",
+        properties: { name: "66 kV power line", description: "Crosses the front face of Mt Elliot", layer: "Power lines" },
+      });
+      expect((await auditLines()).at(-1)).toBe(
+        'Edited "Power line" in the hazards and areas of interest: changed the name from "Power line" to "66 kV power line"; changed the description from (empty) to "Crosses the front face of Mt Elliot"'
+      );
+      // An empty description removes it; the same words again log nothing.
+      const before = (await auditLines()).length;
+      await authRequest("PATCH", `/api/comp/${compId}/area-features/f2`, { name: "66 kV power line", description: "" });
+      await authRequest("PATCH", `/api/comp/${compId}/area-features/f2`, { name: "66 kV power line" });
+      expect((await stored(compId)).features.features[1]).not.toHaveProperty("properties.description");
+      expect((await auditLines()).length).toBe(before + 1);
+    });
+
+    test("an edit needs a name, a feature that is there, and an admin", async () => {
+      const compId = await seed();
+      const blank = await authRequest("PATCH", `/api/comp/${compId}/area-features/f1`, { name: "  " });
+      expect(blank.status).toBe(400);
+      expect(await blank.json()).toMatchObject({ field: "name" });
+      expect((await authRequest("PATCH", `/api/comp/${compId}/area-features/f99`, { name: "X" })).status).toBe(404);
+      const other = await request("PATCH", `/api/comp/${compId}/area-features/f1`, {
+        body: { name: "X" },
+        user: "user-2",
+      });
+      expect(other.status).toBe(403);
+      expect((await stored(compId)).features.features[0].properties.name).toBe("DO NOT LAND HERE");
+    });
+
+    test("only an admin may remove", async () => {
+      const compId = await seed();
+      const other = await request("POST", `/api/comp/${compId}/area-features/remove`, {
+        body: { ids: ["f1"] },
+        user: "user-2",
+      });
+      expect(other.status).toBe(403);
+      expect((await request("POST", `/api/comp/${compId}/area-features/remove`, { body: { ids: ["f1"] } })).status).toBe(
+        401
+      );
+      const empty = await authRequest("POST", `/api/comp/${compId}/area-features/remove`, { ids: [] });
+      expect(empty.status).toBe(400);
+      expect((await stored(compId)).features.features).toHaveLength(5);
+    });
+  });
+
   describe("the Google map door", () => {
     // The answer is made inside the call: a Response made by the test
     // cannot be read by the request that the Worker is handling.

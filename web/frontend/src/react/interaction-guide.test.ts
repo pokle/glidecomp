@@ -213,6 +213,10 @@ Object.assign(ICON_MEANINGS, {
   },
   IdCardIcon: { means: "Fill pilots' details from the CIVL rankings", labels: ["Fill from CIVL…"] },
   ListFilterIcon: { means: "Show all rows, or only the ones that need a look", labels: ["showAll"] },
+  EyeOffIcon: {
+    means: "Hide part of the page from this reader's view, or show it again",
+    labels: ['allHidden ? "Show hazards" : "Hide hazards"'],
+  },
 });
 
 describe("5.5: one icon means one thing", () => {
@@ -308,6 +312,7 @@ describe("5.7: lists", () => {
 const PAGE_BUTTONS: Record<string, { count: number; why: string }> = {};
 
 Object.assign(PAGE_BUTTONS, {
+  "pages/CompHazardPage.tsx": { count: 2, why: "The destructive actions at the foot of the form: this hazard, and its whole layer" },
   "pages/CompAltitudeReviewPage.tsx": { count: 1, why: "Check altitudes, where the review has not been run: the page's one act" },
   "pages/CompWaypointPage.tsx": { count: 2, why: "The radius chips, and the destructive action at the foot of the form" },
   "pages/CompWaypoints.tsx": { count: 1, why: "Stop, beside the map, while placing a waypoint on it (the list and the full-size map are this one page)" },
