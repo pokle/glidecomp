@@ -593,9 +593,14 @@ export async function serveWaypointsMap({
     return plain(404, "This competition has no waypoints yet");
   }
 
-  let body: Uint8Array | null;
-  try {
-    body = await buildWaypointsMap(data, {
+  // The headers go now and the file follows when it is built, as for the
+  // results record (serve.ts, #959): with a base map the build takes some
+  // seconds, and until the first byte arrives the browser shows nothing. The
+  // data was loaded above, so a missing comp is still a 404 and a failed
+  // load still a 503. Built on the first read (`pull`, high-water mark 0),
+  // so the headers are never held behind the build.
+  const build = async (): Promise<Uint8Array> => {
+    const bytes = await buildWaypointsMap(data, {
       origin,
       generatedAt: now,
       fonts: await loadFonts(),
@@ -606,12 +611,27 @@ export async function serveWaypointsMap({
           })
         : undefined,
     });
-  } catch (err) {
-    console.error("waypoints map build error for", redactShareKeys(compId), redactedError(err));
-    return plain(503, "The waypoints map could not be made right now — please try again");
-  }
-  if (!body) return plain(404, "This competition has no waypoints yet");
-  return new Response(body as Uint8Array<ArrayBuffer>, {
+    // Checked above; a layout with nothing to draw is a failure here.
+    if (!bytes) throw new Error("no drawable waypoints");
+    return bytes;
+  };
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        try {
+          controller.enqueue(await build());
+          controller.close();
+        } catch (err) {
+          // The 200 has gone: breaking the stream is how the browser learns
+          // the download failed, rather than keeping a partial file.
+          console.error("waypoints map build error for", redactShareKeys(compId), redactedError(err));
+          controller.error(err);
+        }
+      },
+    },
+    { highWaterMark: 0 }
+  );
+  return new Response(body, {
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="${waypointsMapFilename(data.comp, now)}"`,

@@ -245,6 +245,47 @@ describe("serveWaypointsMap", () => {
     expect(res.headers.get("X-Robots-Tag")).toBe("noindex");
   });
 
+  test("the headers come back before the PDF is built, and the file follows", async () => {
+    let fontsAsked = 0;
+    let giveFonts!: () => void;
+    const fontsReady = new Promise<void>((r) => (giveFonts = r));
+    const res = await serveWaypointsMap({
+      fetch: fakeApi(fixture().comp, landmarks()).fetch,
+      segment: "unungra-cup-2020-c1",
+      origin: ORIGIN,
+      loadFonts: async () => {
+        fontsAsked++;
+        await fontsReady;
+        return readFonts();
+      },
+      now: NOW,
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Disposition")).toContain("attachment;");
+    // Nothing is built until the body is read.
+    expect(fontsAsked).toBe(0);
+    const bytes = res.arrayBuffer();
+    giveFonts();
+    expect(new TextDecoder().decode((await bytes).slice(0, 5))).toBe("%PDF-");
+    expect(fontsAsked).toBe(1);
+  });
+
+  test("a build that fails after the headers have gone breaks the download", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await serveWaypointsMap({
+      fetch: fakeApi(fixture().comp, landmarks()).fetch,
+      segment: "unungra-cup-2020-c1",
+      origin: ORIGIN,
+      loadFonts: async () => {
+        throw new Error("fonts gone");
+      },
+      now: NOW,
+    });
+    expect(res.status).toBe(200);
+    // Errored, never closed with partial bytes as if it were the whole file.
+    await expect(res.arrayBuffer()).rejects.toThrow("fonts gone");
+  });
+
   test("the URL pattern is the waypoints page's, with .pdf", () => {
     expect("/comp/unungra-cup-2020-c1/waypoints.pdf".match(WAYPOINTS_MAP_PATTERN)?.[1]).toBe("unungra-cup-2020-c1");
     expect("/comp/x-c1/waypoints/map".match(WAYPOINTS_MAP_PATTERN)).toBeNull();

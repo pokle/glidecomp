@@ -90,6 +90,12 @@ fetched with the visitor's own cookie, so:
   has waypoints.
 - The base map fails: the failure is logged and the map is white under the
   waypoints, as in the results record.
+- **The headers go first; the file follows when it is built**, as for the
+  results record ([results-record.md](results-record.md#how-it-is-built)).
+  The comp and its waypoints are loaded before the answer, so the `404` and
+  `503` above still hold. A build that fails after the `200` has gone
+  breaks the stream, so the browser marks the download failed instead of
+  keeping part of a file.
 
 ## Serving
 
