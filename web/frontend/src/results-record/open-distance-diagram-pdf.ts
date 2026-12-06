@@ -66,7 +66,7 @@ import {
   type PlacedFlightLabel,
 } from "./flight-labels";
 import type { PdfWriter } from "./pdf-writer";
-import { FRAME, ink, PAPER } from "./task-diagram-pdf";
+import { ink, PAPER } from "./task-diagram-pdf";
 import { simplifyLine, type PilotTrace } from "./traces";
 
 /** Points the landmarks, rings and launch are named at. */
@@ -184,7 +184,10 @@ export function drawOpenDistanceDiagram(
   );
 
   // ---- the frame, clipped as the page's SVG viewport clips -----------------
-  page.drawRectangle({ x: left, y: top - height, width, height, color: FRAME });
+  // White, not the page's tinted panel: it is printed, and a tint costs ink
+  // and greys every track under it. A hairline outline (drawn last) marks
+  // where the map stops.
+  page.drawRectangle({ x: left, y: top - height, width, height, color: PAPER });
   page.pushOperators(pushGraphicsState(), rectangle(left, top - height, width, height), clip(), endPath());
 
   const line = (a: DiagramPoint, b: DiagramPoint, thickness: number, color: Color) =>
@@ -270,8 +273,8 @@ export function drawOpenDistanceDiagram(
   }
 
   // The page paints a background-coloured halo under each name; here it is a
-  // frame-coloured box, because a halo faked by drawing the name several
-  // times would put each name in the PDF's extracted text several times over.
+  // white box, because a halo faked by drawing the name several times would
+  // put each name in the PDF's extracted text several times over.
   const letter = (text: string, x: number, y: number, anchor: OpenDistanceLabel["anchor"], size: number, opacity: number, bold: boolean) => {
     const clean = w.clean(text);
     const box = labelBox(x, y, w.width(clean, size, bold), size, anchor);
@@ -280,7 +283,7 @@ export function drawOpenDistanceDiagram(
       y: top - box.y1,
       width: box.x1 - box.x0,
       height: box.y1 - box.y0,
-      color: FRAME,
+      color: PAPER,
       opacity: 0.85,
     });
     const p = at({ x: box.x0 + size * 0.15, y });
@@ -295,6 +298,7 @@ export function drawOpenDistanceDiagram(
   for (const l of labels) letter(l.text, l.x, l.y, l.anchor, PILOT_PT, 1, l.id === best);
 
   page.pushOperators(popGraphicsState());
+  page.drawRectangle({ x: left, y: top - height, width, height, borderColor: ink(0.3), borderWidth: 0.5 });
   return {
     traced: traces.map((t) => t.id),
     straight: straight.map((f) => f.id),

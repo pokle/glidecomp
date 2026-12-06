@@ -98,6 +98,8 @@ the record of where each pilot went, so it is different in these ways:
   at the edge of the map with a leader. A leader is darker and finer than a
   track, so it can be told from one. A landmark or ring name that would sit
   under a pilot's name, or across a leader, is left out.
+- **The map is white, with a hairline edge**, not the page's tinted panel,
+  because it is printed. Each name sits on a white box.
 - **The cylinder is an outline**, because the tracks start inside it.
 - **No wind.** The record shows no modelled weather anywhere, and a request
   for it can start a fetch from an outside provider. When a task has flights,
