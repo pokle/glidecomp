@@ -65,29 +65,49 @@ export async function serveResultsRecord({
   // passed on would link only to "not found".
   data = { ...data, comp: { ...data.comp, comp_id: compUrlId(data.comp, compId) } };
 
-  let body: Uint8Array;
-  try {
-    body =
-      format === "zip"
-        ? buildResultsZip(data, { origin, generatedAt: now })
-        : await buildResultsRecord(data, {
-            origin,
-            generatedAt: now,
-            fonts: await loadFonts(),
-            baseMap:
-              baseMap
-                ? await baseMap().catch((err) => {
-                    console.error("results record: base map source failed", redactedError(err));
-                    return undefined;
-                  })
-                : undefined,
-          });
-  } catch (err) {
-    console.error("results record build error for", redactShareKeys(compId), format, redactedError(err));
-    return plain(503, "The results record could not be made right now — please try again");
-  }
-  // pdf-lib and fflate allocate a fresh ArrayBuffer for the file, never a shared one.
-  return new Response(body as Uint8Array<ArrayBuffer>, {
+  // The headers go now and the file follows when it is built. A Big K PDF,
+  // with a base map under every task map, takes 10–15 s to build, and until
+  // the first byte of a response arrives the browser shows nothing at all;
+  // with the headers sent, its download indicator appears at once. The data
+  // was loaded above, before answering, so a comp that is not there is
+  // still a 404 and a load that fails is still a 503 with its message.
+  const build = async (): Promise<Uint8Array> =>
+    format === "zip"
+      ? buildResultsZip(data, { origin, generatedAt: now })
+      : buildResultsRecord(data, {
+          origin,
+          generatedAt: now,
+          fonts: await loadFonts(),
+          baseMap:
+            baseMap
+              ? await baseMap().catch((err) => {
+                  console.error("results record: base map source failed", redactedError(err));
+                  return undefined;
+                })
+              : undefined,
+        });
+  // Built on the first read (`pull` with a high-water mark of 0), not in
+  // `start`: the runtime reads the body only once it has the response, so
+  // the headers are never held behind a build that happens to start first.
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        try {
+          controller.enqueue(await build());
+          controller.close();
+        } catch (err) {
+          // The 200 has gone, so the only way left to say "this failed" is
+          // to break the stream: the browser marks the download failed.
+          // Closing it normally would hand the reader a partial file as if
+          // it were whole.
+          console.error("results record build error for", redactShareKeys(compId), format, redactedError(err));
+          controller.error(err);
+        }
+      },
+    },
+    { highWaterMark: 0 }
+  );
+  return new Response(body, {
     headers: {
       "Content-Type": format === "zip" ? "application/zip" : "application/pdf",
       "Content-Disposition": `attachment; filename="${resultsRecordFilename(data.comp, now, format)}"`,

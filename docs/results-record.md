@@ -223,7 +223,7 @@ the map is drawn white. The map's own data still fails the export.
 ## How it is built
 
 ```
-src/results-record/serve.ts           the handler: load, build the PDF or ZIP, respond
+src/results-record/serve.ts           the handler: load, respond, build the PDF or ZIP into the body
 src/results-record/build.ts           what goes on which page
 src/results-record/pdf-writer.ts      pages, wrapped text, tables, links, bookmarks, QR (pdf-lib)
 src/results-record/task-diagram-pdf.ts  the task page's route diagram, drawn with pdf-lib
@@ -246,6 +246,21 @@ src/react/loaders.ts               loadResultsRecord()
   day (issue #481). The same goes for an open-distance task's tracklogs, which
   only the PDF asks for: a `404` is an answer (the task has no track to draw),
   and anything else that is still failing after the retries fails the export.
+- **The headers go first; the file follows when it is built.** A large comp's
+  PDF takes 10 to 15 seconds to build (Big K 2026, with a base map under every
+  task map). The browser shows nothing until a response arrives, so the
+  handler does not wait for the file:
+  1. It loads the data before it answers. A comp that is not there is still a
+     `404`, and a load that fails is still a `503` with its message.
+  2. Then it returns the `200` with the download headers at once. The body is
+     a stream, and the file is built when the runtime reads it. The browser's
+     download indicator appears immediately.
+  3. If the build fails after that, the stream is errored, so the browser
+     marks the download failed. It is never closed normally with part of a
+     file.
+
+  The ZIP takes the same path, for consistency, though it is quick. The dev
+  mirror sends the headers, then writes the stream as it arrives.
 - **The engine generation comes from the stored row.** The task score
   endpoint's `engine_generation` is read from the stored `task_scores` row, so
   a stale body names the engine that computed it.
