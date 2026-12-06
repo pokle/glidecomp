@@ -67,6 +67,24 @@ If a dev server is already listening on :3000 **without** `TUNNEL=1`, it will
 block the host — restart it with the flag. `TUNNEL=1` propagates down through
 `bun run dev` → the frontend `dev` script → `vite`.
 
+Then keep the branch current (background 3):
+
+```bash
+# background 3 — pull the branch as soon as its upstream moves
+git-puller
+```
+
+**Always start `git-puller` with a dev tunnel — the owner's standing
+preference.** A tunnel is usually open to look at a branch that a remote
+session is still pushing to, and the dev server reloads on each pull. It is
+the owner's own script (`~/.local/bin/git-puller`, not in this repo): it
+asks GitHub for the branch's head every few seconds through `gh`, runs
+`git pull` only when the head has moved, and follows a branch switch by
+itself. Run it from the checkout the dev server serves. If
+`command -v git-puller` finds nothing (a cloud container), skip it and say
+so. If `pgrep -f git-puller` shows one already running in this checkout, do
+not start a second.
+
 Verify before reporting: poll `curl -s -o /dev/null -w '%{http_code}'
 https://$WORD.glidecomp.com/` until 200 (DNS for a new record can take a
 minute), and check `/api/auth/me` answers too.
