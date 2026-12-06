@@ -199,10 +199,14 @@ npx wrangler r2 bucket create glidecomp-basemap
 npx wrangler r2 bucket lifecycle add glidecomp-basemap terrain-30-days terrain/ --expire-days 30
 ```
 
-Then create an R2 API token with Object Read & Write on that bucket alone, add
-its keys to the repository's Actions secrets as `R2_BASEMAP_ACCESS_KEY_ID`
-and `R2_BASEMAP_SECRET_ACCESS_KEY`, run the **Base map** workflow once, and
-uncomment the binding in `wrangler.toml`.
+Then run the **Base map** workflow once, and uncomment the binding in
+`wrangler.toml`. The workflow writes with the deploy token
+(`CLOUDFLARE_API_TOKEN`) when that token has the "Workers R2 Storage Write"
+permission: Cloudflare derives S3 keys from any API token (its id, and the
+SHA-256 of its value). If it does not, create an R2 API token with Object
+Read & Write on this bucket alone and add its keys to the Actions secrets as
+`R2_BASEMAP_ACCESS_KEY_ID` and `R2_BASEMAP_SECRET_ACCESS_KEY`; they are used
+in preference. The workflow's first step checks which it has and says so.
 
 In development, the Vite mirror reads the OSM layers straight from a PMTiles
 URL and the terrain uncached:
