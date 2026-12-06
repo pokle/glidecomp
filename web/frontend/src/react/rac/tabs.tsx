@@ -191,6 +191,8 @@ export function Tab({
         "data-hovered:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
         "data-focus-visible:border-ring data-focus-visible:ring-3 data-focus-visible:ring-ring/50",
         "data-selected:bg-background data-selected:text-foreground data-selected:shadow-sm dark:data-selected:border-input dark:data-selected:bg-input/30 dark:data-selected:text-foreground",
+        // As on a segmented control: an outline when more contrast is asked for.
+        "contrast-more:data-selected:border-input",
         className
       )}
       {...props}

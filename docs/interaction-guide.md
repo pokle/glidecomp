@@ -448,9 +448,22 @@ WCAG 1.4.1, 1.4.3, 1.4.11.
   `color-mix(in srgb, var(--success) 20%, var(--card))`.
 - **Never carry meaning in colour alone.** A status also has a shape, an
   icon or a label. Gain and loss need a `+` or `−` sign too.
-- `src/react/accent-text.test.ts` holds all of this for both themes. It lists
-  each exemption (inactive text, as WCAG 1.4.3 allows) with its reason. The
-  3D replay has its own theme and is outside the test.
+- **More contrast when the reader asks for it.** A competition is run from
+  a hill, on a phone, often in direct sun. Glare adds the same light to
+  every pixel, so what fades first is what was faint: a field's outline, a
+  switch that is off, a hairline, a chart line. Text, at 4.66:1 or more,
+  outlasts all of them. When the system reports `prefers-contrast: more`
+  (iOS and macOS "Increase Contrast", Windows' contrast themes), the tokens
+  in the `@media (prefers-contrast: more)` block of `react/globals.css`
+  apply, in both themes: grey text is 7:1 on every surface, `--input` is a
+  3:1 mark on every surface, and the hairlines, the focus ring and the chart
+  tones are darker. A selected tab or segment also gets an outline
+  (`contrast-more:` in `rac/tabs.tsx` and `rac/segmented-control.tsx`). The
+  web platform's setting is the switch: there is no in-app one.
+- `src/react/accent-text.test.ts` holds all of this for both themes, with and
+  without more contrast. It lists each exemption (inactive text, as WCAG
+  1.4.3 allows) with its reason. The 3D replay has its own theme and is
+  outside the test.
 
 ### 3.3 Text and zoom
 
@@ -1075,6 +1088,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | Nothing fixed to an edge ([2.8](#28-the-keyboard-and-the-screens-edges)) | `rac/page-bar.tsx` | `e2e/page-bar.spec.ts` |
 | A map floats on a phone ([2.8](#28-the-keyboard-and-the-screens-edges)) | `components/FloatingWindow.tsx` (`useFloatingDetail`, `FloatingContent`, `FloatSlot`), with its rules in `components/floating-window.ts`; for a map inside it, `comp/float-map.ts` | `components/floating-window.test.ts`, `e2e/report-card.spec.ts`, `e2e/comp-waypoints.spec.ts`, `e2e/task-settings-pages.spec.ts`, `e2e/kit-touch-targets.spec.ts` on a phone |
 | Colour as text ([3.2](#32-colour-and-contrast)) | The tokens in `react/globals.css` | `src/react/accent-text.test.ts` |
+| More contrast when asked ([3.2](#32-colour-and-contrast)) | The `prefers-contrast: more` block in `react/globals.css` | `src/react/accent-text.test.ts` |
 | No sideways scroll ([3.3](#33-text-and-zoom)) | Each page | The `mobile` Playwright project, for the pages in `e2e/fixtures/mobile.ts` |
 | A tab strip that does not fit ([3.3](#33-text-and-zoom)) | `rac/tabs.tsx`; on the analysis page, `analysis/tab-overflow.ts` | `e2e/analysis-bar.spec.ts` for the analysis page. None for the kit's fades |
 | 44px in the bar ([3.9](#39-targets)) | `rac/page-bar.tsx` | `e2e/page-bar.spec.ts`, `e2e/replay-bar.spec.ts`, `e2e/analysis-bar.spec.ts` |
@@ -1169,7 +1183,16 @@ to the list.
    IGC file appears silently. Confirm that `sonner` announces its toasts.
 3. **No automated accessibility check runs.** Closing this means
    `@axe-core/playwright` and a spec that sweeps one route for each surface.
-4. **Patterns a test holds only in part.** Part 6 says where: a save or a
+4. **Some marks are under 3:1 without more contrast**
+   ([3.2](#32-colour-and-contrast)). In light, `--input` is 1.38:1 on a card,
+   and it is the only outline of a text field, a checkbox, a radio and a
+   switch that is off. `--chart-2` and `--chart-3` are about 2.2:1 as lines.
+   The `prefers-contrast: more` tokens meet 3:1; the ordinary ones are the
+   owner's call, because the fix changes how every form looks.
+5. **Forced colours** (Windows contrast themes). A switch is drawn only with
+   backgrounds, so all three parts of it disappear, and a selected tab,
+   segment or calendar day looks like the others.
+6. **Patterns a test holds only in part.** Part 6 says where: a save or a
    delete on a new page that forgets how to leave, a view that is not in the
    URL, a new kit control under 44px, the kit tab strip's fades, and a button
    drawn by a component outside `pages/`.
