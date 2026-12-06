@@ -83,19 +83,35 @@ distances, then the waypoint names.
 
 The server's HTML draws each flight as a straight line. After the page has
 hydrated, the browser fetches every pilot's tracklog and draws it in place of
-the straight line (`use-open-distance-traces.ts`).
+the straight line (`use-open-distance-tracks.ts`).
 
-- **One request per task**: the task's 3D replay bundle,
-  `GET /api/comp/:id/task/:id/3dvis`, the bundle the results record reads.
-  It holds exactly the tracks the scorer reads, each under the pilot's public
-  id. The comp id is built with `compUrlId()`, so a hidden comp's share key
-  goes with it, and the route gates the comp like every read route.
-- **Never on the server.** The bundle is hundreds of kilobytes to megabytes,
-  so it stays out of the SSR loader. The tracks are decoration over figures
+- **Thinned on the server.** `GET /api/comp/:id/task/:id/diagram-tracks`
+  (competition-api `routes/visualization.ts`) reads the task's 3D replay
+  bundle, the one the replay and the results record read, and cuts it down
+  with the engine's `diagramTracks()` (`track-traces.ts`):
+  - every track is thinned so that no dropped fix lies more than **250 m**
+    from the line kept;
+  - the points kept are written in metres east and north of the take-off,
+    on a 50 m grid, as whole grid steps, each from the point before.
+
+  The answer is `{ grid_m, tolerance_m, tracks: [{ id, steps }] }`. For Big
+  Chip's two tasks it is 6.5 KB and 10.5 KB, about 3 KB and 4 KB gzipped,
+  where the bundles are 366 KB and 567 KB.
+- **Why 250 m.** A screen draws the diagram a few hundred points across, so
+  on a field of 50 to 150 km one point is 100 to 300 m. At 250 m a track
+  keeps its shape and loses nearly every fix. A task whose field went only a
+  few kilometres would show the thinning: see the open decisions in the PR.
+- **The same answers as the bundle.** The same pilots under the same public
+  ids, the same `404` when the task has no track to draw, and the same gate:
+  a hidden comp answers `404` to anyone who is neither its admin nor holding
+  its share link. The comp id is built with `compUrlId()`, so the share key
+  goes with it. The KV key and the ETag derive from the bundle's key, so a
+  new track, a changed route or a changed verdict is a new answer, and an
+  unchanged one is a `304`.
+- **Never on the server's HTML.** The tracks are decoration over figures
   the page already shows, so the server's drawing is complete without them.
-- **Thinned twice.** `readTraces()` keeps each track to the diagram's reach
-  as it decodes it. The layout then projects each track onto the frame the
-  flights' end points chose and thins it to half a diagram unit
+- **Placed, then thinned again.** The layout places each track on the frame
+  the flights' end points chose and thins it to half a diagram unit
   (`traceTolerance`). The frame, the rings and the landmarks are the same
   with or without the tracks.
 - **One path per pilot.** Every track is drawn in `--muted-foreground` at
@@ -127,8 +143,8 @@ the straight line (`use-open-distance-traces.ts`).
   - `openDistanceFlights()` in the layout module collects them, all classes
     together.
 - **Wind**: the task weather the page already loads.
-- **Tracklogs**: the task's 3D replay bundle, in the browser only. See
-  [Tracklogs](#tracklogs).
+- **Tracklogs**: `diagram-tracks`, thinned from the task's 3D replay
+  bundle, in the browser only. See [Tracklogs](#tracklogs).
 
 The diagram is complete without any of the three. A failed request costs the
 landmarks or the flights, and nothing else.
@@ -151,8 +167,9 @@ rings, the landmarks and the launch are the task page's. On paper the map is
 the record of where each pilot went, so it is different in these ways:
 
 - **Every pilot's tracklog, always.** The page draws them too, once the
-  browser has them ([Tracklogs](#tracklogs)); the record fetches them before
-  it draws, from the same bundle (`src/react/comp/open-distance-traces.ts`).
+  browser has them ([Tracklogs](#tracklogs)); the record reads the whole
+  bundle before it draws (engine `track-traces.ts`), because paper needs
+  more than 250 m.
   Each track is thinned to what shows at print size, and the field is drawn
   in a light grey that suits paper. A pilot with no tracklog (a manual
   flight, scored from the landing point the pilot reported) keeps the
@@ -207,8 +224,11 @@ the record of where each pilot went, so it is different in these ways:
 - `open-distance-ring-labels.test.ts`: each ring's distance is on its ring,
   close beside the field and all on one side, and keeps clear of the names
   and leaders.
-- `react/comp/open-distance-traces.test.ts`: reading the 3D replay bundle back into
-  degrees, and the thinning.
+- `engine/tests/track-traces.test.ts`: reading the 3D replay bundle back
+  into degrees, the thinning, and the page's 250 m encoding.
+- `competition-api/test/diagram-tracks.test.ts`: the route answers with the
+  bundle's pilots, thinned; is kept in KV with an ETag; answers `404` with
+  no track; and gates a hidden comp.
 - `results-record/serve.test.ts`: the record's loader asks for the waypoints
   for an open-distance comp only, and the tracklogs for its PDF only; a `404`
   for the tracklogs is no tracks, and any other failure fails the export.

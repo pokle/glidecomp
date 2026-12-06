@@ -275,6 +275,15 @@ export {
   type TrackTaskPoint,
 } from './track-packer';
 export {
+  diagramTrackMetres,
+  diagramTracks,
+  readTraces,
+  simplifyLine,
+  traceToleranceMetres,
+  type DiagramTracks,
+  type PilotTrace,
+} from './track-traces';
+export {
   clusterFrame,
   DEFAULT_GAGGLE_PARAMS,
   detectGaggles,

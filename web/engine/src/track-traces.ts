@@ -1,10 +1,17 @@
 /**
  * Every pilot's tracklog for one task, thinned for drawing.
  *
- * Two drawings of an open-distance task show each pilot's real track: the
- * results record's map (results-record/open-distance-diagram-pdf.ts), and the
- * task page's diagram (OpenDistanceDiagram.tsx, which fetches them in the
- * browser after hydration, use-open-distance-traces.ts). The tracks come from the task's 3D
+ * Two drawings of an open-distance task show each pilot's real track, and
+ * both read them from here:
+ *
+ * - the results record's map (frontend results-record/open-distance-diagram-pdf.ts),
+ *   which reads the 3D replay bundle itself and thins it to print size;
+ * - the task page's diagram (frontend comp/OpenDistanceDiagram.tsx), which
+ *   asks competition-api for the tracks already thinned (`diagramTracks()`
+ *   below, served by `GET /api/comp/:id/task/:id/diagram-tracks`), so a phone
+ *   downloads tens of kilobytes rather than the bundle.
+ *
+ * The tracks come from the task's 3D
  * replay bundle (`GET /api/comp/:id/task/:id/3dvis`), not from one IGC
  * download per pilot: it is ONE request per task, already cached by the API,
  * it holds every track the scorer reads (a track withheld by a HARD
@@ -22,7 +29,8 @@
  * Pure apart from the native `DecompressionStream`, which the browser, Node
  * and workerd all have, so it runs in the Pages Function and in the tests.
  */
-import type { TrackManifest } from "@glidecomp/engine";
+import { localEastNorth } from "./geo";
+import type { TrackManifest } from "./track-packer";
 
 /** One pilot's track, as both drawings take it. */
 export interface PilotTrace {
@@ -49,14 +57,18 @@ export function traceToleranceMetres(reachMetres: number): number {
  */
 export async function readTraces(bundle: ArrayBuffer, toleranceMetres: number): Promise<PilotTrace[]> {
   if (bundle.byteLength < 4) throw new Error("3dvis bundle truncated");
+  // The engine is built without the DOM's types; the browser, Node, Bun and
+  // workerd all have these globals.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const g = globalThis as any;
   const manifestLength = new DataView(bundle).getUint32(0, true);
   const manifest = JSON.parse(
-    new TextDecoder().decode(new Uint8Array(bundle, 4, manifestLength))
+    new g.TextDecoder().decode(new Uint8Array(bundle, 4, manifestLength))
   ) as TrackManifest;
-  const zipped = new Response(bundle.slice(4 + manifestLength)).body!.pipeThrough(
-    new DecompressionStream("gzip")
+  const zipped = new g.Response(bundle.slice(4 + manifestLength)).body.pipeThrough(
+    new g.DecompressionStream("gzip")
   );
-  const data = new Float32Array(await new Response(zipped).arrayBuffer());
+  const data = new Float32Array(await new g.Response(zipped).arrayBuffer());
 
   const { lat0, lon0 } = manifest.origin;
   const { mPerDegLat, mPerDegLon, floatsPerVertex: fpv } = manifest;
@@ -144,5 +156,75 @@ export function simplifyLine(xy: ArrayLike<number>, tolerance: number): number[]
   }
   const out: number[] = [];
   for (let i = 0; i < m; i++) if (keep[i]) out.push(radial[i * 2], radial[i * 2 + 1]);
+  return out;
+}
+
+/**
+ * The task page's tracks, as competition-api serves them: each pilot's track
+ * thinned to `toleranceMetres`, in metres east and north of the take-off,
+ * snapped to a `gridMetres` grid and written as whole grid steps, the first
+ * point from the take-off and each next one from the point before.
+ *
+ * A screen draws the diagram a few hundred points across, so a field of
+ * flights 100 km long is about 200 m to a point: thinning at that size drops
+ * nothing a reader can see, and leaves a few dozen points a track. The grid
+ * is finer than the thinning so that it adds no visible error of its own;
+ * it only makes every number a small integer.
+ */
+export interface DiagramTracks {
+  /** Size of one grid step, metres. */
+  gridMetres: number;
+  /** How far a dropped fix may lie from the line kept, metres. */
+  toleranceMetres: number;
+  /** One per pilot with a track, by public comp_pilot id. */
+  tracks: Array<{
+    id: string;
+    /** [east, north, dEast, dNorth, dEast, dNorth, …] in grid steps. */
+    steps: number[];
+  }>;
+}
+
+export function diagramTracks(
+  traces: readonly PilotTrace[],
+  takeoff: { lat: number; lon: number },
+  options: { gridMetres: number; toleranceMetres: number }
+): DiagramTracks {
+  const { gridMetres, toleranceMetres } = options;
+  const tracks = traces.flatMap((trace) => {
+    const en: number[] = [];
+    for (let i = 0; i + 1 < trace.points.length; i += 2) {
+      const { east, north } = localEastNorth(takeoff.lat, takeoff.lon, trace.points[i], trace.points[i + 1]);
+      en.push(east, north);
+    }
+    // Thinned again on the take-off's own plane, so the tolerance holds in
+    // the drawing's frame and not only the bundle's.
+    const thin = simplifyLine(en, toleranceMetres);
+    const steps: number[] = [];
+    let lastE = 0;
+    let lastN = 0;
+    for (let i = 0; i < thin.length; i += 2) {
+      const e = Math.round(thin[i] / gridMetres);
+      const n = Math.round(thin[i + 1] / gridMetres);
+      // Two points on one grid step draw nothing between them.
+      if (i > 0 && e === lastE && n === lastN) continue;
+      steps.push(e - lastE, n - lastN);
+      lastE = e;
+      lastN = n;
+    }
+    return steps.length >= 4 ? [{ id: trace.id, steps }] : [];
+  });
+  return { gridMetres, toleranceMetres, tracks };
+}
+
+/** Undo diagramTracks' encoding: metres east and north, [e, n, e, n, …]. */
+export function diagramTrackMetres(steps: readonly number[], gridMetres: number): number[] {
+  const out: number[] = [];
+  let e = 0;
+  let n = 0;
+  for (let i = 0; i + 1 < steps.length; i += 2) {
+    e += steps[i];
+    n += steps[i + 1];
+    out.push(e * gridMetres, n * gridMetres);
+  }
   return out;
 }

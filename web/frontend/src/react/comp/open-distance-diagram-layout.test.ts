@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { XCTask } from "@glidecomp/engine";
+import { localEastNorth, type XCTask } from "@glidecomp/engine";
 import {
   bearingDifference,
   buildOpenDistanceDiagram,
@@ -55,6 +55,16 @@ const AROUND: OpenDistanceWaypoint[] = [
   at("NNE", 20, 120),
   at("ENE", 70, 125),
 ];
+
+/** A track given as [lat, lon, …], in metres east and north of the launch. */
+function metres(latLon: number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < latLon.length; i += 2) {
+    const { east, north } = localEastNorth(LAUNCH.lat, LAUNCH.lon, latLon[i], latLon[i + 1]);
+    out.push(east, north);
+  }
+  return out;
+}
 
 function flight(id: string, bearing: number, km: number): OpenDistanceFlight {
   const p = at(id, bearing, km + 5);
@@ -311,10 +321,10 @@ describe("buildOpenDistanceDiagram", () => {
         LAUNCH.lat + ((f.lat - LAUNCH.lat) * i) / n,
         LAUNCH.lon + ((f.lon - LAUNCH.lon) * i) / n,
       ]).flat();
-    const traces = flights.map((f) => ({ id: f.id, points: run(f) }));
+    const tracks = flights.map((f) => ({ id: f.id, metres: metres(run(f)) }));
     const input = { task: task(), waypoints: AROUND, windFromDeg: null, flights };
     const plain = buildOpenDistanceDiagram(input, BOX)!;
-    const traced = buildOpenDistanceDiagram({ ...input, traces }, BOX)!;
+    const traced = buildOpenDistanceDiagram({ ...input, tracks }, BOX)!;
 
     // The same frame, rings and landmarks as without the tracks.
     expect(traced.rings.map((r) => r.radius)).toEqual(plain.rings.map((r) => r.radius));
@@ -348,8 +358,8 @@ describe("buildOpenDistanceDiagram", () => {
       for (let i = 1; i <= 50; i++) pts.push(out.lat + ((f.lat - out.lat) * i) / 50, out.lon + ((f.lon - out.lon) * i) / 50);
       return pts;
     };
-    const traces = flights.map((f) => ({ id: f.id, points: swing(f) }));
-    const layout = buildOpenDistanceDiagram({ task: task(), waypoints: [], windFromDeg: null, flights, traces }, BOX)!;
+    const tracks = flights.map((f) => ({ id: f.id, metres: metres(swing(f)) }));
+    const layout = buildOpenDistanceDiagram({ task: task(), waypoints: [], windFromDeg: null, flights, tracks }, BOX)!;
     const lettered = layout.rings.filter((r) => r.label);
     expect(lettered.length).toBeGreaterThan(0);
     for (const ring of lettered) {

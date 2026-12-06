@@ -153,11 +153,11 @@ test.describe("the open-distance task diagram", () => {
     );
     expect(flightRes.ok(), await flightRes.text()).toBeTruthy();
 
-    // A manual flight has no tracklog, so the task has no 3D replay bundle:
+    // A manual flight has no tracklog, so the task has no track to draw:
     // the route answers 404, and the flight keeps its straight line.
     const bundles: number[] = [];
     page.on("response", (res) => {
-      if (res.url().includes("/3dvis")) bundles.push(res.status());
+      if (res.url().includes("/diagram-tracks")) bundles.push(res.status());
     });
 
     // Scores are stale-first: reload until the re-score that holds the flight
@@ -232,11 +232,11 @@ test.describe("the open-distance task diagram, with every pilot's tracklog", () 
   }
 
   test("draws each pilot's tracklog in place of the straight line, the furthest on top", async ({ page }) => {
-    const bundle = page.waitForRequest((req) => req.url().includes("/3dvis"));
+    const bundle = page.waitForRequest((req) => req.url().includes("/diagram-tracks"));
     const diagram = await openBigChip(page);
 
     // The share key goes with the request, so a hidden comp's link opens it.
-    expect((await bundle).url()).toMatch(/\/api\/comp\/[^/]+_[^/]+\/task\/[^/]+\/3dvis$/);
+    expect((await bundle).url()).toMatch(/\/api\/comp\/[^/]+_[^/]+\/task\/[^/]+\/diagram-tracks$/);
 
     await expect
       .poll(async () => Number(await diagram.getAttribute("data-tracks")), { timeout: 30_000 })
@@ -273,7 +273,7 @@ test.describe("the open-distance task diagram, with every pilot's tracklog", () 
   test("keeps the straight lines when the tracklogs cannot be fetched", async ({ page }) => {
     // A server error is retried (fetchWithRetry), then given up.
     let asked = 0;
-    await page.route("**/api/comp/*/task/*/3dvis", (route) => {
+    await page.route("**/api/comp/*/task/*/diagram-tracks", (route) => {
       asked++;
       return route.fulfill({ status: 503, body: "" });
     });

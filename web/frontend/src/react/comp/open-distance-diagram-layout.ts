@@ -32,11 +32,11 @@
 import {
   bearingFromComponents,
   localEastNorth,
+  simplifyLine,
   type WaypointFileRecord,
   type XCTask,
 } from "@glidecomp/engine";
 import { placeRingLabels } from "./open-distance-ring-labels";
-import { simplifyLine } from "./open-distance-traces";
 import type { DiagramPoint } from "./task-diagram-layout";
 import type { TaskScoreData } from "./types";
 
@@ -105,6 +105,12 @@ export interface OpenDistanceFlight {
   lon: number;
 }
 
+/** One pilot's tracklog: metres east and north of the take-off, alternating. */
+export interface OpenDistanceTrack {
+  id: string;
+  metres: readonly number[];
+}
+
 export interface OpenDistanceDiagramInput {
   /** The task. Its first turnpoint is the take-off. */
   task: XCTask;
@@ -113,13 +119,13 @@ export interface OpenDistanceDiagramInput {
   windFromDeg: number | null;
   flights: OpenDistanceFlight[];
   /**
-   * Each pilot's tracklog, by the pilot's public id, as latitude and
-   * longitude alternating (open-distance-traces.ts). Optional: without them
-   * each flight is its straight scored line. The view is fitted to the
-   * flights' furthest points either way, so a drawing with tracks has the
-   * same frame, rings and landmarks as one without.
+   * Each pilot's tracklog, by the pilot's public id, as metres east and
+   * north of the take-off centre, alternating (engine `diagramTrackMetres`).
+   * Optional: without them each flight is its straight scored line. The view
+   * is fitted to the flights' furthest points either way, so a drawing with
+   * tracks has the same frame, rings and landmarks as one without.
    */
-  traces?: ReadonlyArray<{ id: string; points: readonly number[] }>;
+  tracks?: readonly OpenDistanceTrack[];
 }
 
 export interface OpenDistanceDiagramOptions {
@@ -197,7 +203,7 @@ export interface OpenDistanceDiagramLayout {
   flights: Array<{ id: string; name: string; from: DiagramPoint; to: DiagramPoint; best: boolean }>;
   bestLabel: OpenDistanceLabel | null;
   /**
-   * Each tracklog in `traces`, projected and thinned, the furthest flight's
+   * Each tracklog in `tracks`, placed and thinned, the furthest flight's
    * last so it is drawn on top. Empty without traces. A pilot with a track
    * may have no flight (they never left the cylinder), and a flight with no
    * track (a manual flight) keeps its straight line in `flights`.
@@ -442,17 +448,16 @@ export function buildOpenDistanceDiagram(
   };
 
   // ---- tracklogs ------------------------------------------------------------
-  // Projected onto the frame the flights' ends chose, then thinned at the
-  // drawing's own scale: a 1 Hz track has thousands of fixes, and at this
-  // size most of them land on the same spot.
+  // Placed on the frame the flights' ends chose, then thinned at the
+  // drawing's own scale, which drops whatever the server's thinning left
+  // that this size cannot show.
   const bestId = flights[0]?.flight.id ?? null;
   const tolerance = options.traceTolerance ?? 0.5;
-  const tracks = (input.traces ?? [])
+  const tracks = (input.tracks ?? [])
     .map((trace) => {
       const xy: number[] = [];
-      for (let i = 0; i + 1 < trace.points.length; i += 2) {
-        const { east, north } = localEastNorth(lat0, lon0, trace.points[i], trace.points[i + 1]);
-        xy.push(width / 2 + (east - midE) * scale, height / 2 - (north - midN) * scale);
+      for (let i = 0; i + 1 < trace.metres.length; i += 2) {
+        xy.push(width / 2 + (trace.metres[i] - midE) * scale, height / 2 - (trace.metres[i + 1] - midN) * scale);
       }
       const thin = simplifyLine(xy, tolerance);
       const points: DiagramPoint[] = [];

@@ -1074,7 +1074,7 @@ test.describe("SSR — the open-distance diagram's tracklogs", () => {
     page.on("pageerror", (err) => {
       if (isHydrationError(err.message)) hydrationErrors.push(err.message);
     });
-    const bundle = page.waitForResponse((res) => res.url().includes("/3dvis"));
+    const bundle = page.waitForResponse((res) => res.url().includes("/diagram-tracks"));
     await page.goto(taskUrl);
     expect((await bundle).status()).toBe(200);
     const diagram = page.getByRole("img", { name: /^Open distance from / });

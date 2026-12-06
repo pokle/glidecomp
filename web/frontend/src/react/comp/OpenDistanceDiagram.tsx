@@ -13,7 +13,7 @@
  * - **the wind**, which decides which way the view opens;
  * - **the flights**, once the task is scored: each pilot's scored line from
  *   the cylinder's edge to their furthest point, the furthest one named;
- * - **the tracklogs**, once the browser has them (use-open-distance-traces.ts):
+ * - **the tracklogs**, once the browser has them (use-open-distance-tracks.ts):
  *   each pilot's track in place of their straight line, the furthest flight's
  *   darker and heavier, on top. A flight with no tracklog (a manual flight)
  *   keeps its straight line.
@@ -37,7 +37,6 @@
  */
 import { useMemo } from "react";
 import type { XCTask } from "@glidecomp/engine";
-import type { PilotTrace } from "./open-distance-traces";
 import { cn } from "@/react/lib/utils";
 import { useUnits } from "../lib/units";
 import { unitDisplay } from "../analysis/units";
@@ -48,6 +47,7 @@ import {
   OPEN_DISTANCE_DIAGRAM,
   type OpenDistanceFlight,
   type OpenDistanceLabel,
+  type OpenDistanceTrack,
   type OpenDistanceWaypoint,
 } from "./open-distance-diagram-layout";
 
@@ -75,7 +75,7 @@ export interface OpenDistanceDiagramProps {
    * Each pilot's tracklog, or null before they arrive (and always on the
    * server). Drawn in place of each traced flight's straight line.
    */
-  traces?: PilotTrace[] | null;
+  tracks?: readonly OpenDistanceTrack[] | null;
   className?: string;
 }
 
@@ -86,7 +86,7 @@ export function OpenDistanceDiagram({
   waypoints,
   wind = null,
   flights = NO_FLIGHTS,
-  traces = null,
+  tracks = null,
   className,
 }: OpenDistanceDiagramProps) {
   const units = useUnits();
@@ -104,7 +104,7 @@ export function OpenDistanceDiagram({
   const layout = useMemo(
     () =>
       buildOpenDistanceDiagram(
-        { task, waypoints, windFromDeg: wind?.fromDeg ?? null, flights, traces: traces ?? undefined },
+        { task, waypoints, windFromDeg: wind?.fromDeg ?? null, flights, tracks: tracks ?? undefined },
         {
           width: WIDTH,
           height: HEIGHT,
@@ -130,7 +130,7 @@ export function OpenDistanceDiagram({
       ),
     // The unit objects are rebuilt each render; their fields are what count.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [task, waypoints, wind, flights, traces, fontSize, distance.factor, distance.unit, speed.factor, speed.unit]
+    [task, waypoints, wind, flights, tracks, fontSize, distance.factor, distance.unit, speed.factor, speed.unit]
   );
 
   if (!layout) return null;
