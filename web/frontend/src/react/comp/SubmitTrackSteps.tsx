@@ -152,6 +152,7 @@ export function RegistrationPicker({
   identifierOverride,
   accountEmail,
   accountName,
+  forOthers,
 }: {
   registration: RegistrationState | null;
   chosen: string | null;
@@ -160,6 +161,8 @@ export function RegistrationPicker({
   identifierOverride: { kind: IdentifierKind; value: string } | null;
   accountEmail: string;
   accountName: string | null | undefined;
+  /** The submitter may file for other pilots: warn that this list is not for that. */
+  forOthers: boolean;
 }) {
   const [showIdent, setShowIdent] = useState(false);
   const [kind, setKind] = useState<IdentifierKind>("civl_id");
@@ -179,6 +182,7 @@ export function RegistrationPicker({
           ? "That's registered here. Which entry is yours?"
           : "Which of these is you?"}
       </p>
+      {forOthers ? <p className="text-sm text-muted-foreground">{S.notForOthers}</p> : null}
       {/* Full-width rows, not a radio dot beside a line of text (#638). This
           is the picker that exists so a pilot's registration is never guessed
           — the one place a mis-tap files a track under somebody else's entry —

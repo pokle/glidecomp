@@ -610,4 +610,49 @@ test.describe("the submitter's own entry is named as it is filed", () => {
     await expect(page.getByRole("option", { name: "Other Ownentry (open)" })).toBeVisible();
     await expect(page.getByRole("option", { name: "Rohan Ownentry (open)", exact: true })).toHaveCount(0);
   });
+
+  test("an organiser asked which entry is theirs is told it is not for other pilots", async ({
+    page,
+  }, testInfo) => {
+    // The other way an organiser ends up on a pilot's entry: "Myself", then
+    // that pilot picked from "Which of these is you?".
+    await signIn(page, E2E_ORGANISER);
+    const comp = await admin.post("/api/comp", {
+      data: { name: e2eCompName("not-for-others"), category: "hg", pilot_classes: ["open"], test: false },
+    });
+    expect(comp.ok()).toBeTruthy();
+    const otherComp = ((await comp.json()) as { comp_id: string }).comp_id;
+    try {
+      const admins = await admin.patch(`/api/comp/${otherComp}`, {
+        data: { admin_emails: [E2E_ORGANISER.email] },
+      });
+      expect(admins.ok()).toBeTruthy();
+      const task = await admin.post(`/api/comp/${otherComp}/task`, {
+        data: { name: "Today's Task", task_date: TODAY, pilot_classes: ["open"] },
+      });
+      expect(task.ok()).toBeTruthy();
+      const pilot = await admin.post(`/api/comp/${otherComp}/pilot`, {
+        data: {
+          registered_pilot_name: "Unclaimed Ownentry",
+          pilot_class: "open",
+          registered_pilot_email: "own-entry-unclaimed@test.local",
+        },
+      });
+      expect(pilot.ok()).toBeTruthy();
+
+      await page.goto(`${FRONTEND_URL}/submit?comp=${otherComp}`);
+      await fileInput(page).setInputFiles(
+        asFile("today.igc", flightIgc(TODAY, `0a1b2c3d-f${testInfo.retry}00-4a6b-8c9d-00000000000f`))
+      );
+      const card = page.getByTestId("file-card");
+      await expect(card.getByText("Which of these is you?")).toBeVisible({ timeout: 15_000 });
+      await expect(
+        card.getByText(
+          "Filing for someone else? Choose them under Pilot instead. Picking their entry here links it to your account."
+        )
+      ).toBeVisible();
+    } finally {
+      expect((await admin.delete(`/api/comp/${otherComp}`)).ok()).toBeTruthy();
+    }
+  });
 });

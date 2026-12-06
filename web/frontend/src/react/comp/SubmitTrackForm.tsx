@@ -945,6 +945,7 @@ export function SubmitTrackForm({
           identifierOverride={identifierOverride}
           accountEmail={user.email ?? ""}
           accountName={user.name}
+          forOthers={canUploadOnBehalf}
         />
       ) : (
         samePilot

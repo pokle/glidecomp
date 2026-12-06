@@ -76,6 +76,13 @@ export const SUBMIT_STRINGS = {
   /** Not on the roster yet: "Myself" is the account, which submitting adds. */
   myself: (accountName: string | null | undefined) =>
     accountName ? `Myself (${accountName})` : "Myself",
+  /**
+   * Under "Which of these is you?", for somebody who may file for others:
+   * answering it with another pilot's entry links that entry to their own
+   * account, and every "Myself" upload after it goes there.
+   */
+  notForOthers:
+    "Filing for someone else? Choose them under Pilot instead. Picking their entry here links it to your account.",
   /** Under the submitter's own entry, when it carries another name than their account. */
   entryNotYours: (accountName: string) =>
     `This entry is linked to your account (${accountName}). If it isn't you, ask the organiser to unlink it.`,

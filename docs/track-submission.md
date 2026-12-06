@@ -243,6 +243,13 @@ label, and when it is not the account's name (case, spacing and accents
 aside) the card says so: "This entry is linked to your account (*Name*). If
 it isn't you, ask the organiser to unlink it."
 
+The question "Which of these is you?" is the other way an account ends up on
+somebody else's entry: answering it with another pilot's entry links that
+entry to the submitter's account. So whoever may file for others (an
+organiser, or anyone where open upload is on) is told under it: "Filing for
+someone else? Choose them under Pilot instead. Picking their entry here links
+it to your account."
+
 **What is asked once for several files is asked on the first card it is
 about.** Who a signed-out pilot is, and which roster entry a signed-in one
 is, have one answer for all of that person's files. The first such card
