@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  diagramTrackLatLon,
   diagramTrackMetres,
+  diagramTrackResolution,
   diagramTracks,
+  tracesReach,
   localEastNorth,
   packTracks,
   readTraces,
@@ -133,6 +136,45 @@ describe('diagramTracks', () => {
       toleranceMetres: 250,
     });
     expect(out.tracks).toEqual([]);
+  });
+});
+
+describe('diagramTrackResolution', () => {
+  test('a thousandth of the reach, never coarser than 250 m nor finer than 5 m', () => {
+    expect(diagramTrackResolution(150_000)).toEqual({ toleranceMetres: 150, gridMetres: 30 });
+    expect(diagramTrackResolution(400_000)).toEqual({ toleranceMetres: 250, gridMetres: 50 });
+    expect(diagramTrackResolution(8_000)).toEqual({ toleranceMetres: 8, gridMetres: 1.6 });
+    expect(diagramTrackResolution(0)).toEqual({ toleranceMetres: 5, gridMetres: 1 });
+  });
+});
+
+describe('tracesReach', () => {
+  test("the furthest any track went from the take-off", () => {
+    const takeoff = { lat: -35.86, lon: 142.89 };
+    const far = { lat: takeoff.lat + 0.5, lon: takeoff.lon };
+    const reach = tracesReach(
+      [
+        { id: 'a', name: 'A', points: [takeoff.lat, takeoff.lon, far.lat, far.lon, takeoff.lat + 0.1, takeoff.lon] },
+        { id: 'b', name: 'B', points: [takeoff.lat, takeoff.lon, takeoff.lat - 0.2, takeoff.lon] },
+      ],
+      takeoff
+    );
+    expect(reach).toBeCloseTo(localEastNorth(takeoff.lat, takeoff.lon, far.lat, far.lon).north, 0);
+  });
+});
+
+describe('diagramTrackLatLon', () => {
+  test('gives the kept points back as places, to within the grid', async () => {
+    const takeoff = { lat: -35.86, lon: 142.89 };
+    const fixes = flight(takeoff.lat, takeoff.lon);
+    const traces = await readTraces(await bundleOf([{ id: 'p1', name: 'Ada', fixes }]), 5);
+    const out = diagramTracks(traces, takeoff, { gridMetres: 50, toleranceMetres: 250 });
+    expect(out.tracks[0].name).toBe('Ada');
+    const places = diagramTrackLatLon(out.tracks[0].steps, 50, takeoff);
+    const last = fixes.at(-1)!;
+    const [lat, lon] = places.at(-1)!;
+    const miss = localEastNorth(last.lat, last.lon, lat, lon);
+    expect(Math.hypot(miss.east, miss.north)).toBeLessThan(40);
   });
 });
 

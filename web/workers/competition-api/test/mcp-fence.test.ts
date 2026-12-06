@@ -38,6 +38,9 @@ describe("which routes a token may reach", () => {
     expect(fencedRoute("GET", "/api/comp/abcde")?.scope).toBe("comp:read");
     expect(fencedRoute("HEAD", "/api/comp/abcde/task/fghij")?.scope).toBe("comp:read");
     expect(fencedRoute("GET", "/api/comp/abcde/waypoints")?.scope).toBe("comp:read");
+    // Every pilot's track, thinned, for get_task_tracks; not the raw bundle.
+    expect(fencedRoute("GET", "/api/comp/abcde/task/fghij/diagram-tracks")?.scope).toBe("comp:read");
+    expect(fencedRoute("GET", "/api/comp/abcde/task/fghij/3dvis")).toBeUndefined();
     // Task writes, under their own scope.
     expect(fencedRoute("POST", "/api/comp/abcde/task")?.scope).toBe("task:write");
     expect(fencedRoute("PATCH", "/api/comp/abcde/task/fghij")?.scope).toBe("task:write");

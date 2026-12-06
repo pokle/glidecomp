@@ -8,7 +8,7 @@ import { hiddenFromViewer } from "../comp-visibility";
 import { SAMPLE_COMP_NAME } from "../sample";
 import { encodeId } from "../sqids";
 import { buildTask3dvisBundle, compute3dvisCacheKey, NoTracksToPack } from "../visualization";
-import { diagramTracks, parseXCTask, readTraces } from "@glidecomp/engine";
+import { diagramTrackResolution, diagramTracks, parseXCTask, readTraces, tracesReach } from "@glidecomp/engine";
 import type { Context } from "hono";
 
 /**
@@ -119,23 +119,20 @@ function etagMatches(ifNoneMatch: string, cacheKey: string): boolean {
 }
 
 /**
- * The task page's open-distance tracks (`diagram-tracks` below): how far a
- * dropped fix may lie from the line kept, and the grid the kept points are
- * written on. A screen draws the diagram a few hundred points across, so on
- * a field of 50 to 150 km a point is 100 to 300 m: 250 m keeps the shape of
- * every track and drops nearly every fix. The grid is a fifth of that, so it
- * adds no visible error and every number is a small integer.
+ * The rule `diagram-tracks` thins by (engine diagramTrackResolution). Bump it
+ * when the rule or the answer's shape changes, so every cached answer is
+ * made again.
  */
-export const DIAGRAM_TRACK_TOLERANCE_M = 250;
-export const DIAGRAM_TRACK_GRID_M = 50;
+const DIAGRAM_TRACKS_REV = 2;
 
 /**
  * KV key and ETag of a task's diagram tracks: the 3D replay bundle's key,
  * which content-addresses every input (route, tracks, verdicts), under its
- * own prefix and with the thinning in it, so a change of either is a new key.
+ * own prefix and with the rule's revision in it. The thinning is decided
+ * from the tracks themselves, so the bundle's key settles it too.
  */
 export function diagramTracksKey(bundleKey: string): string {
-  return `diagram-tracks:t${DIAGRAM_TRACK_TOLERANCE_M}g${DIAGRAM_TRACK_GRID_M}:${bundleKey.replace(/^3dvis:/, "")}`;
+  return `diagram-tracks:v${DIAGRAM_TRACKS_REV}:${bundleKey.replace(/^3dvis:/, "")}`;
 }
 
 /**
@@ -228,11 +225,14 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
   // ── GET /api/comp/:comp_id/task/:task_id/diagram-tracks ── every pilot's
   // track, thinned for the task page's open-distance diagram: the bundle
   // above, decoded here and cut down to what a screen can show (engine
-  // diagramTracks), in metres from the take-off on a 50 m grid. Tens of
+  // diagramTracks). The thinning is a thousandth of the furthest any track
+  // went from the take-off, never coarser than 250 m, and the points are
+  // written in metres from the take-off on a grid a fifth of that. A few
   // kilobytes where the bundle is hundreds or thousands. The same gate, the
   // same freshness (its key derives from the bundle's), and the same 404
-  // when the task has no track to draw. JSON:
-  // { grid_m, tolerance_m, tracks: [{ id, steps }] }.
+  // when the task has no track to draw. Also read by assistants through
+  // mcp-api's get_task_tracks (middleware/mcp-fence.ts). JSON:
+  // { grid_m, tolerance_m, tracks: [{ id, name, steps }] }.
   .get(
     "/api/comp/:comp_id/task/:task_id/diagram-tracks",
     optionalAuth,
@@ -258,11 +258,10 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
       if (!served?.body) return c.json({ error: "No tracks to draw" }, 404);
       const takeoff = parseXCTask(xctsk).turnpoints[0]?.waypoint;
       if (!takeoff) return c.json({ error: "Task has no take-off" }, 422);
-      const traces = await readTraces(served.body, DIAGRAM_TRACK_TOLERANCE_M);
-      const thinned = diagramTracks(traces, takeoff, {
-        gridMetres: DIAGRAM_TRACK_GRID_M,
-        toleranceMetres: DIAGRAM_TRACK_TOLERANCE_M,
-      });
+      // Read finely first: the thinning depends on how far the field went,
+      // and that is only known once the tracks are.
+      const traces = await readTraces(served.body, 5);
+      const thinned = diagramTracks(traces, takeoff, diagramTrackResolution(tracesReach(traces, takeoff)));
       const json = JSON.stringify({
         grid_m: thinned.gridMetres,
         tolerance_m: thinned.toleranceMetres,

@@ -89,18 +89,26 @@ the straight line (`use-open-distance-tracks.ts`).
   (competition-api `routes/visualization.ts`) reads the task's 3D replay
   bundle, the one the replay and the results record read, and cuts it down
   with the engine's `diagramTracks()` (`track-traces.ts`):
-  - every track is thinned so that no dropped fix lies more than **250 m**
-    from the line kept;
+  - every track is thinned so that no dropped fix lies further from the
+    line kept than **a thousandth of the furthest any track went** from the
+    take-off, and **never more than 250 m** (`diagramTrackResolution()`);
   - the points kept are written in metres east and north of the take-off,
-    on a 50 m grid, as whole grid steps, each from the point before.
+    on a grid a fifth of that, as whole grid steps, each from the point
+    before.
 
-  The answer is `{ grid_m, tolerance_m, tracks: [{ id, steps }] }`. For Big
-  Chip's two tasks it is 6.5 KB and 10.5 KB, about 3 KB and 4 KB gzipped,
-  where the bundles are 366 KB and 567 KB.
-- **Why 250 m.** A screen draws the diagram a few hundred points across, so
-  on a field of 50 to 150 km one point is 100 to 300 m. At 250 m a track
-  keeps its shape and loses nearly every fix. A task whose field went only a
-  few kilometres would show the thinning: see the open decisions in the PR.
+  The answer is `{ grid_m, tolerance_m, tracks: [{ id, name, steps }] }`.
+  Big Chip's two fields reach about 90 km and 143 km, so they are thinned
+  to 90 m and 143 m: the answers are 29 KB and 26 KB, about 11 KB and 10 KB
+  gzipped, where the bundles are 366 KB and 567 KB.
+- **Why a thousandth, capped at 250 m.** A screen draws the diagram a few
+  hundred points across, so a thousandth of the reach is under half a point
+  at any width. On the 50 to 150 km fields of an open-distance comp that is
+  100 to 150 m, and on anything longer it is the 250 m cap, where a track
+  still keeps its shape and loses nearly every fix. On a field that went
+  only a few kilometres, a fixed 250 m would have drawn each track as a few
+  straight strokes; a thousandth keeps it as fine as the drawing.
+- **Assistants read it too**, through mcp-api's `get_task_tracks`
+  ([mcp.md](mcp.md)), as latitude and longitude.
 - **The same answers as the bundle.** The same pilots under the same public
   ids, the same `404` when the task has no track to draw, and the same gate:
   a hidden comp answers `404` to anyone who is neither its admin nor holding
@@ -116,6 +124,9 @@ the straight line (`use-open-distance-tracks.ts`).
   with or without the tracks.
 - **One path per pilot.** Every track is drawn in `--muted-foreground` at
   full strength, one screen pixel wide at every width (`non-scaling-stroke`).
+  The straight line of a flight with no track is drawn the same way, so it
+  too meets 3:1 in both themes (6.1:1 light, 6.4:1 dark). Until 2026-12 it
+  was the foreground at 45%, 2.8:1 on the light panel.
   The furthest flight's track is drawn in the foreground colour, two pixels
   wide, on top. Each flight keeps its dot. Weight and order tell the furthest
   flight from the field, and its name is lettered beside its dot, so colour
@@ -127,6 +138,9 @@ the straight line (`use-open-distance-tracks.ts`).
 - **A failure keeps the straight lines.** A dropped request or a `5xx` is
   retried (`fetchWithRetry`), then given up. A `404` is the route's answer
   that the task has no track to draw.
+- **Not interactive.** No track is chosen or named by pointing at it (owner,
+  2026-12-06). The diagram names the furthest flight, and the scores table
+  under it holds every pilot's figures.
 
 ## Where the data comes from
 
@@ -225,7 +239,8 @@ the record of where each pilot went, so it is different in these ways:
   close beside the field and all on one side, and keeps clear of the names
   and leaders.
 - `engine/tests/track-traces.test.ts`: reading the 3D replay bundle back
-  into degrees, the thinning, and the page's 250 m encoding.
+  into degrees, the thinning, the resolution rule, and the page's encoding
+  and its inverse into latitude and longitude.
 - `competition-api/test/diagram-tracks.test.ts`: the route answers with the
   bundle's pilots, thinned; is kept in KV with an ETag; answers `404` with
   no track; and gates a hidden comp.

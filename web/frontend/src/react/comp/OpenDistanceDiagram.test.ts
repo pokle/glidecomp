@@ -47,6 +47,19 @@ describe("OpenDistanceDiagram on the server", () => {
     expect(html).not.toContain("Donald");
   });
 
+  it("draws every line at full strength, so each meets 3:1 in both themes", () => {
+    // A faded line was the foreground at 45%: 2.8:1 on the light panel.
+    // The field is the muted ink, whose contrast globals.css holds for both
+    // themes, and nothing in the field is faded below it.
+    const html = renderToString(createElement(OpenDistanceDiagram, { task, waypoints, flights }));
+    const lines = [...html.matchAll(/<g data-flight="[^"]+"><path ([^>]*)><\/path>/g)].map((m) => m[1]);
+    expect(lines).toHaveLength(2);
+    const [field, furthest] = lines;
+    expect(field).toContain('stroke="var(--muted-foreground)"');
+    expect(field).not.toContain("stroke-opacity");
+    expect(furthest).toContain('stroke-opacity="0.9"');
+  });
+
   it("gives the same markup twice", () => {
     const render = () =>
       renderToString(

@@ -275,8 +275,12 @@ export {
   type TrackTaskPoint,
 } from './track-packer';
 export {
+  DIAGRAM_TRACK_MAX_TOLERANCE_M,
+  diagramTrackLatLon,
   diagramTrackMetres,
+  diagramTrackResolution,
   diagramTracks,
+  tracesReach,
   readTraces,
   simplifyLine,
   traceToleranceMetres,

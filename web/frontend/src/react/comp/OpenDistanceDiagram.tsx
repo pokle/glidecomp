@@ -224,10 +224,12 @@ export function OpenDistanceDiagram({
           </g>
         ) : null}
 
-        {/* The field: a hairline to each pilot's furthest point, the furthest
-            flight in the weight a race task's route is drawn in. Drawn
-            furthest last, so it lies on top. A flight with a tracklog drawn
-            above keeps only its dot here. */}
+        {/* The field: a line to each pilot's furthest point, drawn as a
+            tracklog is (the muted ink, full strength, a screen pixel wide),
+            so it meets 3:1 in both themes and does not change weight when the
+            tracks arrive. The furthest flight in the weight a race task's
+            route is drawn in, last, so it lies on top. A flight with a
+            tracklog drawn above keeps only its dot here. */}
         {[...layout.flights].reverse().map((f) => (
           <g key={`flight-${f.id}`} data-flight={f.id}>
             {f.best && bestTrack ? (
@@ -240,12 +242,20 @@ export function OpenDistanceDiagram({
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
               />
-            ) : traced.has(f.id) ? null : (
+            ) : traced.has(f.id) ? null : f.best ? (
               <path
                 d={`M${f.from.x} ${f.from.y} L${f.to.x} ${f.to.y}`}
-                strokeWidth={f.best ? LINE_WIDTH : 0.75}
-                strokeOpacity={f.best ? 0.9 : 0.45}
+                strokeWidth={LINE_WIDTH}
+                strokeOpacity={0.9}
                 strokeLinecap="round"
+              />
+            ) : (
+              <path
+                d={`M${f.from.x} ${f.from.y} L${f.to.x} ${f.to.y}`}
+                stroke="var(--muted-foreground)"
+                strokeWidth={1}
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
               />
             )}
             <circle

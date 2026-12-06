@@ -29,7 +29,7 @@
  * Pure apart from the native `DecompressionStream`, which the browser, Node
  * and workerd all have, so it runs in the Pages Function and in the tests.
  */
-import { localEastNorth } from "./geo";
+import { localEastNorth, metresPerDegree } from "./geo";
 import type { TrackManifest } from "./track-packer";
 
 /** One pilot's track, as both drawings take it. */
@@ -159,6 +159,38 @@ export function simplifyLine(xy: ArrayLike<number>, tolerance: number): number[]
   return out;
 }
 
+/** The coarsest the task page's tracks are thinned, metres. */
+export const DIAGRAM_TRACK_MAX_TOLERANCE_M = 250;
+/** The grid is this many times finer than the thinning. */
+const GRID_PER_TOLERANCE = 5;
+
+/**
+ * How finely the task page's tracks are kept, for a field whose furthest
+ * point is `reachMetres` from the take-off: a thousandth of the reach, and
+ * never coarser than 250 m. A screen draws the diagram a few hundred points
+ * across, so a thousandth of the reach is under half a point at any width.
+ * On a 100 km field that is the 250 m cap, which keeps every turn a reader
+ * can see; on a 5 km field it is 5 m, where 250 m would draw a track as a
+ * handful of straight strokes. Never under 5 m, below what a GPS fix means.
+ * The grid is a fifth of it, so it adds no visible error of its own.
+ */
+export function diagramTrackResolution(reachMetres: number): { toleranceMetres: number; gridMetres: number } {
+  const toleranceMetres = Math.min(DIAGRAM_TRACK_MAX_TOLERANCE_M, Math.max(5, Math.round(reachMetres / 1000)));
+  return { toleranceMetres, gridMetres: toleranceMetres / GRID_PER_TOLERANCE };
+}
+
+/** How far the furthest point of any trace lies from the take-off, metres. */
+export function tracesReach(traces: readonly PilotTrace[], takeoff: { lat: number; lon: number }): number {
+  let reach = 0;
+  for (const trace of traces) {
+    for (let i = 0; i + 1 < trace.points.length; i += 2) {
+      const { east, north } = localEastNorth(takeoff.lat, takeoff.lon, trace.points[i], trace.points[i + 1]);
+      reach = Math.max(reach, Math.hypot(east, north));
+    }
+  }
+  return reach;
+}
+
 /**
  * The task page's tracks, as competition-api serves them: each pilot's track
  * thinned to `toleranceMetres`, in metres east and north of the take-off,
@@ -179,6 +211,8 @@ export interface DiagramTracks {
   /** One per pilot with a track, by public comp_pilot id. */
   tracks: Array<{
     id: string;
+    /** The pilot's name, as the bundle carries it. */
+    name: string;
     /** [east, north, dEast, dNorth, dEast, dNorth, …] in grid steps. */
     steps: number[];
   }>;
@@ -211,7 +245,7 @@ export function diagramTracks(
       lastE = e;
       lastN = n;
     }
-    return steps.length >= 4 ? [{ id: trace.id, steps }] : [];
+    return steps.length >= 4 ? [{ id: trace.id, name: trace.name, steps }] : [];
   });
   return { gridMetres, toleranceMetres, tracks };
 }
@@ -225,6 +259,29 @@ export function diagramTrackMetres(steps: readonly number[], gridMetres: number)
     e += steps[i];
     n += steps[i + 1];
     out.push(e * gridMetres, n * gridMetres);
+  }
+  return out;
+}
+
+/**
+ * Undo diagramTracks' encoding into latitude and longitude, [[lat, lon], …],
+ * for a reader that wants places, not a drawing (mcp-api's get_task_tracks).
+ * Five decimals: about a metre, far finer than the thinning.
+ */
+export function diagramTrackLatLon(
+  steps: readonly number[],
+  gridMetres: number,
+  takeoff: { lat: number; lon: number }
+): Array<[number, number]> {
+  // localEastNorth's own plane, inverted exactly: the points were put on it
+  // by that projection, so this is the one that gives them back.
+  const { mPerDegLat, mPerDegLon } = metresPerDegree(takeoff.lat);
+  const metres = diagramTrackMetres(steps, gridMetres);
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i < metres.length; i += 2) {
+    const lat = takeoff.lat + metres[i + 1] / mPerDegLat;
+    const lon = takeoff.lon + metres[i] / mPerDegLon;
+    out.push([Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5]);
   }
   return out;
 }

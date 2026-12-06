@@ -11,7 +11,6 @@
 import { env, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, test } from "vitest";
 import { authRequest, clearCompData, createComp, createTask, request, uploadRequest } from "./helpers";
-import { DIAGRAM_TRACK_GRID_M, DIAGRAM_TRACK_TOLERANCE_M } from "../src/routes/visualization";
 
 beforeEach(async () => {
   await clearCompData();
@@ -46,11 +45,11 @@ async function seedTask(count: number, compOverrides: Record<string, unknown> = 
 interface Body {
   grid_m: number;
   tolerance_m: number;
-  tracks: Array<{ id: string; steps: number[] }>;
+  tracks: Array<{ id: string; name: string; steps: number[] }>;
 }
 
 describe("diagram-tracks", () => {
-  test("every track in the bundle, under the same ids, thinned to a few hundred numbers", async () => {
+  test("every track in the bundle, under the same ids, thinned", async () => {
     const { compId, taskId } = await seedTask(3);
     const bundle = await request("GET", `/api/comp/${compId}/task/${taskId}/3dvis`);
     expect(bundle.status).toBe(200);
@@ -58,7 +57,7 @@ describe("diagram-tracks", () => {
     const len = new DataView(raw).getUint32(0, true);
     const manifest = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, len))) as {
       vertexCount: number;
-      pilots: Array<{ id: string }>;
+      pilots: Array<{ id: string; name: string }>;
     };
 
     const res = await request("GET", `/api/comp/${compId}/task/${taskId}/diagram-tracks`);
@@ -67,16 +66,23 @@ describe("diagram-tracks", () => {
     expect(res.headers.get("X-Cache")).toBe("MISS");
     const text = await res.text();
     const body = JSON.parse(text) as Body;
-    expect(body.grid_m).toBe(DIAGRAM_TRACK_GRID_M);
-    expect(body.tolerance_m).toBe(DIAGRAM_TRACK_TOLERANCE_M);
-    expect(body.tracks.map((t) => t.id).sort()).toEqual(manifest.pilots.map((p) => p.id).sort());
+    // A thousandth of how far the field went, never coarser than 250 m, on
+    // a grid a fifth of that.
+    expect(body.tolerance_m).toBeGreaterThanOrEqual(5);
+    expect(body.tolerance_m).toBeLessThanOrEqual(250);
+    expect(body.grid_m).toBeCloseTo(body.tolerance_m / 5, 6);
+    expect(body.tracks.map((t) => [t.id, t.name]).sort()).toEqual(
+      manifest.pilots.map((p) => [p.id, p.name]).sort()
+    );
     for (const t of body.tracks) {
       expect(t.steps.length % 2).toBe(0);
       expect(t.steps.every((n) => Number.isInteger(n))).toBe(true);
     }
-    // Thousands of fixes in, a small fraction of them out.
+    // Thousands of fixes in, a small fraction of them out. These are race
+    // tracks that stay within a few tens of kilometres of the launch, so the
+    // thinning is a few tens of metres, finer than an open-distance field's.
     const kept = body.tracks.reduce((n, t) => n + t.steps.length / 2, 0);
-    expect(kept).toBeLessThan(manifest.vertexCount / 20);
+    expect(kept).toBeLessThan(manifest.vertexCount / 5);
     expect(text.length).toBeLessThan(raw.byteLength / 5);
   });
 

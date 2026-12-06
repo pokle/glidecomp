@@ -74,6 +74,10 @@ export const MCP_ROUTES: readonly FencedRoute[] = [
   { method: "GET", path: new RegExp(`^/api/comp/${COMP}$`), scope: "comp:read" },
   { method: "GET", path: new RegExp(`^/api/comp/${COMP}/waypoints$`), scope: "comp:read" },
   { method: "GET", path: new RegExp(`^/api/comp/${COMP}/task/${SEG}$`), scope: "comp:read" },
+  // Every pilot's track on a task, thinned (routes/visualization.ts), for
+  // mcp-api's get_task_tracks. Read-only and gated like the task itself: a
+  // hidden comp's tracks are its admins' and its share link's.
+  { method: "GET", path: new RegExp(`^/api/comp/${COMP}/task/${SEG}/diagram-tracks$`), scope: "comp:read" },
   { method: "POST", path: new RegExp(`^/api/comp/${COMP}/task$`), scope: "task:write", fields: TASK_FIELDS },
   { method: "PATCH", path: new RegExp(`^/api/comp/${COMP}/task/${SEG}$`), scope: "task:write", fields: TASK_FIELDS },
   // Copying a whole competition to another GlideComp instance

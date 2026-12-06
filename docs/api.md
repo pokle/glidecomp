@@ -195,7 +195,7 @@ start, goal), or `null` if none is set yet.
 | `GET` | `/api/comp/:comp_id/task/:task_id/analysis` | **Task analysis** — behaviours within one task's field |
 | `POST` | `/api/comp/:comp_id/task/:task_id/analysis/refresh` | Recompute one task analysis — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/3dvis` | Packed 3D track data for the replay viewer |
-| `GET` | `/api/comp/:comp_id/task/:task_id/diagram-tracks` | Every pilot's track, thinned to 250 m, for an open-distance task's diagram |
+| `GET` | `/api/comp/:comp_id/task/:task_id/diagram-tracks` | Every pilot's track, thinned to a thousandth of the field's reach (at most 250 m), for an open-distance task's diagram and mcp-api's `get_task_tracks` |
 | `GET` | `/api/comp/sample-3dvis` | The bundled sample pack, for trying the replay without a comp |
 
 Scores are **stale-first**: a read never computes, it serves the last result
