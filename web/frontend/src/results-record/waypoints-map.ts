@@ -711,17 +711,16 @@ export async function serveWaypointsMap({
   // load still a 503. Built on the first read (`pull`, high-water mark 0),
   // so the headers are never held behind the build.
   const build = async (): Promise<Uint8Array> => {
-    const bytes = await buildWaypointsMap(data, {
-      origin,
-      generatedAt: now,
-      fonts: await loadFonts(),
-      baseMap: baseMap
-        ? await baseMap().catch((err) => {
-            console.error("waypoints map: base map source failed", redactedError(err));
-            return undefined;
-          })
-        : undefined,
-    });
+    // The fonts and the base map's source are read side by side: each is a
+    // round trip or two, and neither waits on the other.
+    const [fonts, source] = await Promise.all([
+      loadFonts(),
+      baseMap?.().catch((err) => {
+        console.error("waypoints map: base map source failed", redactedError(err));
+        return undefined;
+      }),
+    ]);
+    const bytes = await buildWaypointsMap(data, { origin, generatedAt: now, fonts, baseMap: source });
     // Checked above; a layout with nothing to draw is a failure here.
     if (!bytes) throw new Error("no drawable waypoints");
     return bytes;

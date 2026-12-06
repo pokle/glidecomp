@@ -71,21 +71,19 @@ export async function serveResultsRecord({
   // with the headers sent, its download indicator appears at once. The data
   // was loaded above, before answering, so a comp that is not there is
   // still a 404 and a load that fails is still a 503 with its message.
-  const build = async (): Promise<Uint8Array> =>
-    format === "zip"
-      ? buildResultsZip(data, { origin, generatedAt: now })
-      : buildResultsRecord(data, {
-          origin,
-          generatedAt: now,
-          fonts: await loadFonts(),
-          baseMap:
-            baseMap
-              ? await baseMap().catch((err) => {
-                  console.error("results record: base map source failed", redactedError(err));
-                  return undefined;
-                })
-              : undefined,
-        });
+  const build = async (): Promise<Uint8Array> => {
+    if (format === "zip") return buildResultsZip(data, { origin, generatedAt: now });
+    // The fonts and the base map's source are read side by side: each is a
+    // round trip or two, and neither waits on the other.
+    const [fonts, source] = await Promise.all([
+      loadFonts(),
+      baseMap?.().catch((err) => {
+        console.error("results record: base map source failed", redactedError(err));
+        return undefined;
+      }),
+    ]);
+    return buildResultsRecord(data, { origin, generatedAt: now, fonts, baseMap: source });
+  };
   // Built on the first read (`pull` with a high-water mark of 0), not in
   // `start`: the runtime reads the body only once it has the response, so
   // the headers are never held behind a build that happens to start first.

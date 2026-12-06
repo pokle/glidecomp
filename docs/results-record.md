@@ -174,7 +174,8 @@ is computed at its place on that plane, and each vector point goes through the
 same projection as a waypoint's cross, so they line up at any field size.
 
 **The requests carry a tile address and nothing else**: no comp id, no task,
-no share key, hidden comps included.
+no share key, hidden comps included. A kept map (`maps/`, below) is stored
+under a hash, which names nothing either.
 
 ### The bucket
 
@@ -192,13 +193,33 @@ Function never holds a binding to the tracks.
   on a miss and written back, and a 30-day lifecycle rule deletes it. Tasks
   flown from the same site share tiles, and a record reads each tile from the
   bucket once.
+- `maps/`: finished base maps, one object per map (`r2MapStore`). A
+  page-wide map is about 130 tile reads, and a Worker reads six at a time, so
+  the first time a map is made it takes seconds. It is then kept, and the
+  same map again is one read. A 30-day lifecycle rule deletes each one.
+  - **The key is a hash of everything that decides the map** (`baseMapKey`):
+    the frame (where the map is on the earth and on the page), the hillshade
+    options, the zoom limits, the extract's name and `BASE_MAP_REV`. A new
+    extract, a moved waypoint or longer notes on the waypoints map make a new
+    key. The key names no comp, task or share key.
+  - **A change to what a map is made of bumps `BASE_MAP_REV`** in
+    `base-map.ts`, or old maps are served until they expire. A test in
+    `base-map.test.ts` holds a fingerprint of a map made from fixed tiles and
+    fails when the output moves.
+  - Only a whole map is kept: a tile that fails fails the map, as before. A
+    store that fails, or an object that does not decode, is a miss, and the
+    map is made from its tiles.
 
 Setting it up, once:
 
 ```bash
 npx wrangler r2 bucket create glidecomp-basemap
 npx wrangler r2 bucket lifecycle add glidecomp-basemap terrain-30-days terrain/ --expire-days 30
+npx wrangler r2 bucket lifecycle add glidecomp-basemap maps-30-days maps/ --expire-days 30
 ```
+
+The `maps/` rule was added with the store (2026-12-06). Until it is set, kept
+maps are not deleted; they still work.
 
 Then run the **Base map** workflow once. (Done 2026-12-06; the binding is on
 in `wrangler.toml`.) The workflow writes with the deploy token
