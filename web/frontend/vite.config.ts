@@ -114,6 +114,17 @@ function resultsRecordDev(): Plugin {
                 regular: new Uint8Array(readFileSync(resolve(__dirname, 'public', mod.RESULTS_RECORD_FONT_PATHS.regular.slice(1)))),
                 bold: new Uint8Array(readFileSync(resolve(__dirname, 'public', mod.RESULTS_RECORD_FONT_PATHS.bold.slice(1)))),
               }),
+              // Opt in to the base map under each task's map: a PMTiles URL
+              // for the OSM layers (e.g. a Protomaps daily build). Dev has
+              // no R2 binding, so terrain is fetched uncached.
+              baseMap: process.env.RESULTS_RECORD_BASE_MAP_PMTILES
+                ? async () => {
+                    const { openDataBaseMapSource } = (await server.ssrLoadModule(
+                      '/results-record/base-map.ts'
+                    )) as typeof import('./src/results-record/base-map');
+                    return openDataBaseMapSource(process.env.RESULTS_RECORD_BASE_MAP_PMTILES!);
+                  }
+                : undefined,
             });
             res.statusCode = response.status;
             response.headers.forEach((value, key) => res.setHeader(key, value));

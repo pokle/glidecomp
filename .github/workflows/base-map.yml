@@ -1,0 +1,156 @@
+name: Base map
+
+# Refresh the results record's copy of OpenStreetMap on R2.
+#
+# The record draws water, roads and towns under each task's map from a
+# Protomaps extract of OpenStreetMap kept in our own bucket
+# (docs/results-record.md, "The base map"). Protomaps asks users not to
+# hotlink its builds, and keeps a daily build for only a week, so this copies
+# one: the region below, to zoom 12 (345 MB for Australia and New Zealand in
+# December 2026), once a month.
+#
+# The new file is uploaded under its own name FIRST, and only then does
+# osm/current.json point at it, so a record being made during the run reads
+# either the old extract or the new one, never half of one. The previous
+# extract is kept for the same reason; older ones are deleted.
+#
+# Credentials, from the repository's Actions secrets:
+#   CLOUDFLARE_ACCOUNT_ID            (already there for deploy.yml)
+#   R2_BASEMAP_ACCESS_KEY_ID         optional: an R2 API token's S3 keys, with
+#   R2_BASEMAP_SECRET_ACCESS_KEY     Object Read & Write on glidecomp-basemap only
+# Without those two, the S3 keys are derived from CLOUDFLARE_API_TOKEN (the
+# deploy token): its id is the Access Key ID and the SHA-256 of its value the
+# Secret Access Key (developers.cloudflare.com/r2/api/tokens/, "Get S3 API
+# credentials from an API token"). That works only if the token has the
+# "Workers R2 Storage Write" permission; the first step checks, and says so.
+on:
+  schedule:
+    # 05:17 UTC on the 3rd of each month. Scheduled workflows run on master only.
+    - cron: '17 5 3 * *'
+  workflow_dispatch:
+    inputs:
+      build:
+        description: 'Protomaps build to copy, YYYYMMDD (blank = the newest)'
+        required: false
+        default: ''
+
+concurrency:
+  group: base-map
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    name: Copy the OpenStreetMap extract to R2
+    # A dispatch can name any branch; it must not write production storage.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BUCKET: glidecomp-basemap
+      # Australia and New Zealand: min_lon,min_lat,max_lon,max_lat. A comp
+      # flown outside it gets a base map with relief but no water, roads or
+      # towns; widen it (or drop --bbox for the planet, about 120 GB at full
+      # zoom) if that starts to matter.
+      BBOX: '110,-48,180,-9'
+      # The record never asks for more (MAX_VECTOR_ZOOM in base-map.ts).
+      MAXZOOM: '12'
+      PMTILES_VERSION: v1.31.2
+      REQUESTED_BUILD: ${{ inputs.build }}
+      AWS_DEFAULT_REGION: auto
+      # R2 does not accept the checksums newer AWS CLIs send by default.
+      AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+      AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+      R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+    steps:
+      - name: R2 credentials, and a check that they reach the bucket
+        env:
+          KEY_ID: ${{ secrets.R2_BASEMAP_ACCESS_KEY_ID }}
+          KEY_SECRET: ${{ secrets.R2_BASEMAP_SECRET_ACCESS_KEY }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY_ID" ] && [ -n "$KEY_SECRET" ]; then
+            echo "Using the R2_BASEMAP_* keys"
+          else
+            echo "No R2_BASEMAP_* keys: deriving S3 keys from CLOUDFLARE_API_TOKEN"
+            # An account-owned token verifies under the account, a user-owned
+            # one under the user; try both.
+            KEY_ID=$(curl -sf -H "Authorization: Bearer $CF_TOKEN" \
+                "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/tokens/verify" \
+              || curl -sf -H "Authorization: Bearer $CF_TOKEN" \
+                "https://api.cloudflare.com/client/v4/user/tokens/verify")
+            KEY_ID=$(echo "$KEY_ID" | jq -r '.result.id')
+            [ -n "$KEY_ID" ] && [ "$KEY_ID" != null ] || { echo "Could not read the token's id"; exit 1; }
+            KEY_SECRET=$(printf '%s' "$CF_TOKEN" | sha256sum | cut -d' ' -f1)
+          fi
+          echo "::add-mask::$KEY_SECRET"
+          {
+            echo "AWS_ACCESS_KEY_ID=$KEY_ID"
+            echo "AWS_SECRET_ACCESS_KEY=$KEY_SECRET"
+          } >> "$GITHUB_ENV"
+          export AWS_ACCESS_KEY_ID="$KEY_ID" AWS_SECRET_ACCESS_KEY="$KEY_SECRET"
+          if aws s3 ls "s3://$BUCKET/" --endpoint-url "$R2_ENDPOINT" > /dev/null; then
+            echo "✓ These credentials can read $BUCKET"
+          else
+            echo "✗ These credentials cannot reach $BUCKET. Give CLOUDFLARE_API_TOKEN the"
+            echo "  'Workers R2 Storage Write' permission, or add R2_BASEMAP_ACCESS_KEY_ID and"
+            echo "  R2_BASEMAP_SECRET_ACCESS_KEY (an R2 token with Object Read & Write on $BUCKET)."
+            exit 1
+          fi
+
+      - name: Install go-pmtiles
+        # Go is on the runner image; this builds the pinned release.
+        run: go install "github.com/protomaps/go-pmtiles@${PMTILES_VERSION}"
+
+      - name: Find the build
+        run: |
+          set -euo pipefail
+          if [ -n "$REQUESTED_BUILD" ]; then
+            [[ "$REQUESTED_BUILD" =~ ^[0-9]{8}$ ]] || { echo "build must be YYYYMMDD"; exit 1; }
+            candidates="$REQUESTED_BUILD"
+          else
+            candidates=$(for d in 0 1 2 3 4 5 6; do date -u -d "-$d day" +%Y%m%d; done)
+          fi
+          for b in $candidates; do
+            if curl -sfI "https://build.protomaps.com/$b.pmtiles" > /dev/null; then
+              echo "BUILD=$b" >> "$GITHUB_ENV"
+              echo "Copying build $b"
+              exit 0
+            fi
+          done
+          echo "No Protomaps build found among: $candidates"
+          exit 1
+
+      - name: Extract the region
+        run: |
+          set -euo pipefail
+          ~/go/bin/go-pmtiles extract "https://build.protomaps.com/$BUILD.pmtiles" basemap.pmtiles \
+            --bbox="$BBOX" --maxzoom="$MAXZOOM"
+          ~/go/bin/go-pmtiles verify basemap.pmtiles
+          size=$(stat -c %s basemap.pmtiles)
+          echo "Extract is $((size / 1048576)) MB"
+          # A truncated or empty download must never replace a good extract.
+          [ "$size" -gt 50000000 ] || { echo "Extract is implausibly small"; exit 1; }
+
+      - name: Upload, then point the record at it
+        run: |
+          set -euo pipefail
+          key="osm/$BUILD-z$MAXZOOM.pmtiles"
+          aws s3 cp basemap.pmtiles "s3://$BUCKET/$key" --endpoint-url "$R2_ENDPOINT" --content-type application/octet-stream
+          printf '{"key":"%s","build":"%s"}\n' "$key" "$BUILD" > current.json
+          aws s3 cp current.json "s3://$BUCKET/osm/current.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
+          echo "osm/current.json now names $key"
+
+      - name: Delete all but the two newest extracts
+        run: |
+          set -euo pipefail
+          aws s3api list-objects-v2 --bucket "$BUCKET" --prefix osm/ --endpoint-url "$R2_ENDPOINT" \
+            --query 'Contents[].Key' --output text | tr '\t' '\n' | grep '\.pmtiles$' | sort -r | tail -n +3 \
+            | while read -r old; do
+                echo "Deleting $old"
+                aws s3 rm "s3://$BUCKET/$old" --endpoint-url "$R2_ENDPOINT"
+              done

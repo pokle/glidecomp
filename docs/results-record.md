@@ -134,6 +134,88 @@ card prevents. After the download, the card stays (with the step checked) for
 the rest of the visit, so the link does not disappear from under the reader's
 focus. It is gone on the next visit. **Hide** dismisses the card for good.
 
+## The base map
+
+Under each task's map (the open-distance map, and the route diagram of a race
+task) the record can draw a light base map, so a reader of the paper copy can
+find their way round it. It is drawn when the Pages Function has the
+`BASE_MAP` bucket bound, as production does; unbound (as in local dev, unless
+the URL below is set), the maps are white.
+
+**What it draws** (`src/results-record/base-map.ts`):
+
+- **Relief**: a hillshade, lit from the north-west, at 2 px a point. Flat
+  ground prints as paper.
+- **Water, rivers and canals**, **major roads** (motorway, trunk, primary,
+  secondary), and **towns** (cities, towns and villages): PDF vectors.
+- **A credit** in small print under each map, and every source's full notice
+  on the cover under "Map sources". A regional terrain notice is listed only
+  when a task flew within reach of that region (`mapSourceNotices()`).
+
+**What gives way to what.** Pilots' names first, then ring distances, then
+towns, then waypoint names. A waypoint's name gives way to a town's when the
+two clash, and on an open-distance map also when the waypoint is within
+1.5 km of a named town: it is that town (owner decision, 2026-12-06). On a
+route diagram a turnpoint's name gives way only on a real clash, because the
+turnpoint table beside it names every turnpoint.
+
+**Not Mapbox.** Mapbox's Product Terms count a PDF as printed media and allow
+none without bought print rights (§1.7), and forbid storing what its APIs
+return (§1.9). The base map is open data:
+
+| Layer | Source | Where it is read from |
+|---|---|---|
+| Relief | Terrain Tiles, AWS Open Data registry (terrarium PNG) | `terrain/{z}/{x}/{y}.png` in the bucket, a read-through cache |
+| Water, roads, towns | OpenStreetMap, as a Protomaps PMTiles extract | `osm/<build>-z12.pmtiles` in the bucket, named by `osm/current.json` |
+
+**Nothing is pasted as a Web Mercator picture.** Both sources are tiled in Web
+Mercator; the maps are drawn on a local east/north plane. Each hillshade pixel
+is computed at its place on that plane, and each vector point goes through the
+same projection as a waypoint's cross, so they line up at any field size.
+
+**The requests carry a tile address and nothing else**: no comp id, no task,
+no share key, hidden comps included.
+
+### The bucket
+
+`glidecomp-basemap`, bound to the Pages project as `BASE_MAP`
+(`wrangler.toml`). It is separate from the `glidecomp` bucket so the Pages
+Function never holds a binding to the tracks.
+
+- `osm/`: the OpenStreetMap extract for Australia and New Zealand, to zoom 12
+  (345 MB). The monthly workflow `.github/workflows/base-map.yml` copies a
+  Protomaps build, uploads it under its own name, and only then rewrites
+  `osm/current.json`, so a record being made reads a whole file. The previous
+  extract is kept; older ones are deleted. A comp flown outside the region
+  gets relief but no water, roads or towns.
+- `terrain/`: a read-through cache. A tile is fetched from the AWS registry
+  on a miss and written back, and a 30-day lifecycle rule deletes it. Tasks
+  flown from the same site share tiles, and a record reads each tile from the
+  bucket once.
+
+Setting it up, once:
+
+```bash
+npx wrangler r2 bucket create glidecomp-basemap
+npx wrangler r2 bucket lifecycle add glidecomp-basemap terrain-30-days terrain/ --expire-days 30
+```
+
+Then run the **Base map** workflow once. (Done 2026-12-06; the binding is on
+in `wrangler.toml`.) The workflow writes with the deploy token
+(`CLOUDFLARE_API_TOKEN`) when that token has the "Workers R2 Storage Write"
+permission: Cloudflare derives S3 keys from any API token (its id, and the
+SHA-256 of its value). If it does not, create an R2 API token with Object
+Read & Write on this bucket alone and add its keys to the Actions secrets as
+`R2_BASEMAP_ACCESS_KEY_ID` and `R2_BASEMAP_SECRET_ACCESS_KEY`; they are used
+in preference. The workflow's first step checks which it has and says so.
+
+In development, the Vite mirror reads the OSM layers straight from a PMTiles
+URL and the terrain uncached:
+`RESULTS_RECORD_BASE_MAP_PMTILES=https://build.protomaps.com/<YYYYMMDD>.pmtiles bun run dev`.
+
+**When it fails.** For now the base map is decoration: a failure is logged and
+the map is drawn white. The map's own data still fails the export.
+
 ## How it is built
 
 ```
@@ -142,6 +224,7 @@ src/results-record/build.ts           what goes on which page
 src/results-record/pdf-writer.ts      pages, wrapped text, tables, links, bookmarks, QR (pdf-lib)
 src/results-record/task-diagram-pdf.ts  the task page's route diagram, drawn with pdf-lib
 src/results-record/open-distance-diagram-pdf.ts  an open-distance task's map, drawn with pdf-lib
+src/results-record/base-map.ts        the base map under both: relief, water, roads, towns
 engine src/track-traces.ts            every pilot's tracklog for that map, from the 3D replay bundle
 src/results-record/flight-labels.ts   where each pilot's name goes on that map
 src/results-record/attachments.ts     the CSV / JSON / .xctsk files

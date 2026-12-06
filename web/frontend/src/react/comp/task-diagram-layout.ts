@@ -94,6 +94,9 @@ export interface TaskDiagramLayout {
   goalLine: [DiagramPoint, DiagramPoint] | null;
   /** Diagram scale — metres per diagram unit. */
   metresPerUnit: number;
+  /** Where the projection's origin (the turnpoints' mean position, `lat0`,
+   * `lon0`) falls, unrounded: what puts a base map under the diagram. */
+  origin: { lat0: number; lon0: number; at: DiagramPoint };
 }
 
 export interface TaskDiagramOptions {
@@ -392,6 +395,7 @@ export function buildTaskDiagram(
           })
         : [],
     metresPerUnit: 1 / scale,
+    origin: { lat0, lon0, at: { x: width / 2 - midX * scale, y: height / 2 - midY * scale } },
   };
 }
 

@@ -62,6 +62,15 @@ import { placeRingLabels } from "../react/comp/open-distance-ring-labels";
 import { placeFlightLabels, type PlacedFlightLabel } from "./flight-labels";
 import type { PdfWriter } from "./pdf-writer";
 import { ink, PAPER } from "./task-diagram-pdf";
+import {
+  drawAttribution,
+  drawBaseMap,
+  drawTowns,
+  placeTownLabels,
+  TOWN_PT,
+  type BaseMap,
+  type MapFrame,
+} from "./base-map";
 
 /** Points the landmarks, rings and launch are named at. */
 const MAP_PT = 7.5;
@@ -69,6 +78,8 @@ const MAP_PT = 7.5;
 const PILOT_PT = 7;
 const PADDING = 18;
 const DOT = 2.4;
+/** A waypoint this close to a named town is taken to be that town. */
+const SAME_PLACE_M = 1500;
 /** A track is drawn to this many points of the true line, which no eye sees. */
 const TRACE_TOLERANCE = 0.25;
 
@@ -109,9 +120,39 @@ export function drawOpenDistanceDiagram(
   left: number,
   top: number,
   width: number,
-  height: number
+  height: number,
+  baseMap: BaseMap | null = null
 ): OpenDistanceDrawing | null {
-  const layout = buildOpenDistanceDiagram(
+  const layout = layoutFor(input, width, height);
+  if (!layout) return null;
+  return drawLayout(w, input, layout, left, top, width, height, baseMap);
+}
+
+/**
+ * Where the map will sit on the earth, before it is drawn: what a base map
+ * is fetched for. The same layout `drawOpenDistanceDiagram` draws, so the
+ * two cannot disagree. Null where it would draw nothing.
+ */
+export function openDistanceMapFrame(
+  input: OpenDistanceDiagramPdfInput,
+  width: number,
+  height: number
+): MapFrame | null {
+  const layout = layoutFor(input, width, height);
+  if (!layout) return null;
+  const takeoff = input.task.turnpoints[0].waypoint;
+  return {
+    lat0: takeoff.lat,
+    lon0: takeoff.lon,
+    centre: layout.launch.center,
+    metresPerUnit: layout.metresPerUnit,
+    width,
+    height,
+  };
+}
+
+function layoutFor(input: OpenDistanceDiagramPdfInput, width: number, height: number) {
+  return buildOpenDistanceDiagram(
     { task: input.task, waypoints: input.waypoints, windFromDeg: null, flights: input.flights },
     {
       width,
@@ -131,8 +172,18 @@ export function drawOpenDistanceDiagram(
       reserved: null,
     }
   );
-  if (!layout) return null;
+}
 
+function drawLayout(
+  w: PdfWriter,
+  input: OpenDistanceDiagramPdfInput,
+  layout: NonNullable<ReturnType<typeof layoutFor>>,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  baseMap: BaseMap | null
+): OpenDistanceDrawing {
   const page = w.page;
   const at = (p: DiagramPoint) => ({ x: left + p.x, y: top - p.y });
   const takeoff = input.task.turnpoints[0].waypoint;
@@ -217,17 +268,43 @@ export function drawOpenDistanceDiagram(
       : majors.flatMap((r) => (r.label ? [r.label] : []));
   const ringBoxes = ringLabels.map((l) => labelBox(l.x, l.y, w.width(l.text, MAP_PT), MAP_PT, l.anchor));
 
-  // A landmark's name under a pilot's or a ring's, or across a leader, is
-  // left out: the map is the record of where the pilots went.
+  // ---- the base map's towns, after the pilots and the rings ------------------
+  // A town's name goes round what comes first and never hides a track; a
+  // waypoint's name that would clash with it gives way (owner decision,
+  // 2026-12-06: many waypoints ARE the towns, and the town's name is the one
+  // a reader knows).
+  const towns = baseMap
+    ? placeTownLabels(baseMap.towns, {
+        width,
+        height,
+        measure: (text) => w.width(w.clean(text), TOWN_PT),
+        avoid: [...launchBoxes, ...pilotBoxes, ...ringBoxes],
+        lines: [
+          ...leaders.map((l) => [l.from, l.to] as [DiagramPoint, DiagramPoint]),
+          ...[...traces.map((t) => traceLine(t, 1)), ...straight.map((f) => [f.from, f.to])].flatMap((pts) =>
+            pts.slice(1).map((p, i) => [pts[i], p] as [DiagramPoint, DiagramPoint])
+          ),
+        ],
+        marks: [...ends, ...landmarks, centre],
+      })
+    : [];
+  const townBoxes = towns.map((t) => t.box);
+
+  // A landmark's name under a pilot's, a ring's or a town's, or across a
+  // leader, is left out: the map is the record of where the pilots went.
   const free = (label: OpenDistanceLabel, bold = false) => {
     const box: Box = labelBox(label.x, label.y, w.width(w.clean(label.text), MAP_PT, bold), MAP_PT, label.anchor);
     return (
-      ![...pilotBoxes, ...ringBoxes].some((b) => overlaps(box, b, 0.5)) &&
+      ![...pilotBoxes, ...ringBoxes, ...townBoxes].some((b) => overlaps(box, b, 0.5)) &&
       !leaders.some((l) => crosses(box, l.from, l.to))
     );
   };
+  // A waypoint that IS a town (its cross within SAME_PLACE_M of a named
+  // town) is the same clash in another form: the town's name stands for both.
+  const sameAsTown = (p: DiagramPoint) =>
+    towns.some((t) => Math.hypot(t.at.x - p.x, t.at.y - p.y) * layout.metresPerUnit <= SAME_PLACE_M);
   const waypointLabels = new Map(
-    layout.waypoints.map((p, i) => [i, p.label && free(p.label) ? p.label : null] as const)
+    layout.waypoints.map((p, i) => [i, p.label && free(p.label) && !sameAsTown(p) ? p.label : null] as const)
   );
 
   // ---- the frame, clipped as the page's SVG viewport clips -----------------
@@ -236,6 +313,7 @@ export function drawOpenDistanceDiagram(
   // where the map stops.
   page.drawRectangle({ x: left, y: top - height, width, height, color: PAPER });
   page.pushOperators(pushGraphicsState(), rectangle(left, top - height, width, height), clip(), endPath());
+  if (baseMap) drawBaseMap(w, baseMap, left, top, width, height);
 
   const line = (a: DiagramPoint, b: DiagramPoint, thickness: number, color: Color) =>
     page.drawLine({ start: at(a), end: at(b), thickness, color, lineCap: LineCapStyle.Round });
@@ -325,6 +403,7 @@ export function drawOpenDistanceDiagram(
     const p = at({ x: box.x0 + size * 0.15, y });
     page.drawText(clean, { x: p.x, y: p.y, size, font: w.font(bold), color: ink(opacity) });
   };
+  drawTowns(w, towns, left, top);
   for (const l of ringLabels) letter(l.text, l.x, l.y, l.anchor, MAP_PT, 0.8, false);
   for (const l of waypointLabels.values()) if (l) letter(l.text, l.x, l.y, l.anchor, MAP_PT, 0.85, false);
   if (layout.launch.label) {
@@ -335,6 +414,7 @@ export function drawOpenDistanceDiagram(
 
   page.pushOperators(popGraphicsState());
   page.drawRectangle({ x: left, y: top - height, width, height, borderColor: ink(0.3), borderWidth: 0.5 });
+  if (baseMap) drawAttribution(w, left + width, top - height, width);
   return {
     traced: traces.map((t) => t.id),
     straight: straight.map((f) => f.id),

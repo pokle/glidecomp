@@ -15,6 +15,7 @@ import { compUrlId, idFromSegment, redactShareKeys, redactedError } from "../rea
 import { loadResultsRecord, NotFoundError, type FetchFn } from "../react/loaders";
 import { buildResultsRecord, resultsRecordFilename, type Fonts } from "./build";
 import { buildResultsZip } from "./zip";
+import type { BaseMapSource } from "./base-map";
 
 /** Where the embedded fonts are served from (web/frontend/public/fonts/…). */
 export const RESULTS_RECORD_FONT_PATHS = {
@@ -33,6 +34,7 @@ export async function serveResultsRecord({
   format,
   origin,
   loadFonts,
+  baseMap,
   now = new Date(),
 }: {
   /** The API, carrying the visitor's cookie. */
@@ -43,6 +45,9 @@ export async function serveResultsRecord({
   origin: string;
   /** Only the PDF draws text; the ZIP never asks for them. */
   loadFonts: () => Promise<Fonts>;
+  /** Where the base map under each task's map comes from (base-map.ts).
+   * Absent, the maps are white. Asked only for the PDF. */
+  baseMap?: () => Promise<BaseMapSource>;
   now?: Date;
 }): Promise<Response> {
   const compId = idFromSegment(segment);
@@ -65,7 +70,18 @@ export async function serveResultsRecord({
     body =
       format === "zip"
         ? buildResultsZip(data, { origin, generatedAt: now })
-        : await buildResultsRecord(data, { origin, generatedAt: now, fonts: await loadFonts() });
+        : await buildResultsRecord(data, {
+            origin,
+            generatedAt: now,
+            fonts: await loadFonts(),
+            baseMap:
+              baseMap
+                ? await baseMap().catch((err) => {
+                    console.error("results record: base map source failed", redactedError(err));
+                    return undefined;
+                  })
+                : undefined,
+          });
   } catch (err) {
     console.error("results record build error for", redactShareKeys(compId), format, redactedError(err));
     return plain(503, "The results record could not be made right now — please try again");
