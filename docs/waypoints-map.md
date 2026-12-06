@@ -127,6 +127,29 @@ fetched with the visitor's own cookie, so:
   breaks the stream, so the browser marks the download failed instead of
   keeping part of a file.
 
+## Where the time goes
+
+Measured on 2026-12-06 with Big K 2026 (66 waypoints, an A4 landscape page):
+
+- **Reading tiles is most of it.** The page is 1684 × 1190 hillshade
+  pixels, which takes 117 terrain tiles and about 12 vector tiles, each one
+  R2 read. A Worker holds at most six connections at a time, so the reads
+  go in about 22 rounds. Production took 12 to 16 s with warm tiles, and
+  30 s when the terrain had to come from AWS first (requests made from
+  Chicago).
+- **The computing is under a second.** It was about 1.6 s in a development
+  container, and is now about 0.65 s: the hillshade finds each row's and column's
+  place in the tiles once instead of per pixel, and the runtime inflates
+  the tiles (`DecompressionStream`). The output is unchanged, pixel for
+  pixel.
+- **The fonts and the base map's source load side by side**, not one after
+  the other.
+
+The number of tiles follows from the terrain zoom: the coarsest whose pixels
+are no larger than the hillshade's (half a point). One zoom coarser needs a
+quarter of the tiles (35 for Big K), but softens the relief in hilly country.
+That is a choice for the owner, not made here.
+
 ## Serving
 
 The Pages Function (`functions/comp/[[path]].ts`) and the Vite dev mirror

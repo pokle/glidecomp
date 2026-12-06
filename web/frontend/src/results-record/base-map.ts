@@ -180,6 +180,21 @@ async function pool<T, R>(items: T[], limit: number, run: (item: T) => Promise<R
 
 const TILE = 256;
 
+/** A tile's zlib data, inflated by the runtime where it can (workerd, Node,
+ * browsers): several times quicker than inflating it in JavaScript, and a
+ * page-wide map inflates a hundred tiles. */
+async function inflate(data: Uint8Array): Promise<Uint8Array> {
+  if (typeof DecompressionStream !== "function") return unzlibSync(data);
+  const source = new ReadableStream<BufferSource>({
+    start(controller) {
+      // A view the stream APIs accept: never over a SharedArrayBuffer.
+      controller.enqueue(data as Uint8Array<ArrayBuffer>);
+      controller.close();
+    },
+  });
+  return new Uint8Array(await new Response(source.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+}
+
 async function loadShade(
   frame: MapFrame,
   source: BaseMapSource,
@@ -197,46 +212,57 @@ async function loadShade(
   z = Math.max(0, Math.min(source.maxTerrainZoom, z));
 
   const tiles = tilesOver(frame, z);
-  const grids = new Map<string, Float32Array | null>();
+  // The tiles are a block; each is kept at its place in it. A tile outside
+  // the block, or one the source does not have, reads as sea level.
+  const tx0 = Math.min(...tiles.map((t) => t.x));
+  const ty0 = Math.min(...tiles.map((t) => t.y));
+  const cols = Math.max(...tiles.map((t) => t.x)) - tx0 + 1;
+  const rows = Math.max(...tiles.map((t) => t.y)) - ty0 + 1;
+  const grids: Array<Float32Array | null> = new Array(cols * rows).fill(null);
   await pool(tiles, 8, async ({ x, y }) => {
     const bytes = await source.terrain(z, x, y);
-    if (!bytes) return grids.set(`${x}/${y}`, null);
-    const png = await decodeTerrainPng(bytes, (d) => unzlibSync(d));
+    if (!bytes) return;
+    const png = await decodeTerrainPng(bytes, inflate);
     const g = new Float32Array(TILE * TILE);
     for (let i = 0; i < TILE * TILE; i++) {
       const o = i * png.channels;
       g[i] = png.data[o] * 256 + png.data[o + 1] + png.data[o + 2] / 256 - 32768;
     }
-    grids.set(`${x}/${y}`, g);
+    grids[(y - ty0) * cols + (x - tx0)] = g;
   });
 
-  // Elevation at a global pixel position (tile units × 256), bilinear.
-  const at = (gx: number, gy: number) => {
-    const ix = Math.floor(gx);
-    const iy = Math.floor(gy);
-    const read = (px: number, py: number) => {
-      const g = grids.get(`${Math.floor(px / TILE)}/${Math.floor(py / TILE)}`);
-      return g ? g[(py % TILE) * TILE + (px % TILE)] : 0;
-    };
-    const fx = gx - ix;
-    const fy = gy - iy;
-    const a = read(ix, iy);
-    const b = read(ix + 1, iy);
-    const c = read(ix, iy + 1);
-    const d = read(ix + 1, iy + 1);
-    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+  // Elevation at a global pixel position (tile units × 256).
+  const read = (px: number, py: number) => {
+    const c = Math.floor(px / TILE) - tx0;
+    const r = Math.floor(py / TILE) - ty0;
+    if (c < 0 || r < 0 || c >= cols || r >= rows) return 0;
+    const g = grids[r * cols + c];
+    return g ? g[(py - (r + ty0) * TILE) * TILE + (px - (c + tx0) * TILE)] : 0;
   };
 
-  // Elevations on OUR grid, with a one-cell border for the slope.
+  // Elevations on OUR grid, with a one-cell border for the slope. The plane
+  // is separable (a column has one longitude, a row one latitude), so each
+  // column's and row's place in the tiles is worked out once, not per pixel.
+  // Pixel CENTRES sit at +0.5 in a tile; sample against them.
   const W = nx + 2;
   const H = ny + 2;
+  const colX = new Float64Array(W);
+  for (let i = 0; i < W; i++) colX[i] = tileX(plane.toLatLon((i - 0.5) * cellX, 0).lon, z) * TILE - 0.5;
   const elev = new Float32Array(W * H);
   for (let j = 0; j < H; j++) {
-    const y = (j - 0.5) * cellY;
+    const gy = tileY(plane.toLatLon(0, (j - 0.5) * cellY).lat, z) * TILE - 0.5;
+    const iy = Math.floor(gy);
+    const fy = gy - iy;
     for (let i = 0; i < W; i++) {
-      const { lat, lon } = plane.toLatLon((i - 0.5) * cellX, y);
-      // Pixel CENTRES sit at +0.5 in a tile; sample against them.
-      elev[j * W + i] = at(tileX(lon, z) * TILE - 0.5, tileY(lat, z) * TILE - 0.5);
+      // Bilinear, between the four tile pixels round the sample.
+      const gx = colX[i];
+      const ix = Math.floor(gx);
+      const fx = gx - ix;
+      const a = read(ix, iy);
+      const b = read(ix + 1, iy);
+      const c = read(ix, iy + 1);
+      const d = read(ix + 1, iy + 1);
+      elev[j * W + i] = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
     }
   }
 

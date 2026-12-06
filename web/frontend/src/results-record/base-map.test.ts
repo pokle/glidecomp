@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { zlibSync } from "fflate";
 import { metresPerDegree } from "@glidecomp/engine";
 import {
   cachedTerrain,
@@ -83,6 +84,34 @@ describe("loadBaseMap", () => {
     expect(map.rivers).toEqual([]);
   });
 
+  it("shades one even slope evenly, across every seam between tiles", async () => {
+    // A plane rising to the north-west, so it faces away from the light,
+    // with each tile cut from it at its place. Its slope is measured in
+    // zoom-0 pixels (about 127 km here), whatever zoom the map asks for.
+    const map = await loadBaseMap(
+      frame,
+      {
+        ...empty,
+        terrain: async (z, x, y) =>
+          terrariumPng((col, row) => {
+            const east = (x * 256 + col) / 2 ** z - 229.6;
+            const south = (y * 256 + row) / 2 ** z - 155.4;
+            return -7000 * east - 7000 * south;
+          }),
+      },
+      { pixelsPerPoint: 0.5 }
+    );
+    const { width, height, pixels } = map.shade!;
+    expect(map.stats.terrainTiles).toBeGreaterThan(1);
+    // The outermost ring takes its slope from beyond the tiles asked for.
+    const inner: number[] = [];
+    for (let j = 1; j < height - 1; j++) for (let i = 1; i < width - 1; i++) inner.push(pixels[j * width + i]);
+    expect(Math.min(...inner)).toBeGreaterThan(200);
+    expect(Math.max(...inner)).toBeLessThan(250);
+    // Mercator stretches north-south across the frame; nothing else varies.
+    expect(Math.max(...inner) - Math.min(...inner)).toBeLessThanOrEqual(2);
+  });
+
   it("fails loudly when a tile cannot be fetched, so the caller decides", async () => {
     await expect(
       loadBaseMap(frame, {
@@ -94,6 +123,44 @@ describe("loadBaseMap", () => {
     ).rejects.toThrow("503");
   });
 });
+
+/** A 256 px terrarium tile (the AWS Terrain Tiles' encoding) whose
+ * elevation at each pixel is `metres(col, row)`. */
+function terrariumPng(metres: (col: number, row: number) => number): Uint8Array {
+  const raw = new Uint8Array(256 * (1 + 256 * 3));
+  for (let row = 0; row < 256; row++) {
+    // Filter byte 0 (none), then the row's samples.
+    for (let col = 0; col < 256; col++) {
+      const v = metres(col, row) + 32768;
+      const o = row * (1 + 256 * 3) + 1 + col * 3;
+      raw[o] = Math.floor(v / 256);
+      raw[o + 1] = Math.floor(v) % 256;
+      raw[o + 2] = Math.floor((v % 1) * 256);
+    }
+  }
+  const chunk = (type: string, body: Uint8Array) => {
+    const out = new Uint8Array(12 + body.length);
+    new DataView(out.buffer).setUint32(0, body.length);
+    out.set([...type].map((c) => c.charCodeAt(0)), 4);
+    out.set(body, 8);
+    // The CRC is left zero: the decoder does not check it.
+    return out;
+  };
+  const ihdr = new Uint8Array(13);
+  new DataView(ihdr.buffer).setUint32(0, 256);
+  new DataView(ihdr.buffer).setUint32(4, 256);
+  ihdr.set([8, 2, 0, 0, 0], 8);
+  const parts = [
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlibSync(raw)),
+    chunk("IEND", new Uint8Array()),
+  ];
+  const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) png.set(p, (at += p.length) - p.length);
+  return png;
+}
 
 describe("placeTownLabels", () => {
   const measure = (text: string) => text.length * 3.5;
