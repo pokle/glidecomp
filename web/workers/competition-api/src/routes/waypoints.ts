@@ -18,7 +18,7 @@ import { audit } from "../audit";
 import { bumpTaskAnalysisInputs } from "../task-analysis-store";
 
 /** Filename-safe slug from a comp/task name (mirrors the frontend's slugify). */
-function slugify(name: string): string {
+export function slugify(name: string): string {
   return (
     name
       .toLowerCase()
@@ -34,7 +34,7 @@ function slugify(name: string): string {
  * row on success or a 404 `Response` to return directly — so every waypoints
  * endpoint gates identically instead of hand-copying the check.
  */
-async function loadVisibleComp(
+export async function loadVisibleComp(
   c: {
     env: Env;
     var: { user: AuthUser | null; ids: RouteIds };

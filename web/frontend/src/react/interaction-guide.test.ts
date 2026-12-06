@@ -55,9 +55,9 @@ const COMMIT_WORDS = ["Save", "Create", "Add", "Done"];
  */
 const OTHER_COMMIT_WORDS: Record<string, string> = {
   Submit: "Submit track: the track goes to the organiser; nothing of the reader's is saved",
-  Import: "Roster import: brings in the rows read from a CSV. The dev-only competition import: brings in what Load fetched",
+  Import: "Roster import: brings in the rows read from a CSV. The dev-only competition import: brings in what Load fetched. The hazards import: brings in the chosen layers of the map Load fetched",
   Fill: "Roster: fills pilots' details from the CIVL rankings, as the row that opens it says",
-  Load: "Fetches a route from XContest into the draft, and can fail; its page saves it later. The dev-only competition import: fetches a competition from another instance to review before Import",
+  Load: "Fetches a route from XContest into the draft, and can fail; its page saves it later. The dev-only competition import: fetches a competition from another instance to review before Import. The hazards import: fetches a Google My Maps map, and can fail; Import on the next step brings its layers in",
 };
 
 /** Every commit button's label, as the source spells it. */
@@ -168,9 +168,9 @@ Object.assign(ICON_MEANINGS, {
   SettingsIcon: { means: "Settings", labels: ["Settings", "Task settings"] },
   ImportIcon: {
     means: "Bring a file in",
-    labels: ["Import CSV…", "Import .xctsk…", "Upload file"],
+    labels: ["Import CSV…", "Import .xctsk…", "Upload file", "Import hazards"],
   },
-  DownloadIcon: { means: "Take a file out", labels: ["Export .xctsk", "Area map (PDF)"] },
+  DownloadIcon: { means: "Take a file out", labels: ["Export .xctsk", "Area map (PDF)", "Hazards (KML)"] },
   FileSpreadsheetIcon: {
     means: "Take a CSV out",
     labels: ["Export CSV", "Export .csv", "CSV spreadsheet"],

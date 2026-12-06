@@ -715,6 +715,7 @@ These are the standing imperatives. Each links to the reference that explains it
 | Task weather + weather notes | [docs/weather.md](docs/weather.md) |
 | Site search (comps/tasks/routes/pilots) | [docs/2026-08-01-site-search.md](docs/2026-08-01-site-search.md) |
 | Waypoint altitudes (units, zero, the check) | [docs/waypoint-altitudes.md](docs/waypoint-altitudes.md) |
+| Hazards and areas of interest (Google My Maps import, the waypoints page, the printed map) | [docs/area-features.md](docs/area-features.md) |
 | The open-distance task diagram (landmarks, rings, flights) | [docs/open-distance-diagram.md](docs/open-distance-diagram.md) |
 | Unsaved drafts that survive navigation (`lib/draft-store.ts`) | [docs/drafts.md](docs/drafts.md) |
 | Track data quality | [docs/track-quality.md](docs/track-quality.md) |

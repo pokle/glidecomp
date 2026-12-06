@@ -166,6 +166,7 @@ export const E2E_SHARDS = {
   "organiser-tasks": [
     "comp-waypoints.spec.ts", // 89.0s (chromium + mobile), ~17s of it seeding the sample comp
     "waypoint-altitude-review.spec.ts", // new (#811) — measure on its first CI run (chromium + mobile)
+    "comp-hazards.spec.ts", // new — measure on its first CI run (chromium + mobile)
     "task-settings-pages.spec.ts", // 36.7s (chromium + mobile)
   ],
 

@@ -94,6 +94,10 @@ export const MOBILE_SPEC_FILES = [
   // list, and the list has to hold still across it, on the phone the check
   // is run from.
   "waypoint-altitude-review.spec.ts",
+  // The hazards and areas of interest: an import page with a list of tick
+  // boxes, and a second list on the waypoints page, which must both hold at
+  // this width.
+  "comp-hazards.spec.ts",
   // The pilots page, the same shape as the waypoints page for the same reason:
   // a list of pilots opening sheets, with search and + at the bottom of the
   // screen in thumb reach. The fourteen-column grid it replaced showed about

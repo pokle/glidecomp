@@ -91,11 +91,21 @@ import {
   PlusIcon,
   Undo2Icon,
 } from "lucide-react";
-import { cleanWaypointCodes, describeCodeChanges, parseWaypointFile } from "@glidecomp/engine";
-import type { MapWaypoint } from "../../analysis/map-provider";
+import {
+  areaFeatureAnchor,
+  areaFeatureBounds,
+  areaFeatureMatches,
+  cleanWaypointCodes,
+  describeCodeChanges,
+  googleMyMapsViewerUrl,
+  parseWaypointFile,
+  type AreaFeature,
+} from "@glidecomp/engine";
+import type { MapBounds, MapWaypoint } from "../../analysis/map-provider";
 import { Button } from "@/react/rac/button";
 import { Alert, AlertDescription } from "@/react/rac/alert";
 import { MasterDetail } from "@/react/components/MasterDetail";
+import { SectionHeader } from "@/react/components/SectionHeader";
 import {
   FloatSlot,
   FloatingContent,
@@ -113,6 +123,7 @@ import { useConfirm } from "../lib/confirm";
 import { compPages, underComp, underCompWaypoints } from "../lib/crumbs";
 import {
   compAltitudeReviewPath,
+  compHazardsImportPath,
   compPath,
   compWaypointPath,
   compWaypointsMapPath,
@@ -124,6 +135,8 @@ import { useCanonicalPath } from "../lib/use-canonical-path";
 import { parseCoords } from "../comp/route-editor";
 import { newWaypointSearch } from "../comp/AddWaypointForm";
 import { WaypointList } from "../comp/WaypointList";
+import { AreaFeatureList } from "../comp/AreaFeatureList";
+import { useAreaFeatures } from "../comp/use-area-features";
 import { useWaypointDeviceExport } from "../comp/WaypointDeviceExport";
 import {
   WAYPOINTS_DISCARD,
@@ -215,7 +228,13 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   }, [view]);
   const [fitNonce, setFitNonce] = useState(0);
   // Fly-to-waypoint request from a row's pin (see `locate`).
-  const [focus, setFocus] = useState<{ lat: number; lon: number; key: number } | null>(null);
+  // A line or an area carries its box, and the map shows the whole of it.
+  const [focus, setFocus] = useState<{
+    lat: number;
+    lon: number;
+    key: number;
+    bounds?: MapBounds;
+  } | null>(null);
   const focusSeq = useRef(0);
   // The records the save in flight is sending: the new baseline once it lands.
   const saving = useRef<ReturnType<typeof validRecords>>([]);
@@ -243,6 +262,25 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
     [reveal]
   );
 
+  // The competition's hazards and areas of interest (docs/area-features.md):
+  // listed above the waypoints, narrowed by the same filter and drawn on the
+  // same map. Read-only here for everyone; an organiser brings them in on
+  // their own page (⋯ → Import hazards).
+  const area = useAreaFeatures(compId);
+  const locateFeature = useCallback(
+    (f: AreaFeature) => {
+      const [lon, lat] = areaFeatureAnchor(f.geometry);
+      reveal(listRef.current?.querySelector(`[role="row"][data-key="${f.id}"]`));
+      setFocus({
+        lat,
+        lon,
+        key: ++focusSeq.current,
+        bounds: f.geometry.type === "Point" ? undefined : areaFeatureBounds(f.geometry),
+      });
+    },
+    [reveal]
+  );
+
   // The pilot's download + QR (issue #312 stage 2) — for everyone, and keyed
   // off the SAVED set rather than the editor's rows: a comp with nothing
   // published has nothing to put on a device.
@@ -264,6 +302,9 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   const invalidCount = rows.filter((r) => fromRow(r) === null).length;
   const query = filter.trim().toLowerCase();
   const visibleRows = query ? rows.filter((r) => matchesFilter(r, query)) : rows;
+  const features = area.status === "ready" ? area.features.features : [];
+  const visibleFeatures = query ? features.filter((f) => areaFeatureMatches(f, query)) : features;
+  const areaSource = area.status === "ready" ? area.source : null;
 
   // Map markers from the rows with valid coordinates.
   const mapWaypoints: MapWaypoint[] = rows.flatMap((r) => {
@@ -381,6 +422,14 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             label: "Upload file",
             onAction: () => fileInput.current?.click(),
           },
+          // The hazards and areas of interest come from the map the
+          // organiser already keeps, on a page of their own.
+          {
+            id: "import-hazards",
+            icon: ImportIcon,
+            label: "Import hazards",
+            to: compHazardsImportPath(urlId, compName),
+          },
           // ONE altitude action, and it reports nothing until it is pressed.
           // There used to be a "Fill altitudes from map" beside it — an
           // action that answered blanks without asking — and a status line
@@ -407,6 +456,19 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             icon: DownloadIcon,
             label: "Area map (PDF)",
             to: compWaypointsPdfPath(urlId, compName),
+            download: true,
+          },
+        ]
+      : []),
+    // The hazards and areas of interest as a file, for Google Earth and any
+    // app that opens KML. Of the saved set, like every row here.
+    ...(features.length > 0
+      ? [
+          {
+            id: "hazards-kml",
+            icon: DownloadIcon,
+            label: "Hazards (KML)",
+            to: `/api/comp/${compId}/area-features/kml`,
             download: true,
           },
         ]
@@ -493,6 +555,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             <RouteMap
               task={null}
               waypoints={mapWaypoints}
+              areaFeatures={area.status === "ready" ? area.features : undefined}
               addMode={addMode}
               fitNonce={fitNonce}
               focus={focus}
@@ -747,7 +810,9 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
           <div className="mb-2 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             {isAdmin ? <span role="status">{dirty ? "Unsaved changes" : ""}</span> : null}
             <span aria-live="polite">
-              {query ? `${visibleRows.length} of ${rows.length} match` : ""}
+              {query
+                ? `${visibleRows.length + visibleFeatures.length} of ${rows.length + features.length} match`
+                : ""}
             </span>
             {mode != null ? <span className="ms-auto">{countLine}</span> : null}
           </div>
@@ -773,6 +838,46 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
               // the waypoint's page; a visitor's do not, and that is the only
               // difference (see WaypointList).
               <div ref={listRef} className={CLEAR}>
+                {area.status === "error" ? (
+                  // Never "no hazards" (#481): they failed to arrive.
+                  <Alert variant="destructive" className="mb-4">
+                    <AlertDescription>
+                      Could not load this competition’s hazards and areas of interest. Reload
+                      the page to try again.
+                    </AlertDescription>
+                  </Alert>
+                ) : area.status === "loading" ? (
+                  <Loading className="mb-4 text-sm">Loading hazards…</Loading>
+                ) : features.length > 0 ? (
+                  <>
+                    <SectionHeader title="Hazards and areas of interest" />
+                    <p className="mt-1 mb-2 text-sm text-muted-foreground">
+                      {features.length === 1 ? "1 feature" : `${features.length} features`}
+                      {areaSource?.kind === "google-my-maps" ? (
+                        <>
+                          {", from "}
+                          <a
+                            className="underline underline-offset-2"
+                            href={googleMyMapsViewerUrl(areaSource.mid)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {areaSource.name || "a Google map"}
+                          </a>
+                          {" on Google Maps"}
+                        </>
+                      ) : null}
+                      . Choose one to see it on the map.
+                    </p>
+                    <AreaFeatureList
+                      features={visibleFeatures}
+                      emptyMessage={`No hazards or areas of interest match “${filter.trim()}”.`}
+                      onLocate={locateFeature}
+                    />
+                    {/* The two lists are told apart by their headings. */}
+                    <SectionHeader title="Waypoints" className="mt-6 mb-2" />
+                  </>
+                ) : null}
                 <WaypointList
                   rows={visibleRows}
                   emptyMessage={

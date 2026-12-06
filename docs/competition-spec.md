@@ -314,6 +314,10 @@ for a `test` comp.
 | GET | `/api/comp/:comp_id/waypoints/:format` | Optional | Export them (`seeyou-cup`, `gpx`, `compegps`, `ozi`, `fs-geo`, `fs-utm`, `kml`, `csv`; anything else 404s). |
 | GET | `/api/comp/:comp_id/task/:task_id/waypoints/:format` | Optional | Export just the waypoints a task uses — same formats plus `xctsk`. |
 | PUT | `/api/comp/:comp_id/waypoints` | Admin | Replace the comp's waypoint file. |
+| GET | `/api/comp/:comp_id/area-features` | Optional | The comp's hazards and areas of interest (`comp_area_features`, migration 0043) as a GeoJSON `FeatureCollection`, with where they came from. See [area-features.md](area-features.md). |
+| GET | `/api/comp/:comp_id/area-features/:format` | Optional | Export them (`kml`, `geojson`; anything else 404s). |
+| GET | `/api/comp/:comp_id/area-features/google-map?mid=` | Admin | Fetch a Google My Maps map's KML for the import page. The address is built from the map id alone; no URL from the caller is fetched. |
+| PUT | `/api/comp/:comp_id/area-features` | Admin | Replace the comp's hazards and areas of interest; an empty set removes them. Audited; no score bump. |
 | GET | `/api/comp/:comp_id/task/:task_id/task-analysis` | Optional | Per-task behavioural-metric report. Stale-first (`task_analysis`, 0019) with **lazy** revalidation; a cold row returns `pending` rather than computing inline, and the UI polls. |
 | GET | `/api/comp/:comp_id/task-analysis` | Optional | Comp-level report — pure aggregation over the per-task rows, nothing extra materialized. |
 | POST | `/api/comp/:comp_id/task/:task_id/analysis/refresh` | Admin | Explicit "recompute now" for one task's report. Bumps only the analysis row. |

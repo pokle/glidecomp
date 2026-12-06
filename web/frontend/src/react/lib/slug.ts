@@ -240,6 +240,11 @@ export function compWaypointsNewPath(id: string, name?: string | null, search = 
   return `${compWaypointsPath(id, name)}/new${search}`;
 }
 
+/** Bringing in the competition's hazards and areas of interest (organisers). */
+export function compHazardsImportPath(id: string, name?: string | null): string {
+  return `${compWaypointsPath(id, name)}/hazards`;
+}
+
 /** The waypoints map at the size of the screen. */
 export function compWaypointsMapPath(id: string, name?: string | null): string {
   return `${compWaypointsPath(id, name)}/map`;

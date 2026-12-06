@@ -800,6 +800,13 @@ export const compRoutes = new Hono<AuthedEnv>()
       )
         .bind(compId)
         .first<{ n: number }>();
+      // And the hazards and areas of interest drawn beside them, for the
+      // copy page, which brings both or neither.
+      const areaFeatureCount = await c.env.DB.prepare(
+        "SELECT json_array_length(features, '$.features') AS n FROM comp_area_features WHERE comp_id = ?"
+      )
+        .bind(compId)
+        .first<{ n: number }>();
 
       // Compute class coverage warnings
       const pilotClasses = JSON.parse(comp.pilot_classes as string) as string[];
@@ -840,6 +847,7 @@ export const compRoutes = new Hono<AuthedEnv>()
         }),
         pilot_count: pilotCount?.cnt ?? 0,
         waypoint_count: waypointCount?.n ?? 0,
+        area_feature_count: areaFeatureCount?.n ?? 0,
         settings_reviewed: !!(comp.settings_reviewed as number),
         class_coverage_warnings: classCoverageWarnings,
       });

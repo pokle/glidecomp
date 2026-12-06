@@ -93,11 +93,23 @@ function CopyForm({ compId, comp }: { compId: string; comp: CompDetailData }) {
     (a) => a.email.toLowerCase() !== (user?.email ?? "").toLowerCase()
   );
   const options: Choice[] = [];
-  if (comp.waypoint_count > 0) {
+  // The hazards and areas of interest go with the waypoints: both are what
+  // is known of the area, and the server brings both or neither.
+  const hazards = comp.area_feature_count ?? 0;
+  if (comp.waypoint_count > 0 || hazards > 0) {
     options.push({
       value: "waypoints",
       label: "Waypoints",
-      description: count(comp.waypoint_count, "waypoint"),
+      description: [
+        comp.waypoint_count > 0 ? count(comp.waypoint_count, "waypoint") : null,
+        hazards > 0
+          ? hazards === 1
+            ? "1 hazard or area of interest"
+            : `${hazards} hazards and areas of interest`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(", "),
     });
   }
   if (comp.pilot_count > 0) {
