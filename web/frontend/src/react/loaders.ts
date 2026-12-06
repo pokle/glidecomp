@@ -167,6 +167,12 @@ export interface ResultsRecordLoaderData {
   audit: AuditEntry[];
   /** True when the log was longer than the record carries (AUDIT_MAX_PAGES). */
   auditTruncated: boolean;
+  /**
+   * The comp's waypoint set, for an open-distance comp only: each task's
+   * diagram draws them as landmarks round the launch, as the task page does
+   * (loadTaskDetail). Absent for every other comp.
+   */
+  waypoints?: WaypointFileRecord[];
 }
 
 /** 200 entries a page (the route's maximum) × 50 pages = 10,000 entries. */
@@ -196,7 +202,7 @@ export async function loadResultsRecord(
   if (!compRes.ok) throw new Error(`/api/comp/${cid} -> ${compRes.status}`);
   const comp = (await compRes.json()) as CompDetailData;
 
-  const [scores, tasks, auditLog] = await Promise.all([
+  const [scores, tasks, auditLog, waypoints] = await Promise.all([
     (async () => {
       const res = await get(`/api/comp/${cid}/scores`);
       // 404 here means "no scored task yet" for a comp that does exist.
@@ -234,6 +240,15 @@ export async function loadResultsRecord(
       }
       return { entries, truncated: true };
     })(),
+    // One more request, and only for the comps whose diagram draws them. A
+    // comp with no waypoint set answers an empty list, so a failure here is
+    // a failure, and fails the export like any other piece.
+    (async () => {
+      if (comp.scoring_format !== "open_distance") return undefined;
+      const res = await get(`/api/comp/${cid}/waypoints`);
+      if (!res.ok) throw new Error(`/api/comp/${cid}/waypoints -> ${res.status}`);
+      return ((await res.json()) as { waypoints: WaypointFileRecord[] }).waypoints;
+    })(),
   ]);
 
   return {
@@ -242,6 +257,7 @@ export async function loadResultsRecord(
     tasks,
     audit: auditLog.entries,
     auditTruncated: auditLog.truncated,
+    ...(waypoints ? { waypoints } : {}),
   };
 }
 

@@ -16,7 +16,9 @@
  *   3. the teams, when the comp has any;
  *   4. one section per task: the route, then per class the validity
  *      arithmetic and the full results table, with every penalty and
- *      withheld track named.
+ *      withheld track named. An open-distance task has no route to show,
+ *      so its section draws the country round the launch instead, as its
+ *      task page does.
  * Then the data itself rides along as attachments (attachments.ts), because
  * the printed tables are rounded for reading.
  *
@@ -55,6 +57,12 @@ import { formatInstant, hhmmInZone, zoneAbbrev, zoneOffsetMinutes } from "../rea
 import type { ResultsRecordLoaderData } from "../react/loaders";
 import { aggregateTeams, type CompClassScore } from "../scores-views";
 import { buildRecordFiles } from "./attachments";
+import {
+  openDistanceFlights,
+  openDistanceWaypoints,
+  type OpenDistanceWaypoint,
+} from "../react/comp/open-distance-diagram-layout";
+import { drawOpenDistanceDiagram, openDistanceDiagramSize } from "./open-distance-diagram-pdf";
 import { drawTaskDiagram, taskDiagramSize } from "./task-diagram-pdf";
 import {
   CONTENT_WIDTH,
@@ -164,6 +172,10 @@ export async function buildResultsRecord(
     ])
   );
 
+  // An open-distance comp's landmarks, for every task's diagram.
+  const landmarks: OpenDistanceWaypoint[] | null =
+    comp.scoring_format === "open_distance" ? openDistanceWaypoints(data.waypoints ?? []) : null;
+
   const files = buildRecordFiles(data, { origin, generatedAt });
   const contentsAnchor = drawCover(w, data, { compUrl, generated, generatedAt, zone, files });
 
@@ -203,7 +215,12 @@ export async function buildResultsRecord(
         .join("  ·  "),
       { muted: true, after: 6 }
     );
-    drawRoute(w, task, zone);
+    drawRoute(
+      w,
+      task,
+      zone,
+      landmarks ? { waypoints: landmarks, flights: openDistanceFlights(score) } : null
+    );
     if (task.weather_notes.trim()) {
       w.heading("Organiser's weather notes", 3, { keepWith: 20 });
       w.text(task.weather_notes, { after: 4 });
@@ -577,7 +594,23 @@ function drawTeams(
 
 // ── Tasks ───────────────────────────────────────────────────────────────────
 
-function drawRoute(w: PdfWriter, task: TaskDetailData, zone: string): void {
+/** An open-distance task's diagram inputs: the comp's landmarks and the
+ * task's scored flights (open-distance-diagram-pdf.ts). */
+interface OpenDistanceRoute {
+  waypoints: OpenDistanceWaypoint[];
+  flights: ReturnType<typeof openDistanceFlights>;
+}
+
+/** Points per diagram unit for the open-distance diagram: the page's
+ * proportions, leaving the summary a column beside it. */
+const OPEN_DISTANCE_SCALE = 0.9;
+
+function drawRoute(
+  w: PdfWriter,
+  task: TaskDetailData,
+  zone: string,
+  openDistance: OpenDistanceRoute | null
+): void {
   const xctsk: XCTask | null = task.xctsk;
   if (!xctsk) return;
   const ref = taskMidday(task.task_date, zone);
@@ -597,8 +630,10 @@ function drawRoute(w: PdfWriter, task: TaskDetailData, zone: string): void {
   const close = windowAt(xctsk.takeoff?.timeClose);
   const course = buildTaskLegs(xctsk);
 
+  // An open-distance task has a take-off and nothing else: no start, no
+  // goal, no route to measure. Its rows say only what it does have.
   const rows: Array<[string, CellInput]> = [
-    ["Task type", isElapsed ? "Elapsed time" : "Race to goal"],
+    ["Task type", openDistance ? "Open distance" : isElapsed ? "Elapsed time" : "Race to goal"],
   ];
   if (xctsk.sss) {
     rows.push([
@@ -612,25 +647,67 @@ function drawRoute(w: PdfWriter, task: TaskDetailData, zone: string): void {
   if (open != null || close != null) {
     rows.push(["Launch window", `${clock(open) ?? "—"} to ${clock(close) ?? "—"} ${tz}`]);
   }
-  rows.push([
-    "Goal",
-    `${xctsk.goal?.type === "LINE" ? "Line" : "Cylinder"}` +
-      (deadline != null ? `; deadline ${clock(deadline)} ${tz}` : ""),
-  ]);
+  if (!openDistance) {
+    rows.push([
+      "Goal",
+      `${xctsk.goal?.type === "LINE" ? "Line" : "Cylinder"}` +
+        (deadline != null ? `; deadline ${clock(deadline)} ${tz}` : ""),
+    ]);
+  }
   if (task.stop_announcement_time) {
     rows.push(["Stopped", `Announced ${formatInstant(new Date(task.stop_announcement_time), zone)}`]);
   }
   if (course) rows.push(["Optimised distance", km(course.totalMeters, 2)]);
 
-  // Left: the summary, and under it the route's QR. Right: the task page's
-  // route diagram (task-diagram-pdf.ts), so the record shows the shape of
-  // the task the way the site does.
-  //
-  // The QR is there so a past task can be scanned straight back into a flight
-  // app. It is the SAME payload the task page's "QR code" shows
-  // (TaskExportButtons): the turnpoints and radii as an XCTrack `XCTSK:`
-  // task. Gates and the SSS/ESS roles are not in it — they are in the
-  // attached .xctsk — so the caption says what it loads.
+  if (openDistance) drawOpenDistanceBlock(w, xctsk, rows, openDistance);
+  else drawRaceBlock(w, xctsk, rows);
+  w.space(4);
+
+  w.table(
+    [
+      { header: "#", width: 22, align: "right" },
+      { header: "Role", width: 112 },
+      { header: "Turnpoint", width: 150 },
+      { header: "Description" },
+      { header: "Radius", width: 52, align: "right" },
+      { header: ["Altitude", "(m)"], width: 50, align: "right" },
+      { header: "Latitude", width: 64, align: "right" },
+      { header: "Longitude", width: 70, align: "right" },
+      { header: ["Leg", "(optimised)"], width: 66, align: "right" },
+    ],
+    xctsk.turnpoints.map((tp, i) => {
+      const station = course?.stations[i];
+      // A one-turnpoint task has no course to measure, so its take-off is
+      // named from the turnpoint's own type.
+      const role = (station?.role ? ROLE_LABEL[station.role] : ROLE_LABEL[tp.type ?? ""]) ?? "Turnpoint";
+      const leg = i > 0 ? course?.legs[i - 1] : undefined;
+      return [
+        String(i + 1),
+        station?.direction === "exit" ? `${role} (exit)` : role,
+        tp.waypoint.name,
+        tp.waypoint.description ?? "",
+        radiusLabel(tp.radius),
+        tp.waypoint.altSmoothed != null ? String(Math.round(tp.waypoint.altSmoothed)) : "—",
+        tp.waypoint.lat.toFixed(5),
+        tp.waypoint.lon.toFixed(5),
+        leg ? km(leg.meters, 2) : "",
+      ];
+    })
+  );
+}
+
+/**
+ * A race task's summary block. Left: the summary, and under it the route's
+ * QR. Right: the task page's route diagram (task-diagram-pdf.ts), so the
+ * record shows the shape of the task the way the site does.
+ *
+ * The QR is there so a past task can be scanned straight back into a flight
+ * app. It is the SAME payload the task page's "QR code" shows
+ * (TaskExportButtons): the turnpoints and radii as an XCTrack `XCTSK:` task.
+ * Gates and the SSS/ESS roles are not in it — they are in the attached
+ * .xctsk — so the caption says what it loads.
+ */
+function drawRaceBlock(w: PdfWriter, xctsk: XCTask, rows: Array<[string, CellInput]>): void {
   const diagram = taskDiagramSize(1);
   const leftWidth = CONTENT_WIDTH - diagram.width - 24;
   const qr = routeQr(xctsk);
@@ -655,37 +732,39 @@ function drawRoute(w: PdfWriter, task: TaskDetailData, zone: string): void {
     w.y = qrTop - qr.size - 4;
   }
   if (drewDiagram && w.page === blockPage) w.y = Math.min(w.y, blockTop - diagram.height - 4);
-  w.space(4);
+}
 
-  w.table(
-    [
-      { header: "#", width: 22, align: "right" },
-      { header: "Role", width: 112 },
-      { header: "Turnpoint", width: 150 },
-      { header: "Description" },
-      { header: "Radius", width: 52, align: "right" },
-      { header: ["Altitude", "(m)"], width: 50, align: "right" },
-      { header: "Latitude", width: 64, align: "right" },
-      { header: "Longitude", width: 70, align: "right" },
-      { header: ["Leg", "(optimised)"], width: 66, align: "right" },
-    ],
-    xctsk.turnpoints.map((tp, i) => {
-      const station = course?.stations[i];
-      const role = station?.role ? ROLE_LABEL[station.role] : "Turnpoint";
-      const leg = i > 0 ? course?.legs[i - 1] : undefined;
-      return [
-        String(i + 1),
-        station?.direction === "exit" ? `${role} (exit)` : role,
-        tp.waypoint.name,
-        tp.waypoint.description ?? "",
-        radiusLabel(tp.radius),
-        tp.waypoint.altSmoothed != null ? String(Math.round(tp.waypoint.altSmoothed)) : "—",
-        tp.waypoint.lat.toFixed(5),
-        tp.waypoint.lon.toFixed(5),
-        leg ? km(leg.meters, 2) : "",
-      ];
-    })
+/**
+ * An open-distance task's summary block. Its route is one take-off cylinder,
+ * so the route diagram would draw a ring and a name, and the route's QR would
+ * load one cylinder into a flight app: neither says anything about the task.
+ * Right: the task page's open-distance diagram instead
+ * (open-distance-diagram-pdf.ts) — the comp's landmarks, rings of equal
+ * score, and each pilot's scored line. Left: the summary. The attached .xctsk
+ * still has the take-off for a flight app.
+ */
+function drawOpenDistanceBlock(
+  w: PdfWriter,
+  xctsk: XCTask,
+  rows: Array<[string, CellInput]>,
+  { waypoints, flights }: OpenDistanceRoute
+): void {
+  const diagram = openDistanceDiagramSize(OPEN_DISTANCE_SCALE);
+  w.ensure(diagram.height + 8);
+  const blockTop = w.y;
+  const blockPage = w.page;
+  const drewDiagram = drawOpenDistanceDiagram(
+    w,
+    { task: xctsk, waypoints, flights },
+    MARGIN_X + CONTENT_WIDTH - diagram.width,
+    blockTop,
+    OPEN_DISTANCE_SCALE
   );
+  w.keyValues(rows, {
+    labelWidth: 112,
+    width: drewDiagram ? CONTENT_WIDTH - diagram.width - 24 : CONTENT_WIDTH,
+  });
+  if (drewDiagram && w.page === blockPage) w.y = Math.min(w.y, blockTop - diagram.height - 4);
 }
 
 /**

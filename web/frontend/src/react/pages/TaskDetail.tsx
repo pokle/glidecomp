@@ -62,9 +62,11 @@ import { TaskScoresAdmin } from "../comp/TaskScoresAdmin";
 import { TurnpointsTable } from "../comp/TurnpointsTable";
 import { TaskDiagram } from "../comp/TaskDiagram";
 import { OpenDistanceDiagram } from "../comp/OpenDistanceDiagram";
-import type {
-  OpenDistanceFlight,
-  OpenDistanceWaypoint,
+import {
+  openDistanceFlights as toOpenDistanceFlights,
+  openDistanceWaypoints as toOpenDistanceWaypoints,
+  type OpenDistanceFlight,
+  type OpenDistanceWaypoint,
 } from "../comp/open-distance-diagram-layout";
 import { goalSummary, startConfigSummary } from "../comp/route";
 import {
@@ -240,33 +242,14 @@ export function TaskDetail() {
   const [publishedScore, setPublishedScore] = useState<TaskScoreData | null>(
     initial?.score ?? null
   );
+  // Built by the layout module, which the results record shares, so the
+  // paper copy draws the same landmarks and flights as this page.
   const openDistanceWaypoints = useMemo<OpenDistanceWaypoint[]>(
-    () =>
-      (landmarks ?? []).map((w) => ({
-        // A landmark is known by its name; the code is for an instrument.
-        name: w.name || w.code,
-        lat: w.latitude,
-        lon: w.longitude,
-      })),
+    () => toOpenDistanceWaypoints(landmarks ?? []),
     [landmarks]
   );
   const openDistanceFlights = useMemo<OpenDistanceFlight[]>(
-    () =>
-      (publishedScore?.class_scores ?? []).flatMap((c) =>
-        c.pilots.flatMap((p) =>
-          p.furthest_point && p.flown_distance > 0
-            ? [
-                {
-                  id: p.comp_pilot_id,
-                  name: p.pilot_name,
-                  distanceM: p.flown_distance,
-                  lat: p.furthest_point.latitude,
-                  lon: p.furthest_point.longitude,
-                },
-              ]
-            : []
-        )
-      ),
+    () => toOpenDistanceFlights(publishedScore),
     [publishedScore]
   );
 

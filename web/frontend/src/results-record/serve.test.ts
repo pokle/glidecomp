@@ -3,14 +3,13 @@ import { describe, expect, test } from "vitest";
 import { loadResultsRecord } from "../react/loaders";
 import { serveResultsRecord } from "./serve";
 import { readRecord, readZip } from "./read-pdf";
-import { fixture, ORIGIN, readFonts } from "./test-fixture";
+import { fixture, openDistanceFixture, ORIGIN, readFonts } from "./test-fixture";
 
 const NOW = new Date("2020-12-21T01:02:03Z");
 
 /** The competition API as the loader sees it, from the fixture, recording
  * every path asked for. `override` answers a path first. */
-function fakeApi(override: (path: string) => Response | null = () => null) {
-  const data = fixture();
+function fakeApi(override: (path: string) => Response | null = () => null, data = fixture()) {
   const calls: string[] = [];
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -21,6 +20,8 @@ function fakeApi(override: (path: string) => Response | null = () => null) {
     if (path === "/api/comp/c1") return json(data.comp);
     if (path === "/api/comp/c1/scores") return json(data.scores);
     if (path.startsWith("/api/comp/c1/audit")) return json({ entries: data.audit, has_more: false, next_before: null });
+    // As the route answers: an empty list for a comp with no waypoint set.
+    if (path === "/api/comp/c1/waypoints") return json({ waypoints: data.waypoints ?? [], updated_at: null });
     const m = path.match(/^\/api\/comp\/c1\/task\/(t\d)(\/score)?$/);
     if (m) {
       const t = data.tasks.find((x) => x.task.task_id === m[1])!;
@@ -145,4 +146,28 @@ describe("loadResultsRecord", () => {
     // Tasks come back in the comp's own order.
     expect(data.tasks.map((t) => t.task.task_id)).toEqual(["t1", "t2"]);
   });
+
+  test("an open-distance comp brings its waypoints for the diagram, and no other comp asks", async () => {
+    const open = fakeApi(undefined, openDistanceFixture());
+    const data = await loadResultsRecord(open.fetch, "c1");
+    expect(data.waypoints?.map((w) => w.name)).toContain("Swan Hill");
+
+    const gap = fakeApi();
+    expect((await loadResultsRecord(gap.fetch, "c1")).waypoints).toBeUndefined();
+    expect(gap.calls).not.toContain("/api/comp/c1/waypoints");
+  });
+
+  test(
+    "an open-distance comp whose waypoints will not load fails the export",
+    async () => {
+      const api = fakeApi(
+        (path) => (path === "/api/comp/c1/waypoints" ? new Response("boom", { status: 500 }) : null),
+        openDistanceFixture()
+      );
+      const res = await serve(api);
+      expect(res.status).toBe(503);
+      expect(api.calls.filter((p) => p === "/api/comp/c1/waypoints")).toHaveLength(3);
+    },
+    10_000
+  );
 });

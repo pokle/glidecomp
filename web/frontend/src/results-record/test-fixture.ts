@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseXCTask } from "@glidecomp/engine";
+import { destinationPoint, parseXCTask, type WaypointFileRecord } from "@glidecomp/engine";
 import type {
   ClassScore,
   CompDetailData,
@@ -20,6 +20,8 @@ import type { Fonts } from "./pdf-writer";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SAMPLES = resolve(HERE, "../../../samples/comps/unungra-cup-2020-open-t4");
+/** The bundled open-distance comp: one take-off, and towns for landmarks. */
+const OPEN_DISTANCE_SAMPLES = resolve(HERE, "../../../samples/comps");
 const FONT_DIR = resolve(HERE, "../../public/fonts/results-record");
 
 export function readFonts(): Fonts {
@@ -215,5 +217,85 @@ export function fixture(): ResultsRecordLoaderData {
       },
     ],
     auditTruncated: false,
+  };
+}
+
+/** The furthest flight in the open-distance fixture, as its diagram names it. */
+export const OPEN_DISTANCE_BEST = { name: "Ada Farflight" } as const;
+
+/**
+ * The same comp scored as open distance (the bundled Big Chip route and
+ * landmarks): one task from a single take-off, three flights that went
+ * north-east, and one pilot who never left the cylinder.
+ */
+export function openDistanceFixture(): ResultsRecordLoaderData {
+  const base = fixture();
+  const xctsk = parseXCTask(readFileSync(resolve(OPEN_DISTANCE_SAMPLES, "big-chip-t1/task.xctsk"), "utf8"));
+  const bigChip = JSON.parse(readFileSync(resolve(OPEN_DISTANCE_SAMPLES, "big-chip/comp.json"), "utf8")) as {
+    landmarks: WaypointFileRecord[];
+  };
+  const takeoff = xctsk.turnpoints[0];
+
+  /** A pilot who flew `km` past the cylinder's edge on `bearing` degrees. */
+  const flown = (name: string, id: string, rank: number, km: number, bearing: number): PilotScoreEntry => {
+    const end = destinationPoint(
+      takeoff.waypoint.lat,
+      takeoff.waypoint.lon,
+      takeoff.radius + km * 1000,
+      (bearing * Math.PI) / 180
+    );
+    return entry(name, id, rank, km * 10, {
+      made_goal: false,
+      reached_ess: false,
+      flown_distance: km * 1000,
+      speed_section_time: null,
+      arrival_position: null,
+      ess_time_ms: null,
+      time_points: 0,
+      leading_points: 0,
+      distance_points: km * 10,
+      distance_linear_points: km * 10,
+      furthest_point: { latitude: end.lat, longitude: end.lon },
+    });
+  };
+  const pilots = [
+    flown(OPEN_DISTANCE_BEST.name, "p1", 1, 84.3, 40),
+    flown(NAMES.polish, "p2", 2, 52.6, 25),
+    flown(NAMES.czech, "p3", 3, 18.9, 60),
+    entry(NAMES.plain, "p4", 4, 0, { made_goal: false, reached_ess: false, flown_distance: 0, furthest_point: null }),
+  ];
+
+  const task: TaskDetailData = { ...base.tasks[0].task, xctsk, weather_notes: "" };
+  const score: TaskScoreData = {
+    ...base.tasks[0].score!,
+    scoring_format: "open_distance",
+    class_scores: [{ ...classScore("open", pilots) }],
+  };
+  return {
+    ...base,
+    comp: {
+      ...base.comp,
+      scoring_format: "open_distance",
+      pilot_classes: ["open"],
+      tasks: [base.comp.tasks[0]],
+    },
+    scores: {
+      ...base.scores!,
+      class_scores: [
+        {
+          pilot_class: "open",
+          pilots: pilots.map((e) => ({
+            pilot_name: e.pilot_name,
+            comp_pilot_id: e.comp_pilot_id,
+            team_name: null,
+            rank: e.rank,
+            total_score: e.total_score,
+            tasks: [{ task_id: "t1", task_date: "2020-12-12", score: e.total_score, rank: e.rank }],
+          })),
+        },
+      ],
+    },
+    tasks: [{ task, score }],
+    waypoints: bigChip.landmarks,
   };
 }

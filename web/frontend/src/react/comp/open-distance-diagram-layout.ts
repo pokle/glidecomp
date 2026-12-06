@@ -27,8 +27,62 @@
  * server-rendered, so the same input must give the same numbers twice. Every
  * coordinate is rounded for the same reason.
  */
-import { bearingFromComponents, localEastNorth, type XCTask } from "@glidecomp/engine";
+import {
+  bearingFromComponents,
+  localEastNorth,
+  type WaypointFileRecord,
+  type XCTask,
+} from "@glidecomp/engine";
 import type { DiagramPoint } from "./task-diagram-layout";
+import type { TaskScoreData } from "./types";
+
+/**
+ * The drawing's size and marks, in diagram units. The task page
+ * (OpenDistanceDiagram.tsx) and the results record
+ * (results-record/open-distance-diagram-pdf.ts) both draw at these, so the
+ * record shows the drawing an organiser already knows from the page.
+ */
+export const OPEN_DISTANCE_DIAGRAM = {
+  /** Wider than the route diagram's pane: this one has names to find room for. */
+  width: 540,
+  height: 380,
+  padding: 34,
+  dotRadius: 3.4,
+  /** The furthest flight's line; every other flight is a hairline. */
+  lineWidth: 1.8,
+  labelMaxChars: 18,
+} as const;
+
+/**
+ * The comp's waypoint set as the diagram's landmarks. A landmark is known by
+ * its name; the code is for an instrument, so it is only the fallback.
+ */
+export function openDistanceWaypoints(records: readonly WaypointFileRecord[]): OpenDistanceWaypoint[] {
+  return records.map((w) => ({ name: w.name || w.code, lat: w.latitude, lon: w.longitude }));
+}
+
+/**
+ * Every scored flight of a task, all classes together, as the diagram draws
+ * them. A score stored before `furthest_point` existed has none, and the
+ * diagram then draws no flights.
+ */
+export function openDistanceFlights(score: Pick<TaskScoreData, "class_scores"> | null): OpenDistanceFlight[] {
+  return (score?.class_scores ?? []).flatMap((c) =>
+    c.pilots.flatMap((p) =>
+      p.furthest_point && p.flown_distance > 0
+        ? [
+            {
+              id: p.comp_pilot_id,
+              name: p.pilot_name,
+              distanceM: p.flown_distance,
+              lat: p.furthest_point.latitude,
+              lon: p.furthest_point.longitude,
+            },
+          ]
+        : []
+    )
+  );
+}
 
 /** A landmark from the comp's waypoint set. */
 export interface OpenDistanceWaypoint {

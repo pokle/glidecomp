@@ -49,13 +49,16 @@ Every waypoint that falls inside the frame is drawn, in every view.
 
 - **Waypoints**: `GET /api/comp/:id/waypoints`. The task loader asks for them
   for an open-distance comp only (`loadTaskDetail` in `loaders.ts`), so the
-  diagram is in the server's HTML.
+  diagram is in the server's HTML. `openDistanceWaypoints()` in the layout
+  module turns them into landmarks.
 - **Flights**: `furthest_point` on each pilot of the task score. The scorer
   keeps it with the distance (`scoreOpenDistanceTask` in
   `competition-api/src/scoring/task-score.ts`). For a manual flight it is the
   landing point.
   - A score stored before the field existed does not have it. The diagram
     then draws no flights. The next re-score of the task adds them.
+  - `openDistanceFlights()` in the layout module collects them, all classes
+    together.
 - **Wind**: the task weather the page already loads.
 
 The diagram is complete without any of the three. A failed request costs the
@@ -67,15 +70,39 @@ Names are painted at 13px at every width (interaction guide 3.13). A phone
 draws the same drawing narrower, so fewer names fit. Every waypoint keeps its
 cross. A name with no room is left out. It is never made smaller.
 
+## In the results record
+
+The results record (`scores.pdf`, [results-record.md](results-record.md))
+draws this diagram for each task of an open-distance comp. It takes the place
+of the route diagram and the route's QR code, which show only the take-off
+cylinder. The drawing is
+`web/frontend/src/results-record/open-distance-diagram-pdf.ts`. It uses the
+same layout, at the same size (`OPEN_DISTANCE_DIAGRAM`), from the same inputs
+(`openDistanceWaypoints()` and `openDistanceFlights()`). Four things are
+different:
+
+- **No wind.** The record shows no modelled weather anywhere, and a request
+  for it can start a fetch from an outside provider. When a task has flights,
+  the view is fitted to the flights with or without a wind.
+- **Names print at 8.5 pt**, the size of the record's tables. More names fit
+  than on a screen.
+- **Distances are in kilometres**, as in the rest of the record.
+- **A failed request fails the export.** The record never leaves out a piece
+  (issue #481). `loadResultsRecord` asks for the waypoints with retries, and
+  a failure after the retries is a `503`, as for a task's scores.
+
 ## Not changed
 
 - The task-list glyph on the comp page still draws the take-off ring.
-- The results record (`scores.pdf`) still draws the route diagram.
 
 ## Tests
 
 - `open-distance-diagram-layout.test.ts`: the framing rule, the rings, the
   lettering.
 - `OpenDistanceDiagram.test.ts`: the server render.
+- `results-record/open-distance-diagram-pdf.test.ts`: the record draws this
+  diagram for an open-distance task, and the route diagram and QR for a race.
+- `results-record/serve.test.ts`: the record's loader asks for the waypoints
+  for an open-distance comp only, and fails the export when they do not load.
 - `e2e/open-distance-diagram.spec.ts`: the page's data reaches the drawing,
   and the names are readable on a phone and a desktop.

@@ -39,17 +39,21 @@ import { CHART_LABEL_PX, useChartLabelSize } from "@/react/charts/use-chart-labe
 import { WindRose, windRoseText } from "./TaskDiagram";
 import {
   buildOpenDistanceDiagram,
+  OPEN_DISTANCE_DIAGRAM,
   type OpenDistanceFlight,
   type OpenDistanceLabel,
   type OpenDistanceWaypoint,
 } from "./open-distance-diagram-layout";
 
-/** Wider than the route diagram's pane: this one has names to find room for. */
-const WIDTH = 540;
-const HEIGHT = 380;
-const PADDING = 34;
-const DOT_RADIUS = 3.4;
-const LINE_WIDTH = 1.8;
+// Shared with the results record, which draws the same diagram on paper.
+const {
+  width: WIDTH,
+  height: HEIGHT,
+  padding: PADDING,
+  dotRadius: DOT_RADIUS,
+  lineWidth: LINE_WIDTH,
+  labelMaxChars: LABEL_MAX_CHARS,
+} = OPEN_DISTANCE_DIAGRAM;
 /** Rough mean glyph advance, as the layout assumes it. */
 const GLYPH_ADVANCE = 0.58;
 
@@ -99,7 +103,7 @@ export function OpenDistanceDiagram({
           ringLabel: (value) => `${value} ${distance.unit}`,
           flightLabel: (flight) =>
             `${flight.name} · ${((flight.distanceM / 1000) * distance.factor).toFixed(1)} ${distance.unit}`,
-          labelMaxChars: 18,
+          labelMaxChars: LABEL_MAX_CHARS,
           reserved: wind
             ? {
                 // The rose and its words, as WindRose lays them out.

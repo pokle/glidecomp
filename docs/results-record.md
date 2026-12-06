@@ -68,6 +68,16 @@ task. The record contains, in this order:
      the turnpoints and radii, without gates or the SSS/ESS roles (those are in
      the attached `.xctsk`). Scan it to reuse a past route. A route too long
      for one QR (`XCTSK_QR_MAX_BYTES`) gets none, as on the task page
+   - **an open-distance comp's tasks are different.** The route is one
+     take-off cylinder, so the route diagram shows only a ring and a name,
+     and the QR loads only that cylinder. Neither tells the reader anything.
+     So the section draws the task page's open-distance diagram instead
+     (`open-distance-diagram-pdf.ts`; see
+     [open-distance-diagram.md](open-distance-diagram.md#in-the-results-record)):
+     the comp's waypoints, rings of equal score, and each pilot's scored
+     line. There is no QR. The summary gives the task type, the launch window
+     and a stop, and no start, goal or optimised distance. The attached
+     `.xctsk` still has the take-off
    - the organiser's weather notes
    - for each class: the validity arithmetic with its inputs, the available
      points, the GAP parameters, the full results table, and a **Notes** list
@@ -128,6 +138,7 @@ src/results-record/serve.ts           the handler: load, build the PDF or ZIP, r
 src/results-record/build.ts           what goes on which page
 src/results-record/pdf-writer.ts      pages, wrapped text, tables, links, bookmarks, QR (pdf-lib)
 src/results-record/task-diagram-pdf.ts  the task page's route diagram, drawn with pdf-lib
+src/results-record/open-distance-diagram-pdf.ts  the open-distance diagram, drawn with pdf-lib
 src/results-record/attachments.ts     the CSV / JSON / .xctsk files
 src/results-record/zip.ts             the same files as a ZIP (fflate)
 src/react/loaders.ts               loadResultsRecord()

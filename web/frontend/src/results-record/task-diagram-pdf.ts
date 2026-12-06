@@ -37,9 +37,10 @@ import type { PdfWriter } from "./pdf-writer";
 const PRESET = TASK_DIAGRAM_PRESETS.md;
 
 /** Opacity on white, as flat greys: prints the same on every printer. */
-const ink = (opacity: number): Color => rgb(1 - 0.91 * opacity, 1 - 0.91 * opacity, 1 - 0.89 * opacity);
-const PAPER = rgb(1, 1, 1);
-const FRAME = rgb(0.975, 0.975, 0.98);
+export const ink = (opacity: number): Color => rgb(1 - 0.91 * opacity, 1 - 0.91 * opacity, 1 - 0.89 * opacity);
+export const PAPER = rgb(1, 1, 1);
+/** The diagram's ground: the page's faint `bg-muted/20` pane. */
+export const FRAME = rgb(0.975, 0.975, 0.98);
 
 /** The diagram's size in points at `scale`. */
 export function taskDiagramSize(scale: number): { width: number; height: number } {
