@@ -1149,6 +1149,61 @@ export const pilotRoutes = new Hono<AuthedEnv>()
     }
   )
 
+  // ── POST /api/comp/:comp_id/pilot/:comp_pilot_id/unlink ── Admin: drop the account link
+  //
+  // The one way to undo a link the identity columns cannot explain. A pilot
+  // who CLAIMED an entry while uploading (`claimed-by-choice` in igc.ts) is
+  // linked with the organiser's email and IDs untouched, and nextPilotLink
+  // deliberately never drops such a link on an edit — so a wrong claim had
+  // no undo. Big K 2026: an organiser filing for a pilot answered "Which of
+  // these is you?" with that pilot's entry, and from then on every "Myself"
+  // upload of theirs went to the pilot, and the pilot's track notices went
+  // to the organiser.
+  //
+  // Only the link goes. The entry, its tracks and its scores stay; pilot_id
+  // is not a scoring input, so there is nothing to bump. It does not stop an
+  // account whose email or ID matches the entry from linking again the usual
+  // way (linkExistingRegistrations), which is the right owner turning up.
+  .post(
+    "/api/comp/:comp_id/pilot/:comp_pilot_id/unlink",
+    requireAuth,
+    sqidsMiddleware,
+    requireCompAdmin,
+    async (c) => {
+      const compId = c.var.ids.comp_id!;
+      const compPilotId = c.var.ids.comp_pilot_id!;
+
+      const existing = await c.env.DB.prepare(
+        "SELECT pilot_id, registered_pilot_name FROM comp_pilot WHERE comp_pilot_id = ? AND comp_id = ?"
+      )
+        .bind(compPilotId, compId)
+        .first<{ pilot_id: number | null; registered_pilot_name: string }>();
+      if (!existing) {
+        return c.json({ error: "Pilot not found in this competition" }, 404);
+      }
+      if (existing.pilot_id === null) {
+        return c.json({ error: "This pilot is not linked to an account." }, 409);
+      }
+
+      await c.env.DB.prepare(
+        "UPDATE comp_pilot SET pilot_id = NULL WHERE comp_pilot_id = ? AND comp_id = ?"
+      )
+        .bind(compPilotId, compId)
+        .run();
+      // The same line as an unlink by an identity edit, so both read alike.
+      // The account is not named: the audit log is public.
+      await audit(c.env.DB, c.var.user, compId, {
+        subject_type: "pilot",
+        subject_id: compPilotId,
+        subject_name: existing.registered_pilot_name,
+        description: `Unlinked "${existing.registered_pilot_name}" from GlideComp account`,
+      });
+
+      const row = await fetchCompPilot(c.env.DB, compPilotId);
+      return c.json(serializeCompPilot(c.env.SQIDS_ALPHABET, row!));
+    }
+  )
+
   // ── DELETE /api/comp/:comp_id/pilot/:comp_pilot_id ── Admin: delete
   .delete(
     "/api/comp/:comp_id/pilot/:comp_pilot_id",

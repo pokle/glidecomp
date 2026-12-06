@@ -242,6 +242,65 @@ describe("DELETE /api/comp/:comp_id/pilot/:comp_pilot_id", () => {
   });
 });
 
+describe("POST /api/comp/:comp_id/pilot/:comp_pilot_id/unlink", () => {
+  beforeEach(async () => {
+    await clearCompData();
+  });
+  afterEach(async () => {
+    await clearCompData();
+  });
+
+  async function linkedPilot(): Promise<{ compId: string; compPilotId: string }> {
+    await env.DB.prepare("INSERT INTO pilot (user_id, name, civl_id) VALUES (?, ?, ?)")
+      .bind("user-3", "Carol Wu", "C-42")
+      .run();
+    const compId = await createComp();
+    const create = await authRequest(
+      "POST",
+      `/api/comp/${compId}/pilot`,
+      basicPilot({ registered_pilot_name: "Rohan Holtkamp", registered_pilot_civl_id: "C-42" })
+    );
+    const created = (await create.json()) as { comp_pilot_id: string; linked: boolean };
+    expect(created.linked).toBe(true);
+    return { compId, compPilotId: created.comp_pilot_id };
+  }
+
+  test("drops the link, keeps the entry, and says so in the audit log", async () => {
+    const { compId, compPilotId } = await linkedPilot();
+    const res = await authRequest("POST", `/api/comp/${compId}/pilot/${compPilotId}/unlink`);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as Record<string, unknown>;
+    expect(data.linked).toBe(false);
+    expect(data.linked_email).toBeNull();
+    expect(data.name).toBe("Rohan Holtkamp");
+    expect(data.civl_id).toBe("C-42"); // the organiser's identity columns are untouched
+
+    const log = await env.DB.prepare("SELECT description FROM audit_log").all<{ description: string }>();
+    const lines = log.results.map((r) => r.description);
+    expect(lines).toContain('Unlinked "Rohan Holtkamp" from GlideComp account');
+    // The audit log is public: the account is not named.
+    expect(lines.join(" ")).not.toContain("pilot3");
+  });
+
+  test("an entry with no link is refused", async () => {
+    const compId = await createComp();
+    const create = await authRequest("POST", `/api/comp/${compId}/pilot`, basicPilot());
+    const { comp_pilot_id } = (await create.json()) as { comp_pilot_id: string };
+    const res = await authRequest("POST", `/api/comp/${compId}/pilot/${comp_pilot_id}/unlink`);
+    expect(res.status).toBe(409);
+  });
+
+  test("requires admin auth", async () => {
+    const { compId, compPilotId } = await linkedPilot();
+    const res = await request("POST", `/api/comp/${compId}/pilot/${compPilotId}/unlink`, {
+      user: "user-3",
+    });
+    expect(res.status).toBe(403);
+    const row = await env.DB.prepare("SELECT pilot_id FROM comp_pilot").first<{ pilot_id: number | null }>();
+    expect(row?.pilot_id).not.toBeNull();
+  });
+});
+
 describe("GET /api/comp/:comp_id/pilot", () => {
   beforeEach(async () => {
     await clearCompData();

@@ -250,6 +250,16 @@ organiser, or anyone where open upload is on) is told under it: "Filing for
 someone else? Choose them under Pilot instead. Picking their entry here links
 it to your account."
 
+**A wrong link is undone on the pilot's page.** An organiser presses
+**Unlink account** under the "Linked to the GlideComp account …" line, and
+confirms (`POST /api/comp/:comp_id/pilot/:comp_pilot_id/unlink`). Only the link
+goes: the entry, its tracks and its scores stay, and the audit log says
+"Unlinked "*name*" from GlideComp account". Editing the entry's email or IDs
+cannot do this for a link the pilot CLAIMED, because those columns did not
+make it, and `nextPilotLink()` deliberately leaves such a link alone. An
+account whose email or ID matches the entry can still link to it again the
+usual way, which is the right owner turning up.
+
 **What is asked once for several files is asked on the first card it is
 about.** Who a signed-out pilot is, and which roster entry a signed-in one
 is, have one answer for all of that person's files. The first such card
