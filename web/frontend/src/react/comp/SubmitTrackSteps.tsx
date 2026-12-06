@@ -29,6 +29,7 @@ import {
   formatTrackAltitude,
   formatTrackDistance,
   needsSignIn,
+  sameName,
   SUBMIT_FIELD,
   type IdentifierKind,
   type RegistrationState,
@@ -98,8 +99,10 @@ export function registrationAsks(
 
 /**
  * What the page knows of the submitter's own registration, when there is
- * nothing to ask: the entry their track is filed under, or that submitting
- * adds them. Said under the pilot of a file that is their own, on its card.
+ * nothing to ask: that the entry their track is filed under is not under
+ * their account's name, or that submitting adds them. Said under the pilot
+ * of a file that is their own, on its card. The entry itself is named by the
+ * pilot row ({@link SUBMIT_STRINGS.ownEntry}), so it is not said twice.
  *
  * It was a card of its own, "Who is the track for?", until 5 December 2026.
  * A card with a question for a title and no question in it, under a file
@@ -107,19 +110,27 @@ export function registrationAsks(
  *
  * Nothing while there IS a question: {@link RegistrationPicker} asks it.
  */
-export function RegistrationNote({ registration }: { registration: RegistrationState | null }) {
+export function RegistrationNote({
+  registration,
+  accountName,
+}: {
+  registration: RegistrationState | null;
+  /** The signed-in account's name, to say when the entry carries another. */
+  accountName: string | null | undefined;
+}) {
   // Null means "we do not know yet", which is NOT "you are new". Saying so
   // is the honest render.
   if (registration === null) {
     return <Loading className="text-sm">Checking your registration…</Loading>;
   }
   if (registration.state === "linked") {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Filing as <strong>{registration.comp_pilot.registered_pilot_name}</strong>{" "}
-        ({registration.comp_pilot.pilot_class}).
-      </p>
-    );
+    // The pilot row above already names the entry, so there is nothing to
+    // add unless that name is not the account's. Then it is said, because the account may have been linked to somebody else's
+    // entry: an organiser's was linked to a pilot's in Big K 2026, and every
+    // "Myself" upload of theirs went to that pilot.
+    const entryName = registration.comp_pilot.registered_pilot_name;
+    if (!accountName || sameName(entryName, accountName)) return null;
+    return <p className="text-sm text-muted-foreground">{S.entryNotYours(accountName)}</p>;
   }
   if (registration.state === "new") {
     return (
@@ -140,6 +151,7 @@ export function RegistrationPicker({
   onIdentifier,
   identifierOverride,
   accountEmail,
+  accountName,
 }: {
   registration: RegistrationState | null;
   chosen: string | null;
@@ -147,6 +159,7 @@ export function RegistrationPicker({
   onIdentifier: (v: { kind: IdentifierKind; value: string } | null) => void;
   identifierOverride: { kind: IdentifierKind; value: string } | null;
   accountEmail: string;
+  accountName: string | null | undefined;
 }) {
   const [showIdent, setShowIdent] = useState(false);
   const [kind, setKind] = useState<IdentifierKind>("civl_id");
@@ -154,7 +167,9 @@ export function RegistrationPicker({
   const find = () => onIdentifier(value.trim() ? { kind, value: value.trim() } : null);
 
   // Nothing to ask: the page says what it knows beside the pilot.
-  if (!registrationAsks(registration)) return <RegistrationNote registration={registration} />;
+  if (!registrationAsks(registration)) {
+    return <RegistrationNote registration={registration} accountName={accountName} />;
+  }
 
   const candidates = registration.candidates;
   return (

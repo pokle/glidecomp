@@ -404,7 +404,11 @@ export function SubmitTrackForm({
   const ownEntry = registration?.state === "linked" ? registration.comp_pilot.comp_pilot_id : null;
   const pilotOf = (row: FileRow): FilePilot => {
     if (!canUploadOnBehalf) return { value: SELF, fromLogger: false };
-    if (row.handPilot !== null) return { value: row.handPilot, fromLogger: false };
+    // The own entry is "Myself", however it was reached: it is not listed
+    // twice, so a pick of it made before the registration answered is SELF.
+    if (row.handPilot !== null) {
+      return { value: row.handPilot === ownEntry ? SELF : row.handPilot, fromLogger: false };
+    }
     const id = row.preflight?.loggerId;
     const pilot = id ? known[id] : null;
     if (pilot && pilots.some((p) => p.comp_pilot_id === pilot.comp_pilot_id)) {
@@ -883,12 +887,26 @@ export function SubmitTrackForm({
       {S.tasksKept(keptFrom.slice(0, 10))}
     </p>
   ) : null;
+  // "Myself" is named as it will be filed: by the entry the account is
+  // linked to, when there is one, and that entry is not listed again under
+  // its own name.
   const pilotOptions = [
-    { value: SELF, label: user?.name ? `Myself (${user.name})` : "Myself" },
-    ...pilots.map((p) => ({
-      value: p.comp_pilot_id,
-      label: `${p.name} (${p.pilot_class})`,
-    })),
+    {
+      value: SELF,
+      label:
+        registration?.state === "linked"
+          ? S.ownEntry(
+              registration.comp_pilot.registered_pilot_name,
+              registration.comp_pilot.pilot_class
+            )
+          : S.myself(user?.name),
+    },
+    ...pilots
+      .filter((p) => p.comp_pilot_id !== ownEntry)
+      .map((p) => ({
+        value: p.comp_pilot_id,
+        label: `${p.name} (${p.pilot_class})`,
+      })),
   ];
 
   // ── Who each file's pilot is, said and asked on the file's own card
@@ -915,7 +933,9 @@ export function SubmitTrackForm({
       if (f.pilot !== SELF || !compId) return null;
       // What the page merely knows (the entry they file under, that
       // submitting adds them) is no question, and is true of every file.
-      if (!registrationAsks(registration)) return <RegistrationNote registration={registration} />;
+      if (!registrationAsks(registration)) {
+        return <RegistrationNote registration={registration} accountName={user.name} />;
+      }
       return asks ? (
         <RegistrationPicker
           registration={registration}
@@ -924,6 +944,7 @@ export function SubmitTrackForm({
           onIdentifier={setIdentifierOverride}
           identifierOverride={identifierOverride}
           accountEmail={user.email ?? ""}
+          accountName={user.name}
         />
       ) : (
         samePilot

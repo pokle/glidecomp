@@ -18,6 +18,7 @@ import {
   looksLikeIgc,
   needsSignIn,
   offersRegistration,
+  sameName,
   registrationProfilePatch,
   pickDefaultTask,
   readLastSubmission,
@@ -31,6 +32,7 @@ import {
   type LastSubmission,
   type OpenComp,
 } from "./submit-track";
+import { SUBMIT_STRINGS as S } from "./submit-strings";
 
 function comp(
   compId: string,
@@ -662,5 +664,25 @@ describe("igcPilotNameFromText", () => {
     expect(igcPilotNameFromText("HFPLTPILOTINCHARGE:Jo Bloggs\r\n")).toBe("Jo Bloggs");
     expect(igcPilotNameFromText("HOPLTPILOT: not set\r\n")).toBeNull();
     expect(igcPilotNameFromText("HFDTE140126\r\n")).toBeNull();
+  });
+});
+
+// Big K 2026: an organiser's account was linked to a pilot's roster entry, and
+// the picker said "Myself (Tushar Pokle)" over "Filing as Rohan Holtkamp".
+describe("the submitter's own entry", () => {
+  test("is named by the entry, not the account", () => {
+    expect(S.ownEntry("Rohan Holtkamp", "open")).toBe("Rohan Holtkamp (open) — your entry");
+    expect(S.myself("Tushar Pokle")).toBe("Myself (Tushar Pokle)");
+    expect(S.myself(null)).toBe("Myself");
+  });
+
+  test("an entry under the account's own name is no mismatch", () => {
+    expect(sameName("Tushar Pokle", "Tushar Pokle")).toBe(true);
+    expect(sameName("tushar  pokle ", "Tushar Pokle")).toBe(true);
+    expect(sameName("José Pérez", "Jose Perez")).toBe(true);
+  });
+
+  test("another pilot's name is", () => {
+    expect(sameName("Rohan Holtkamp", "Tushar Pokle")).toBe(false);
   });
 });

@@ -68,6 +68,18 @@ export const SUBMIT_STRINGS = {
   /** The heading of the pilot, in a file's card. */
   filePilot: "Pilot",
   /**
+   * The submitter's own roster entry, named as it is filed: by the entry's
+   * name, not the account's. "Myself (Tushar Pokle)" over an entry named
+   * Rohan Holtkamp read both ways (Big K 2026).
+   */
+  ownEntry: (name: string, pilotClass: string) => `${name} (${pilotClass}) — your entry`,
+  /** Not on the roster yet: "Myself" is the account, which submitting adds. */
+  myself: (accountName: string | null | undefined) =>
+    accountName ? `Myself (${accountName})` : "Myself",
+  /** Under the submitter's own entry, when it carries another name than their account. */
+  entryNotYours: (accountName: string) =>
+    `This entry is linked to your account (${accountName}). If it isn't you, ask the organiser to unlink it.`,
+  /**
    * Read out after "Task" and "Pilot" in a file's card, and not shown: the
    * card's own heading is the file's name.
    */
