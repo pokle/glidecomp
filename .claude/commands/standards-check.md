@@ -198,7 +198,8 @@ version check can't see it. Don't add them back without a reason:
 - **Covered by the weekly dependency routine** (`upgrade-deps`): Cloudflare
   compatibility dates, the MCP SDK and Better Auth versions.
 - **Policies, not external editions**: the CSP and Trusted Types headers, and
-  ASD-STE100 writing (where Australian English overrides Rule 1.14).
+  plain-English writing (the `obvious-adams` skill, with Australian English
+  spelling).
 
 ---
 

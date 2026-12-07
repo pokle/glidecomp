@@ -126,9 +126,10 @@ These are the standing imperatives. Each links to the reference that explains it
   `license` (verb), `travelled`, `modelling`. This covers everything a person
   reads: UI copy, error and toast messages, page content, `docs/`, code
   comments, commit messages and PR bodies.
-  - **This deliberately overrides ASD-STE100 Rule 1.14**, which mandates
-    American spelling. The rest of the standard's writing rules still apply to
-    documentation — see the `simple-english` skill — but spelling is ours.
+  - **Write in plain statements of fact, with the `obvious-adams` skill**
+    (`.claude/skills/obvious-adams/`): get the facts, decide what the reader
+    needs, say it with no cleverness or hype. Use it for every kind of prose
+    above, docs included.
   - **Never respell code.** Identifiers, CSS/Tailwind classes (`items-center`),
     DOM and CSS properties (`behavior`, `color`), JSON/DB field names, API
     routes, npm packages, and third-party names (Mapbox, AirScore, `optimizer`)

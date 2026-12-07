@@ -6,6 +6,11 @@ Australian English (`CLAUDE.md`, "Writing"). Which word a button uses (Save,
 Create, Add, Done, Submit…) is in the
 [interaction guide](interaction-guide.md), 5.6.
 
+Write with the `obvious-adams` skill (`.claude/skills/obvious-adams/`): get
+the facts first, decide what this reader needs, and say it in simple
+statements of fact. This guide says who the reader is; the skill says how to
+write for them.
+
 ## Know who is reading
 
 Every screen has a reader and a job they came to do. Name both before you
