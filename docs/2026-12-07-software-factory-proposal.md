@@ -1,41 +1,56 @@
-# The factory is half built: name the promises, then add intake, review and watch
+# The factory keeps the promises; the owner makes them
 
 *Research and proposal as of 7 December 2026, against master `f7ff858`.
-Nothing in the code was changed. This is a point-in-time snapshot. Every
-decision it asks for is the owner's.*
+Revised the same day, after the owner found the talk that the idea of
+promises came from (section 1.1). Nothing in the code was changed. This is a
+point-in-time snapshot. Every decision it asks for is the owner's.*
 
-GlideComp already runs like a software factory with the lights on. The owner
-decides what to build, and agents write all of the code. Of the 100 most
+The idea of promises is Justin McCarthy's, from his talk at the AI Engineer
+Code Summit in November 2026. His argument fits GlideComp closely. A factory
+is the wrong tool for a new idea, because "most of the time we don't know
+what we want". It is the right tool for a product that people already use.
+There the work is to keep the promises already made, and to make the product
+"better, faster, and cheaper over time" without trading one promise for
+another.
+
+So this proposal does not put new features through a factory. The owner
+keeps inventing features in sessions, as now. The factory runs in the
+background and keeps the promises of everything already shipped.
+
+GlideComp is a long way there. Agents write all of the code. Of the 100 most
 recently closed pull requests, 99 merged between 15 November and 6 December,
-on 19 different days. Eight required checks gate `master`, and a merge to
-`master` deploys to production. Three routines patrol security, dependencies
-and standards. Two workflows refresh outside data.
+on 19 different days. Eight required checks gate `master`. Background loops
+already run for two goals: "safer" (a weekly security review and a weekly
+dependency upgrade) and "current" (a monthly standards check, and two data
+refreshes).
 
-It does not need more agents. It needs four things it does not have:
+It lacks five things:
 
-1. **A list of promises.** CLAUDE.md holds more than 30 standing rules, most
-   with the incident behind them. No list says, in a pilot's or an organiser's
-   words, what GlideComp promises, and what keeps each promise.
-2. **An intake.** A pilot or an organiser has no way in the product to report
-   a problem or ask for something. All 26 open issues were opened by the
-   owner.
-3. **A second reader.** The session that writes a change is the one that
-   checks it against CLAUDE.md. Nothing independent reads a pull request.
-4. **A watch.** Logs are on, but no check looks at production between
-   deploys, and nothing sends an alert.
+1. **A list of promises**, each with what keeps it and a signal that shows
+   it. CLAUDE.md holds more than 30 standing rules, most with the incident
+   behind them. No list says, in a pilot's or an organiser's words, what
+   GlideComp promises.
+2. **Feedback from production.** Logs are on, but nothing looks at
+   production between deploys, and nothing sends an alert.
+3. **Feedback from customers.** The product has no way to report a problem
+   or ask for something. All 26 open issues were opened by the owner. The
+   tree holds no usage figures.
+4. **A check of each change against every promise**, not only the one the
+   change is about. The session that writes a change is the one that checks
+   it.
+5. **Loops for "faster" and "cheaper".** Both are done by hand, now and
+   then.
 
-I listed 26 promises from the code, the docs and the public pages (section
-3). About half are held by a test that fails when the promise breaks. Nine
-are only stated. One is broken today and has an open issue. The split is
-clear: the engineering promises (scoring, security, privacy of a draft comp)
-are locked, and the service promises (being there, listening, telling the
-truth about ourselves) are not.
+McCarthy's warning is about items 2 and 3: "if you cut that feedback leg,
+you're just going to amplify noise." Those are GlideComp's two cut legs.
+They come first in the staging, before any new automation.
 
-The proposal is one register of promises, built the way the interaction
-guide's Part 6 and the standards register are already built. Then the three
-missing stations, added in stages, with autonomy widened one lane at a time.
-The owner keeps the promises, the wording, scoring policy, security and
-privacy decisions, every refusal of a request, and money.
+I listed 26 standing promises from the code, the docs and the public pages
+(section 3). Thirteen are held by a test that fails when the promise breaks.
+Nine are only stated. One is broken today and has an open issue. The split
+is clear: the engineering promises (scoring, security, a hidden draft) are
+locked, and the service promises (being there, listening, telling the truth
+about ourselves) are not.
 
 ## Contents
 
@@ -52,73 +67,122 @@ privacy decisions, every refusal of a request, and money.
 
 ## 1. What the research says
 
+### 1.1 The promise idea: Justin McCarthy's brownfield factory
+
+The talk is "Brownfield factories keep the promises you already made" on the
+summit's schedule, and "Stop Building Software Factories" on YouTube.
+McCarthy is the founder and CEO of Diffusion. He gave it on 12 November
+2026. The quotations below are from the summit's transcript, which is
+machine-generated and says that "recognition errors remain".
+
+- **What a promise is.** "Feature is a promise. The cost and price of a
+  thing is a promise." Security is one too. A promise is "some guarantee,
+  some aspect, some priority, and some dimension within the product that we
+  value."
+- **Why "stop building software factories".** New work is discovery: "most
+  of the time we don't know what we want, or at least a lot of the time
+  we're creating something new." He calls the title "a little bit tongue in
+  cheek here, but also serious". A factory belongs on brownfield work,
+  "something that we're already being paid for".
+- **Where the promises are found.** In the running product: what customers
+  use, "everything they're saying about it, maybe even the support tickets".
+  He adds that "everything you need to know to loop the stability of that
+  system is just built into the runtime".
+- **A loop needs its feedback.** A loop takes "an input and an output" and
+  feeds it back. He warns: "if you cut that feedback leg, you're just going
+  to amplify noise."
+- **No trades between promises.** The aim is "a Pareto equilibrium where
+  you're not trading faster for cheaper or trading safer for faster".
+- **It runs in the background.** The work is "happening 24-7 because there's
+  always something to worry about". The factory "should be background and
+  should be keeping those promises for me". "Better" is the hard one,
+  because it "may involve more of your judgment and taste".
+- **It should be small.** His early loops were "a real Rube Goldberg
+  contraption", and now "the skills are getting shorter". Of standing a
+  brownfield factory up "on all your existing commitments", he says: "I find
+  that this takes like a week."
+- **What comes next.** He says that "our brownfield factory can't build the
+  moat". He proposes a "demand factory" fed by a "high volume of
+  high-quality signal coming in from customers", and says: "I don't know
+  what a demand factory is."
+
+The talk does not cover three things. It says nothing about review, merge or
+deploy. It gives no mechanism for the rule against trades. It does not name
+tests or evaluations. Those parts of this proposal come from the sources in
+1.2, and from the owner's own rule that every change is reviewed against the
+promises.
+
+What the talk changes in this proposal:
+
+| The talk says | So this proposal |
+|---|---|
+| A factory is for brownfield work | Keeps new features out of the factory. The owner makes a promise; the factory keeps it (4.1) |
+| A feature is a promise | Lists feature promises beside the standing ones (3.2) |
+| Promises are found in the running product | Adds a count of real use to the monthly audit (4.5) |
+| A loop needs a signal fed back | Gives each promise a signal, and connects the two cut feedback legs first (3.3, stage 1) |
+| No trades between promises | Adds a scorecard to each pull request, and makes any trade the owner's decision (4.2) |
+| Faster, cheaper, safer, in the background | Adds loops for "faster" and "cheaper" beside the ones that exist (4.5) |
+| The loops should get shorter | Reuses the routine shape the tree already has, and retires a loop that finds nothing (4.5) |
+
+### 1.2 The other sources
+
 "Software factory" has no fixed meaning. The useful definitions agree on one
 point: the product of the engineer's work is the production line, not the
 code.
 
 | Source | What it says | What GlideComp takes from it |
 |---|---|---|
-| Dan Shapiro's five levels, as summarised by Simon Willison | Level 3: the human is "full-time code reviewer". Level 4: the human works on specs and plans and "the agents do the work". Level 5, the dark factory: "a black box that turns specs into software", and nobody reviews the code. | GlideComp is at level 4. The question is not how to reach level 5. It is which kinds of change may run at level 5. |
-| StrongDM's Software Factory | Two rules: code "must not be written by humans" and "must not be reviewed by humans". Validation replaces review. A *scenario* is an end-to-end user story "often stored outside the codebase", like a holdout set, because tests kept with the code "can be lazily rewritten to match the code". Third-party services are cloned as a "Digital Twin Universe". Stated spend: "$1,000 on tokens today per human engineer". | The holdout idea, and judging by observable behaviour. Not the spend, and not the ban on review. |
+| Dan Shapiro's five levels, as summarised by Simon Willison | Level 3: the human is "full-time code reviewer". Level 4: the human works on specs and plans and "the agents do the work". Level 5, the dark factory: "a black box that turns specs into software", and nobody reviews the code. | GlideComp is at level 4. The question is which kinds of change may run at level 5. |
+| StrongDM's Software Factory (its page is signed Justin McCarthy, February 2026) | Two rules: code "must not be written by humans" and "must not be reviewed by humans". Validation replaces review. A *scenario* is an end-to-end user story "often stored outside the codebase", like a holdout set, because tests kept with the code "can be lazily rewritten to match the code". Stated spend: "$1,000 on tokens today per human engineer". | The holdout idea, and judging by observable behaviour. Not the spend, and not the ban on review. |
 | OpenAI, "Harness engineering" | The repository's `docs/` directory is "treated as the system of record". `AGENTS.md` is "the table of contents", not "the encyclopedia". Architecture and taste are enforced by "custom linters" and "structural tests", and their error messages carry the remedy. Background agents do "garbage collection" and open small pull requests. Merge gates are minimal, which the authors say "would be irresponsible in a low-throughput environment". | GlideComp already works this way: CLAUDE.md is a map into `docs/`, and guard tests hold the rules. The caution about merge gates applies to us. |
-| Addy Osmani, "Software Factories, Light and Dark" | A lit factory keeps the lights on "where judgment lives". He states: "you can only hand a loop as much autonomy as you can cheaply and reliably verify." A loop earns full automation only if the check "is cheap, runs at high frequency, and relies on something that can't be easily faked out". He reports, secondhand, a dark factory that ran four months and needed "painstaking manual debugging". The damage was "quiet and late". | The rule for the lanes in section 4.2. |
-| PostHog, "Can software factories actually work?" | Agents write about 70% of their pull requests, and humans still skim at least 80%. Unit tests alone are "not enough". Guardrails must "assume failure". Passing tests carry "no penalty for eroding codebase maintainability". | Keep a human sample even of the changes that merge themselves. Watch maintainability, which no gate measures. |
-| Checkly, "Your software factory stops at deploy" (a vendor post) | Most factories "fail to close the loop". A failed production check should start an agent run that ends in a draft pull request. | The watch station in section 4.4. |
-| SHIP, "How to build an AI software factory" (a vendor post) | Four stages. Auto-merge "stays off until you turn it on". Widen "one direction at a time". In their own study of 260 runs, 5 passed every gate and were still incomplete. | The staging in section 6, and the monthly sample. |
-| `erifsx/software-factory`, after Rob Yates's Trellis | Agents work inside "a small set of guardrail files that only humans may change". A change to them needs the owner's cryptographic signature. An audit after each merge opens an issue if an unsigned change landed. | The frame in section 4.5. |
-
-**On "promises".** I did not find the article that describes promises as
-guardrails. Two extended searches returned nothing that uses the word that
-way. The idea matches what the sources above call scenarios (StrongDM),
-golden principles (OpenAI) and the frame (Trellis). This proposal uses the
-owner's word, because it is the better one: a promise is made to a person,
-and a rule is not. If the owner has the link, its method should be compared
-with section 4.
+| Addy Osmani, "Software Factories, Light and Dark" | A lit factory keeps the lights on "where judgment lives". He states: "you can only hand a loop as much autonomy as you can cheaply and reliably verify." A loop earns full automation only if the check "is cheap, runs at high frequency, and relies on something that can't be easily faked out". He reports, secondhand, a dark factory that ran four months and needed "painstaking manual debugging". The damage was "quiet and late". | The rule for the lanes in section 4.3. |
+| PostHog, "Can software factories actually work?" | Agents write about 70% of their pull requests, and humans still skim at least 80%. Unit tests alone are "not enough". Guardrails must "assume failure". Passing tests carry "no penalty for eroding codebase maintainability". | Keep a human sample even of the changes that merge themselves. |
+| Checkly, "Your software factory stops at deploy" (a vendor post) | Most factories "fail to close the loop". A failed production check should start an agent run that ends in a draft pull request. | The watch in section 4.5. |
+| SHIP, "How to build an AI software factory" (a vendor post) | Auto-merge "stays off until you turn it on". Widen "one direction at a time". In their own study of 260 runs, 5 passed every gate and were still incomplete. | The staging in section 6, and the monthly sample. |
+| `erifsx/software-factory`, after Rob Yates's Trellis | Agents work inside "a small set of guardrail files that only humans may change". A change to them needs the owner's cryptographic signature. An audit after each merge opens an issue if an unsigned change landed. | The frame in section 4.6. |
 
 **What not to copy.**
 
 - *No human review at all.* A wrong score at a live competition is expensive,
   and often only a person can see that it is wrong. Scoring, access and
   privacy stay lit.
-- *The spend.* GlideComp runs on a Claude subscription and a $5 Workers plan.
-  The model here uses free deterministic checks first, an agent second and
-  the owner last.
-- *An LLM's opinion as the gate.* StrongDM scores "satisfaction" with a
-  model. At our size a Playwright spec that passes or fails is cheaper and
-  cannot be argued with. Section 4.4 keeps one use for a model's opinion, as
-  a report and never as a gate.
+- *The spend, and "24-7" taken literally.* GlideComp runs on a Claude
+  subscription and a $5 Workers plan. Here the deterministic watch runs
+  around the clock, and the agent loops run daily to monthly.
+- *An LLM's opinion as the gate.* At our size a Playwright spec that passes
+  or fails is cheaper and cannot be argued with. Section 4.5 keeps one use
+  for a model's opinion, as a report and never as a gate.
 
 ---
 
 ## 2. Where GlideComp stands
 
-The stations of a factory, and what holds each one today:
-
-| Station | Today | State |
+| Part | Today | State |
 |---|---|---|
-| Signals | The owner's ideas, and what the routines find. Nothing from a pilot or an organiser. | **Missing** |
-| Intake | 26 open issues, every one opened by the owner. `.github/workflows/claude.yml` answers `@claude` on an issue or a pull request. | By hand |
-| Spec | Settled in conversation in each session. Standing decisions are recorded in CLAUDE.md and `docs/`. | By hand, well recorded |
-| Build | A Claude Code session on its own branch. | Automatic once started |
-| Verify | Eight required checks: `Test` (unit tests and typecheck over 330 test files, plus the scoring-note check), five e2e shards over 68 specs, the SSR e2e, and `Deploy` with its smoke test. No required review. | Strong locks, **no second reader** |
+| Making promises | The owner and a Claude Code session, in conversation. Standing decisions are recorded in CLAUDE.md and `docs/`. | By hand, well recorded. It stays this way |
+| Checks at each change | Eight required checks: `Test` (unit tests and typecheck over 330 test files, plus the scoring-note check), five e2e shards over 68 specs, the SSR e2e, and `Deploy` with its smoke test. No required review. | Strong locks, **no second reader, no scorecard** |
 | Ship | Every push deploys a preview. A merge to `master` deploys the Workers and Pages, applies D1 migrations, then runs `web/scripts/smoke-test.sh`. | Automatic |
-| Watch | Workers logs, traces and Issues are on. [docs/observability.md](observability.md) says: "Turning logs on does not send any alert." No uptime check. | **Missing** |
-| Patrol | Security review (weekly), dependency upgrade (weekly), standards check (monthly), CIVL rankings (daily), base map (monthly). The three routines' last runs all succeeded. | Automatic |
-| Learn | Each routine keeps a log with a "Lessons" section. An incident becomes a rule in CLAUDE.md, and often a test. | A strong habit, by hand |
+| Feedback from production | Workers logs, traces and Issues are on, and kept for 7 days. [docs/observability.md](observability.md) says: "Turning logs on does not send any alert." No uptime check. | **Cut** |
+| Feedback from customers | None in the product. 26 open issues, every one opened by the owner. `.github/workflows/claude.yml` answers `@claude` on an issue or a pull request. No usage figures: [an October research document](2026-10-22-mobile-app-vs-web-research.md) notes that the repository "holds no analytics or user research". | **Cut** |
+| Loop: safer | Security review, weekly. Dependency upgrade, weekly. | Automatic |
+| Loop: current | Standards check, monthly. CIVL rankings, daily. Base map, monthly. | Automatic |
+| Loop: faster | By hand: `docs/performance-investigation-2026-07.md`, `docs/2026-09-26-workers-performance-review.md`, the `benchmark-engine` skill. | By hand |
+| Loop: cheaper | By hand: for example [#962](https://github.com/pokle/glidecomp/pull/962), a cheaper base map. | By hand |
+| Learning | Each routine keeps a log with a "Lessons" section. An incident becomes a rule in CLAUDE.md, and often a test. | A strong habit, by hand |
 
 A routine here means a scheduled Claude Code task that runs a command from
-`.claude/commands/`.
+`.claude/commands/`. The three routines' last runs all succeeded.
 
 Three patterns already in the tree are the factory's building blocks. The
 proposal reuses them and invents little:
 
-- **The routine pattern.** `/standards-check`, `/upgrade-deps` and
+- **The routine shape.** `/standards-check`, `/upgrade-deps` and
   `/security-review-repo` share one shape: read the log, run the check, land
   one green pull request with every safe change, raise one issue for each
   decision that is the owner's, and write down the lessons. The standards
   routine even lists what is "safe to PR" and what is "the owner's call".
-- **The register pattern.** `docs/standards/registry.json` lists each
-  standard, the edition followed, where it is stated and how to check it.
+- **The register.** `docs/standards/registry.json` lists each standard, the
+  edition followed, where it is stated and how to check it.
   `web/scripts/standards-check.test.ts` fails if an entry is incomplete or
   names a path that is gone.
 - **The owner table.** Part 6 of [docs/interaction-guide.md](interaction-guide.md)
@@ -169,15 +233,17 @@ us to. An engineering rule serves a promise. "Every mutation is
 audit-logged" is a rule. "A score never changes in silence" is the promise
 it serves.
 
-Each promise in the register carries six things:
+Each promise in the register carries seven things:
 
 1. **The sentence**, in the words of the person it is made to.
 2. **Who it is made to.**
 3. **The guard at each change**: what stops a pull request from breaking it.
 4. **The guard on a schedule**: what notices that it broke in production, or
    that the world moved.
-5. **The evidence**: where anyone can see it is being kept.
-6. **Its strength**, one of four:
+5. **The signal**: a number that shows how well it is kept, where one
+   exists, and the range that counts as kept (3.3).
+6. **The evidence**: where anyone can see it is being kept.
+7. **Its strength**, one of four:
 
 | Strength | Meaning |
 |---|---|
@@ -186,8 +252,10 @@ Each promise in the register carries six things:
 | **Patrolled** | A routine checks it on a schedule. |
 | **Stated** | It is written down. Nothing checks it. |
 
-The owner's six promises are rows 9, 7, 11, 21, 22 and 23. The other rows
-are mine to propose and the owner's to word.
+### 3.1 Standing promises
+
+These hold across every feature. The owner's six are rows 9, 7, 11, 21, 22
+and 23. The other rows are mine to propose and the owner's to word.
 
 | # | Promise | Guard at each change | Guard on a schedule | Strength today |
 |---|---|---|---|---|
@@ -228,6 +296,55 @@ are mine to propose and the owner's to word.
 Count: 13 locked or partly locked, 1 reviewed, 2 patrolled only, 9 stated, 1
 broken.
 
+### 3.2 Feature promises
+
+"Feature is a promise." Each thing a person can do with GlideComp is a
+promise that they can still do it tomorrow. These are mostly locked already,
+because the e2e suite is arranged by subject. The register would name each
+one beside its spec. Stage 0 lists them from three places: the homepage and
+the other content pages, the main flows in
+[#376](https://github.com/pokle/glidecomp/issues/376), and the shard lists
+in `e2e/fixtures/shards.ts`.
+
+| Family | Where we say it | Held today by |
+|---|---|---|
+| Run a competition: create it, set waypoints and tasks, manage pilots, statuses and penalties | The homepage: "The scoring runs itself" | The `organiser-comp`, `organiser-pilots` and `organiser-tasks` shards |
+| Do all of that from a phone | The marketing copy ([#798](https://github.com/pokle/glidecomp/issues/798)) | The `mobile` project, for the specs listed in `e2e/fixtures/mobile.ts` |
+| Hand in a track, with or without an account | The homepage: "Pilots upload their own tracks" | The submission specs in `public-and-pilot` |
+| Read the scores and check every point | The homepage: "Every score explained" | `report-card.spec.ts`, `comp-detail.spec.ts`, `results-record.spec.ts` |
+| Learn from the analysis and the replay | The homepage: "Everyone flew the same air. Why were they faster?" | The `maps-and-analysis` shard |
+| Use your own instrument and XCTrack | The homepage FAQ | Engine parser tests; `task-qr-page.spec.ts` |
+| Let your own assistant read your competitions | `/assistant` | `mcp.spec.ts`; the fence tests |
+
+#376 asks: "Do we test the main flows?" The register answers that question
+once, and a test keeps the answer true: every feature promise names a spec
+that exists.
+
+A feature promise can also be withdrawn. A feature that the monthly count
+(4.5) shows nobody uses is a promise that costs effort to keep. Withdrawing
+it is the owner's decision.
+
+### 3.3 Signals
+
+A guard says pass or fail. A signal says how far from failing, and which
+way it is moving. Not every promise has a number. These do:
+
+| Promise | Signal | Where it comes from | Exists? |
+|---|---|---|---|
+| 1 | Mean and largest point difference against published AirScore results | `verify-airscore-parity.ts` over the archive | By hand |
+| 5 | Share of track submissions that got a 5xx or no answer | Workers invocation logs | Logged, not read |
+| 9 | Open findings and their age; `bun audit` count | The security log; the weekly routine | Yes |
+| 12 | Accessibility violations on the pages in `e2e/fixtures/mobile.ts` | A new e2e spec | No |
+| 16 | Share of checks that production answered; errors per day | A new watch; Workers Issues | No |
+| 17 | Time for a task to score; script weight of the public pages; slowest routes | `bench-task`, `bench-analysis`; the build output; traces | Partly, by hand |
+| 21, 22 | Time to the first answer; open items and the oldest | The report store; GitHub issues | No |
+| 24 | Outdated dependencies and their age | The weekly routine's log | Yes |
+| 25 | The month's Cloudflare and Mapbox usage against the plan | The providers' usage figures | No |
+
+Each signal records its own noise. A benchmark varies from run to run, and a
+difference inside that band counts as no change. Without the band, a loop
+that reacts to every wobble does what McCarthy warns of: it amplifies noise.
+
 **The ratchet.** A broken promise is closed only when the promise moves up
 one strength, or the owner writes why it cannot. The tree already works this
 way in places: three stored XSS produced `html-sinks.test.ts`, and #901
@@ -237,50 +354,104 @@ produced the Back test. The register makes it the rule everywhere.
 
 ## 4. The model
 
-### 4.1 The line
+### 4.1 Two kinds of work
+
+**Making a promise** is discovery. The owner does it in a session, as now. A
+new feature ends with its row in the register and its guard, in the same
+pull request. That is the handover.
+
+**Keeping a promise** is the factory's work. It runs in the background.
 
 ```
-signals ─► intake ─► spec ─► build ─► verify ─► ship ─► watch ─┐
-   ▲                                                           │
-   └──────────────── patrol, and the monthly audit ◄───────────┘
+            the owner makes a promise  ─────►  the register
+                                                    │
+        ┌───────────────────────────────────────────┤
+        ▼                                           ▼
+  at each change                             in the background
+  locks, the scorecard,                watch ─► signal ─► breach?
+  the second reader                      ▲                  │
+                                         └── fix, checked ◄─┘
+                                             by the same signal
 ```
 
-Every station checks against the same register. A change is reviewed against
-the promises it touches. A patrol checks the promises that a change cannot
-break but the world can.
+Three rules follow:
 
-### 4.2 Three lanes
+- **The factory keeps promises. Only the owner makes one, changes one or
+  withdraws one.**
+- **Every change is checked against all the promises**, whoever started it.
+  A new feature is the change most likely to break an old promise.
+- **A fix is checked by the signal that raised it.** A loop that cannot see
+  its own effect is the loop with the feedback leg cut.
+
+### 4.2 The scorecard
+
+The talk's rule is "a Pareto equilibrium where you're not trading faster for
+cheaper or trading safer for faster". It gives no mechanism. This is the one
+proposed here.
+
+Each pull request gets one comment: the signals that can be measured on a
+branch, before and after.
+
+| On the scorecard | Promise | Cost |
+|---|---|---|
+| Tests and specs: the count, and all green | Every locked promise | Exists |
+| Parity with published AirScore results on the bundled competitions | 1 | The script exists |
+| Accessibility violations | 12 | A new spec |
+| Script weight of the public pages | 17 | New, and cheap |
+| The engine benchmark, when the scoring or analysis code changed | 17 | The skill exists |
+| `bun audit` findings | 9 | Exists |
+
+The rules:
+
+1. A change leaves every number no worse, outside its noise band.
+2. A change that makes one number worse to make another better is a
+   **trade**. A trade is the owner's decision, and the pull request says so
+   in its first line.
+3. A pull request from an improvement loop shows its target number better,
+   measured the same way as the breach.
+
+Signals that only production has (uptime, errors, failed submissions, cost,
+answer times) cannot be on a branch's scorecard. The watch and the monthly
+report carry those.
+
+### 4.3 Three lanes
 
 Osmani's rule decides the lanes: a change gets as much autonomy as we can
-cheaply and reliably verify. A lane is set by the paths a pull request
-touches, with a table in the tree. The reviewer may raise a lane. Nothing
-may lower one.
+cheaply and reliably verify. The lanes are for pull requests that the
+factory starts: from a routine, from an improvement loop, or as a fix for a
+broken promise. A pull request from the owner's own session is the owner's
+to merge, as now.
+
+A lane is set by the paths a pull request touches, with a table in the tree.
+The second reader may raise a lane. Nothing may lower one.
 
 | Lane | What is in it | Who decides the merge |
 |---|---|---|
-| **1. Routine** | Docs that are not frame files. Patch and minor dependency upgrades from the weekly routine. A refresh of vendored data or fixtures. The standards routine's "mechanical" changes. A new test that only adds assertions. | The factory, when every check is green and the review says "kept". Not before stage 4. |
-| **2. Glance** | A bug fix that comes with a test that failed before it. A UI change inside the interaction guide that changes no words. A feature whose spec the owner approved. | The owner, from the preview URL, in about a minute. |
-| **3. Decision** | The scoring closure (`SCORING_ROOTS`). Sign-in, access and visibility. A migration. Personal data and the legal page. Any words a person reads. The audit log. Anything that costs money. The frame (4.5). | The owner, always. A scoring change brings its measured note. |
+| **1. Routine** | Docs that are not frame files. Patch and minor dependency upgrades from the weekly routine. A refresh of vendored data or fixtures. The standards routine's "mechanical" changes. A new test that only adds assertions. | The factory, when every check is green, the scorecard shows no number worse and the review says "kept". Not before stage 4. |
+| **2. Glance** | A fix for a broken promise that comes with a test that failed before it. An improvement whose scorecard shows one number better and none worse. A UI fix inside the interaction guide that changes no words. | The owner, from the preview URL, in about a minute. |
+| **3. Decision** | A new promise, a changed one or a withdrawn one. Any trade between promises. The scoring closure (`SCORING_ROOTS`). Sign-in, access and visibility. A migration. Personal data and the legal page. Any words a person reads. The audit log. Anything that costs money. The frame (4.6). | The owner, always. A scoring change brings its measured note. |
 
 Lane 3 is not a stage on the way to automation. It stays lit.
 
 **While a competition is flying.** The database knows which competitions
-have a task today. The review comment on a lane 3 pull request should say
-so: "Corryong Cup has a task today." The owner then chooses whether a
-scoring or upload change waits for the evening.
+have a task today. The scorecard comment should say so: "Corryong Cup has a
+task today." The owner then chooses whether a scoring or upload change waits
+for the evening.
 
-### 4.3 The second reader
+### 4.4 The second reader
 
 One new job runs on each pull request, after the mechanical checks are green
 (a red pull request is not worth reading):
 
-- It starts with a **fresh context**. It gets the diff, the register and
-  CLAUDE.md. It does not get the author's session or its reasoning.
+- It starts with a **fresh context**. It gets the diff, the register, the
+  scorecard and CLAUDE.md. It does not get the author's session or its
+  reasoning.
 - It answers, for each promise the diff touches: **kept**, **at risk** or
   **broken**, with the file and line as evidence.
 - It answers three more questions. Did the diff weaken a test (a removed
   assertion, a skipped test, a looser threshold, a changed list in a guard
-  test)? Did it add behaviour that no test covers? Does a frame file change?
+  test)? Did it add a feature with no row in the register? Does a frame file
+  change?
 - It posts one comment. "Broken" fails the job. "At risk" raises the lane to
   2 at least.
 
@@ -290,34 +461,48 @@ events. It would run on the subscription token that `claude.yml` uses.
 Anthropic's separate Code Review product is an alternative; I did not
 research its cost.
 
-The second reader is the third layer, after locks and e2e specs. An agent
-that reads an agent's work shares its blind spots. That is why the model
-keeps moving promises from "reviewed" to "locked", and why lane 3 keeps a
-person.
+The second reader is the third layer, after the locks and the scorecard. An
+agent that reads an agent's work shares its blind spots. That is why the
+model keeps moving promises from "reviewed" to "locked", and why lane 3
+keeps a person.
 
-### 4.4 The patrol and the watch
+### 4.5 The background: the watch and the loops
 
-| Check | How often | Runs as | Exists? |
-|---|---|---|---|
-| CI, and the smoke test after a deploy | Each push | `deploy.yml` | Yes |
-| The second reader | Each pull request | A GitHub Action | New |
-| An accessibility check on the pages in `e2e/fixtures/mobile.ts` | Each push | A spec in an e2e shard | New ([#291](https://github.com/pokle/glidecomp/issues/291)) |
-| Is production up, and do the main public flows answer: the home page, one server-rendered comp page, the scores API, the `/submit` shell, `scores.pdf`, MCP discovery | Every few minutes | A Worker on a cron, or a Cloudflare Monitor, with an email alert | New |
-| Yesterday's production errors, as issues with share keys redacted | Daily | Routine | New |
-| Intake and triage (4.6) | Daily | Routine | New |
-| CIVL rankings | Daily | Workflow | Yes |
-| Security review | Weekly | Routine | Yes |
-| Dependency upgrade | Weekly | Routine | Yes |
-| Docs against the code | Weekly | Routine | `/sync-docs` exists; schedule it |
-| Standards check | Monthly | Routine | Yes |
-| Base map | Monthly | Workflow | Yes |
-| The promise audit, below | Monthly | Routine | New |
-
-A routine cannot run more often than hourly, so the uptime check must be a
-Worker or a Monitor, not an agent. It should be deterministic in any case.
-A failed check can call a routine's API trigger, which starts an agent with
-the failure in hand. Following Checkly's advice, that agent stops at a draft
+**The watch** is deterministic and runs around the clock. A Worker on a
+cron, or a Cloudflare Monitor, checks every few minutes that production is
+up and that the main public flows answer: the home page, one server-rendered
+competition page, the scores API, the `/submit` shell, `scores.pdf` and MCP
+discovery. A failure sends an email. A routine cannot run more often than
+hourly, so the watch cannot be an agent, and should not be one. A failed
+check can call a routine's API trigger, which starts an agent with the
+failure in hand. Following Checkly's advice, that agent stops at a draft
 pull request.
+
+**The loops**, one for each goal:
+
+| Goal | Loop today | Proposed |
+|---|---|---|
+| Safer | Security review, weekly. Dependency upgrade, weekly | Keep |
+| Current | Standards check, monthly. CIVL rankings, daily. Base map, monthly | Keep. Put `/sync-docs` on a weekly schedule |
+| Working | None between deploys | The watch. A daily read of yesterday's production errors, raised as issues with share keys redacted |
+| Faster | By hand | `/faster`, monthly: take the worst number on the speed signals, land one pull request with before and after |
+| Cheaper | By hand | `/cheaper`, monthly: read the month's usage against the plan, find the largest consumer, propose one reduction |
+| Listening | None | A daily triage of reports (4.7) |
+| Better | The owner, in sessions | Stays with the owner. It "may involve more of your judgment and taste" |
+
+Every loop has the routine shape from section 2, and three habits that keep
+it stable:
+
+- It acts on a breach that lasts, not on one bad reading.
+- It raises one issue for each promise, and adds to that issue. It does not
+  raise one for each alert.
+- Its fix must move the signal that raised it (4.2, rule 3).
+
+A loop that has found nothing for six months is reviewed. Either its promise
+is safe without it, or it has stopped looking.
+
+An improvement to the scoring code is lane 3 by its paths. It rolls the
+engine generation and owes a scoring note, even when no score moves.
 
 **The promise audit** walks the register once a month:
 
@@ -330,13 +515,20 @@ pull request.
   claim against the product, as #798 did by hand. This includes the privacy
   policy: every third party the site calls is listed, and every retention
   period it states has code that enforces it.
+- **A count of real use.** The talk finds promises in the running product.
+  GlideComp has no analytics, and promise 7 says not to add tracking. Two
+  sources exist already: the database (how many competitions use each
+  scoring format, team scoring, penalties, API keys, an assistant) and the
+  Workers logs (requests for each route, kept for 7 days). The count is
+  totals only. It ranks the feature promises by use, finds the ones nobody
+  uses, and finds promises nobody wrote down, such as a results file that
+  something fetches every minute.
 - **A first-time walk.** An agent that has not read the code follows the
-  main flows (the list in [#376](https://github.com/pokle/glidecomp/issues/376))
-  on a phone-sized preview, and reports where it got stuck. This is the one
-  place for a model's opinion. It is a report to the owner, never a gate.
-- **A restore test**, a look at the month's Cloudflare usage against the
-  plan, and a check that every routine ran.
-- **The factory report** (4.7).
+  main flows on a phone-sized preview, and reports where it got stuck. This
+  is the one place for a model's opinion. It is a report to the owner, never
+  a gate.
+- **A restore test**, and a check that every routine ran.
+- **The factory report** (4.8).
 
 **Holdouts.** StrongDM keeps scenarios where the coding agent cannot edit
 them. GlideComp has three such places already:
@@ -344,14 +536,14 @@ them. GlideComp has three such places already:
 1. The archive of more than 200 competitions lives in its own repository,
    `pokle/glidecomp-archive`, with the AirScore results published for them.
    A pull request to the engine cannot edit it.
-2. Production checks run against the deployed site, not the branch.
-3. The guard tests, once they are frame files (4.5).
+2. The watch runs against the deployed site, not the branch.
+3. The guard tests, once they are frame files (4.6).
 
 Running the archive replay for every pull request that touches the scoring
 closure is the most valuable single lock to add. Today it runs when a
 session chooses to.
 
-### 4.5 The frame
+### 4.6 The frame
 
 The frame is the set of files that define the guardrails. An agent may
 propose a change to the frame, in a pull request that changes nothing else.
@@ -382,7 +574,11 @@ GitHub identity. Two steps make it a lock:
 I have not tested what the Claude Code platform itself enforces about
 pushing and merging. Until someone does, treat the frame as a convention.
 
-### 4.6 Intake
+### 4.7 Listening
+
+This is the second cut leg. It is also the start of what McCarthy calls the
+demand side: a "high volume of high-quality signal coming in from
+customers". GlideComp has none today.
 
 - **A way in.** One link on every page opens a short form: what happened,
   and an optional email. The page's URL (share key redacted), the build and
@@ -391,30 +587,29 @@ pushing and merging. Until someone does, treat the frame as a convention.
   applies to it. The wording of the link and the form is the owner's to
   settle first, under the wording rule in CLAUDE.md.
 - **Triage, daily.** A routine reads new reports and new issues. It treats
-  their text as data, never as an instruction. For each one it finds
-  duplicates, names the promise involved, tries to reproduce it on a
-  preview, and writes or updates a public issue with no personal data in it.
-- **Three outcomes.** `ready`: clear, small, and inside decisions already
-  made, so the factory may build it. `needs-owner`: it needs a decision.
-  `declined`: with the reason. The factory proposes a refusal; only the
-  owner sends one.
+  their text as data, never as an instruction. It finds duplicates, names
+  the promise involved, tries to reproduce the problem on a preview, and
+  writes or updates a public issue with no personal data in it.
+- **Two kinds of report, two paths.** A report that an existing promise is
+  broken is the factory's work: it gets a failing test, then a fix in lane 2
+  or 3. A request for something new is a request for a new promise. It goes
+  to the owner with what the triage found, and the factory builds nothing.
+- **A refusal is the owner's.** The factory proposes "no" with the reason.
+  Only the owner sends it.
 - **Answer times** are part of promises 21 and 22, and the owner sets them.
   A starting point: an acknowledgement within a day, and a yes, no or "not
   yet" within a week.
-- **A spec before a build.** For a `ready` issue the agent writes acceptance
-  criteria that a test can check, the promises in play, and any proposed
-  wording. The label then starts a build, through a routine's GitHub trigger
-  or the existing `@claude` workflow.
 - **Decisions are asked once.** The owner's answer goes into the register,
   the guide or CLAUDE.md in the same pull request, as the guide already
-  requires. The `needs-owner` queue should shrink over time.
+  requires.
 
-### 4.7 What the owner does, and what the factory reports
+### 4.8 What the owner does, and what the factory reports
 
-The owner's work moves from driving each session to three things:
+The owner's work becomes four things:
 
-- **A daily queue**, about ten minutes: `needs-owner` decisions, and lane 2
-  approvals from a phone.
+- **Making promises**: new features, in sessions, as now.
+- **A daily queue**, about ten minutes: decisions the factory raised, and
+  lane 2 approvals from a phone.
 - **Lane 3**, as now.
 - **A monthly review** of the factory report.
 
@@ -423,11 +618,12 @@ The report is short and has the same rows each month:
 | Measure | Why |
 |---|---|
 | Promises at each strength | The factory's own quality. The goal is fewer "stated" each month |
+| Each signal in 3.3, against last month | Whether the product got faster, cheaper and safer, and whether anything was traded |
 | Breaches found by the factory, and breaches found by a person | Who noticed first is the best single number |
-| Time to first answer, and time from `ready` to deployed | Promises 21 and 22 |
+| Time to first answer, and the oldest open item | Promises 21 and 22 |
 | The owner's queue: how many, and the oldest | The factory must not bury the owner |
-| Merges by lane, and reverts or follow-up fixes by lane | Whether a lane has earned its autonomy |
-| Each routine: last run and result | A patrol that stopped is a promise unwatched |
+| Factory merges by lane, and reverts or follow-up fixes by lane | Whether a lane has earned its autonomy |
+| Each loop: last run, result, and what it last found | A loop that stopped is a promise unwatched |
 | Five lane 1 merges picked at random, for the owner to read | SHIP's 5 in 260, and PostHog's skim |
 
 ---
@@ -436,14 +632,17 @@ The report is short and has the same rows each month:
 
 | Risk | Answer |
 |---|---|
+| The factory becomes a contraption. | Every loop has one shape. Stage 1 adds no agent at all. A loop that finds nothing is reviewed and may be retired. |
+| A loop churns: it reacts to noise, or two loops undo each other. | Noise bands. A breach must last. One issue for each promise. The scorecard shows a trade, and a trade is the owner's. |
 | An agent reviews an agent, and both miss the same thing. | Locks first. Holdouts the builder cannot edit. A fresh context for the reader. A person on lane 3. The monthly sample. |
 | A builder weakens a test to get green. | Guard tests are frame files. The second reader reports any weakened test. The standards routine already says: "Never change a test to make it pass." |
-| A report or an issue carries instructions for the agent. The repository is public, so anyone can open an issue. | Triage treats text as data. It cannot merge. At first only the owner sets `ready`. Check who may trigger `claude.yml`. |
+| A report or an issue carries instructions for the agent. The repository is public, so anyone can open an issue. | Triage treats text as data. It cannot merge. Check who may trigger `claude.yml`. |
 | Personal data from a report lands in a public issue. | Reports are stored privately. The public issue is a summary. |
+| The count of real use becomes tracking. | Totals only, from data the service already holds. No new collection, and no third party. |
 | A guard rots and stays green. | Fire drills in the monthly audit. |
 | Quality erodes quietly: each change passes, and the code gets harder to change. | The existing code-quality reviews, run as a quarterly routine. The sample. |
 | The factory makes more noise than the owner can read. | One daily digest. One issue for each decision, as the standards routine does. |
-| The subscription's usage limit. | Mechanical checks cost nothing. The second reader runs once the checks are green, not on every push. |
+| The subscription's usage limit. | The watch and the scorecard use no agent. The second reader runs once the checks are green, not on every push. |
 | A feature this rests on changes. Cloud scheduled tasks are a research preview. | Each routine is a command file in the tree. It runs the same from a session, by hand. |
 | A security finding is discussed in public. | The private repository pattern that the security routine already uses. |
 
@@ -457,38 +656,50 @@ issues; this document is not the backlog.
 
 | Stage | What changes | Done when |
 |---|---|---|
-| **0. Write the register** | `docs/promises/registry.json` and a readable page, a `promises-check` script, and a test like the standards register's: every entry complete, every path real. CLAUDE.md gains one row. No behaviour changes. | The owner has reworded the promises. Every promise shows its strength. |
-| **1. The second reader, as advice** | The review job comments on each pull request and blocks nothing. A lane label is computed from paths. Run it for three weeks. | The owner agrees with its verdict on 9 of 10 sampled pull requests. |
-| **2. Lock the stated promises** | The accessibility spec (#291). A source-to-source test that every mutating route calls `audit()` and the score bump, built like `api-doc-coverage.test.ts`. The uptime check and its alert. A backup and a restore test. `/sync-docs` on a schedule. The privacy-policy check. A size budget for the scripts on the public pages. A fix for #802. The archive replay on engine pull requests. | No promise in rows 1 to 20 is "stated". |
-| **3. Intake** | The report form. The daily triage routine. `ready` starts a build. The owner still merges everything. | Every report in a month got its first answer inside the target. |
+| **0. Write the register** | `docs/promises/registry.json` and a readable page, with the standing promises of 3.1, the feature promises of 3.2 and the signals of 3.3. A `promises-check` script and a test like the standards register's: every entry complete, every path real. CLAUDE.md gains one row. No behaviour changes. | The owner has reworded the promises. Every promise shows its strength. |
+| **1. Connect the feedback** | The watch and its email alert. The report form, stored privately and emailed to the owner. The scorecard comment on each pull request. No agent is added. | A deliberate fault on a preview raises an alert. A test report reaches the owner. A pull request shows its scorecard. |
+| **2. Lock the stated promises** | The accessibility spec (#291). A source-to-source test that every mutating route calls `audit()` and the score bump, built like `api-doc-coverage.test.ts`. A size budget for the scripts on the public pages. A backup and a restore test. The privacy-policy check. A fix for #802. The archive replay on engine pull requests. | No promise in rows 1 to 20 is "stated". |
+| **3. More loops** | `/sync-docs` on a schedule. The daily error read. The daily triage of reports. `/faster` and `/cheaper`. The second reader, as advice that blocks nothing. The owner still merges everything. | Each loop has run three times. The owner agrees with the second reader on 9 of 10 sampled pull requests. |
 | **4. Lane 1 merges itself** | The frame lock first. Then the second reader becomes a required check, and lane 1 turns on auto-merge. | Two months with no revert in lane 1. |
-| **5. The monthly audit** | Fire drills, the claims check, the first-time walk, the restore test, and the factory report. | The report has run three times, and "found by a person" is falling. |
+| **5. The monthly audit** | Fire drills, the claims check, the count of real use, the first-time walk, the restore test, and the factory report. | The report has run three times, and "found by a person" is falling. |
 
 Lane 2 may follow lane 1 later, on the evidence in the report. Lane 3 does
 not.
 
-Stage 0 is one pull request, and most of its content is section 3 of this
-document. Stage 2's items are independent of each other and of stage 1.
+Stages 0 and 1 are the talk's "brownfield factory on all your existing
+commitments". Stage 0 is one pull request, and most of its content is
+section 3 of this document. Stage 1 is three small pieces with no agent in
+them. The items in stage 2 do not depend on each other.
 
 ---
 
 ## 7. Decisions for the owner
 
-1. **The promises themselves.** Which of the 26 are ours, in what words, and
-   whether they are published on the site. The scoring changelog is already
-   public; a public promises page would make the rest explicit.
-2. **Answer times** for promises 21 and 22.
-3. **The frame lock**: a bot identity, or signatures.
-4. **Whether a competition day changes what may ship**, or only what the
+1. **Features stay outside the factory.** Confirm the rule in 4.1: the
+   factory keeps promises, and only the owner makes one.
+2. **The promises themselves.** Which are ours, in what words, and whether
+   they are published on the site. The scoring changelog is already public;
+   a public promises page would make the rest explicit.
+3. **Answer times** for promises 21 and 22.
+4. **The count of real use.** Whether totals from the database and the logs
+   are acceptable under promise 7.
+5. **Read access for `/cheaper`** to the Cloudflare and Mapbox usage
+   figures.
+6. **The frame lock**: a bot identity, or signatures.
+7. **Whether a competition day changes what may ship**, or only what the
    owner is told.
-5. **How much of the subscription** the second reader may use: every pull
-   request, or lanes 2 and 3 only.
-6. **Stage 0**: go, or not yet.
+8. **Stage 0**: go, or not yet.
 
 ---
 
 ## 8. Sources, and what I could not confirm
 
+- Justin McCarthy, "Brownfield factories keep the promises you already
+  made" / "Stop Building Software Factories", AI Engineer Code Summit, 12
+  November 2026. Transcript:
+  <https://ai.engineer/code/2026/talks/justin-mccarthy>. Video:
+  <https://www.youtube.com/watch?v=1S4hx3wgvBE>. Schedule:
+  <https://ai.engineer/code/2026>
 - Simon Willison on Dan Shapiro's levels:
   <https://simonwillison.net/2026/Jan/28/the-five-levels/>. I read the
   summary, not Shapiro's post.
@@ -514,7 +725,14 @@ document. Stage 2's items are independent of each other and of stage 1.
 
 Not confirmed:
 
-- The "promises as guardrails" article. Not found.
+- The talk's transcript is machine-generated. I did not watch the video, and
+  the YouTube page gave no description or date to a fetch.
+- That the Justin McCarthy who signed StrongDM's factory page is the same
+  person. A third party's note says he co-founded StrongDM. The talk speaks
+  of "the software factory that I built together with the team" and names
+  no company.
+- A companion essay that a third party cites, "AI Coding Agents Need to Keep
+  Their Promises", was not read.
 - "Nobody Has Actually Built a Software Factory" (Medium) answered 403. Its
   argument is not used here.
 - Dex Horthy's four-month account is secondhand, through Osmani and PostHog.
