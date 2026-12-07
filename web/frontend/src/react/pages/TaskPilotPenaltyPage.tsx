@@ -229,6 +229,20 @@ function PenaltyForm({
         });
       }}
       onSuccess={finish}
+      danger={
+        has ? (
+          <RemovePenalty
+            label={stored === "bonus" ? S.removeBonus : S.removePenalty}
+            onRemove={() =>
+              endpoint.$patch({
+                param,
+                json: { penalty_points: 0, penalty_percent: 0, penalty_reason: null },
+              })
+            }
+            onRemoved={finish}
+          />
+        ) : undefined
+      }
       fieldNames={{ penalty_points: "points", penalty_percent: "percent", penalty_reason: "reason" }}
       guard={{
         title: "Discard changes?",
@@ -279,23 +293,11 @@ function PenaltyForm({
           description={S.reasonHint}
         />
       </div>
-      {has ? (
-        <RemovePenalty
-          label={stored === "bonus" ? S.removeBonus : S.removePenalty}
-          onRemove={() =>
-            endpoint.$patch({
-              param,
-              json: { penalty_points: 0, penalty_percent: 0, penalty_reason: null },
-            })
-          }
-          onRemoved={finish}
-        />
-      ) : null}
     </SettingsForm>
   );
 }
 
-/** The one destructive action, at the foot of the form, away from Save. */
+/** The one destructive action, in the form's danger card, apart from Save. */
 function RemovePenalty({
   label,
   onRemove,
@@ -309,20 +311,18 @@ function RemovePenalty({
   // Its refusal goes in the form's banner, focused, like a failed Save.
   const removal = useFormAction();
   return (
-    <div className="mt-2 border-t border-border pt-4">
-      <Button
-        variant="destructive"
-        isPending={removal.pending}
-        pendingLabel="Removing"
-        isDisabled={pending}
-        onPress={async () => {
-          const res = await removal.run(onRemove);
-          if (res) onRemoved();
-        }}
-      >
-        <Trash2Icon className="size-4" aria-hidden="true" />
-        {label}
-      </Button>
-    </div>
+    <Button
+      variant="destructive"
+      isPending={removal.pending}
+      pendingLabel="Removing"
+      isDisabled={pending}
+      onPress={async () => {
+        const res = await removal.run(onRemove);
+        if (res) onRemoved();
+      }}
+    >
+      <Trash2Icon className="size-4" aria-hidden="true" />
+      {label}
+    </Button>
   );
 }

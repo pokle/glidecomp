@@ -77,7 +77,7 @@ async function toProfile(page: Page): Promise<void> {
 /** Type a display name and save, waiting for the confirmation. */
 async function saveDisplayName(page: Page, name: string): Promise<void> {
   await page.getByLabel("Display name").fill(name);
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  const save = page.getByRole("button", { name: "Save", exact: true }).first();
   await expect(save).toBeEnabled();
   await save.click();
   await expect(page.getByText(/Profile saved/)).toBeVisible();

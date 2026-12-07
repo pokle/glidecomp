@@ -30,7 +30,7 @@ import { Trash2Icon } from "lucide-react";
 import { NotFound } from "@/react/components/NotFound";
 import { Button } from "@/react/rac/button";
 import { NumberField, TextField } from "@/react/rac/field";
-import { Form, FormErrorBanner, SubmitButton } from "@/react/rac/form";
+import { DangerCard, Form, FormErrorBanner, SubmitButton } from "@/react/rac/form";
 import { Page, PageBar, commitClass } from "@/react/rac/page-bar";
 import { underCompWaypoints } from "../lib/crumbs";
 import { compWaypointPath, compWaypointsPath } from "../lib/slug";
@@ -147,7 +147,7 @@ export function CompWaypointPage() {
           </div>
         </div>
 
-        <div className="mt-8 border-t border-border pt-4">
+        <DangerCard className="mt-8">
           <Button
             variant="destructive"
             onPress={() => {
@@ -159,10 +159,10 @@ export function CompWaypointPage() {
             <Trash2Icon className="size-4" aria-hidden="true" />
             Remove this waypoint
           </Button>
-          <p className="mt-2 text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Nothing is saved until you press Save on the waypoints page.
           </p>
-        </div>
+        </DangerCard>
       </Page>
     </Form>
   );

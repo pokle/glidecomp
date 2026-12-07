@@ -182,7 +182,7 @@ test("the settings page is one flat form, and saving PATCHes only the task", asy
   // action, not a setting — and Save is in the bar, live only once
   // something has changed (issue #863).
   await expect(page.getByRole("button", { name: "Delete task" })).toBeVisible();
-  const save = page.getByRole("button", { name: "Save" });
+  const save = page.getByRole("button", { name: "Save" }).first();
   await expect(save).toBeDisabled();
   await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
 
@@ -201,7 +201,7 @@ test("the settings page is one flat form, and saving PATCHes only the task", asy
     page.waitForRequest(
       (r) => r.method() === "PATCH" && r.url().includes(`/task/${taskId}`)
     ),
-    page.getByRole("button", { name: "Save" }).click(),
+    page.getByRole("button", { name: "Save" }).first().click(),
   ]);
   // ONLY the task's own fields travel. The server diffs per field for its
   // audit sentences and score bumps, so a page sending anything else would
@@ -238,7 +238,7 @@ test("weather notes are their own page, which the task page links to", async ({
   await expect(page).toHaveURL(/\/weather$/);
 
   // Save is in the bar, and live only once the notes have changed.
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save" }).first()).toBeDisabled();
   const notes = "Inversion broke about 12:30.";
   await page.getByLabel("What did the day do?").fill(notes);
 
@@ -246,7 +246,7 @@ test("weather notes are their own page, which the task page links to", async ({
     page.waitForRequest(
       (r) => r.method() === "PATCH" && r.url().includes(`/task/${taskId}`)
     ),
-    page.getByRole("button", { name: "Save" }).click(),
+    page.getByRole("button", { name: "Save" }).first().click(),
   ]);
   // Notes are not a scoring input; the save carries nothing else with it.
   expect(Object.keys(patch.postDataJSON() as Record<string, unknown>)).toEqual([
@@ -382,7 +382,7 @@ test("the whole journey fits a phone: no horizontal overflow", { tag: PHONE_ONLY
   // so it is in reach however far down the page has been scrolled. Nothing
   // is stuck to the bottom of the screen any more.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  const save = page.getByRole("button", { name: "Save" });
+  const save = page.getByRole("button", { name: "Save" }).first();
   const saveBox = await save.boundingBox();
   const viewport = page.viewportSize()!;
   expect(saveBox, "the route editor's Save has a bounding box").not.toBeNull();
@@ -603,7 +603,7 @@ test("a turnpoint is edited on its own page, and reordered in a mode", async ({
   await expect.poll(() => routeCodes(page)).toEqual(["ALPHA", "BRAVO", "CHARL"]);
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
   // With nothing changed there is nothing to save, and nothing to discard.
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save" }).first()).toBeDisabled();
   await page.getByRole("button", { name: "More actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Reorder turnpoints" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Discard changes" })).toHaveCount(0);
@@ -617,7 +617,7 @@ test("a turnpoint is edited on its own page, and reordered in a mode", async ({
   await expect(moveButtons).toHaveCount(0);
   await barAction(page, "Reorder turnpoints");
   await expect(page.getByRole("heading", { level: 1, name: "Reorder" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save" }).first()).toHaveCount(0);
   await page.getByRole("button", { name: "Move CHARL up" }).click();
 
   expect(await routeCodes(page)).toEqual(["ALPHA", "CHARL", "BRAVO"]);
@@ -1144,7 +1144,7 @@ test("Expand map opens the route's map page with the SAME map, and the draft goe
   ).toBeVisible();
   // Nothing to finish here: no Done, and Save is on the route.
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save" }).first()).toHaveCount(0);
 
   // The page is the bar and the map, edge to edge: it does not scroll.
   const box = (await map.boundingBox())!;
@@ -1201,7 +1201,7 @@ test("Expand map opens the route's map page with the SAME map, and the draft goe
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 
   // Save in the route's bar still works after the trip, and sends the draft.
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save" }).first().click();
   await expect(page.getByRole("heading", { name: TASK_NAME })).toBeVisible();
   const task = await page.request.get(`/api/comp/${compId}/task/${taskId}`);
   expect(
@@ -1238,7 +1238,7 @@ test("a waypoint added from the route's map is a page, and is saved with the rou
   ).not.toContain("ECHO");
 
   // Save writes the waypoint, then the route, and goes back to the task.
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save" }).first().click();
   await expect(page.getByRole("heading", { name: TASK_NAME })).toBeVisible();
   const after = await page.request.get(`/api/comp/${compId}/waypoints`);
   expect(

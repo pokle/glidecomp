@@ -778,7 +778,7 @@ test.describe("submitting a track without an account", () => {
       .getByText("Let pilots register themselves by submitting a track")
       .click();
     await expect(box).not.toBeChecked();
-    await page.getByRole("button", { name: /^Save/ }).click();
+    await page.getByRole("button", { name: /^Save/ }).first().click();
 
     await expect
       .poll(async () => {
@@ -991,7 +991,7 @@ test.describe("submitting a track without an account", () => {
       // is both what a person taps and the only thing Playwright can.
       await page.getByText("Open for track submissions").click();
       await expect(box).not.toBeChecked();
-      await page.getByRole("button", { name: /^Save/ }).click();
+      await page.getByRole("button", { name: /^Save/ }).first().click();
 
       await expect
         .poll(

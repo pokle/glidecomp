@@ -33,7 +33,7 @@ async function devLogin(page: Page): Promise<void> {
 const main = (page: Page) => page.getByRole("main");
 const field = (page: Page, label: string) =>
   main(page).getByRole("textbox", { name: label, exact: true });
-const save = (page: Page) => main(page).getByRole("button", { name: "Save", exact: true });
+const save = (page: Page) => main(page).getByRole("button", { name: "Save", exact: true }).first();
 const toasts = (page: Page) => page.locator("[data-sonner-toast]");
 
 test.beforeEach(async ({ page }) => {

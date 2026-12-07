@@ -171,7 +171,7 @@ test("an organiser imports the layers pilots need, and every reader then sees th
 
   // Load is live once there is a link, and a link to anything else is
   // refused under the field with what was typed kept.
-  const load = page.getByRole("button", { name: "Load", exact: true });
+  const load = page.getByRole("button", { name: "Load", exact: true }).first();
   const link = page.getByRole("textbox", { name: "Google My Maps link" });
   await expect(load).toBeDisabled();
   await link.fill("https://example.com/maps/d/viewer?mid=1EL6-UKKBs79GKtzDuCr");
@@ -196,7 +196,7 @@ test("an organiser imports the layers pilots need, and every reader then sees th
   await expect(layers.getByRole("checkbox", { name: /Shire boundary/ })).not.toBeChecked();
   await expect(page.getByText("3 features to import.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).first().click();
   await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
   await expect(page.getByText("Imported 3 features")).toBeVisible();
 
@@ -265,7 +265,7 @@ test("Remove hazards asks first, then takes them all away", async ({ page }, tes
   await openImport(page);
   await chooseKml(page);
   await expect(page.getByRole("group", { name: "Layers" })).toBeVisible();
-  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).first().click();
   await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
   await expect(hazardRows(page)).toHaveCount(4);
 
@@ -398,7 +398,7 @@ test("an organiser edits a hazard's words, removes one, then a whole layer", asy
   await expectNoSidewaysScroll(page);
 
   // Save is live once something changed.
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  const save = page.getByRole("button", { name: "Save", exact: true }).first();
   await expect(save).toBeDisabled();
   await page.getByRole("textbox", { name: "Name" }).fill("Elliot 66 kV line");
   await page.getByRole("textbox", { name: "Description" }).fill("Pylons up the front face. Stay well clear.");

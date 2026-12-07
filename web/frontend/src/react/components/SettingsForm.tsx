@@ -18,6 +18,20 @@
  * `canCommit` (the required fields) on a form that makes something new. Until
  * 2026-11 a settings page kept Save live with nothing changed.
  *
+ * ## The commit is drawn twice
+ *
+ * In the bar, and at the foot of the form under the last field, where a
+ * reader who has worked down the form is looking (`BarCommit`, `FootCommit`;
+ * docs/interaction-guide.md 5.6). The foot's eases in when there is
+ * something to commit, so the reader sees that there is a next step. A pilot
+ * on Submit track never pressed a Submit that was only in the bar.
+ *
+ * ## The destructive action
+ *
+ * `danger` is the one destructive action for the thing being edited. It is
+ * last on the page, in a card of its own with a red outline (`DangerCard`),
+ * under the foot's commit and apart from it.
+ *
  * ## Leaving
  *
  * Cancel asks before it throws a change away, then leaves for the page above
@@ -26,13 +40,14 @@
  */
 import type { ReactNode } from "react";
 import {
+  DangerCard,
+  FootCommit,
   Form,
   FormErrorBanner,
-  SubmitButton,
   type Refusal,
   type SubmitResponse,
 } from "@/react/rac/form";
-import { Page, PageBar, commitClass, type BarAction } from "@/react/rac/page-bar";
+import { BarCommit, Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import type { Crumb } from "@/react/lib/crumbs";
 import { useConfirm } from "@/react/lib/confirm";
 import { useLeave } from "@/react/lib/leave";
@@ -60,6 +75,7 @@ export function SettingsForm({
     message: "This page has unsaved changes. Leaving will discard them.",
   },
   errorTitle,
+  danger,
   children,
 }: {
   /** The pages above this one, from the builders in lib/crumbs.ts. */
@@ -100,6 +116,11 @@ export function SettingsForm({
   guard?: { title: string; message: string };
   /** Heads every error in the banner ("We could not accept that track"). */
   errorTitle?: ReactNode;
+  /**
+   * The destructive action for the thing being edited: its button, and a
+   * line about it if it needs one. Drawn last, in its own card.
+   */
+  danger?: ReactNode;
   children: ReactNode;
 }) {
   const confirm = useConfirm();
@@ -130,6 +151,9 @@ export function SettingsForm({
       fieldNames={fieldNames}
       shapeRefusal={shapeRefusal}
       fallback={fallback}
+      // Live only when there is something to commit: "nothing to commit" is
+      // a standing state, and the request in flight is the kit's.
+      commit={{ label: submitLabel, pendingLabel, live: canCommit }}
       className="contents"
     >
       <Page
@@ -140,17 +164,7 @@ export function SettingsForm({
             trail={crumbs}
             cancel={() => void cancel()}
             actions={actions}
-            commit={
-              // isDisabled for "nothing to commit" (a standing state); the
-              // kit's pending state for the request in flight.
-              <SubmitButton
-                className={commitClass}
-                isDisabled={!canCommit}
-                pendingLabel={pendingLabel}
-              >
-                {submitLabel}
-              </SubmitButton>
-            }
+            commit={<BarCommit />}
           />
         }
         className="flex flex-col gap-6"
@@ -158,6 +172,8 @@ export function SettingsForm({
         <FormErrorBanner title={errorTitle} />
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
         {children}
+        <FootCommit />
+        {danger ? <DangerCard className="mt-4">{danger}</DangerCard> : null}
       </Page>
     </Form>
   );

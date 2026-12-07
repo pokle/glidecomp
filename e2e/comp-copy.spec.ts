@@ -122,7 +122,7 @@ test("Copy to a new competition makes a hidden copy with the waypoints and pilot
   await expect(page.getByRole("checkbox", { name: /Pilots/ })).toBeChecked();
 
   // Create copy is in the bar, live while the copy has a name.
-  const createCopy = page.getByRole("button", { name: "Create copy" });
+  const createCopy = page.getByRole("button", { name: "Create copy" }).first();
   await name.fill("");
   await expect(createCopy).toBeDisabled();
   await name.fill(sourceName.replace("2026", "2027"));
@@ -243,7 +243,7 @@ test("Copy a route lists the nearest first and loads the choice as unsaved work"
   await page.reload();
   await expect(turnpoints).toHaveCount(3, { timeout: 20_000 });
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page).toHaveURL(new RegExp(`/task/[^/]*${task}$`), { timeout: 20_000 });
   const saved = (await (await api.get(`/api/comp/${thisYear}/task/${task}`)).json()) as {
     xctsk: { turnpoints: Array<{ waypoint: { name: string } }> } | null;

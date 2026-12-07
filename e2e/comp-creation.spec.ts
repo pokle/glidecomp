@@ -83,7 +83,7 @@ test("dev login, create competition and task", async ({ page, request }) => {
   // guide's last step.
   await expect(createForm.getByText("Hidden?")).toHaveCount(0);
   // Create is in the bar, live once the competition has a name.
-  await createForm.getByRole("button", { name: "Create", exact: true }).click();
+  await createForm.getByRole("button", { name: "Create", exact: true }).first().click();
 
   // Client-side navigation to the competition detail page; the heading
   // assertion polls until the comp fetch resolves.
@@ -124,7 +124,7 @@ test("dev login, create competition and task", async ({ page, request }) => {
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await page.getByRole("main").getByRole("link", { name: /^General/ }).click();
   await expect(page.getByRole("heading", { name: "General", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
   // The save lands back on the settings index; return to the comp page.
   await expect(page.getByRole("main").getByRole("link", { name: /^General/ })).toBeVisible();
   await page.getByRole("link", { name: `Back to ${COMP_NAME}` }).click();
@@ -140,7 +140,7 @@ test("dev login, create competition and task", async ({ page, request }) => {
   // Click the visible label, not the input (rac gotcha #13).
   await page.getByText("Hidden?").click();
   await expect(hidden).not.toBeChecked();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
   // The save goes back to where the reader came from (lib/leave.ts): the
   // comp page, whose guide opened Access, not the settings index.
   await expect(guide).toContainText("Completed: Make public");
@@ -165,7 +165,7 @@ test("dev login, create competition and task", async ({ page, request }) => {
   await dateField.getByRole("spinbutton", { name: /day/ }).click();
   await page.keyboard.type("15042026");
   // Pilot class checkboxes default to all checked (just "open")
-  await taskForm.getByRole("button", { name: "Create", exact: true }).click();
+  await taskForm.getByRole("button", { name: "Create", exact: true }).first().click();
 
   // Create goes to the task it made; the comp's trail leads back to the
   // guide. The task link is scoped to the Tasks section — the setup guide's

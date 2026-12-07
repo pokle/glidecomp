@@ -24,13 +24,19 @@
  *
  * Two more requests, for the rules past the submit itself: `onSuccess` reads
  * `/__kit/form-after` before it says Saved (as Create API key reloads the
- * list), and Remove at the foot — asked first, like the pilot page's — sends
- * `/__kit/form-action` through `useFormAction`.
+ * list), and Remove, last on the page in its danger card — asked first, like
+ * the pilot page's — sends `/__kit/form-action` through `useFormAction`.
  */
 import { useState } from "react";
 import { TextField } from "@/react/rac/field";
 import { Button } from "@/react/rac/button";
-import { FootCommit, Form, FormErrorBanner, useFormAction } from "@/react/rac/form";
+import {
+  DangerCard,
+  FootCommit,
+  Form,
+  FormErrorBanner,
+  useFormAction,
+} from "@/react/rac/form";
 import { BarCommit, Page, PageBar } from "@/react/rac/page-bar";
 import { useConfirm } from "../lib/confirm";
 import { compCrumbs } from "../lib/crumbs";
@@ -94,12 +100,12 @@ export function KitFormFixture() {
   );
 }
 
-/** An action inside the form that is not its submit, at the foot of it. */
+/** An action inside the form that is not its submit, in the form's danger card. */
 function FootAction() {
   const confirm = useConfirm();
   const removal = useFormAction();
   return (
-    <div className="mt-8">
+    <DangerCard className="mt-10">
       <Button
         variant="destructive"
         isPending={removal.pending}
@@ -117,6 +123,6 @@ function FootAction() {
       >
         Remove
       </Button>
-    </div>
+    </DangerCard>
   );
 }

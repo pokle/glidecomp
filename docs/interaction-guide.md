@@ -34,11 +34,12 @@ Each line is a rule. The number is the section that explains it.
 - One bar on every page: the way out on the left, the title in the centre, the action on the right. ([5.3](#53-one-bar-no-tab-bar))
 - A page's actions go in ⋯, each with its icon from the table. ([5.4](#54-actions-go-in-), [5.5](#55-every--row-has-an-icon))
 - "Submit your track" is a labelled button of the bar on an open competition and its tasks. ([5.4](#54-actions-go-in-))
-- A form's commit button is in the bar, is live only when there is something to commit, and says Save, Create, Add or Done. A commit that sends, imports or fetches is named for that act. ([5.6](#56-forms))
+- A form's commit button is in the bar, and again at the foot of the form. It is live only when there is something to commit, and says Save, Create, Add or Done. A commit that sends, imports or fetches is named for that act. ([5.6](#56-forms))
 
 **Forms, lists and waiting**
 
 - Build a form on `rac/form.tsx`. A refusal lands under its field or in the banner, never in a toast. ([5.6](#56-forms))
+- The destructive action for the thing a form edits is last on the page, in a card of its own with a red outline. ([5.6](#56-forms))
 - A value to save is a list in flow. A control that chooses what to look at is a select. ([5.6](#56-forms))
 - An editable collection is a list of rows that each open a page. There is no grid. ([5.7](#57-lists))
 - More than three columns is a list of records, not a table. ([5.7](#57-lists))
@@ -745,6 +746,10 @@ principle: **the page is for information, and every action goes in the
 bar.** People learn to look in one place for what they can do. (Owner's
 decision, 15 November 2026, #863.)
 
+One action is drawn twice: a form's commit, in the bar and at the foot of
+the form ([5.6](#56-forms)). A pilot did not look in the bar. (Owner's
+decision, 8 December 2026.)
+
 | Slot | Holds |
 |---|---|
 | **Left: the way out** | Back ([2.3](#23-leaving-a-page)). Cancel on a form. The main menu on a top-level page |
@@ -861,8 +866,9 @@ thing everywhere.
 
 **HIG**: Cancel and Done on a sheet; an alert for a problem.
 
-**Here**: a form is a page. Its commit button is in the bar's right slot and
-Cancel is on the left. A failed save is never a toast and never an alert.
+**Here**: a form is a page. Its commit button is in the bar's right slot,
+and again at the foot of the form. Cancel is on the left of the bar. A
+failed save is never a toast and never an alert.
 
 **The commit button**
 
@@ -870,8 +876,14 @@ Cancel is on the left. A failed save is never a toast and never an alert.
   that edits; the required fields, on a form that makes something new.
 - Cancel asks before it throws a change away. A top-level form (Submit
   track) keeps the main menu on the left.
-- The one destructive action for the thing being edited is at the foot of
-  the form.
+- **The one destructive action for the thing being edited is last on the
+  page, in a card of its own with a red outline** (`DangerCard` in
+  `rac/form.tsx`; `danger` on `SettingsForm`). It is under the foot's commit
+  and apart from it, so a thumb aiming at Save does not land on Remove. It
+  was a button under a rule. The HIG says a destructive button is never the
+  prominent one, is red, and is confirmed when it cannot be undone. It says
+  where one goes in an alert and in an action sheet, and nothing about where
+  one goes in a form. (Owner's decision, 8 December 2026.)
 - Where the commit produces a result (Submit track, a new API key), the
   result appears on the page.
 - **A form shows every value its save writes.** A task's settings list a
@@ -893,14 +905,19 @@ Cancel is on the left. A failed save is never a toast and never an alert.
   commit button is the page's one filled button again, and the first steps
   back to an outline (**Add another file…**). Two live filled buttons are
   never on the page together. (5 December 2026.)
-- **Submit track has its commit twice once a file is chosen: in the bar, and
-  at the foot of the form, under the last file's card**, where the reader's
-  eye is after checking it. A pilot read the page, with their file's card on
-  it, as done, and never pressed the bar's Submit. Both say what they send
-  (**Submit 1 track**), each file's card says **Not sent**, the line above
-  the foot's button opens with "Not sent yet.", and leaving by a link asks
-  first. No other form repeats its commit: a form that edits is still there
-  when its reader comes back. (Owner's decision, 7 December 2026.)
+- **A form page has its commit twice: in the bar, and at the foot of the
+  form, under its last field**, where the reader's eye is after working down
+  it. The foot's appears when there is something to commit, and eases in, so
+  the reader sees that there is a next step. A pilot on Submit track read
+  the page, with their file's card on it, as done, and never pressed the
+  bar's Submit. (Owner's decisions, 7 and 8 December 2026.)
+  - Every page built on `SettingsForm` has it.
+  - Submit track has it once a file is chosen, under the last file's card.
+    Both say what they send (**Submit 1 track**), each file's card says
+    **Not sent**, the line above the foot's button opens with "Not sent
+    yet.", and leaving by a link asks first.
+  - The form pages not built on `SettingsForm` have the bar's only, for now
+    ([9](#9-known-gaps)).
 - **A commit drawn twice is one commit, and the kit draws both.** The form
   states it once (`commit` on the kit `Form`). `BarCommit` draws the bar's
   and `FootCommit` the foot's, so no page decides any of the following.
@@ -1135,6 +1152,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | Actions in ⋯ ([5.4](#54-actions-go-in-)) | `rac/page-bar.tsx` | `src/react/interaction-guide.test.ts`, for the files in `pages/`: it records every button a page draws for itself. A component under `comp/` is found only in review |
 | One icon, one meaning ([5.5](#55-every--row-has-an-icon)) | The table of icons, labels and meanings in `src/react/interaction-guide.test.ts` | `src/react/interaction-guide.test.ts` |
 | The commit button and its words ([5.6](#56-forms)) | `components/SettingsForm.tsx` | `e2e/comp-settings-pages.spec.ts` for "live only when changed". `src/react/interaction-guide.test.ts` for the words |
+| The destructive action, last on the page in its own card ([5.6](#56-forms)) | `DangerCard` in `rac/form.tsx`, `danger` on `components/SettingsForm.tsx` | `e2e/forms.spec.ts`: it is under the foot's commit and apart from it. No test finds a Remove drawn outside the card |
 | A refused save ([5.6](#56-forms)) | `rac/form.tsx` | `rac/form.test.ts`, `e2e/forms.spec.ts` |
 | A commit drawn twice: the same words, and a filled one always in view ([5.6](#56-forms)) | `commit` on `Form` and `FootCommit` in `rac/form.tsx`, `BarCommit` in `rac/page-bar.tsx`, `lib/keyboard.ts` | `e2e/forms.spec.ts` on a phone and a desktop, `lib/keyboard.test.ts`. `src/react/interaction-guide.test.ts`: a page with one draws the other |
 | Submit track: the file first, then a card for each file ([5.6](#56-forms)) | `comp/SubmitTrackForm.tsx` for the page, `FileCard` in `comp/SubmitTrackFiles.tsx` for a file | `e2e/submit-file-first.spec.ts`, `e2e/track-submission.spec.ts` |
@@ -1163,7 +1181,7 @@ Interaction (docs/interaction-guide.md)
 - [ ] Back: nothing catches it; the page leaves through useLeave(); a save leaves, a delete and a create replace
 - [ ] URL: what the reader chose to look at is in it
 - [ ] Bar: the page's actions are in ⋯ with an icon from the table; the commit button is in the right slot and says Save, Create, Add or Done (or Submit, Import, Fill, Load for those acts)
-- [ ] Forms: built on rac/form.tsx; a refusal lands under its field or in the banner, never in a toast
+- [ ] Forms: built on rac/form.tsx; a refusal lands under its field or in the banner, never in a toast; the commit is at the foot too; a destructive action is in the danger card
 - [ ] Phone: designed at phone width first; no sideways scroll; one layout at every width
 - [ ] Keyboard: every new control is reachable and operable; no focus trap; focus returns when a dialog closes
 - [ ] Focus: a visible ring on every focusable element; nothing focused sits under the bar
@@ -1229,7 +1247,13 @@ to the list.
 5. **Forced colours** (Windows contrast themes). A switch is drawn only with
    backgrounds, so all three parts of it disappear, and a selected tab,
    segment or calendar day looks like the others.
-6. **Patterns a test holds only in part.** Part 6 says where: a save or a
+6. **Form pages with the commit in the bar only** ([5.6](#56-forms)). They
+   are not built on `SettingsForm`: the roster's Import, Fill and Copy
+   pilots, Add waypoint, the route's Load from XContest and Quick entry, and
+   the Done pages of a waypoint and a turnpoint. The route editor and the
+   waypoints editor are lists over a draft, with no last field to put a
+   commit under.
+7. **Patterns a test holds only in part.** Part 6 says where: a save or a
    delete on a new page that forgets how to leave, a view that is not in the
    URL, a new kit control under 44px, the kit tab strip's fades, and a button
    drawn by a component outside `pages/`.

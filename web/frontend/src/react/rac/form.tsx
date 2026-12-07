@@ -697,6 +697,36 @@ export function FootCommit({
 }
 
 /**
+ * The destructive action for the thing a form edits, in a card of its own
+ * with a red outline, last on the page: under the foot's commit, and apart
+ * from it.
+ *
+ * It was a button under a rule, drawn by hand on five pages. With the
+ * commit at the foot of the form as well, that put Remove a rule's width
+ * from Save, where a thumb aiming at one can land on the other. The card
+ * says, before its words are read, that what is in it is not part of
+ * saving. The button in it is the kit's destructive one, which is never
+ * filled, and what it does that cannot be undone still asks first.
+ *
+ * Inside the kit `Form`, so an action in it can report through
+ * {@link useFormAction}.
+ */
+export function DangerCard({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      data-danger-card
+      className={cn(
+        cardSurface,
+        "flex flex-col items-start gap-3 border-destructive/60 p-4",
+        className
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
  * The error that belongs to no field. Place it beside the submit — under a
  * page's header when Done is at the top, above Save when Save is at the foot.
  * Focus moves here when it appears (scrolling it into view), so it is read out

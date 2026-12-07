@@ -44,7 +44,7 @@ async function devLogin(page: Page): Promise<void> {
   }
 }
 
-const save = (page: Page) => page.getByRole("button", { name: "Save", exact: true });
+const save = (page: Page) => page.getByRole("button", { name: "Save", exact: true }).first();
 
 /** The Profile page, once its form has loaded. */
 async function openProfile(page: Page): Promise<void> {
@@ -88,7 +88,7 @@ test("units are chosen, then saved: Save is in the bar and live only after a cha
       .evaluateAll((els) => (els as HTMLInputElement[]).find((e) => e.checked)?.value);
   const pill = (label: string) =>
     distanceGroup.locator("label").filter({ hasText: new RegExp(`^${label}$`) });
-  const saveButton = page.getByRole("button", { name: "Save", exact: true });
+  const saveButton = page.getByRole("button", { name: "Save", exact: true }).first();
   const stored = () =>
     page.evaluate(
       () => JSON.parse(localStorage.getItem("glidecomp:preferences") ?? "{}").units?.distance ?? "km"
@@ -135,7 +135,7 @@ test("the theme is chosen, then saved, and Cancel asks before it throws a choice
   await page.goto("/settings/appearance");
   await expect(page.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible();
   const theme = page.getByRole("radiogroup", { name: "Theme" });
-  const saveButton = page.getByRole("button", { name: "Save", exact: true });
+  const saveButton = page.getByRole("button", { name: "Save", exact: true }).first();
   const isDark = () => page.evaluate(() => document.documentElement.classList.contains("dark"));
   const before = await isDark();
   await expect(saveButton).toBeDisabled();

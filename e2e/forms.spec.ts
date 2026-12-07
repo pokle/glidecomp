@@ -322,3 +322,34 @@ test("the foot's Save is the form's submit: one save, and both buttons busy", as
   await expect(page.getByText("Saved the test form")).toBeVisible({ timeout: 20_000 });
   expect(saves()).toBe(1);
 });
+
+test("Remove is last on the page, in a card of its own, apart from the foot's Save", async ({
+  page,
+}) => {
+  // With Save at the foot of the form as well, a Remove under a rule was a
+  // thumb's width from it.
+  await openForm(page);
+  const card = form(page).locator("[data-danger-card]");
+  await expect(card.getByRole("button", { name: "Remove" })).toBeVisible();
+  // Nothing of the form comes after it.
+  const after = await card.evaluate((el) => {
+    let n = 0;
+    for (let next = el.nextElementSibling; next; next = next.nextElementSibling) n++;
+    return n;
+  });
+  expect(after).toBe(0);
+  // Under Save, with more than a button's height between the two.
+  const save = (await footSave(page).boundingBox())!;
+  const danger = (await card.boundingBox())!;
+  expect(danger.y - (save.y + save.height)).toBeGreaterThanOrEqual(32);
+  // A red outline: the border is the destructive colour, not the card's own.
+  const colours = await card.evaluate((el) => {
+    const probe = document.createElement("div");
+    probe.className = "border border-border";
+    el.parentElement!.append(probe);
+    const plain = getComputedStyle(probe).borderTopColor;
+    probe.remove();
+    return { card: getComputedStyle(el).borderTopColor, plain };
+  });
+  expect(colours.card).not.toBe(colours.plain);
+});

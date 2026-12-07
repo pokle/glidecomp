@@ -35,7 +35,7 @@ import { NotFound } from "@/react/components/NotFound";
 import { Button, ToggleButton } from "@/react/rac/button";
 import { ChoiceList } from "@/react/rac/choice-list";
 import { NumberField, SearchField, TextField } from "@/react/rac/field";
-import { Form, FormErrorBanner, SubmitButton } from "@/react/rac/form";
+import { DangerCard, Form, FormErrorBanner, SubmitButton } from "@/react/rac/form";
 import { ListBox, ListBoxItem } from "@/react/rac/list-box";
 import { Page, PageBar, commitClass } from "@/react/rac/page-bar";
 import { AltitudeField, CoordsField, coordsProblems } from "../comp/fields";
@@ -358,20 +358,20 @@ function TurnpointForm({
             </section>
           ) : null}
 
-          {/* At the foot of the form, away from Done. No confirmation: this
+          <p className="text-xs text-muted-foreground">
+            Nothing is saved until you press Save on the route.
+          </p>
+          {/* Last on the page, in a card apart from Done. No confirmation: this
               removes a turnpoint from a route that is still a draft, and
               "Discard changes" on the route puts the whole saved route back.
               Not while adding: an Add left empty is dropped. */}
           {!adding ? (
-            <div className="mt-4 border-t border-border pt-4">
+            <DangerCard className="mt-4">
               <Button variant="destructive" className="h-11 w-fit px-5" onPress={onDelete}>
                 Delete turnpoint
               </Button>
-            </div>
+            </DangerCard>
           ) : null}
-          <p className="text-xs text-muted-foreground">
-            Nothing is saved until you press Save on the route.
-          </p>
       </Page>
     </Form>
   );

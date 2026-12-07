@@ -158,7 +158,7 @@ test("the index groups the settings; a group save PATCHes only its own fields", 
     page.waitForRequest(
       (r) => r.method() === "PATCH" && r.url().includes("/api/comp/")
     ),
-    page.getByRole("button", { name: "Save" }).click(),
+    page.getByRole("button", { name: "Save" }).first().click(),
   ]);
   // ONLY the Access group's fields travel — the server diffs per field, so a
   // page that also sent name/classes/gap_params would quietly turn every
@@ -200,7 +200,7 @@ test("General edits the organiser's notes, and the comp page shows them with saf
     page.waitForRequest(
       (r) => r.method() === "PATCH" && r.url().includes("/api/comp/")
     ),
-    page.getByRole("button", { name: "Save" }).click(),
+    page.getByRole("button", { name: "Save" }).first().click(),
   ]);
   expect((patch.postDataJSON() as Record<string, unknown>).organiser_notes).toBe(
     "Briefing 9:30 at the launch shelter.\nTracking: https://puretrack.io/g/e2e.\nNot a link: javascript:alert(1)"
@@ -240,7 +240,7 @@ test("Save is live only while something has changed; Scoring's reset is under Mo
 
   await page.goto(`/comp/${compId}/settings/scoring`);
   await expect(page.getByRole("heading", { name: "Scoring", exact: true })).toBeVisible();
-  const save = page.getByRole("button", { name: "Save" });
+  const save = page.getByRole("button", { name: "Save" }).first();
   await expect(save).toBeDisabled();
   // A form: Cancel is the way out, where a read page has Back.
   await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
@@ -249,9 +249,14 @@ test("Save is live only while something has changed; Scoring's reset is under Mo
   await advanced.click();
   const nominalTime = page.getByRole("textbox", { name: "Nominal time (min)" });
   const original = await nominalTime.inputValue();
+  // Nothing to save yet, so the foot of the form has no Save either.
+  const footSave = page.locator("[data-foot-commit]").getByRole("button", { name: "Save" });
+  await expect(footSave).toHaveCount(0);
   await nominalTime.fill("77");
   await nominalTime.blur();
   await expect(save).toBeEnabled();
+  // Now there is, and it is at the foot as well as in the bar.
+  await expect(footSave).toBeVisible();
 
   // Folded away again: the reset opens Advanced, so the reader sees what it
   // changed. It is the page's one other action, so it is under ⋯.
@@ -273,7 +278,7 @@ test("leaving a dirty sub-page is guarded: Keep stays, Discard leaves", async ({
 
   const name = page.getByLabel("Name");
   await name.fill(`${COMP_NAME} (edited)`);
-  await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save" }).first()).toBeEnabled();
 
   // Cancel asks before it throws a change away. Keep editing: still here,
   // edit retained.
@@ -327,7 +332,7 @@ test("Back on a dirty sub-page leaves without asking; a reload still asks", asyn
 
   const name = page.getByLabel("Name");
   await name.fill(`${COMP_NAME} (reload)`);
-  await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save" }).first()).toBeEnabled();
 
   // A reload with unsaved edits asks first: the browser's own "Leave site?"
   // (beforeunload). Answered "stay", the edits are still there.
@@ -375,7 +380,7 @@ test("a refused save lands under the field it is about, focused, and never as a 
     page.waitForResponse(
       (r) => r.request().method() === "PATCH" && r.url().includes("/api/comp/")
     ),
-    page.getByRole("button", { name: "Save" }).click(),
+    page.getByRole("button", { name: "Save" }).first().click(),
   ]);
   expect(res.status()).toBe(400);
 
@@ -416,7 +421,7 @@ test("Scoring: a refused GAP parameter unfolds Advanced and lands under its own 
     page.waitForResponse(
       (r) => r.request().method() === "PATCH" && r.url().includes("/api/comp/")
     ),
-    page.getByRole("button", { name: "Save" }).click(),
+    page.getByRole("button", { name: "Save" }).first().click(),
   ]);
   expect(res.status()).toBe(400);
   expect(((await res.json()) as { field?: string }).field).toBe("gap_params.nominalTime");
@@ -463,7 +468,7 @@ test("the whole journey fits a phone: no horizontal overflow", { tag: PHONE_ONLY
   await general.click();
   await expect(page.getByRole("heading", { name: "General", exact: true })).toBeVisible();
   await expectNoSidewaysScroll(page, "the General sub-page");
-  const save = page.getByRole("button", { name: "Save" });
+  const save = page.getByRole("button", { name: "Save" }).first();
   await expect(save).toBeDisabled();
   for (const control of [save, page.getByRole("button", { name: "Cancel" })]) {
     const box = await control.boundingBox();
@@ -528,7 +533,7 @@ test("removing a pilot class asks first, takes it off the tasks, and warns where
     await page.goto(`/comp/${ownComp}/settings/classes`);
     const classes = page.getByLabel("Pilot classes", { exact: true });
     await classes.fill("open");
-    const save = page.getByRole("button", { name: "Save" });
+    const save = page.getByRole("button", { name: "Save" }).first();
     await save.click();
 
     // It counts the task it will change, not the one it will leave alone.

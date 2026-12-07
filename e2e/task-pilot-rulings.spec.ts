@@ -124,7 +124,7 @@ test.describe("a penalty, with a reason", () => {
     await expect(page.getByRole("heading", { level: 1, name: S.pageTitle })).toBeVisible();
     await expectNoSidewaysScroll(page);
 
-    const save = page.getByRole("button", { name: "Save", exact: true });
+    const save = page.getByRole("button", { name: "Save", exact: true }).first();
     const points = page.getByRole("textbox", { name: S.pointsLabel(false) });
     const reason = page.getByRole("textbox", { name: S.reasonLabel });
     // Nothing typed, nothing to save.
@@ -167,7 +167,7 @@ test.describe("a penalty, with a reason", () => {
       "Entered restricted airspace"
     );
     await page.getByRole("textbox", { name: S.pointsLabel(false) }).fill("15");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).first().click();
     await expect(page.getByRole("main").getByRole("link", { name: new RegExp(`^${S.changePenalty}`) })).toContainText(
       S.penaltyLine({ points: 15 }, "Entered restricted airspace", false),
       { timeout: 20_000 }
@@ -224,7 +224,7 @@ test.describe("a percentage penalty, and a bonus", () => {
     await main.getByRole("link", { name: new RegExp(`^${S.addPenalty}`) }).click();
     await expect(page).toHaveURL(/\/pilot\/[^/]+\/penalty$/, { timeout: 20_000 });
     await expectNoSidewaysScroll(page);
-    const save = page.getByRole("button", { name: "Save", exact: true });
+    const save = page.getByRole("button", { name: "Save", exact: true }).first();
     const percent = page.getByRole("textbox", { name: S.percentLabel });
     const reason = page.getByRole("textbox", { name: S.reasonLabel });
     // Penalty is the kind to begin with.
@@ -273,7 +273,7 @@ test.describe("a percentage penalty, and a bonus", () => {
     await page.getByRole("textbox", { name: S.percentLabel }).fill("");
     await page.getByRole("textbox", { name: S.pointsLabel(false) }).fill("20");
     await page.getByRole("textbox", { name: S.reasonLabel }).fill("Helped a pilot in distress");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).first().click();
     await expect(page).toHaveURL(/\/pilot\/[^/]+\/manage$/, { timeout: 20_000 });
     await expect(page.getByRole("main").getByRole("link", { name: new RegExp(`^${S.changeBonus}`) })).toContainText(
       S.penaltyLine({ points: -20 }, "Helped a pilot in distress", false),

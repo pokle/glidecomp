@@ -196,6 +196,7 @@ export function PilotForm({
         title: "Discard changes?",
         message: pilot ? `Your changes to ${pilot.name} are not saved.` : "This pilot is not saved.",
       }}
+      danger={pilot ? <RemovePilot compId={compId} pilot={pilot} onRemoved={finish} /> : undefined}
     >
       <PilotFields
         compId={compId}
@@ -205,7 +206,6 @@ export function PilotForm({
         setDraft={setDraft}
         teams={teams}
         onNewTeam={setNewTeam}
-        onRemoved={finish}
       />
     </SettingsForm>
   );
@@ -220,7 +220,6 @@ function PilotFields({
   setDraft,
   teams,
   onNewTeam,
-  onRemoved,
 }: {
   compId: string;
   compClasses: string[];
@@ -229,13 +228,11 @@ function PilotFields({
   setDraft: React.Dispatch<React.SetStateAction<ParsedRow>>;
   teams: RosterTeam[];
   onNewTeam: (name: string) => void;
-  onRemoved: () => void;
 }) {
   const confirm = useConfirm();
   const { pending } = useFormState();
-  // Its refusal goes in the form's banner, focused, like a failed Save.
-  const removal = useFormAction();
-  // The same for Unlink account, which is not the form's submit either.
+  // Unlink account is not the form's submit: its refusal goes in the form's
+  // banner, focused, like a failed Save.
   const unlinking = useFormAction();
   // Set once the link is gone, so the page says so without a reload.
   const [unlinked, setUnlinked] = useState(false);
@@ -266,26 +263,6 @@ function PilotFields({
     if (!res) return;
     setUnlinked(true);
     toast.success(words.done);
-  }
-
-  async function remove() {
-    if (!pilot) return;
-    const n = pilot.track_count;
-    const ok = await confirm({
-      title: `Remove ${pilot.name}?`,
-      message: n > 0 ? `Their ${n} track${n === 1 ? "" : "s"} will be deleted too.` : undefined,
-      confirmLabel: "Remove",
-      destructive: true,
-    });
-    if (!ok) return;
-    const res = await removal.run(() =>
-      api.api.comp[":comp_id"].pilot[":comp_pilot_id"].$delete({
-        param: { comp_id: compId, comp_pilot_id: pilot.comp_pilot_id },
-      })
-    );
-    if (!res) return;
-    toast.success(`Removed ${pilot.name}`);
-    onRemoved();
   }
 
   return (
@@ -425,23 +402,57 @@ function PilotFields({
         </FormSection>
 
       </div>
-
-      {/* The one destructive action stays at the foot of the form, away from
-          Save, and behind a question. */}
-      {pilot ? (
-        <div className="mt-2 border-t border-border pt-4">
-          <Button
-            variant="destructive"
-            isPending={removal.pending}
-            pendingLabel="Removing"
-            isDisabled={pending}
-            onPress={() => void remove()}
-          >
-            <Trash2Icon className="size-4" aria-hidden="true" />
-            Remove this pilot
-          </Button>
-        </div>
-      ) : null}
     </>
+  );
+}
+
+/**
+ * The one destructive action: in the form's danger card, last on the page
+ * and apart from Save, and behind a question.
+ */
+function RemovePilot({
+  compId,
+  pilot,
+  onRemoved,
+}: {
+  compId: string;
+  pilot: CompPilot;
+  onRemoved: () => void;
+}) {
+  const confirm = useConfirm();
+  const { pending } = useFormState();
+  // Its refusal goes in the form's banner, focused, like a failed Save.
+  const removal = useFormAction();
+
+  async function remove() {
+    const n = pilot.track_count;
+    const ok = await confirm({
+      title: `Remove ${pilot.name}?`,
+      message: n > 0 ? `Their ${n} track${n === 1 ? "" : "s"} will be deleted too.` : undefined,
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
+    const res = await removal.run(() =>
+      api.api.comp[":comp_id"].pilot[":comp_pilot_id"].$delete({
+        param: { comp_id: compId, comp_pilot_id: pilot.comp_pilot_id },
+      })
+    );
+    if (!res) return;
+    toast.success(`Removed ${pilot.name}`);
+    onRemoved();
+  }
+
+  return (
+    <Button
+      variant="destructive"
+      isPending={removal.pending}
+      pendingLabel="Removing"
+      isDisabled={pending}
+      onPress={() => void remove()}
+    >
+      <Trash2Icon className="size-4" aria-hidden="true" />
+      Remove this pilot
+    </Button>
   );
 }
