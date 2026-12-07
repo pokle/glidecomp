@@ -238,6 +238,16 @@ interface StopClip {
  * {@link resolveTurnpointSequence} sets out. Each phase is one of the private
  * steps below it, which carries the FAI citation for the rule it applies.
  */
+/**
+ * Round an instant to the nearest whole second, as epoch milliseconds. FAI
+ * S7F §9.4: "The smallest unit for time measurement is one second." Applied
+ * to each end of the speed section rather than to their difference, so the
+ * time is exactly the subtraction of the two clock readings a reader sees.
+ */
+export function toWholeSecondMs(ms: number): number {
+  return Math.round(ms / 1000) * 1000;
+}
+
 function resolveSequenceOnce(
   task: XCTask,
   fixes: IGCFix[],
@@ -387,11 +397,18 @@ function resolveSequenceOnce(
   const earlyStart = gateTaken?.earlyStart;
 
   // Speed section time: from the start gate taken when the race has gates
-  // (§9.4), otherwise from the pilot's actual crossing (elapsed time).
+  // (§9.4), otherwise from the pilot's actual crossing (elapsed time). §9.4
+  // makes one second the smallest unit, so each end is rounded to the
+  // nearest second first (issue #586).
   let speedSectionTime: number | null = null;
+  let speedSectionClock: { startMs: number; essMs: number } | undefined;
   if (sssReaching && essReaching) {
-    const startMs = startGate ? startGate.time.getTime() : sssReaching.time.getTime();
-    speedSectionTime = (essReaching.time.getTime() - startMs) / 1000;
+    const startMs = toWholeSecondMs(
+      startGate ? startGate.time.getTime() : sssReaching.time.getTime(),
+    );
+    const essMs = toWholeSecondMs(essReaching.time.getTime());
+    speedSectionTime = (essMs - startMs) / 1000;
+    speedSectionClock = { startMs, essMs };
   }
 
   // §13.1: a goal pilot under an Elevated Goal keeps GoalAltitudeFactor of
@@ -420,6 +437,7 @@ function resolveSequenceOnce(
     flownDistance,
     legs,
     speedSectionTime,
+    ...(speedSectionClock ? { speedSectionClock } : {}),
     ...(startGate ? { startGate } : {}),
     ...(earlyStart ? { earlyStart } : {}),
     ...optionalFields,
