@@ -388,7 +388,7 @@ test.describe("the submit form asks for the file first", () => {
     await expect(page.getByRole("textbox", { name: "Email address" })).toHaveCount(0);
     // And the pilot is still told what a submission does.
     await expect(
-      page.getByText("Submissions are logged publicly and emailed to the registered pilot.")
+      page.getByText("Submissions are logged publicly and emailed to the registered pilot when we have their address.")
     ).toBeVisible();
 
     await submit(page).click();
@@ -548,7 +548,7 @@ test.describe("the submit form asks for the file first", () => {
       "bravo.igc",
     ]);
     await expect(
-      page.getByText("Submissions are logged publicly and emailed to the registered pilot.")
+      page.getByText("Submissions are logged publicly and emailed to the registered pilot when we have their address.")
     ).toBeVisible();
 
     await submit(page).click();

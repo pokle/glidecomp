@@ -1037,8 +1037,9 @@ export function SubmitTrackForm({
   // Said BEFORE anything is sent, not after the fact. Both halves are true of
   // every submission that changes anything: the audit log is the
   // competition's public transparency record, and every upload emails the
-  // registered pilot (see track-notice-email.ts). A file that was already on
-  // file changes nothing, so it does neither.
+  // registered pilot when an address is on file (see track-notice-email.ts;
+  // issue #802). A file that was already on file changes nothing, so it does
+  // neither.
   //
   // It opens by saying the files have NOT gone: a pilot read the line alone,
   // under their file's card, as a receipt, and never pressed Submit
@@ -1053,8 +1054,7 @@ export function SubmitTrackForm({
     >
       <p className="text-sm text-muted-foreground">
         <strong className="font-semibold text-foreground">{S.notSentYet}</strong>{" "}
-        {S.pressSubmit(rows.length)} Submissions are logged publicly and emailed to the
-        registered pilot.
+        {S.pressSubmit(rows.length)} {S.loggedAndEmailed}
       </p>
       {/* The same submit as the bar's, at the foot of the form. While it is
           on the screen it is the filled one, and the bar's is outline: two
