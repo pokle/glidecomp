@@ -72,7 +72,10 @@ async function openPilotPage(page: Page, f: ScoredComp) {
 async function expectTarget(page: Page, locator: ReturnType<Page["locator"]>, name: string) {
   await locator.scrollIntoViewIfNeeded();
   const box = await locator.boundingBox();
-  expect(box!.height, `${name} height`).toBeGreaterThanOrEqual(44);
+  // 44px on a coarse pointer (the phone pass); 24px is the floor elsewhere
+  // (docs/interaction-guide.md 3.9). The rows are 44px everywhere.
+  const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  expect(box!.height, `${name} height`).toBeGreaterThanOrEqual(coarse ? 44 : 24);
   expect(box!.x + box!.width, `${name} inside the screen`).toBeLessThanOrEqual(
     await page.evaluate(() => window.innerWidth)
   );
