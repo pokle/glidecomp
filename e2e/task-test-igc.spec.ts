@@ -124,7 +124,7 @@ test("Create shows what it made, on the page, and offers the file", async ({ pag
   await expect(heading(page)).toBeVisible();
 
   await page.getByRole("textbox", { name: "Pilot name" }).fill("Ada Forge");
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).first().click();
 
   const verdict = page.getByRole("alert").filter({ hasText: "Created, and the engine accepts it" });
   await expect(verdict).toBeVisible();
@@ -134,7 +134,7 @@ test("Create shows what it made, on the page, and offers the file", async ({ pag
   await expect(page).toHaveURL(/\/test-igc$/);
   // Create stays in the bar, to make another; the file is offered with the
   // verdict, on the page.
-  await expect(page.getByRole("button", { name: "Create", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Create", exact: true }).first()).toBeEnabled();
 
   const download = page.waitForEvent("download");
   await verdict.getByRole("button", { name: "Download .igc" }).click();
@@ -146,7 +146,7 @@ test("a bad take-off time is refused under its field", async ({ page }) => {
   await page.goto(`/comp/${compId}/task/${taskId}/test-igc`);
   const start = page.getByRole("textbox", { name: "Take off (local)" });
   await start.fill("25:00");
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).first().click();
 
   await expect(start).toHaveAttribute("aria-invalid", "true");
   await expect(start).toBeFocused();
@@ -157,7 +157,7 @@ test("a bad take-off time is refused under its field", async ({ page }) => {
   // Fixing it clears the error, and Create then works.
   await start.fill("12:30");
   await expect(page.getByText("Use HH:MM")).toHaveCount(0);
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).first().click();
   await expect(page.getByRole("button", { name: "Download .igc" })).toBeVisible();
 });
 
@@ -165,7 +165,7 @@ test("a visitor is sent to the task page", async ({ page }) => {
   await devLogin(page, VISITOR_USER);
   await page.goto(`/comp/${compId}/task/${taskId}/test-igc`);
   await expect(page.getByText("That page is for the competition’s organisers.")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Create", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create", exact: true }).first()).toHaveCount(0);
 
   // It lands on the task page, which offers no link to it.
   await expect(page).not.toHaveURL(/\/test-igc$/);

@@ -52,7 +52,7 @@ async function revokeAll(page: Page, origin: string): Promise<void> {
 const main = (page: Page) => page.getByRole("main");
 const label = (page: Page) => main(page).getByRole("textbox", { name: "Label (optional)" });
 /** The bar's commit button on the page that makes a key. */
-const create = (page: Page) => main(page).getByRole("button", { name: "Create", exact: true });
+const create = (page: Page) => main(page).getByRole("button", { name: "Create", exact: true }).first();
 const created = (page: Page) => page.getByRole("region", { name: "API key created" });
 const keyRow = (page: Page, text: string) => main(page).getByRole("row").filter({ hasText: text });
 

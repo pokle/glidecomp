@@ -578,7 +578,7 @@ test("pilots page: a list that opens each pilot's page, and leaving one untouche
   await roster.getByRole("row").first().click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("main").getByRole("textbox", { name: "Name" })).toHaveValue(name);
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save" }).first()).toBeDisabled();
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(roster).toBeVisible();
 

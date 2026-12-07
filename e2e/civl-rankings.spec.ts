@@ -192,7 +192,7 @@ test("one press fills IDs by name and then rankings by ID, and shows what it wil
   const points = await sheet.getByRole("textbox", { name: "World Pilot Ranking Scheme points" }).inputValue();
   expect(points).toMatch(/^\d+(\.\d+)?$/);
   // Nothing changed, so there is nothing to Save: Cancel leaves.
-  await expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: "Save" }).first()).toBeDisabled();
   await sheet.getByRole("button", { name: "Cancel" }).click();
   await expect(page).toHaveURL(/\/pilots(\?|$)/);
 
@@ -239,7 +239,7 @@ test("a score typed over by hand stops claiming a source", async ({ page }) => {
   await sheet.getByRole("textbox", { name: "World Pilot Ranking Scheme points" }).fill("99");
   // The moment it is typed, not at save: the number is the organiser's now.
   await expect(sheet).toContainText("Set by an organiser");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Save" }).first().click();
   await expect(page).toHaveURL(/\/pilots(\?|$)/, { timeout: 20_000 });
   await expect(rowOf(page, "Ada Thermal")).toContainText("99 pts");
 

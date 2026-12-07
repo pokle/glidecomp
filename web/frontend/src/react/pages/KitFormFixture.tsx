@@ -11,7 +11,9 @@
  * Laid out as a real form page is (the page bar, issue #863): Cancel and Save
  * in the bar, the error that belongs to no field first in the column under
  * it, then the fields — so the kit form's rules are tested where Save now
- * lives. And laid out to make the rules hard to pass by accident: the
+ * lives. Save is there a second time under the last field (`FootCommit`), a
+ * long scroll from the bar, so the spec can hold which of the two is the
+ * filled one. And laid out to make the rules hard to pass by accident: the
  * field the form checks itself is at the TOP and the one the server refuses
  * is at the BOTTOM, with ten more between them, so on a phone each is off
  * screen when the other is in view.
@@ -22,14 +24,20 @@
  *
  * Two more requests, for the rules past the submit itself: `onSuccess` reads
  * `/__kit/form-after` before it says Saved (as Create API key reloads the
- * list), and Remove at the foot — asked first, like the pilot page's — sends
- * `/__kit/form-action` through `useFormAction`.
+ * list), and Remove, last on the page in its danger card — asked first, like
+ * the pilot page's — sends `/__kit/form-action` through `useFormAction`.
  */
 import { useState } from "react";
 import { TextField } from "@/react/rac/field";
 import { Button } from "@/react/rac/button";
-import { Form, FormErrorBanner, SubmitButton, useFormAction } from "@/react/rac/form";
-import { Page, PageBar, commitClass } from "@/react/rac/page-bar";
+import {
+  DangerCard,
+  FootCommit,
+  Form,
+  FormErrorBanner,
+  useFormAction,
+} from "@/react/rac/form";
+import { BarCommit, Page, PageBar } from "@/react/rac/page-bar";
 import { useConfirm } from "../lib/confirm";
 import { compCrumbs } from "../lib/crumbs";
 import { useLeave } from "../lib/leave";
@@ -50,6 +58,7 @@ export function KitFormFixture() {
     // bar still sticks (components/SettingsForm.tsx).
     <Form
       className="contents"
+      commit={{ label: "Save" }}
       validate={() => ({ name: values.name.trim() ? null : "Enter a name." })}
       fieldNames={{ contact_email: "email" }}
       onSubmit={() =>
@@ -66,7 +75,7 @@ export function KitFormFixture() {
             title="Test form"
             trail={BENCH_TRAIL}
             cancel={() => leave(BENCH_TRAIL[0].to)}
-            commit={<SubmitButton className={commitClass}>Save</SubmitButton>}
+            commit={<BarCommit />}
           />
         }
       >
@@ -84,18 +93,19 @@ export function KitFormFixture() {
           ))}
           <TextField label="Email" name="email" value={values.email} onChange={set("email")} />
         </div>
+        <FootCommit className="mt-6">Not saved yet.</FootCommit>
         <FootAction />
       </Page>
     </Form>
   );
 }
 
-/** An action inside the form that is not its submit, at the foot of it. */
+/** An action inside the form that is not its submit, in the form's danger card. */
 function FootAction() {
   const confirm = useConfirm();
   const removal = useFormAction();
   return (
-    <div className="mt-8">
+    <DangerCard className="mt-10">
       <Button
         variant="destructive"
         isPending={removal.pending}
@@ -113,6 +123,6 @@ function FootAction() {
       >
         Remove
       </Button>
-    </div>
+    </DangerCard>
   );
 }

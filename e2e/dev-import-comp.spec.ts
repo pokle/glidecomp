@@ -71,7 +71,7 @@ test("an organiser copies their competition in, and it replaces the one that is 
   await page.getByRole("menuitem", { name: "Import from another instance…" }).click();
   await expect(page).toHaveURL(/\/dev\/import-comp$/);
   await page.getByLabel("Competition address").fill(`${FRONTEND_URL}/comp/some-old-name-${fixture.compId}`);
-  await page.getByRole("button", { name: "Load" }).click();
+  await page.getByRole("button", { name: "Load" }).first().click();
 
   // The source's consent page: one permission, and it says what it covers.
   await page.waitForURL(/\/oauth\/consent/);

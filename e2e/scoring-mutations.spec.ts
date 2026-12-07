@@ -173,7 +173,7 @@ test.describe("a scoring input changes: audit entry + recomputed scores", () => 
     // Commit the NumberField before saving: RAC parses on blur, so a Save
     // clicked straight out of a focused field can send the old number.
     await nominalDistance.press("Tab");
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save" }).first().click();
     // A successful save navigates back up to the settings index.
     await expect(page.getByRole("main").getByRole("link", { name: /^Scoring/ })).toBeVisible({
       timeout: 20_000,
@@ -226,7 +226,7 @@ test.describe("a scoring input changes: audit entry + recomputed scores", () => 
     // Click the ROW (rac gotcha #13: the real input is visually hidden).
     await classes.locator("label").filter({ hasText: /^open$/ }).click();
     await expect(classes.getByRole("checkbox", { name: "open" })).toBeChecked();
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save" }).first().click();
     await expect(page.getByRole("main").getByRole("link", { name: /^Scoring/ })).toBeVisible({
       timeout: 20_000,
     });
@@ -332,7 +332,7 @@ test.describe("a scoring input changes: audit entry + recomputed scores", () => 
     // The live preview is the engine's own made-good number: seeing a distance
     // here is what says the coordinates parsed and the geometry ran.
     await expect(page.getByText(/km made good/)).toBeVisible();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).first().click();
 
     // Saving returns to the task page, where the grid reflects the flight.
     await expect(
@@ -471,7 +471,7 @@ test.describe("an open-distance comp's settings save", () => {
     // issue #633) the page omits gap_params from its PATCH entirely, so the
     // save must not announce parameters of a formula this competition does
     // not score with at all.
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save" }).first().click();
     // A successful save navigates back up to the settings index.
     await expect(page.getByRole("main").getByRole("link", { name: /^Scoring/ })).toBeVisible({
       timeout: 20_000,
@@ -502,7 +502,7 @@ test.describe("an open-distance comp's settings save", () => {
     // input under a styled span and wraps each radio in a real <label>. See
     // the same gotcha in track-submission.spec.ts.
     await page.getByText("Paragliding", { exact: true }).click();
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save" }).first().click();
     // A successful save navigates back up to the settings index.
     await expect(page.getByRole("main").getByRole("link", { name: /^General/ })).toBeVisible({
       timeout: 20_000,

@@ -35,6 +35,10 @@
  *     `data-invalid`; the kit shows nothing of its own and moves focus there.
  *   - **One submit at a time**, and the submit button says so
  *     ({@link SubmitButton}). Enter submits, as a form does.
+ *   - **A form page that draws its commit twice states it once**, as the
+ *     form's `commit`: the bar's (`BarCommit` in rac/page-bar.tsx) and the
+ *     foot's ({@link FootCommit}) are then the same words, live together and
+ *     busy together, and the kit decides which of the two is the filled one.
  *   - **A request that never got an answer** says {@link UNREACHABLE}, and
  *     keeps everything typed.
  *   - **Editing a field clears its error**, from the field's `input` or
@@ -72,6 +76,7 @@ import {
 } from "react";
 import { Form as AriaForm } from "react-aria-components";
 
+import { keyboardIsUp } from "@/react/lib/keyboard";
 import { cn } from "@/react/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "./alert";
 import { Button } from "./button";
@@ -178,9 +183,33 @@ export async function readRefusal(
   return { message: readable ? text.trim() : fallback };
 }
 
+/**
+ * A form page's commit, stated once and drawn twice: in the bar (`BarCommit`
+ * in rac/page-bar.tsx) and at the foot of the form ({@link FootCommit}).
+ */
+export interface Commit {
+  /** The words on both buttons: "Button wording" in docs/interaction-guide.md. */
+  label: string;
+  /** What a screen reader is told while it is in flight. "Saving" if left out. */
+  pendingLabel?: string;
+  /**
+   * There is something to commit: a change, on a form that edits; the
+   * required fields, on a form that makes something new. Left out, it is
+   * always live, as Done is. While it is false the bar's button is disabled
+   * and the foot's is not drawn.
+   */
+  live?: boolean;
+}
+
 interface FormState {
   /** A submit is in flight. */
   pending: boolean;
+  /** The form's commit, when the form stated one. */
+  commit: Commit | null;
+  /** The foot's commit is on the screen, so the bar's steps back. */
+  footCommitOnScreen: boolean;
+  /** {@link FootCommit} hands the form its button's box to watch. */
+  watchFootCommit: (el: HTMLElement | null) => void;
   /** Field name → message, shown under each field by React Aria. */
   fieldErrors: Record<string, string>;
   /** The error that belongs to no field, shown by FormErrorBanner. */
@@ -299,6 +328,46 @@ function useRevealOnRefusal(refused: number, find: () => HTMLElement | null): vo
   }, [refused]);
 }
 
+/** How much of the foot's commit must show before it counts as on the screen. */
+const WHOLLY = 0.9;
+
+/**
+ * Whether `el` is on the screen where its reader can see all of it.
+ *
+ * It answers false until it knows, and whenever it cannot know, because the
+ * bar's commit is filled on a false and outline on a true: a wrong false
+ * draws two filled buttons, and a wrong true leaves the reader with none.
+ *
+ *   - A button half off the foot of the screen is not on it. At half, a
+ *     390 px phone showed a sliver of the foot's Submit, and the bar's had
+ *     already stepped back.
+ *   - The on-screen keyboard covers the foot of the screen without telling
+ *     the page (lib/keyboard.ts), so nothing counts while it is up.
+ *   - A browser with no IntersectionObserver never says true.
+ */
+function useOnScreen(el: HTMLElement | null): boolean {
+  const [showing, setShowing] = useState(false);
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setShowing(!!entry && entry.intersectionRatio >= WHOLLY),
+      { threshold: WHOLLY }
+    );
+    observer.observe(el);
+    const viewport = window.visualViewport;
+    const typing = () => setKeyboard(!!viewport && keyboardIsUp(viewport, window.innerHeight));
+    typing();
+    viewport?.addEventListener("resize", typing);
+    return () => {
+      observer.disconnect();
+      viewport?.removeEventListener("resize", typing);
+      setShowing(false);
+    };
+  }, [el]);
+  return showing && !keyboard;
+}
+
 /**
  * The field a refusal is about: the server's name for it, mapped through
  * `fieldNames`, or else the nearest field above it — a refusal about one item
@@ -348,6 +417,7 @@ export function Form({
   shapeRefusal,
   fallback,
   onPendingChange,
+  commit,
   className,
   children,
 }: {
@@ -388,10 +458,18 @@ export function Form({
    * that must know a save is in flight (a draft editor's guard stands down).
    */
   onPendingChange?: (pending: boolean) => void;
+  /**
+   * The form's commit, for a page that draws it in the bar and again at the
+   * foot (`BarCommit`, {@link FootCommit}). A form with one button leaves
+   * this out and draws a {@link SubmitButton}.
+   */
+  commit?: Commit;
   className?: string;
   children: ReactNode;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
+  const [footCommit, watchFootCommit] = useState<HTMLElement | null>(null);
+  const footCommitOnScreen = useOnScreen(footCommit);
   const [pending, setPending] = useState(false);
   const pendingChange = useRef(onPendingChange);
   pendingChange.current = onPendingChange;
@@ -490,6 +568,9 @@ export function Form({
     <FormContext.Provider
       value={{
         pending,
+        commit: commit ?? null,
+        footCommitOnScreen,
+        watchFootCommit,
         fieldErrors,
         formError,
         formErrorHelp,
@@ -527,8 +608,6 @@ export function SubmitButton({
   className,
   autoFocus,
   isDisabled,
-  variant,
-  size,
 }: {
   children: ReactNode;
   pendingLabel?: string;
@@ -536,19 +615,11 @@ export function SubmitButton({
   autoFocus?: boolean;
   /** Nothing to submit yet — the waypoints page's Save with no changes. */
   isDisabled?: boolean;
-  /**
-   * Filled unless said otherwise. A form with a second submit at its foot
-   * (Submit track) draws only one of the two filled (docs/interaction-guide.md 5.6).
-   */
-  variant?: "default" | "outline";
-  size?: "default" | "lg";
 }) {
   const { pending } = useFormState();
   return (
     <Button
       type="submit"
-      variant={variant}
-      size={size}
       isDisabled={isDisabled}
       isPending={pending}
       pendingLabel={pendingLabel}
@@ -557,6 +628,101 @@ export function SubmitButton({
     >
       {children}
     </Button>
+  );
+}
+
+/**
+ * The form's commit a second time, at the foot of the form, under its last
+ * field: where the reader's eye is when they have finished with it.
+ *
+ * A pilot chose their track on Submit track, read the page as done, and
+ * never pressed Submit, which was only in the bar (December 2026). The bar
+ * holds the commit because it is always on the screen. The foot holds it
+ * because that is where a reader who has worked down a form is looking.
+ *
+ * What the kit decides here, so that no page does:
+ *
+ *   - **The same button as the bar's**: the form's `commit` gives both their
+ *     words, and one submit in flight makes both busy.
+ *   - **Drawn only while there is something to commit.** A button that
+ *     cannot be pressed, at the end of a form, tells its reader nothing. It
+ *     eases in when the commit goes live (reduced motion: it appears,
+ *     react/globals.css).
+ *   - **Always filled.** The bar's is outline while this one is on the
+ *     screen ({@link useOnScreen}), and filled the rest of the time, so a
+ *     reader always has a filled commit in view. Both are filled only while
+ *     this one is part-way onto the screen, or under a keyboard.
+ *   - In the page's flow, never stuck to the foot of the screen: nothing is
+ *     (docs/interaction-guide.md 2.8).
+ *
+ * `children` is one line above the button, for a form that has to say its
+ * work has not gone anywhere yet (Submit track's "Not sent yet.").
+ */
+export function FootCommit({
+  children,
+  className,
+  "data-testid": testId,
+}: {
+  children?: ReactNode;
+  className?: string;
+  "data-testid"?: string;
+}) {
+  const { commit, pending, watchFootCommit } = useFormState();
+  if (!commit) throw new Error("<FootCommit> needs the form's `commit`");
+  if (commit.live === false) return null;
+  return (
+    <div
+      data-foot-commit
+      data-testid={testId}
+      className={cn(
+        "flex animate-in flex-col gap-4 duration-500 fade-in-0 slide-in-from-bottom-4",
+        className
+      )}
+    >
+      {children ? <p className="text-sm text-muted-foreground">{children}</p> : null}
+      {/* The box the form watches: the button's own height, the column's width. */}
+      <div ref={watchFootCommit} className="flex flex-col sm:items-end">
+        <Button
+          type="submit"
+          size="lg"
+          isPending={pending}
+          pendingLabel={commit.pendingLabel ?? "Saving"}
+          className="w-full sm:w-auto"
+        >
+          {commit.label}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The destructive action for the thing a form edits, in a card of its own
+ * with a red outline, last on the page: under the foot's commit, and apart
+ * from it.
+ *
+ * It was a button under a rule, drawn by hand on five pages. With the
+ * commit at the foot of the form as well, that put Remove a rule's width
+ * from Save, where a thumb aiming at one can land on the other. The card
+ * says, before its words are read, that what is in it is not part of
+ * saving. The button in it is the kit's destructive one, which is never
+ * filled, and what it does that cannot be undone still asks first.
+ *
+ * Inside the kit `Form`, so an action in it can report through
+ * {@link useFormAction}.
+ */
+export function DangerCard({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      data-danger-card
+      className={cn(
+        cardSurface,
+        "flex flex-col items-start gap-3 border-destructive p-4",
+        className
+      )}
+    >
+      {children}
+    </div>
   );
 }
 

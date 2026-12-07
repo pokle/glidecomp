@@ -60,7 +60,7 @@ const heading = (page: Page) =>
 const startLink = (page: Page) => page.getByRole("link", { name: "Start a new competition" });
 const nameField = (page: Page) => page.getByRole("textbox", { name: "Name" });
 const classesField = (page: Page) => page.getByRole("textbox", { name: "Pilot classes" });
-const create = (page: Page) => page.getByRole("button", { name: "Create", exact: true });
+const create = (page: Page) => page.getByRole("button", { name: "Create", exact: true }).first();
 
 test.describe("signed in", () => {
   test.beforeEach(async ({ page }) => {

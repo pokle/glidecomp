@@ -139,6 +139,16 @@ function HazardForm({
     <SettingsForm
       crumbs={underCompWaypoints(compId, compName)}
       title={title}
+      danger={
+        <Removal
+          compId={compId}
+          feature={feature}
+          title={title}
+          layer={layer}
+          layerIds={layerIds}
+          onRemoved={finish}
+        />
+      }
       description={
         <span className="flex items-start gap-2">
           <ShapeMark shape={shape} colour={feature.properties.colour ?? "#b45309"} />
@@ -181,19 +191,11 @@ function HazardForm({
         <Description>Optional. Pilots read it under the name on the waypoints page.</Description>
         <FieldError />
       </AriaTextField>
-      <Removal
-        compId={compId}
-        feature={feature}
-        title={title}
-        layer={layer}
-        layerIds={layerIds}
-        onRemoved={finish}
-      />
     </SettingsForm>
   );
 }
 
-/** The foot of the form: this feature, or its whole layer, off the map. */
+/** The form's danger card: this feature, or its whole layer, off the map. */
 function Removal({
   compId,
   feature,
@@ -246,9 +248,9 @@ function Removal({
   }
 
   return (
-    // The destructive actions stay at the foot of the form, away from Save,
-    // and behind a question.
-    <div className="mt-2 flex flex-col items-start gap-3 border-t border-border pt-4">
+    // The destructive actions are last on the page, apart from Save, and
+    // behind a question.
+    <>
       <Button
         variant="destructive"
         isPending={removal.pending && which === "one"}
@@ -273,6 +275,6 @@ function Removal({
           Remove the layer “{layer}” ({featureCount(layerCount)})
         </Button>
       ) : null}
-    </div>
+    </>
   );
 }

@@ -12,7 +12,8 @@
  * since the page bar (#863): Cancel and Save in the bar, which sticks, the
  * form's own error first in the column under it, then Name, ten notes and
  * Email, so the field the server refuses is off screen when the reader
- * presses Save. Playwright plays the server: every save goes to
+ * presses Save. Save is there a second time under Email, at the foot of the
+ * form (`FootCommit`). Playwright plays the server: every save goes to
  * `/__kit/form-submit`, answered here.
  */
 import { test, expect, type Locator, type Page, type Route } from "./fixtures/test";
@@ -21,7 +22,26 @@ import { test, expect, type Locator, type Page, type Route } from "./fixtures/te
 const form = (page: Page) =>
   page.locator("form").filter({ has: page.getByRole("heading", { name: "Test form", level: 1 }) });
 const field = (page: Page, name: string) => form(page).getByRole("textbox", { name });
-const save = (page: Page) => form(page).getByRole("button", { name: "Save" });
+/** Save is drawn twice. The bar's is first in the page. */
+const save = (page: Page) => form(page).getByRole("button", { name: "Save" }).first();
+const footSave = (page: Page) =>
+  form(page).locator("[data-foot-commit]").getByRole("button", { name: "Save" });
+/** A filled button, as the kit draws one (rac/button.tsx). */
+const FILLED = /(^|\s)bg-primary(\s|$)/;
+
+/**
+ * Scroll, then check, until the check holds. In the dev server a page load
+ * holds the page at the top for a moment and undoes a scroll made in it
+ * (lib/scroll-restoration.ts), and a fast machine gets here inside that
+ * moment.
+ */
+async function scrolled(scroll: () => Promise<unknown>, check: () => Promise<void>): Promise<void> {
+  await expect(async () => {
+    await scroll();
+    await check();
+  }).toPass();
+}
+const soon = { timeout: 1000 };
 
 /** Count the saves, and answer each one with `answer`. */
 async function server(page: Page, answer: (route: Route) => Promise<void>): Promise<() => number> {
@@ -225,4 +245,116 @@ test("an action inside the form is refused in the form's banner, focused and on 
   await expect(banner).toBeFocused();
   await expectInView(page, banner, "the refusal");
   await expect(page.getByText("Removed the test")).toHaveCount(0);
+});
+
+test("Save is in the bar and at the foot of the form, and one of them is always filled and in view", async ({
+  page,
+}) => {
+  // A pilot never pressed Submit track's Submit, which was only in the bar
+  // (December 2026). The foot's is where a reader who has worked down the
+  // form is looking; the bar's is the one that is always on the screen.
+  await openForm(page);
+  await expect(form(page).getByRole("button", { name: "Save" })).toHaveCount(2);
+
+  // At the top the foot is a long scroll away: the bar's is the filled one.
+  await expect(footSave(page)).not.toBeInViewport();
+  await expect(save(page)).toHaveClass(FILLED);
+  const width = (await save(page).boundingBox())!.width;
+
+  // With the foot's on the screen, the bar's steps back. The foot's is
+  // filled wherever it is.
+  const footInView = () =>
+    scrolled(
+      () => footSave(page).scrollIntoViewIfNeeded(),
+      () => expect(save(page)).not.toHaveClass(FILLED, soon)
+    );
+  await footInView();
+  await expect(footSave(page)).toHaveClass(FILLED);
+  // The bar's keeps its width, so the title beside it does not move.
+  expect((await save(page).boundingBox())!.width).toBe(width);
+
+  // A sliver of the foot's at the edge of the screen is not a button in
+  // view: the bar's is filled again before the foot's has gone.
+  await scrolled(
+    () =>
+      footSave(page).evaluate((el) => {
+        window.scrollBy(0, el.getBoundingClientRect().top - (window.innerHeight - 12));
+      }),
+    () => expect(footSave(page)).toBeInViewport(soon)
+  );
+  await expect(save(page)).toHaveClass(FILLED);
+
+  // The on-screen keyboard covers the foot of the screen and tells the page
+  // nothing but a shorter visual viewport. While it is up the bar's is
+  // filled, whether or not the foot's is under it.
+  await footInView();
+  const keyboard = (up: boolean) =>
+    page.evaluate((up) => {
+      const viewport = window.visualViewport!;
+      if (up) Object.defineProperty(viewport, "height", { configurable: true, get: () => 300 });
+      else delete (viewport as { height?: number }).height;
+      viewport.dispatchEvent(new Event("resize"));
+    }, up);
+  await keyboard(true);
+  await expect(save(page)).toHaveClass(FILLED);
+  await keyboard(false);
+  await expect(save(page)).not.toHaveClass(FILLED);
+});
+
+test("the foot's Save is the form's submit: one save, and both buttons busy", async ({ page }) => {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const saves = await server(page, async (route) => {
+    await held;
+    await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  });
+  await openForm(page);
+  await field(page, "Name").fill("Ana");
+
+  await footSave(page).scrollIntoViewIfNeeded();
+  await footSave(page).click();
+  await expect(footSave(page)).toHaveAttribute("data-pending", "true");
+  await expect(save(page)).toHaveAttribute("data-pending", "true");
+  // The other Save, while the first press is in flight.
+  await save(page).click({ force: true });
+  release();
+
+  await expect(page.getByText("Saved the test form")).toBeVisible({ timeout: 20_000 });
+  expect(saves()).toBe(1);
+});
+
+test("Remove is last on the page, in a card of its own, apart from the foot's Save", async ({
+  page,
+}) => {
+  // With Save at the foot of the form as well, a Remove under a rule was a
+  // thumb's width from it.
+  await openForm(page);
+  const card = form(page).locator("[data-danger-card]");
+  await expect(card.getByRole("button", { name: "Remove" })).toBeVisible();
+  // Nothing of the form comes after it.
+  const after = await card.evaluate((el) => {
+    let n = 0;
+    for (let next = el.nextElementSibling; next; next = next.nextElementSibling) n++;
+    return n;
+  });
+  expect(after).toBe(0);
+  // Under Save, with most of a button's height between the two. Polled: the
+  // foot's Save eases up into place.
+  await expect
+    .poll(async () => {
+      const save = (await footSave(page).boundingBox())!;
+      const danger = (await card.boundingBox())!;
+      return danger.y - (save.y + save.height);
+    })
+    .toBeGreaterThanOrEqual(32);
+  // A red outline: the border is the destructive colour, not the card's own.
+  const colours = await card.evaluate((el) => {
+    const probe = document.createElement("div");
+    probe.className = "border border-border";
+    el.parentElement!.append(probe);
+    const plain = getComputedStyle(probe).borderTopColor;
+    probe.remove();
+    return { card: getComputedStyle(el).borderTopColor, plain };
+  });
+  expect(colours.card).not.toBe(colours.plain);
 });

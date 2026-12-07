@@ -243,7 +243,7 @@ test("+ after a search that finds nobody adds a pilot with that name", async ({ 
   await expect(sheet.getByRole("radio", { name: "sport" })).toBeChecked();
   // A new pilot is added with Add, in the bar: live, because the name the
   // search handed over is already in it.
-  await sheet.getByRole("button", { name: "Add", exact: true }).click();
+  await sheet.getByRole("button", { name: "Add", exact: true }).first().click();
   await backOnList(page);
 
   // Saved on Add: there is no list-level Save to press. The list is back
@@ -269,7 +269,7 @@ test("a pilot is saved on Save, and Back is the browser's Back", async ({ page }
   await expect(page).toHaveURL(/\/pilots\/jo-ridge-[a-z]+$/);
   let sheet = await editorFor(page, "Jo Ridge");
   await sheet.getByRole("textbox", { name: "Driver" }).fill("Sam 0400 111 222");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Save" }).first().click();
   await backOnList(page);
   const saved = () => rosterOf(compId).then((r) => r.find((p) => p.name === "Jo Ridge"));
   expect((await saved())?.driver_contact).toBe("Sam 0400 111 222");
@@ -338,7 +338,7 @@ test("the Team field offers the roster's teams, and a new team is a deliberate c
   await expect(page.getByRole("option", { name: "Bravo (1)" })).toBeVisible();
   await page.getByRole("option", { name: "Alpha Gliders (2)" }).click();
   await expect(team).toHaveValue("Alpha Gliders");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Save" }).first().click();
   await backOnList(page);
   expect(await teamOf("Di")).toBe("Alpha Gliders");
 
@@ -350,7 +350,7 @@ test("the Team field offers the roster's teams, and a new team is a deliberate c
   await expect(page.getByRole("option", { name: "Did you mean Alpha Gliders?" })).toBeVisible();
   await expect(page.getByRole("option", { name: "New team: Alpha Gilders" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Save" }).first().click();
   await expect(sheet).toContainText("Choose a team from the list, or New team: Alpha Gilders.");
   await expect(team).toBeFocused();
   // Centring the field closed the list its focus opened; a tap brings it
@@ -359,7 +359,7 @@ test("the Team field offers the roster's teams, and a new team is a deliberate c
   await page.getByRole("option", { name: "Did you mean Alpha Gliders?" }).click();
   await expect(team).toHaveValue("Alpha Gliders");
   await expect(sheet).not.toContainText("Choose a team from the list");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Save" }).first().click();
   await backOnList(page);
   expect(await teamOf("Ed")).toBe("Alpha Gliders");
 
@@ -369,7 +369,7 @@ test("the Team field offers the roster's teams, and a new team is a deliberate c
   team = await tapTeam(sheet);
   await team.fill("Thermal Hunters");
   await page.getByRole("option", { name: "New team: Thermal Hunters" }).click();
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Save" }).first().click();
   await backOnList(page);
   expect(await teamOf("Fay")).toBe("Thermal Hunters");
 
@@ -377,7 +377,7 @@ test("the Team field offers the roster's teams, and a new team is a deliberate c
   team = await tapTeam(sheet);
   await team.fill("alpha  GLIDERS");
   await page.keyboard.press("Escape");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Save" }).first().click();
   await backOnList(page);
   expect(await teamOf("Cy")).toBe("Alpha Gliders");
 });
@@ -432,7 +432,7 @@ test("Sort: Team files the pilots under their teams, the teamless last", async (
   const team = sheet.getByRole("combobox", { name: "Team" });
   await openList(page, team);
   await page.getByRole("option", { name: "Bravo (1)" }).click();
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Save" }).first().click();
   await backOnList(page);
   await expect.poll(headings).toEqual(["Alpha Gliders · 2 pilots", "Bravo · 2 pilots"]);
   await expect.poll(() => names(page)).toEqual(["Bo", "Cy", "Ada", "Zoe"]);
@@ -486,14 +486,14 @@ test("a refusal lands under the field it is about, focused and in view", async (
   await page.getByRole("link", { name: "Add pilot" }).click();
   const sheet = await editorFor(page, "New pilot");
   // Nothing to add yet: Add is not live until the pilot has a name.
-  await expect(sheet.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: "Add", exact: true }).first()).toBeDisabled();
   await sheet.getByRole("textbox", { name: "Name" }).fill("Moosh");
   await sheet.getByText("open", { exact: true }).click();
   const email = sheet.getByRole("textbox", { name: "Email" });
   await email.fill(TEST_USER.email);
   // Scrolled down past the email, the way the organiser was.
   await sheet.getByRole("textbox", { name: "FAI ID" }).scrollIntoViewIfNeeded();
-  await sheet.getByRole("button", { name: "Add", exact: true }).click();
+  await sheet.getByRole("button", { name: "Add", exact: true }).first().click();
 
   await expect(sheet).toContainText("Org Self is already registered with this email.");
   await expect(email).toHaveAttribute("aria-invalid", "true");
@@ -504,7 +504,7 @@ test("a refusal lands under the field it is about, focused and in view", async (
   await email.fill("moosh@example.com");
   await expect(email).toHaveValue("moosh@example.com");
   await expect(sheet).not.toContainText("already registered");
-  await sheet.getByRole("button", { name: "Add", exact: true }).click();
+  await sheet.getByRole("button", { name: "Add", exact: true }).first().click();
   await backOnList(page);
   expect((await rosterOf(compId)).some((p) => p.name === "Moosh")).toBe(true);
 });
@@ -626,7 +626,11 @@ test("Remove asks before it removes", async ({ page }) => {
   await rows(page).first().click();
 
   const sheet = await editorFor(page, "Ana Müller");
-  await sheet.getByRole("button", { name: "Remove this pilot" }).click();
+  // Remove is in a card of its own, the last thing on the page.
+  await sheet
+    .locator("[data-danger-card]")
+    .getByRole("button", { name: "Remove this pilot" })
+    .click();
   const ask = page.getByRole("alertdialog");
   await expect(ask).toContainText("Remove Ana Müller?");
   await ask.getByRole("button", { name: "Cancel" }).click();
