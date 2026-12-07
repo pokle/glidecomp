@@ -200,7 +200,10 @@ export function SimpleSelect({
         if (k != null) onChange(fromKey(k));
       }}
       isDisabled={disabled}
-      className={cn("w-fit", className)}
+      // `max-w-full`: a trigger is as wide as its longest option, and one
+      // long behaviour name ran it out of its card and scrolled a phone
+      // sideways (#798). The value truncates instead.
+      className={cn("w-fit max-w-full", className)}
       triggerClassName={triggerClassName}
       wrap={wrap}
     >
