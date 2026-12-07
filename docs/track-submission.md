@@ -203,7 +203,8 @@ once a file is chosen:
   the list of what went, where it says **Sent**.
 - Under the cards: "**Not sent yet.** Press Submit to send this track to
   the organiser. Submissions are logged publicly and emailed to the
-  registered pilot." ("these tracks" for several.)
+  registered pilot when we have their address." ("these tracks" for
+  several.)
 - Under that line is a second Submit, the same submit as the bar's, where
   the reader's eye already is after checking the last card. It eases in
   when the first file is chosen. While it is on the screen it is the filled
@@ -323,7 +324,7 @@ choose a task where a list of tasks is open (owner's decision, 5 December
 2026). What it does say is a fact the reader cannot see for themselves: the
 day a file was flown, a caution when that day and the task disagree, why a
 pilot is already chosen, and that a submission is logged publicly and
-emailed to the registered pilot.
+emailed to the registered pilot when we have their address.
 
 Every new sentence the form shows is in
 `src/react/comp/submit-strings.ts`, so a change of wording is a change to one
@@ -959,11 +960,19 @@ itself when it starts, so a dark page can show light for a moment first.
 
 `track-notice-email.ts`. **Every submission emails the registered pilot** —
 self, on behalf, anonymous, first upload or replacement. The submit form says
-so upfront, before a file is chosen, so the promise is made rather than
+so upfront, before Submit is pressed, so the promise is made rather than
 discovered.
 
 It is unconditional on purpose: the notice is only worth anything if its
-ABSENCE is meaningful. Two exceptions, and neither is a hedge. When the
+ABSENCE is meaningful. Three exceptions, and none is a hedge. When the roster
+row has no email and the pilot has no account (a pilot registered by CIVL ID
+alone, say), there is no address to send to. The upload still stands, the
+public audit log is the only record, and the form says so after the fact: "We
+could not email a confirmation — no address is registered for this pilot."
+That is why the line before Submit says "emailed to the registered pilot
+**when we have their address**" (issue #802). The form does not say which
+pilots have no address: that would tell anyone whom they could submit as
+unseen. The organiser sees them on the roster, marked "no email". When the
 address is provably the submitter's own account, there is nobody to tell. And
 a file that was already on file changed nothing
 ([Sending the same file twice](#sending-the-same-file-twice)), so there is
@@ -1176,7 +1185,9 @@ That is a deliberate choice for low-stakes competitions, and the same posture
 - every submission is in the public audit log, named as anonymous;
 - **every submission emails the pilot** (`track-notice-email.ts`) — that notice
   is the detection channel, which is why it goes out on every submission and
-  not only suspicious ones (see "Telling the pilot" below);
+  not only suspicious ones (see "Telling the pilot" below). A pilot with no
+  address on file has no such channel; the organiser sees them marked
+  "no email" on the roster;
 - the superseded track is retained; `POST …/igc/:comp_pilot_id/restore` already
   exists for admins;
 - a file not flown on the task's day is refused, and track quality still
