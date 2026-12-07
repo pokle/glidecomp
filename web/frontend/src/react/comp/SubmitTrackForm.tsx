@@ -67,7 +67,9 @@ import {
   type Refusal,
   type SubmitResponse,
 } from "@/react/rac/form";
+import { Badge } from "@/react/rac/badge";
 import { Page, PageBar, commitClass } from "@/react/rac/page-bar";
+import { useUnsavedChangesGuard } from "../lib/use-unsaved-changes-guard";
 import { pilotPath } from "../lib/slug";
 import { useAdminView, useUser } from "../lib/user";
 import { compressIgc } from "./types";
@@ -852,6 +854,16 @@ export function SubmitTrackForm({
     resultRef.current?.focus({ preventScroll: true });
   }, [done]);
 
+  // Files chosen and not sent: leaving would lose them, and a pilot who
+  // thought they had finished would not find out. Back is not asked about
+  // (lib/use-unsaved-changes-guard.ts); a link, a reload or a closed tab is.
+  useUnsavedChangesGuard(rows.length > 0 && !done, {
+    title: S.leaveTitle(rows.length),
+    message: S.leaveMessage(rows.length),
+    confirmLabel: S.leaveConfirm,
+    cancelLabel: S.leaveCancel,
+  });
+
   const outboxPanel = (
     <OutboxPanel
       items={outbox}
@@ -1010,10 +1022,28 @@ export function SubmitTrackForm({
   // competition's public transparency record, and every upload emails the
   // registered pilot (see track-notice-email.ts). A file that was already on
   // file changes nothing, so it does neither.
+  //
+  // It opens by saying the files have NOT gone: a pilot read the line alone,
+  // under their file's card, as a receipt, and never pressed Submit
+  // (December 2026). Submit is under it, where the reader's eye already is.
   const notice = (
-    <p className="text-sm text-muted-foreground">
-      Submissions are logged publicly and emailed to the registered pilot.
-    </p>
+    <div className="flex flex-col gap-4" data-testid="not-sent-yet">
+      <p className="text-sm text-muted-foreground">
+        <strong className="font-semibold text-foreground">{S.notSentYet}</strong>{" "}
+        {S.pressSubmit(rows.length)} Submissions are logged publicly and emailed to the
+        registered pilot.
+      </p>
+      {/* The same submit as the bar's, at the foot of the form. This one is
+          filled and the bar's is outline: two live filled buttons are never
+          on the page together (docs/interaction-guide.md 5.6). */}
+      <SubmitButton
+        pendingLabel="Submitting"
+        size="lg"
+        className="w-full sm:w-auto sm:self-end"
+      >
+        {S.submitTracks(rows.length)}
+      </SubmitButton>
+    </div>
   );
 
   return (
@@ -1029,7 +1059,9 @@ export function SubmitTrackForm({
         bar={
           // A top-level page: the main menu stays where a form under another
           // page has Cancel. Submit is live once there is a file to send;
-          // everything else it needs is asked for when it is pressed.
+          // everything else it needs is asked for when it is pressed. With a
+          // file it says how many tracks it sends, and is drawn outline: the
+          // filled one is its twin at the foot of the form, under the cards.
           <PageBar
             title={TITLE}
             commit={
@@ -1037,8 +1069,9 @@ export function SubmitTrackForm({
                 className={commitClass}
                 pendingLabel="Submitting"
                 isDisabled={rows.length === 0}
+                variant={rows.length === 0 ? "default" : "outline"}
               >
-                Submit
+                Submit{rows.length === 0 ? null : ` ${S.trackCount(rows.length)}`}
               </SubmitButton>
             }
           />
@@ -1065,7 +1098,8 @@ export function SubmitTrackForm({
                 key={`${r.taskId}/${r.compPilotId}/${i}`}
                 className="flex flex-wrap items-center justify-between gap-2 text-sm"
               >
-                <span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Badge variant="secondary">{S.sent}</Badge>
                   {[r.taskName, r.pilotName].filter(Boolean).join(" · ") || r.compName}
                 </span>
                 <LinkButton

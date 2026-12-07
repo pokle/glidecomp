@@ -888,6 +888,15 @@ Cancel is on the left. A failed save is never a toast and never an alert.
   commit button is the page's one filled button again, and the first steps
   back to an outline (**Add another file…**). Two live filled buttons are
   never on the page together. (5 December 2026.)
+- **Submit track has its commit twice once a file is chosen: in the bar, and
+  at the foot of the form, under the last file's card**, where the reader's
+  eye is after checking it. The foot's is the filled one and the bar's is
+  drawn outline. Both say what they send (**Submit 1 track**), each file's
+  card says **Not sent**, the line above the foot's button opens with "Not
+  sent yet.", and leaving by a link asks first. A pilot read the page, with
+  their file's card on it, as done, and never pressed the bar's Submit.
+  No other form repeats its commit: a form that edits is still there when
+  its reader comes back. (Owner's decision, 7 December 2026.)
 
 **Button wording**
 
@@ -1103,6 +1112,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | The commit button and its words ([5.6](#56-forms)) | `components/SettingsForm.tsx` | `e2e/comp-settings-pages.spec.ts` for "live only when changed". `src/react/interaction-guide.test.ts` for the words |
 | A refused save ([5.6](#56-forms)) | `rac/form.tsx` | `rac/form.test.ts`, `e2e/forms.spec.ts` |
 | Submit track: the file first, then a card for each file ([5.6](#56-forms)) | `comp/SubmitTrackForm.tsx` for the page, `FileCard` in `comp/SubmitTrackFiles.tsx` for a file | `e2e/submit-file-first.spec.ts`, `e2e/track-submission.spec.ts` |
+| Submit track: nothing has gone until Submit is pressed: the commit at the foot too, Not sent on each card, leaving asks ([5.6](#56-forms)) | `comp/SubmitTrackForm.tsx`, `useUnsavedChangesGuard` in `lib/use-unsaved-changes-guard.ts` for leaving | `e2e/submit-file-first.spec.ts` ("until Submit is pressed") |
 | A choice too long to leave open: a row that holds the value and opens in flow ([5.6](#56-forms)) | `ChoiceRow` and `SearchableChoiceList` in `rac/choice-list.tsx` | `e2e/track-submission.spec.ts` for the row's name and for focus when it opens. `e2e/comp-detail.spec.ts` for the timezone |
 | A track kept to send later ([5.6](#56-forms)) | `src/outbox.ts` for what is kept and when, `comp/SubmitOutbox.tsx` for the list, `lib/outbox-sender.ts` for the sending | `src/outbox.test.ts`, `e2e/submit-outbox.spec.ts` on a phone and a desktop |
 | One kit ([3.12](#312-name-role-value-and-status)) | `src/react/rac/` | `src/react/one-kit.test.ts` |

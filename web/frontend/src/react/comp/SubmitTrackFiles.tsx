@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { FileTrigger } from "react-aria-components";
 import { cn } from "@/react/lib/utils";
 import { Button } from "@/react/rac/button";
+import { Badge } from "@/react/rac/badge";
 import { Card, cardSurface } from "@/react/rac/card";
 import {
   ChoiceList,
@@ -450,7 +451,14 @@ export function FileCard({
     >
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="min-w-0 text-lg leading-snug font-semibold break-all">{name}</h2>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="min-w-0 text-lg leading-snug font-semibold break-all">{name}</h2>
+            {/* Every card on the form is a file that has not gone: one that
+                has leaves the form for the list of what was sent. */}
+            <Badge variant="outline" data-testid="file-not-sent">
+              {S.notSent}
+            </Badge>
+          </div>
           <Button variant="outline" size="sm" aria-label={S.removeFile(name)} onPress={onRemove}>
             {S.remove}
           </Button>
