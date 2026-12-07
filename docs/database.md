@@ -85,6 +85,28 @@ If the token is rotated or recreated, ensure D1 Edit is included alongside Worke
 
 ## Tables
 
+![Every table in the D1 database and the links between them. People and sign-in sit on the left, competitions and tasks on the right, and pilot is the only link between a person's account and a competition roster.](database-erd.svg)
+
+The map above shows every table and how they link, with no fields. Distance
+means relatedness: tables that belong together sit together, and a table
+between two groups belongs to both.
+
+It is generated, and CI keeps it current:
+
+- **The links come from the migrations.** `web/scripts/database-erd.ts` runs
+  every file in `web/db/migrations/` into an in-memory SQLite database and
+  reads the foreign keys back. A new foreign key draws itself, and a dropped
+  table disappears.
+- **The places come from a person.** Where each table sits, its group, and
+  the links that have no foreign key (trigger-fed tables, values copied
+  rather than joined) are in
+  [`database-erd.layout.json`](database-erd.layout.json).
+- **A migration that adds a table must place it.** `web/scripts/database-erd.test.ts`
+  fails while a table has no place, a place names a table that is gone, two
+  tables overlap, or the committed SVG differs from a fresh run. To fix it,
+  add the table to the layout beside the tables it belongs with, then run
+  `bun run docs:erd` and commit both files.
+
 Grouped by what owns them. Migration numbers are given where a table arrived
 after the initial schema.
 
