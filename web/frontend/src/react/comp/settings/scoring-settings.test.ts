@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { defaultsFor } from "@glidecomp/engine";
-import { accessSummary, scoringDefaults, scoringFormValues, scoringPatch, scoringSummary } from "./scoring-settings";
+import {
+  ALLOCATION_NOTE,
+  accessSummary,
+  allocationNotes,
+  scoringDefaults,
+  scoringFormValues,
+  scoringPatch,
+  scoringSummary,
+} from "./scoring-settings";
 
 const comp = {
   category: "hg",
@@ -46,5 +54,27 @@ describe("scoring settings", () => {
   it("summarises the rows of the settings index", () => {
     expect(scoringSummary({ scoring_format: "gap", series_scoring: "ftv" })).toBe("GAP · FTV");
     expect(accessSummary({ test: true, open_registration: false })).toBe("Hidden · Admins add pilots");
+  });
+});
+
+// Issue #366: a note beside a switch that departs from S7F §11's allocation.
+describe("allocationNotes", () => {
+  it("says nothing while both switches are on", () => {
+    expect(allocationNotes("hg", { useLeading: true, useArrival: true })).toEqual({ leading: null, arrival: null });
+  });
+
+  it("notes leading off in both sports, and arrival off in hang gliding only", () => {
+    expect(allocationNotes("hg", { useLeading: false, useArrival: false })).toEqual({
+      leading: ALLOCATION_NOTE,
+      arrival: ALLOCATION_NOTE,
+    });
+    // PG's ArrivalWeight is 0 in the spec: off changes nothing there.
+    expect(allocationNotes("pg", { useLeading: false, useArrival: false })).toEqual({
+      leading: ALLOCATION_NOTE,
+      arrival: null,
+    });
+    expect(ALLOCATION_NOTE).toBe(
+      "Turning this off is common in club scoring, but departs from the FAI S7F points allocation (§11). Its weight moves to time points."
+    );
   });
 });

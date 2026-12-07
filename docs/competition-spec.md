@@ -111,7 +111,8 @@ Tables referenced from the auth-api worker:
   - uploaded_by_user_id (TEXT REFERENCES user(id)) — the user who performed the upload. NULL for legacy rows. Distinct from `comp_pilot_id` (the pilot the track belongs to).
   - uploaded_by_name (TEXT) — denormalized display name of the uploader, survives account deletion
   - penalty_points (REAL NOT NULL DEFAULT 0) — admin-assigned penalty. Only modifiable by comp admins. When a pilot re-uploads a track, the penalty MUST be preserved (not reset).
-  - penalty_reason (TEXT) — admin-assigned explanation for the penalty. Only modifiable by comp admins.
+  - penalty_percent (REAL NOT NULL DEFAULT 0, migration 0044) — admin-assigned percentage penalty, in percent of the task score (10 = 10%). Applied before `penalty_points`, as FAI S7F §13.5 orders them: `score × (1 − percent/100) − points`, rounded to one decimal after both and floored at 0. A negative value of either is a bonus. Preserved on re-upload like `penalty_points`.
+  - penalty_reason (TEXT) — admin-assigned explanation for the penalty. Only modifiable by comp admins. One reason covers both kinds.
 
 - **audit_log**: Publicly-visible append-only log of score-affecting changes. One entry per mutating API call. Accessible via `GET /api/comp/:comp_id/audit` (public for non-test comps) and rendered on the comp detail page for transparency.
   - audit_id (INTEGER PRIMARY KEY AUTOINCREMENT)
@@ -237,7 +238,7 @@ Tracks are uploaded one-by-one, typically by pilots after the competition. Uploa
 | POST | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Admin / open-upload | Upload on behalf of a specific registered pilot. |
 | GET | `/api/comp/:comp_id/task/:task_id/igc` | Optional | List tracks with metadata (pilot name, filename, size, upload date, penalties, uploader attribution). Public for non-test. |
 | GET | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/download` | Optional | Download one pilot's raw IGC. Public for non-test. |
-| PATCH | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Admin | Update penalty_points and penalty_reason on a pilot's track. |
+| PATCH | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Admin | Update penalty_points (±10,000), penalty_percent (±100, optional: left out, the track keeps its percentage) and penalty_reason on a pilot's ACTIVE track. Negative is a bonus. Audit-logged and rescored; a save that changes nothing does neither. Not reachable by an assistant (not in the MCP fence). |
 | PATCH | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/quality-override` | Admin | Override the computed track-quality verdict (`task_track.quality_override`, migration 0024 — FAI S7A §4.4.6 makes rejection the organiser's call). |
 | DELETE | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Admin | Delete a pilot's track for this task. |
 | POST | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Admin | Reactivate a superseded track (e.g. after a DNF deactivated it), supersede any active manual flight, and resolve the outcome to Landed. |

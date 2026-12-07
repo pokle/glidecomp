@@ -284,6 +284,12 @@ export interface ScoreEntryInput {
   leading_points: number;
   arrival_points: number;
   penalty_points: number;
+  /** The scorer's percentage penalty (+) or bonus (−), S7F §13.5: 10 is
+   * 10%. Absent on payloads from before #265, which read as none. */
+  penalty_percent?: number;
+  /** The score the percentage was taken from. Null with no percentage;
+   * absent on payloads from before #265. */
+  penalty_percent_of?: number | null;
   penalty_reason: string | null;
   total_score: number;
   /** Seconds started before the first start gate (S7F §13.3), when early. */
@@ -407,6 +413,8 @@ export interface ClassPilotInput {
    * jump-the-gun deduction — what says a penalty was applied at all, since
    * components − total carries rounding drift. Absent on older payloads. */
   penalty_points?: number;
+  penalty_percent?: number;
+  penalty_percent_of?: number | null;
   jump_the_gun_penalty?: number | null;
   /** The pilot's leading coefficient (S7F §13.4), lower is better. */
   leading_coefficient?: number | null;
@@ -490,7 +498,12 @@ export interface ExplainOpenDistanceInput {
   /** The published score being explained. */
   entry: Pick<
     ScoreEntryInput,
-    'flown_distance' | 'penalty_points' | 'penalty_reason' | 'total_score'
+    | 'flown_distance'
+    | 'penalty_points'
+    | 'penalty_percent'
+    | 'penalty_percent_of'
+    | 'penalty_reason'
+    | 'total_score'
   >;
   formatTime?: (d: Date) => string;
   /**

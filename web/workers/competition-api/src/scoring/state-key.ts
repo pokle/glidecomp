@@ -44,7 +44,7 @@ export async function computeScoreStateKey(
   const tracks = await db
     .prepare(
       `SELECT tt.task_track_id, tt.uploaded_at, tt.penalty_points,
-              tt.quality_override, tt.comp_pilot_id,
+              tt.penalty_percent, tt.quality_override, tt.comp_pilot_id,
               cp.registered_pilot_name, cp.pilot_class
        FROM task_track tt
        JOIN comp_pilot cp ON cp.comp_pilot_id = tt.comp_pilot_id
@@ -55,6 +55,7 @@ export async function computeScoreStateKey(
       task_track_id: number;
       uploaded_at: string;
       penalty_points: number;
+      penalty_percent: number;
       quality_override: number;
       comp_pilot_id: number;
       registered_pilot_name: string;
@@ -121,6 +122,11 @@ export async function computeScoreStateKey(
     ...tracks.results
       .filter((t) => t.quality_override)
       .map((t) => `qo:${t.task_track_id}`),
+    // A percentage penalty or bonus (S7F §13.5, #265). Only a track that has
+    // one adds a part, so every key from before the column is unchanged.
+    ...tracks.results
+      .filter((t) => t.penalty_percent)
+      .map((t) => `pp:${t.task_track_id}:${t.penalty_percent}`),
     ...tracks.results.map(
       (t) =>
         `${t.task_track_id}:${t.uploaded_at}:${t.penalty_points}:${t.comp_pilot_id}:${t.registered_pilot_name}:${t.pilot_class}`

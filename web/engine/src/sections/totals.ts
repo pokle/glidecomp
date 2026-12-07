@@ -9,6 +9,7 @@ import type {
   ScoreEntryInput,
 } from '../score-explanation-types';
 import { fmtPoints } from '../score-explanation-format';
+import { fmtExact, percentPenaltyPoints } from './penalty';
 
 export function buildTotalSection(
   entry: ScoreEntryInput,
@@ -34,6 +35,13 @@ export function buildTotalSection(
   if (jtg !== 0) {
     penaltySteps.push(`− ${fmtPoints(jtg)} jump-the-gun`);
   }
+  // §13.5's order: the percentage, then the points.
+  const pct = entry.penalty_percent ?? 0;
+  const pp = percentPenaltyPoints(entry);
+  const ppShown = Number(fmtExact(pp)) * Math.sign(pp);
+  if (pp !== 0) {
+    penaltySteps.push(`${pp > 0 ? '−' : '+'} ${fmtExact(pp)} (${fmtExact(pct)}%)`);
+  }
   if (entry.penalty_points !== 0) {
     penaltySteps.push(
       `${entry.penalty_points > 0 ? '−' : '+'} ${Math.abs(entry.penalty_points)} penalty`,
@@ -48,7 +56,7 @@ export function buildTotalSection(
   // equate. And when a floor engaged (§12.2 minimum-distance score, §13.5
   // zero) the printed arithmetic isn't the operation performed at all.
   const evaluatedTenths = Math.round(
-    (shownComponents.reduce((s, c) => s + c, 0) - jtgShown - entry.penalty_points) * 10,
+    (shownComponents.reduce((s, c) => s + c, 0) - jtgShown - ppShown - entry.penalty_points) * 10,
   );
   const totalTenths = Math.round(entry.total_score * 10);
   const evaluated =
@@ -58,7 +66,7 @@ export function buildTotalSection(
   let detail: string;
   if (evaluatedTenths === totalTenths) {
     detail = `round(${equation}, 1 dp) = ${total}`;
-  } else if (entry.penalty_points > 0 && totalTenths === 0 && evaluatedTenths < 0) {
+  } else if ((entry.penalty_points > 0 || pct > 0) && totalTenths === 0 && evaluatedTenths < 0) {
     // §13.5 zero floor: the penalty took the score below zero.
     detail = `${equation} would come to ${evaluated}, but scores never go below 0 (FAI S7F §13.5) — so the total is 0.`;
   } else if (jtg > 0 && totalTenths - evaluatedTenths > 3) {

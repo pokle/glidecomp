@@ -57,6 +57,7 @@ export interface ScoredPilot {
   total_score: number;
   flown_distance: number;
   penalty_points: number;
+  penalty_percent?: number;
   penalty_reason: string | null;
 }
 

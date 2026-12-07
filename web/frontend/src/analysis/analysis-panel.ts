@@ -16,6 +16,7 @@ import { restorePanelTab, type PanelTabType } from './panel-tab';
 import type { FieldTrack, PublishedClass, PublishedField, PublishedRow } from './field-scores';
 import { formatRankedScore } from '../react/lib/format';
 import { revealTab, watchTabOverflow } from './tab-overflow';
+import { penaltyFigures } from '../react/comp/ruling-strings';
 
 export type { PanelTabType };
 
@@ -1668,7 +1669,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       const entries = cls.rows.map(r => r.entry);
       const showLC = params ? params.useLeading : entries.some(e => typeof e.leading_coefficient === 'number');
       const showArrival = params ? params.scoring === 'HG' : entries.some(e => (e.arrival_points ?? 0) > 0);
-      const showPenalty = entries.some(e => (e.penalty_points ?? 0) !== 0);
+      const showPenalty = entries.some(e => (e.penalty_points ?? 0) !== 0 || !!e.penalty_percent);
 
       const tableRows = cls.rows.map(row => {
         const e = row.entry;
@@ -1676,7 +1677,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
         const distPtsCell = (e.distance_difficulty_points ?? 0) > 0
           ? html`<span class="cursor-help underline decoration-dotted" title="${pts(e.distance_linear_points)} linear + ${pts(e.distance_difficulty_points)} difficulty">${pts(e.distance_points)}</span>`
           : pts(e.distance_points);
-        const penalty = e.penalty_points ?? 0;
         return html`<tr class=${rowClass(row.trackKey)} data-pilot-id=${e.comp_pilot_id}>
           ${tickCell(row.trackKey, e.pilot_name)}
           ${rankCell(e.rank)}
@@ -1688,7 +1688,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
           <td class="px-2 py-1.5 text-right tabular-nums">${pts(e.leading_points)}</td>
           ${showLC ? html`<td class="px-2 py-1.5 text-right tabular-nums text-muted-foreground">${typeof e.leading_coefficient === 'number' && isFinite(e.leading_coefficient) ? e.leading_coefficient.toFixed(3) : '—'}</td>` : nothing}
           ${showArrival ? html`<td class="px-2 py-1.5 text-right tabular-nums">${pts(e.arrival_points)}</td>` : nothing}
-          ${showPenalty ? html`<td class="px-2 py-1.5 text-right tabular-nums text-caution" title=${e.penalty_reason ?? nothing}>${penalty !== 0 ? `${penalty < 0 ? '+' : '−'}${Math.abs(penalty)}` : ''}</td>` : nothing}
+          ${showPenalty ? html`<td class="px-2 py-1.5 text-right tabular-nums text-caution" title=${e.penalty_reason ?? nothing}>${penaltyFigures({ points: e.penalty_points ?? 0, percent: e.penalty_percent })}</td>` : nothing}
           <td class="px-2 py-1.5 text-right font-medium tabular-nums">${formatRankedScore(e.total_score, 'gap')}</td>
         </tr>`;
       });

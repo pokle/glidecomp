@@ -580,6 +580,64 @@ describe("PATCH .../igc/:comp_pilot_id (penalty)", () => {
     expect(tt!.penalty_points).toBe(0);
     expect(tt!.penalty_reason).toBeNull();
   });
+
+  // #265: a percentage penalty and a bonus, through the same route.
+  test("sets a percentage and a bonus, keeps a percentage the request leaves out, and removes both", async () => {
+    const compId = await createComp();
+    const taskId = await createTask(compId);
+    const uploadRes = await uploadIgc(compId, taskId);
+    const { comp_pilot_id } = (await uploadRes.json()) as { comp_pilot_id: string };
+    const url = `/api/comp/${compId}/task/${taskId}/igc/${comp_pilot_id}`;
+    const row = () =>
+      env.DB.prepare("SELECT penalty_points, penalty_percent, penalty_reason FROM task_track").first<{
+        penalty_points: number;
+        penalty_percent: number;
+        penalty_reason: string | null;
+      }>();
+
+    expect(
+      (await authRequest("PATCH", url, { penalty_points: 0, penalty_percent: 10, penalty_reason: "Airspace" })).status
+    ).toBe(200);
+    expect(await row()).toEqual({ penalty_points: 0, penalty_percent: 10, penalty_reason: "Airspace" });
+
+    // A caller from before #265 sends the points alone: the percentage stays.
+    await authRequest("PATCH", url, { penalty_points: -20, penalty_reason: "Airspace" });
+    expect(await row()).toEqual({ penalty_points: -20, penalty_percent: 10, penalty_reason: "Airspace" });
+
+    const listed = (await (await authRequest("GET", `/api/comp/${compId}/task/${taskId}/igc`)).json()) as {
+      tracks: Array<{ penalty_percent: number }>;
+    };
+    expect(listed.tracks[0].penalty_percent).toBe(10);
+
+    await authRequest("PATCH", url, { penalty_points: 0, penalty_percent: 0, penalty_reason: null });
+    expect(await row()).toEqual({ penalty_points: 0, penalty_percent: 0, penalty_reason: null });
+
+    const log = (
+      await env.DB.prepare(
+        "SELECT description FROM audit_log WHERE subject_type = 'track' ORDER BY audit_id"
+      ).all<{ description: string }>()
+    ).results
+      .map((r) => r.description)
+      .filter((d) => /penalty|bonus/.test(d));
+    expect(log).toEqual([
+      "Gave Test Pilot a penalty of 10%: Airspace",
+      "Changed Test Pilot's penalty of 10% to a penalty of 10% and a bonus of 20 pts: Airspace",
+      "Removed Test Pilot's penalty of 10% and a bonus of 20 pts",
+    ]);
+  });
+
+  test("refuses a percentage outside −100 to 100", async () => {
+    const compId = await createComp();
+    const taskId = await createTask(compId);
+    const uploadRes = await uploadIgc(compId, taskId);
+    const { comp_pilot_id } = (await uploadRes.json()) as { comp_pilot_id: string };
+    const res = await authRequest("PATCH", `/api/comp/${compId}/task/${taskId}/igc/${comp_pilot_id}`, {
+      penalty_points: 0,
+      penalty_percent: 150,
+      penalty_reason: "Too much",
+    });
+    expect(res.status).toBe(400);
+  });
 });
 
 // ── DELETE .../igc/:comp_pilot_id ────────────────────────────────────────

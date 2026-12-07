@@ -271,6 +271,46 @@ describe("Live Scoring", () => {
     expect(penalisedPilot.rank).toBeGreaterThan(1);
   });
 
+  // #265: a percentage penalty and a points bonus on one pilot, through the
+  // route and the score store (S7F §13.5: percentage first, then points).
+  test("a percentage penalty and a bonus reach the published score", async () => {
+    const taskXctsk = JSON.parse(env.SAMPLE_TASK_XCTSK);
+    const compId = await createComp();
+    const taskId = await createTask(compId, { xctsk: taskXctsk, pilot_classes: ["open"] });
+    const r1 = await uploadRequest(
+      `/api/comp/${compId}/task/${taskId}/igc`,
+      await compressText(sampleIgcEntries()[0][1]),
+      { user: "user-1" }
+    );
+    expect(r1.status).toBe(201);
+
+    type Body = {
+      class_scores: Array<{
+        pilots: Array<{
+          comp_pilot_id: string;
+          total_score: number;
+          penalty_percent?: number;
+          penalty_percent_of?: number | null;
+        }>;
+      }>;
+    };
+    const { data: before } = await getFreshScores<Body>(`/api/comp/${compId}/task/${taskId}/score`);
+    const pilot = before.class_scores[0].pilots[0];
+    expect(pilot.penalty_percent).toBe(0);
+    expect(pilot.penalty_percent_of).toBeNull();
+
+    await authRequest("PATCH", `/api/comp/${compId}/task/${taskId}/igc/${pilot.comp_pilot_id}`, {
+      penalty_points: -5,
+      penalty_percent: 10,
+      penalty_reason: "Airspace; helped a pilot",
+    });
+    const { data: after } = await getFreshScores<Body>(`/api/comp/${compId}/task/${taskId}/score`);
+    const p = after.class_scores[0].pilots[0];
+    expect(p.penalty_percent).toBe(10);
+    expect(p.penalty_percent_of).toBe(pilot.total_score);
+    expect(p.total_score).toBe(Math.round((pilot.total_score * 0.9 + 5) * 10) / 10);
+  });
+
   test("PG leading-points comp: cached-aggregate scoring matches the engine", async () => {
     const taskXctsk = JSON.parse(env.SAMPLE_TASK_XCTSK);
     // A paragliding comp with leading (departure) points enabled — the path

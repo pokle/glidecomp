@@ -332,7 +332,11 @@ function PilotActions({
   }
 
   const penalty = row.activeTrack
-    ? penaltyRowWords(row.activeTrack.penalty_points, row.activeTrack.penalty_reason, isOpenDistance)
+    ? penaltyRowWords(
+        { points: row.activeTrack.penalty_points, percent: row.activeTrack.penalty_percent },
+        row.activeTrack.penalty_reason,
+        isOpenDistance
+      )
     : null;
 
   const canRestore = row.supersededTrack && row.evidence !== "track" && !isClosed;

@@ -36,7 +36,17 @@ export interface PilotScoreEntry {
   time_points: number;
   leading_points: number;
   arrival_points: number;
+  /** The scorekeeper's absolute penalty (+) or bonus (−), in points
+   * (metres on an open-distance task). S7F §13.5. */
   penalty_points: number;
+  /** The scorekeeper's percentage penalty (+) or bonus (−), applied before
+   * the absolute one (S7F §13.5). 10 means 10%. Absent from bodies stored
+   * before #265, which read as 0. */
+  penalty_percent?: number;
+  /** The score the percentage was taken from (after jump the gun, before
+   * either official penalty), so the report card can print the arithmetic.
+   * Null when there is no percentage; absent from bodies before #265. */
+  penalty_percent_of?: number | null;
   penalty_reason: string | null;
   total_score: number;
   /** Seconds started before the first start gate (S7F §13.3), when early. */
@@ -302,6 +312,7 @@ export interface ScoredTrackRow {
   igc_filename: string;
   uploaded_at: string;
   penalty_points: number;
+  penalty_percent: number;
   penalty_reason: string | null;
   pilot_name: string;
   pilot_class: string;

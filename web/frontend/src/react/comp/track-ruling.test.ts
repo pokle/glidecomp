@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RULING_STRINGS as S, penaltyAmount } from "./ruling-strings";
+import { RULING_STRINGS as S, penaltyAmount, penaltyFigures } from "./ruling-strings";
 import { penaltyRowWords, trackRuling } from "./track-ruling";
 
 describe("penaltyAmount", () => {
@@ -13,20 +13,43 @@ describe("penaltyAmount", () => {
 
 describe("penaltyRowWords", () => {
   it("offers to add one when there is none", () => {
-    expect(penaltyRowWords(0, null, false)).toEqual({
+    expect(penaltyRowWords({ points: 0 }, null, false)).toEqual({
       label: S.addPenalty,
       description: S.addPenaltyLine(false),
     });
-    expect(penaltyRowWords(0, null, true).description).toBe(S.addPenaltyLine(true));
+    expect(penaltyRowWords({ points: 0, percent: 0 }, null, true).description).toBe(S.addPenaltyLine(true));
   });
 
   it("says what it is now, the amount first", () => {
-    expect(penaltyRowWords(10, "Entered restricted airspace", false)).toEqual({
+    expect(penaltyRowWords({ points: 10 }, "Entered restricted airspace", false)).toEqual({
       label: S.changePenalty,
       description: "10 points off: Entered restricted airspace",
     });
-    expect(penaltyRowWords(2000, "Late", true).description).toBe("2,000 m off: Late");
-    expect(penaltyRowWords(5, null, false).description).toBe("5 points off");
+    expect(penaltyRowWords({ points: 2000 }, "Late", true).description).toBe("2,000 m off: Late");
+    expect(penaltyRowWords({ points: 5 }, null, false).description).toBe("5 points off");
+  });
+
+  // #265: a percentage, a bonus, and both kinds at once.
+  it("names a percentage and a bonus", () => {
+    expect(penaltyRowWords({ points: 0, percent: 10 }, "Airspace", false).description).toBe("10% off: Airspace");
+    expect(penaltyRowWords({ points: 15, percent: 10 }, null, false).description).toBe("10% and 15 points off");
+    expect(penaltyRowWords({ points: -20 }, "Helped a pilot", false)).toEqual({
+      label: S.changeBonus,
+      description: "20 points added: Helped a pilot",
+    });
+    expect(penaltyRowWords({ points: -20, percent: 10 }, null, false)).toEqual({
+      label: S.changePenalty,
+      description: "10% off and 20 points added",
+    });
+  });
+});
+
+describe("penaltyFigures", () => {
+  it("prints signed figures, a bonus as +", () => {
+    expect(penaltyFigures({ points: 10 })).toBe("−10");
+    expect(penaltyFigures({ points: -20 })).toBe("+20");
+    expect(penaltyFigures({ points: 20, percent: 12.5 })).toBe("−12.5% −20");
+    expect(penaltyFigures({ points: 0, percent: 0 })).toBe("");
   });
 });
 

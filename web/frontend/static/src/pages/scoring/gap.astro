@@ -621,9 +621,10 @@ const S7A_PDF =
         <div class="space-y-4 text-sm leading-relaxed">
           <p class="text-muted-foreground">
             Your task score is the sum of your four components, rounded to <strong>one decimal
-            place</strong> (<SpecRef section="12" label="S7F §12" />). Penalties are subtracted
-            <em>before</em> rounding (<SpecRef section="13.5" />), so rounding is always the last
-            step:
+            place</strong> (<SpecRef section="12" label="S7F §12" />). Penalties and bonuses are
+            applied <em>before</em> rounding (<SpecRef section="13.5" />), so rounding is always the
+            last step. A percentage is taken first, as score × (1 − percentage), and then any
+            points. A bonus is a negative penalty:
           </p>
           {/* Two settings of one formula, as for maxTime above. */}
           <p class="bg-muted/50 rounded px-3 py-2 hidden max-w-full overflow-x-auto align-top sm:inline-block" set:html={km(String.raw`\text{Total} = \text{round}_{0.1}\!\left(\text{Distance} + \text{Time} + \text{Leading} + \text{Arrival} - \text{Penalties}\right)`)}></p>
@@ -967,11 +968,11 @@ const S7A_PDF =
                 </tr>
                 <tr class="border-b border-border/50">
                   <td class="py-2 pr-4">Penalties — absolute points (<SpecRef section="13.5" label="S7F §13.5" />)</td>
-                  <td class="py-2">Implemented. Entered by the scorekeeper and recorded in the audit log.</td>
+                  <td class="py-2">Implemented, as a penalty or a bonus. Entered by the scorekeeper on the pilot's page for the task and recorded in the audit log. A pilot scored from a manual flight cannot be given one yet.</td>
                 </tr>
                 <tr class="border-b border-border/50">
                   <td class="py-2 pr-4">Penalties — percentage (<SpecRef section="13.5" />)</td>
-                  <td class="py-2">Not implemented. Tracked in <a href="https://github.com/pokle/glidecomp/issues/265" target="_blank" rel="noopener noreferrer" class="underline hover:text-foreground">issue #265</a>; add your voice there if you need it.</td>
+                  <td class="py-2">Implemented, as a penalty or a bonus. Taken from the score as score × (1 − percentage), after jump-the-gun and before any points. The pilot's report card prints the arithmetic.</td>
                 </tr>
                 <tr class="border-b border-border/50">
                   <td class="py-2 pr-4">Early starts &amp; jump-the-gun (<SpecRef section="13.3" />)</td>
@@ -1198,7 +1199,7 @@ const S7A_PDF =
                 <tr class="border-b border-border/50">
                   <td class="py-2 pr-3">Penalties (<SpecRef section="13.5" />)</td>
                   <td class="py-2 pr-3">Applied in order: jump-the-gun, percentage, absolute. Minimum 0.</td>
-                  <td class="py-2 pr-3">Jump-the-gun and absolute penalties. <strong>No percentage penalties</strong> (<a href="https://github.com/pokle/glidecomp/issues/265" target="_blank" rel="noopener noreferrer" class="underline hover:text-foreground">issue #265</a>).</td>
+                  <td class="py-2 pr-3">As the specification: all three, in that order, with a negative percentage or points as a bonus.</td>
                   <td class="py-2">All three, plus negative (bonus) penalties.</td>
                 </tr>
                 <tr class="border-b border-border/50">
@@ -1365,8 +1366,9 @@ const S7A_PDF =
                   requires: the start and the end of the speed section are each rounded to the
                   nearest second. Taking the fix time instead would cost a pilot whose logger records
                   only every few seconds up to that interval. Over our archive of past competitions,
-                  it would move a pilot by at most 2 points and change no podium. Tracked in
-                  <a href="https://github.com/pokle/glidecomp/issues/971" target="_blank" rel="noopener noreferrer" class="underline hover:text-foreground">issue #971</a>.
+                  it would move a pilot by at most 2 points and change no podium. This is a
+                  deliberate choice, kept until most loggers record at 1 Hz or faster
+                  (<a href="https://github.com/pokle/glidecomp/issues/971" target="_blank" rel="noopener noreferrer" class="underline hover:text-foreground">the decision, issue #971</a>).
                 </li>
                 <li>
                   <strong>Optional leading and arrival points:</strong> the specification always
@@ -1374,7 +1376,8 @@ const S7A_PDF =
                   GlideComp follows the FAI formula by default (leading on for both sports,
                   arrival on for hang gliding), but a competition can turn either off, as is
                   common in club scoring. A competition that does so departs from the
-                  specification.
+                  specification, and the weight it frees moves to time points. The competition's
+                  scoring settings say so beside each switch.
                 </li>
                 <li>
                   <strong>Distance origin:</strong> the optional

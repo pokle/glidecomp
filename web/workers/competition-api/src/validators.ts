@@ -369,6 +369,10 @@ export const updatePilotSchema = z.object({
 
 export const updatePenaltySchema = z.object({
   penalty_points: z.number().min(-10000).max(10000),
+  // Percent of the task score, applied before the points (FAI S7F §13.5,
+  // #265). Negative is a bonus; −100 doubles a score, 100 takes all of it.
+  // Left out, the track keeps the percentage it has.
+  penalty_percent: z.number().min(-100).max(100).optional(),
   penalty_reason: optionalPlain(),
 });
 

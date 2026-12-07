@@ -11,7 +11,7 @@ import {
   validated,
 } from "../validators";
 import { audit } from "../audit";
-import { describePenaltyChange } from "../penalty-audit";
+import { describePenalty, describePenaltyChange } from "../penalty-audit";
 import { bumpAndRevalidateScores } from "../score-store";
 import {
   ID_FIELDS as ROSTER_ID_KINDS,
@@ -605,8 +605,8 @@ export const igcRoutes = new Hono<AuthedEnv>()
 
       const tracks = await c.env.DB.prepare(
         `SELECT tt.task_track_id, tt.comp_pilot_id, tt.igc_filename,
-                tt.uploaded_at, tt.file_size, tt.penalty_points, tt.penalty_reason,
-                tt.igc_pilot_name, tt.uploaded_by_user_id, tt.uploaded_by_name,
+                tt.uploaded_at, tt.file_size, tt.penalty_points, tt.penalty_percent,
+                tt.penalty_reason, tt.igc_pilot_name, tt.uploaded_by_user_id, tt.uploaded_by_name,
                 tt.active, tt.quality_override,
                 cp.registered_pilot_name as pilot_name,
                 cp.pilot_class
@@ -623,6 +623,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
           uploaded_at: string;
           file_size: number;
           penalty_points: number;
+          penalty_percent: number;
           penalty_reason: string | null;
           igc_pilot_name: string | null;
           uploaded_by_user_id: string | null;
@@ -643,6 +644,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
           uploaded_at: t.uploaded_at,
           file_size: t.file_size,
           penalty_points: t.penalty_points,
+          penalty_percent: t.penalty_percent,
           penalty_reason: t.penalty_reason,
           uploaded_by_name: t.uploaded_by_name,
           /** False when superseded by DNF/Absent/Present or a manual flight
@@ -747,7 +749,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
       // penalty with its track; restoring one brings its penalty back).
       const track = await c.env.DB.prepare(
         `SELECT tt.task_track_id, tt.penalty_points AS old_points,
-                tt.penalty_reason AS old_reason, cp.registered_pilot_name,
+                tt.penalty_percent AS old_percent, tt.penalty_reason AS old_reason, cp.registered_pilot_name,
                 c.scoring_format
          FROM task_track tt
          JOIN task t ON tt.task_id = t.task_id
@@ -761,6 +763,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
         .first<{
           task_track_id: number;
           old_points: number;
+          old_percent: number;
           old_reason: string | null;
           registered_pilot_name: string;
           scoring_format: string | null;
@@ -770,24 +773,29 @@ export const igcRoutes = new Hono<AuthedEnv>()
         return c.json({ error: "Track not found" }, 404);
       }
 
+      // A request that leaves the percentage out keeps it: callers from
+      // before #265 send the points alone.
+      const percent = body.penalty_percent ?? track.old_percent;
+      const none = body.penalty_points === 0 && percent === 0;
       const description = describePenaltyChange(
         track.registered_pilot_name,
-        { points: track.old_points, reason: track.old_reason },
-        { points: body.penalty_points, reason: body.penalty_reason ?? null },
+        { points: track.old_points, percent: track.old_percent, reason: track.old_reason },
+        { points: body.penalty_points, percent, reason: body.penalty_reason ?? null },
         track.scoring_format === "open_distance" ? "m" : "pts"
       );
       // Nothing changed: no write, no rescore and no line in the public log.
       if (!description) return c.json({ success: true });
 
       await c.env.DB.prepare(
-        `UPDATE task_track SET penalty_points = ?, penalty_reason = ?
+        `UPDATE task_track SET penalty_points = ?, penalty_percent = ?, penalty_reason = ?
          WHERE task_track_id = ?`
       )
         .bind(
           body.penalty_points,
+          percent,
           // No penalty, no reason: a removed penalty leaves nothing behind
           // for the report card to print.
-          body.penalty_points === 0 ? null : (body.penalty_reason ?? null),
+          none ? null : (body.penalty_reason ?? null),
           track.task_track_id
         )
         .run();
@@ -967,7 +975,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
       const track = await db
         .prepare(
           `SELECT tt.task_track_id, tt.igc_filename, tt.penalty_points,
-                  t.name AS task_name, cp.registered_pilot_name
+                  tt.penalty_percent, t.name AS task_name, cp.registered_pilot_name
            FROM task_track tt
            JOIN task t ON tt.task_id = t.task_id
            JOIN comp_pilot cp ON tt.comp_pilot_id = cp.comp_pilot_id
@@ -979,6 +987,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
           task_track_id: number;
           igc_filename: string;
           penalty_points: number | null;
+          penalty_percent: number | null;
           task_name: string;
           registered_pilot_name: string;
         }>();
@@ -1061,6 +1070,10 @@ export const igcRoutes = new Hono<AuthedEnv>()
       if (track.igc_filename !== r2Key) await c.env.R2.delete(track.igc_filename);
 
       await bumpAndRevalidateScores(c, [taskId, target.task_id]);
+      const movedPenalty = describePenalty({
+        points: track.penalty_points ?? 0,
+        percent: track.penalty_percent ?? 0,
+      });
       await audit(db, c.var.user, compId, {
         subject_type: "track",
         subject_id: track.task_track_id,
@@ -1068,7 +1081,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
         description:
           `Moved the track for ${pilotName} from "${track.task_name}" to "${target.name}", ` +
           `the task of the day it was flown (${formatCalendarDay(target.task_date)})` +
-          (track.penalty_points ? `. Its penalty of ${track.penalty_points} points moved with it` : ""),
+          (movedPenalty ? `. Its ${movedPenalty} moved with it` : ""),
       });
       await applyStatusOnTrackUpload(db, c.var.user, compId, target.task_id, compPilotId, pilotName);
 
