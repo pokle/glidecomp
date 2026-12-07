@@ -338,10 +338,15 @@ test("Remove is last on the page, in a card of its own, apart from the foot's Sa
     return n;
   });
   expect(after).toBe(0);
-  // Under Save, with more than a button's height between the two.
-  const save = (await footSave(page).boundingBox())!;
-  const danger = (await card.boundingBox())!;
-  expect(danger.y - (save.y + save.height)).toBeGreaterThanOrEqual(32);
+  // Under Save, with most of a button's height between the two. Polled: the
+  // foot's Save eases up into place.
+  await expect
+    .poll(async () => {
+      const save = (await footSave(page).boundingBox())!;
+      const danger = (await card.boundingBox())!;
+      return danger.y - (save.y + save.height);
+    })
+    .toBeGreaterThanOrEqual(32);
   // A red outline: the border is the destructive colour, not the card's own.
   const colours = await card.evaluate((el) => {
     const probe = document.createElement("div");
