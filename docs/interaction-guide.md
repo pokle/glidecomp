@@ -130,7 +130,8 @@ Part 5 can override the HIG. It cannot override the platform or WCAG.
   history entry. About half the links did not, and the principle (the two
   back buttons never disagree) was written nowhere.
 - **An owner's decision carries its date**, and only the owner changes it.
-- **Wording is proposed before it is changed.** That rule is in `CLAUDE.md`.
+- **How the words are written** is in the
+  [language guide](language-guide.md).
 
 ### 1.3 The four surfaces
 

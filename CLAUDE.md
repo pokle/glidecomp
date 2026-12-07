@@ -126,9 +126,10 @@ These are the standing imperatives. Each links to the reference that explains it
   `license` (verb), `travelled`, `modelling`. This covers everything a person
   reads: UI copy, error and toast messages, page content, `docs/`, code
   comments, commit messages and PR bodies.
-  - **This deliberately overrides ASD-STE100 Rule 1.14**, which mandates
-    American spelling. The rest of the standard's writing rules still apply to
-    documentation — see the `simple-english` skill — but spelling is ours.
+  - **Write in plain statements of fact, with the `obvious-adams` skill**
+    (`.claude/skills/obvious-adams/`): get the facts, decide what the reader
+    needs, say it with no cleverness or hype. Use it for every kind of prose
+    above, docs included.
   - **Never respell code.** Identifiers, CSS/Tailwind classes (`items-center`),
     DOM and CSS properties (`behavior`, `color`), JSON/DB field names, API
     routes, npm packages, and third-party names (Mapbox, AirScore, `optimizer`)
@@ -137,17 +138,11 @@ These are the standing imperatives. Each links to the reference that explains it
     such a name, respell the label, not the name.
   - Quoted external text — FAI/CIVL spec wording, error strings from other
     tools — is reproduced verbatim, whatever it spells.
-- **Propose UI wording before you change it.** Asked to reword something a
-  user reads — a label, a button, a dialog's explanation, a status message —
-  write the proposed text out and get it confirmed FIRST, then edit. Wording
-  is the owner's call and it is cheap to settle in a message and expensive to
-  settle in a diff: a paragraph rewritten in the code drags its tests, its
-  e2e assertions and its screenshots with it.
-  - Show the whole affected block, not the changed clause, and include the
-    neighbouring copy the change has to sit beside — a rewrite that reads well
-    alone can repeat or contradict the line above it.
-  - **Trivial fixes are exempt**: typos, grammar, punctuation, and the
-    Australian English spellings above. Just make those.
+- **Write for the reader of each screen: [docs/language-guide.md](docs/language-guide.md).**
+  Pilots are in a hurry, so be terse; organisers need to know everything is
+  set up correctly, so be factual and warn when something is off. State a
+  fact only once it is confirmed, and say so where there is uncertainty.
+  Wording may be changed without asking first; list the changes in the PR.
 
 ### Correctness and transparency
 
@@ -724,6 +719,7 @@ These are the standing imperatives. Each links to the reference that explains it
 | CIVL world rankings | [docs/civl-rankings.md](docs/civl-rankings.md) |
 | Standards register + monthly check | [docs/standards/review-log.md](docs/standards/review-log.md), `/standards-check` |
 | How the interface behaves (interaction + accessibility) | [docs/interaction-guide.md](docs/interaction-guide.md) |
+| How the words are written (who reads each screen) | [docs/language-guide.md](docs/language-guide.md) |
 | RAC component kit conventions | [docs/2026-07-18-rac-adoption-guide.md](docs/2026-07-18-rac-adoption-guide.md) |
 | Map interaction spec | [docs/mapbox-interactions-spec.md](docs/mapbox-interactions-spec.md) |
 | Score caching (stale-first) | [docs/score-caching-stale-first-plan.md](docs/score-caching-stale-first-plan.md) |
