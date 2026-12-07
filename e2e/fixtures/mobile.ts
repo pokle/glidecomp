@@ -130,6 +130,9 @@ export const MOBILE_SPEC_FILES = [
   // row actions and the manual-flight page (#808). A task is run from a hill,
   // and a phone is where a refusal can land off-screen.
   "task-scores-admin.spec.ts",
+  // Penalties and the ruling on a withheld track, on the pilot's page and
+  // the penalty page (#799): an organiser makes them on the hill.
+  "task-pilot-rulings.spec.ts",
   // Starting a new competition: a page rather than a dialog with a text
   // field, which is the shape the phone could not use (#818).
   "comp-new.spec.ts",

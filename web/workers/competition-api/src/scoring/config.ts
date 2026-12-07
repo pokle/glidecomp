@@ -327,6 +327,8 @@ export function excludedPilotsByClass(
       comp_pilot_id: track.comp_pilot_id,
       pilot_name: track.pilot_name,
       reasons: hardFindingTitles(report),
+      // isWithheld keeps a file with no fixes out whatever the ruling.
+      overrulable: !report.findings.some((f) => f.id === "no-fixes"),
     });
     byClass.set(track.pilot_class, list);
   }

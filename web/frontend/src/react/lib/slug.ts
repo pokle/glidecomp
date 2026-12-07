@@ -686,6 +686,21 @@ export function taskPilotPath(
 }
 
 /**
+ * One pilot's penalty on one task, for the organiser (issue #799): the points
+ * and the reason. Under the organiser's page for the pilot, which links to it.
+ */
+export function taskPilotPenaltyPath(
+  compId: string,
+  compName: string | null | undefined,
+  taskId: string,
+  taskName: string | null | undefined,
+  pilotId: string,
+  pilotName?: string | null
+): string {
+  return `${pilotPath(compId, compName, taskId, taskName, pilotId, pilotName)}/penalty`;
+}
+
+/**
  * Recording a flight for a pilot who has no track (FAI S7F §9.2.2). A child of
  * the pilot's report card because that is the page it is about — and the page
  * the recorded flight then explains.

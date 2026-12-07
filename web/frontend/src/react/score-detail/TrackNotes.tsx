@@ -11,17 +11,19 @@ import { Badge } from "@/react/rac/badge";
 import { TrackCleaningChart } from "@/react/charts/TrackCleaningChart";
 import { formatTimeInZone } from "../lib/time";
 import type { AltitudeCleaningData, TrackQualityData } from "../comp/types";
+import { RULING_STRINGS } from "../comp/ruling-strings";
 
 /**
  * What the data-quality checks made of this tracklog (engine
  * track-quality.ts, FAI S7A §4.4.2).
  *
  * Renders ABOVE the explanation, unlike TrackDataCleaningNote below it,
- * because it changes the meaning of everything under it. A hard verdict says
- * the file is not this flight; a soft one is information for a scorekeeper
- * about a flight that is still scored — the two must not read the same, and
- * the soft wording is deliberately not accusatory, because soft findings fire
- * routinely on legitimate 0-scoring tracks.
+ * because it changes the meaning of everything under it. It shows only for a
+ * SCORED track: a withheld one has its own explanation, which lists the
+ * findings. So a hard verdict here is one the scorekeeper overruled, and says
+ * so; a soft one is information for a scorekeeper about a flight that is
+ * still scored, and its wording is deliberately not accusatory, because soft
+ * findings fire routinely on legitimate 0-scoring tracks.
  *
  * Every string comes from the engine already rendered, so there is nothing
  * here to format and no hydration surface. Static content, so it is a plain
@@ -40,24 +42,27 @@ export function TrackQualityNote({
   inExplanation: boolean;
 }) {
   if (!quality || quality.findings.length === 0 || inExplanation) return null;
-  const hard = quality.hardFailed;
+  // A hard verdict on a track that is still scored can only mean the
+  // scorekeeper overruled it (FAI S7A §4.4.6, issue #799): the explanation
+  // is the normal one, so it must not be headed "excluded".
+  const overruled = quality.hardFailed;
   return (
-    <Card
-      aria-labelledby="track-quality-heading"
-      className={hard ? "border-destructive/50" : undefined}
-    >
+    <Card aria-labelledby="track-quality-heading">
       <div className="flex items-baseline justify-between gap-2">
         <h2 id="track-quality-heading" className="font-semibold">
-          {hard ? "Tracklog excluded from scoring" : "Check this tracklog"}
+          {overruled ? RULING_STRINGS.overruledHeading : "Check this tracklog"}
         </h2>
-        <Badge variant={hard ? "destructive" : "outline"} className="shrink-0">
-          {hard ? "Excluded" : "Flagged"}
+        <Badge variant="outline" className="shrink-0">
+          {overruled ? RULING_STRINGS.overruledBadge : "Flagged"}
         </Badge>
       </div>
+      {overruled ? (
+        <p className="mt-1 text-sm text-muted-foreground">{RULING_STRINGS.overruledNote}</p>
+      ) : null}
       <ul className="mt-2 space-y-2">
         {quality.findings.map((f) => (
           <li key={f.id}>
-            <p className={`text-sm ${hard ? "font-medium" : ""}`}>{f.title}</p>
+            <p className="text-sm">{f.title}</p>
             <p className="text-xs text-muted-foreground">{f.detail}</p>
           </li>
         ))}

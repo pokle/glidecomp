@@ -354,10 +354,9 @@ test.describe("a scoring input changes: audit entry + recomputed scores", () => 
   test("penalty: an API-only mutation is logged and comes off the pilot's score", async ({
     page,
   }) => {
-    // No screen writes a penalty today — the scores render one
-    // (ScoresSection) and the endpoint accepts one, and that is the whole
-    // surface. Driving it over the API keeps its audit + bump covered, and
-    // keeps this file honest about where the gap is.
+    // Over the API on purpose: an API key and an assistant reach the same
+    // route as the pilot's penalty page (#799, e2e/task-pilot-rulings.spec.ts),
+    // so its audit + bump must hold with no screen in front of it.
     const victim = FLYING_PILOTS[0].name;
     const reason = "E2E airspace infringement";
     const before = openClass(await readFreshScore(admin, fixture));
@@ -380,7 +379,7 @@ test.describe("a scoring input changes: audit entry + recomputed scores", () => 
     await expectAuditEntry(
       page,
       fixture.compId,
-      new RegExp(`penalty for ${victim} to 50 pts: ${reason}`)
+      new RegExp(`Gave ${victim} a penalty of 50 pts: ${reason}`)
     );
 
     const after = openClass(await readFreshScore(admin, fixture));

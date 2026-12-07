@@ -79,8 +79,12 @@ export interface PilotScoreEntry {
    * (track-quality.ts) and was withheld from scoring: they hold a place in
    * the scores at 0 rather than vanishing from the results. Null for every
    * normally-scored pilot.
+   *
+   * `overrulable` is false when no organiser's ruling can score the track (a
+   * file that holds no flight), so their page offers none. Absent on bodies
+   * stored before it was published: read that as true.
    */
-  track_excluded?: { reasons: string[] } | null;
+  track_excluded?: { reasons: string[]; overrulable?: boolean } | null;
   /**
    * Open distance only: the point the scored distance was measured TO — the
    * furthest fix from the take-off, or a manual flight's landing point. With
@@ -103,6 +107,8 @@ export interface ExcludedPilot {
   comp_pilot_id: number;
   pilot_name: string;
   reasons: string[];
+  /** False when an organiser's ruling cannot score it (see isWithheld). */
+  overrulable: boolean;
 }
 
 /** Whole-class stopped-task outcome (S7F §13.4) — see engine StoppedTaskScore. */

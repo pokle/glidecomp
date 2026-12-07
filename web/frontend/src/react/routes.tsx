@@ -181,6 +181,9 @@ const TaskQrPage = lazy(() =>
 const TaskPilotsPage = lazy(() =>
   import("./pages/TaskPilotsPage").then((m) => ({ default: m.TaskPilotsPage }))
 );
+const TaskPilotPenaltyPage = lazy(() =>
+  import("./pages/TaskPilotPenaltyPage").then((m) => ({ default: m.TaskPilotPenaltyPage }))
+);
 const TaskPilotPage = lazy(() =>
   import("./pages/TaskPilotPage").then((m) => ({ default: m.TaskPilotPage }))
 );
@@ -554,6 +557,12 @@ export function AppRoutes() {
             <Route
               path="/comp/:compId/task/:taskId/pilot/:pilotId/manage"
               element={<TaskPilotPage />}
+            />
+            {/* One pilot's penalty on one task, opened from the page above
+                (#799). */}
+            <Route
+              path="/comp/:compId/task/:taskId/pilot/:pilotId/penalty"
+              element={<TaskPilotPenaltyPage />}
             />
             {/* Recording a flight for a pilot with no tracklog (S7F §9.2.2) —
                 admin-only, and a child of the report card because that is the

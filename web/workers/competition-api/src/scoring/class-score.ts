@@ -148,7 +148,7 @@ function excludedPilotEntry(
     leading_coefficient: null,
     arrival_position: null,
     ess_time_ms: null,
-    track_excluded: { reasons: excluded.reasons },
+    track_excluded: { reasons: excluded.reasons, overrulable: excluded.overrulable },
   };
 }
 

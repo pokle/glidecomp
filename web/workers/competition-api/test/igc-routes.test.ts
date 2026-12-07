@@ -489,6 +489,7 @@ describe("GET .../igc (list tracks)", () => {
     expect(data.tracks[0].pilot_name).toBe("Test Pilot");
     expect(data.tracks[0].pilot_class).toBe("open");
     expect(data.tracks[0].penalty_points).toBe(0);
+    expect(data.tracks[0].quality_override).toBe(false);
   });
 
   test("allows anonymous access to non-test comp tracks", async () => {
@@ -546,6 +547,38 @@ describe("PATCH .../igc/:comp_pilot_id (penalty)", () => {
       { body: { penalty_points: 25 }, user: "user-2" }
     );
     expect(res.status).toBe(403);
+  });
+
+  // Issue #799: the organiser's page sets, changes and removes a penalty, and
+  // the public log must say which.
+  test("logs a set, a new reason and a removal in their own words, and a no-op not at all", async () => {
+    const compId = await createComp();
+    const taskId = await createTask(compId);
+    const uploadRes = await uploadIgc(compId, taskId);
+    const { comp_pilot_id } = (await uploadRes.json()) as { comp_pilot_id: string };
+    const url = `/api/comp/${compId}/task/${taskId}/igc/${comp_pilot_id}`;
+    const log = async () =>
+      (
+        await env.DB.prepare(
+          "SELECT description FROM audit_log WHERE subject_type = 'track' ORDER BY audit_id"
+        ).all<{ description: string }>()
+      ).results
+        .map((r) => r.description)
+        .filter((d) => d.includes("penalty"));
+
+    await authRequest("PATCH", url, { penalty_points: 10, penalty_reason: "Airspace" });
+    await authRequest("PATCH", url, { penalty_points: 10, penalty_reason: "Airspace" });
+    await authRequest("PATCH", url, { penalty_points: 10, penalty_reason: "Entered CTA" });
+    await authRequest("PATCH", url, { penalty_points: 0, penalty_reason: null });
+
+    expect(await log()).toEqual([
+      "Gave Test Pilot a penalty of 10 pts: Airspace",
+      "Changed the reason for Test Pilot's 10 pt penalty to: Entered CTA",
+      "Removed Test Pilot's penalty of 10 pts",
+    ]);
+    const tt = await env.DB.prepare("SELECT penalty_points, penalty_reason FROM task_track").first();
+    expect(tt!.penalty_points).toBe(0);
+    expect(tt!.penalty_reason).toBeNull();
   });
 });
 
