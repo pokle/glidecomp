@@ -171,9 +171,13 @@ test("one press fills IDs by name and then rankings by ID, and shows what it wil
   await expect(preview).not.toContainText("Twin Ambiguity");
   await expect(preview).toContainText("Sample World Ranking");
 
+  // Fill is at the foot of the list as well as in the bar.
+  const footFill = page.locator("[data-foot-commit]").getByRole("button", { name: "Fill" });
+  await expect(footFill).toBeVisible();
+
   // ONE press. Ids first, then the ranks that only become fillable once the
   // ids are in — the ordering the organiser used to have to know about.
-  await page.getByRole("button", { name: "Fill", exact: true }).click();
+  await page.getByRole("button", { name: "Fill", exact: true }).first().click();
   await expect(fillHeading(page)).toBeHidden({ timeout: 20_000 });
   // Ada and Cleo gain ids (Bruno already had one, Twin Ambiguity is refused);
   // all three are then ranked BY ID, including the two just filled.
@@ -204,6 +208,7 @@ test("one press fills IDs by name and then rankings by ID, and shows what it wil
     timeout: 20_000,
   });
   await expect(page.getByRole("button", { name: "Fill", exact: true })).toBeDisabled();
+  await expect(footFill).toHaveCount(0);
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(fillHeading(page)).toBeHidden();
   await expect(rowOf(page, "Bruno Ridge")).toContainText(`${points} pts`);
@@ -288,7 +293,7 @@ test("the fill asks about the roster as it is NOW", async ({ page, playwright })
     await expect(rowOf(page, "Ada Thermal")).toHaveCount(0, { timeout: 20_000 });
 
     await openFill(page);
-    await page.getByRole("button", { name: "Fill", exact: true }).click();
+    await page.getByRole("button", { name: "Fill", exact: true }).first().click();
     await expect(fillHeading(page)).toBeHidden({ timeout: 20_000 });
 
     // Bruno gets Bruno's id. Against a stale answer he was handed Ada's

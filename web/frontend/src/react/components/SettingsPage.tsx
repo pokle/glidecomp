@@ -3,7 +3,7 @@
  * page: the bar (back, title, ⋯), an optional line of description, and the
  * narrow column every such page shares. One pattern at every viewport size.
  *
- * A page that is a FORM is `SettingsForm`, which carries its own bar: Cancel
+ * A page that is a FORM is `FormPage`, which carries its own bar: Cancel
  * and the commit button live there, so the form has to wrap it.
  */
 import { Page, PageBar, type BarAction, type Related } from "@/react/rac/page-bar";

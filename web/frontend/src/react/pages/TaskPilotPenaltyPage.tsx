@@ -27,7 +27,7 @@ import { useParams } from "react-router-dom";
 import { Trash2Icon } from "lucide-react";
 import { NotFound } from "@/react/components/NotFound";
 import { OrganisersOnly } from "@/react/components/OrganisersOnly";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { SettingsPage } from "@/react/components/SettingsPage";
 import { Button } from "@/react/rac/button";
 import { Alert, AlertDescription } from "@/react/rac/alert";
@@ -209,7 +209,7 @@ function PenaltyForm({
   };
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={crumbs}
       title={S.pageTitle}
       leaveTo={back}
@@ -293,7 +293,7 @@ function PenaltyForm({
           description={S.reasonHint}
         />
       </div>
-    </SettingsForm>
+    </FormPage>
   );
 }
 

@@ -357,17 +357,22 @@ test("remove a waypoint, and add one on a page of its own (nothing saved)", asyn
   // Coordinates are the one thing it cannot do without: Add is not live
   // until there are some, and ones that do not parse are refused under the
   // field, which takes focus.
-  const add = page.getByRole("button", { name: "Add", exact: true });
+  // The bar's Add is first in the page; the foot's is drawn under the last
+  // field only once Add is live.
+  const add = page.getByRole("button", { name: "Add", exact: true }).first();
+  const footAdd = page.locator("[data-foot-commit]").getByRole("button", { name: "Add" });
   await expect(add).toBeDisabled();
+  await expect(footAdd).toHaveCount(0);
   const coords = coordsFields(page);
   await coords.lat.fill("not a latitude");
+  await expect(footAdd).toBeVisible();
   await add.click();
   await expect(page.getByText("Enter a latitude between -90 and 90.")).toBeVisible();
   await expect(page.getByText("Enter a longitude between -180 and 180.")).toBeVisible();
   await expect(coords.lat).toBeFocused();
 
   await fillCoords(page, "-36.5, 148.2");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
   await onEditorList(page, waypoints.length);
   await expect(page.getByText(`${waypoints.length} waypoints`)).toBeVisible();
   await expect(waypointRow(page, "E2E1")).toBeVisible();
@@ -409,7 +414,7 @@ test("Add waypoint takes a map tap from its URL, and survives a reload", async (
   await expect(coords.lon).toHaveValue("148.2");
 
   // Opened directly, Add has no list behind it to go Back to: it goes there.
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
   await onEditorList(page, waypoints.length + 1);
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 
@@ -914,7 +919,7 @@ test("the device rows follow the SAVED set, not the editor's rows", async ({ pag
     await expect(h1(page, "Add waypoint")).toBeVisible({ timeout: 20_000 });
     await page.getByRole("textbox", { name: "Code" }).fill("E2E2");
     await fillCoords(page, "-36.5, 148.2");
-    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).first().click();
     await onEditorList(page, 1);
     await expect(page.getByText("Unsaved changes")).toBeVisible();
     expect(await deviceRows()).toEqual([]);

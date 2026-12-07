@@ -1,6 +1,15 @@
 /**
- * SettingsForm — a page that is a form: the bar with Cancel on the left and
- * the commit button on the right, then the fields in the narrow column.
+ * FormPage — a page that is a form: the bar with Cancel on the left and the
+ * commit button on the right, then the fields in the narrow column, the
+ * commit again at the foot, and the destructive action last. Every page whose
+ * work is one commit is built on it: settings, a new competition, a pilot, a
+ * penalty, the roster tools, Add waypoint, Load from XContest and Quick entry
+ * (docs/interaction-guide.md 5.6).
+ *
+ * It lives in the kit, beside the `Form` and the `PageBar` it is made of,
+ * because it is a pattern the guide names, and a pattern has one component
+ * there. It was `components/SettingsForm.tsx` until December 2026, when most
+ * of the pages built on it were not settings pages.
  *
  * It is the kit `Form` (rac/form.tsx), which owns what happens when the commit
  * does not work: the page's own checks (`validate`) and the server's refusals
@@ -37,6 +46,16 @@
  * Cancel asks before it throws a change away, then leaves for the page above
  * (`lib/leave.ts`). The unsaved-changes guard asks the same question of an
  * in-app link, a reload and a tab close — never of Back.
+ *
+ * Cancel does nothing while the commit is in flight. A commit that lands
+ * usually leaves the page itself, so leaving during it would leave twice;
+ * and the reader who pressed Cancel would not know whether the save had
+ * happened. The roster tools held Cancel this way from #863; every form page
+ * has since 8 December 2026 (owner's decision).
+ *
+ * A page that leaves its own way passes `leaveTo` as a function: a draft's
+ * page leaves through its editor (`editor.leave()`), a roster tool through
+ * its page (`page.leave`).
  */
 import type { ReactNode } from "react";
 import {
@@ -46,6 +65,7 @@ import {
   FormErrorBanner,
   type Refusal,
   type SubmitResponse,
+  useFormState,
 } from "@/react/rac/form";
 import { BarCommit, Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import type { Crumb } from "@/react/lib/crumbs";
@@ -53,7 +73,7 @@ import { useConfirm } from "@/react/lib/confirm";
 import { useLeave } from "@/react/lib/leave";
 import { useUnsavedChangesGuard } from "@/react/lib/use-unsaved-changes-guard";
 
-export function SettingsForm({
+export function FormPage({
   crumbs,
   title,
   fullTitle,
@@ -87,8 +107,11 @@ export function SettingsForm({
   description?: ReactNode;
   /** The page's other actions, under ⋯ (Scoring's "Reset to defaults"). */
   actions?: BarAction[];
-  /** Where Cancel leaves for. Defaults to the page above (the last crumb). */
-  leaveTo?: string;
+  /**
+   * Where Cancel leaves for. Defaults to the page above (the last crumb). A
+   * function is the page's own way to leave (see "Leaving" above).
+   */
+  leaveTo?: string | (() => void);
   /** Builds and sends the request; the caller owns the payload. */
   onSubmit?: () => Promise<SubmitResponse | undefined | void>;
   /** After the server said yes, with its answer. */
@@ -109,7 +132,10 @@ export function SettingsForm({
    * fields ("a name has been typed").
    */
   canCommit?: boolean;
-  /** Save, Create, Add: see "Button wording" in docs/interaction-guide.md. */
+  /**
+   * Save, Create, Add: see "Button wording" in docs/interaction-guide.md.
+   * It may carry a count ("Add 3 pilots").
+   */
   submitLabel?: string;
   pendingLabel?: string;
   /** The question Cancel and the unsaved-changes guard ask. */
@@ -140,7 +166,8 @@ export function SettingsForm({
       }))
     )
       return;
-    leave(back);
+    if (typeof back === "function") back();
+    else leave(back);
   };
 
   return (
@@ -158,13 +185,12 @@ export function SettingsForm({
     >
       <Page
         bar={
-          <PageBar
+          <FormPageBar
             title={title}
             fullTitle={fullTitle}
-            trail={crumbs}
-            cancel={() => void cancel()}
+            crumbs={crumbs}
+            cancel={cancel}
             actions={actions}
-            commit={<BarCommit />}
           />
         }
         className="flex flex-col gap-6"
@@ -176,5 +202,37 @@ export function SettingsForm({
         {danger ? <DangerCard className="mt-4">{danger}</DangerCard> : null}
       </Page>
     </Form>
+  );
+}
+
+/**
+ * The bar, inside the form, where it can see a commit in flight: Cancel does
+ * nothing then ("Leaving" above).
+ */
+function FormPageBar({
+  title,
+  fullTitle,
+  crumbs,
+  cancel,
+  actions,
+}: {
+  title: string;
+  fullTitle?: string;
+  crumbs: Crumb[];
+  cancel: () => Promise<void>;
+  actions?: BarAction[];
+}) {
+  const { pending } = useFormState();
+  return (
+    <PageBar
+      title={title}
+      fullTitle={fullTitle}
+      trail={crumbs}
+      cancel={() => {
+        if (!pending) void cancel();
+      }}
+      actions={actions}
+      commit={<BarCommit />}
+    />
   );
 }

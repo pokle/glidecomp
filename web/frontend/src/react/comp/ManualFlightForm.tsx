@@ -44,7 +44,7 @@ import {
 import { NumberField } from "@/react/rac/field";
 import { CoordsField, coordsProblems, lonFieldName } from "./fields";
 import { ChoiceList } from "@/react/rac/choice-list";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { underPilot } from "../lib/crumbs";
 import { taskPath } from "../lib/slug";
 import { api } from "../../comp/api";
@@ -168,7 +168,7 @@ export function ManualFlightForm({
   }
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underPilot(
         compId,
         compName,
@@ -268,6 +268,6 @@ export function ManualFlightForm({
           </span>
         )}
       </div>
-    </SettingsForm>
+    </FormPage>
   );
 }

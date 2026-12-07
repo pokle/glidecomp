@@ -16,7 +16,7 @@
  */
 import { useState } from "react";
 import { TextField as AriaTextField } from "react-aria-components";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { Description, FieldError, Label, TextArea } from "@/react/rac/field";
 import { api } from "@/comp/api";
 import { toast } from "@/react/lib/toast";
@@ -46,7 +46,7 @@ export function TaskWeatherNotes({
   const dirty = draft.trim() !== task.weather_notes.trim();
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underTask(compId, comp.name, taskId, task.name)}
       title="Weather notes"
       dirty={dirty}
@@ -85,6 +85,6 @@ export function TaskWeatherNotes({
         </Description>
         <FieldError />
       </AriaTextField>
-    </SettingsForm>
+    </FormPage>
   );
 }

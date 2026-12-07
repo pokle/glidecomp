@@ -22,20 +22,20 @@
  * The page's name is a sentence, so the bar says "Copy pilots" and the
  * sentence is its `fullTitle` (rac/page-bar.tsx, issue #863): the ⋯ row that
  * opened it, the title's menu and the trail print it in full. Step 1 is a
- * picker (Cancel, and a search that sticks with the bar); step 2 has the
- * commit in the bar, live only when there is somebody to copy.
+ * picker (Cancel, and a search that sticks with the bar); step 2 is a form
+ * page (rac/form-page.tsx) with the commit in the bar and at the foot of the
+ * review, live only when there is somebody to copy.
  */
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useFilter } from "react-aria-components";
 import { Alert, AlertDescription } from "@/react/rac/alert";
 import { SearchField } from "@/react/rac/field";
-import { Form, FormErrorBanner } from "@/react/rac/form";
+import { FormPage } from "@/react/rac/form-page";
 import { NavList, NavRow } from "@/react/rac/nav-list";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
-import { RosterToolBar } from "../comp/RosterActions";
 import { useRosterAdminPage, type RosterAdminPage } from "../comp/use-roster-admin-page";
 import { formatTaskDate } from "../lib/format";
 import { compPilotsCopyPath, compPilotsPath } from "../lib/slug";
@@ -200,7 +200,17 @@ function CopyReview({ page, from }: { page: ReadyPage; from: string }) {
   const canCopy = n > 0 && !data.error;
   const sentence = `Copy pilots from ${data.from.name}`;
   return (
-    <Form
+    <FormPage
+      crumbs={page.crumbs}
+      title={TITLE}
+      fullTitle={sentence}
+      leaveTo={page.leave}
+      dirty={false}
+      canCommit={canCopy}
+      // "Add 12 pilots" while there is somebody to copy; the bare word, not
+      // live, when there is nobody.
+      submitLabel={canCopy ? `Add ${pilots(n)}` : "Add"}
+      pendingLabel="Adding"
       onSubmit={() =>
         api.api.comp[":comp_id"].pilot.copy.$post({
           param: { comp_id: page.urlId },
@@ -215,87 +225,68 @@ function CopyReview({ page, from }: { page: ReadyPage; from: string }) {
         // competitions to choose from.
         navigate(compPilotsPath(page.urlId, page.comp.name), { replace: true });
       }}
-      className="contents"
     >
-      <Page
-        bar={
-          <RosterToolBar
-            crumbs={page.crumbs}
-            title={TITLE}
-            fullTitle={sentence}
-            onCancel={page.leave}
-            // "Copy 12 pilots" while there is somebody to copy; the bare word,
-            // not live, when there is nobody.
-            commit={canCopy ? `Add ${pilots(n)}` : "Add"}
-            canCommit={canCopy}
-            pendingLabel="Adding"
-          />
-        }
-        className="flex flex-col gap-6"
-      >
-        <FormErrorBanner />
-        {/* The bar says "Copy pilots"; the sentence, and from where, is here. */}
-        <div>
-          <p className="font-medium [overflow-wrap:anywhere]">{sentence}</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {`${n} to copy · ${data.skip.length} already here`}
-          </p>
-        </div>
-          {data.error ? (
-            <Alert variant="destructive">
-              <AlertDescription>{data.error}</AlertDescription>
-            </Alert>
-          ) : null}
-          {data.remapped.length > 0 ? (
-            <Alert>
-              <AlertDescription>
-                {data.remapped.map((r) => (
-                  <p key={r.from}>
-                    This competition has no class “{r.from}”, so {pilots(r.count)} from it will
-                    be in “{r.to}”.
-                  </p>
-                ))}
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          {n === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Every pilot in {data.from.name} is already on this roster. There is nothing to
-              copy.
-            </p>
-          ) : null}
+      {/* The bar says "Copy pilots"; the sentence, and from where, is here. */}
+      <div>
+        <p className="font-medium [overflow-wrap:anywhere]">{sentence}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {`${n} to copy · ${data.skip.length} already here`}
+        </p>
+      </div>
+      {data.error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{data.error}</AlertDescription>
+        </Alert>
+      ) : null}
+      {data.remapped.length > 0 ? (
+        <Alert>
+          <AlertDescription>
+            {data.remapped.map((r) => (
+              <p key={r.from}>
+                This competition has no class “{r.from}”, so {pilots(r.count)} from it will
+                be in “{r.to}”.
+              </p>
+            ))}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {n === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Every pilot in {data.from.name} is already on this roster. There is nothing to
+          copy.
+        </p>
+      ) : null}
 
-          <ReviewSection title="To copy" count={n}>
-            {data.copy.map((p, i) => (
-              <li key={i} className="py-2">
-                <p className="font-medium">{p.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {[p.pilot_class, p.team_name].filter(Boolean).join(" · ")}
-                </p>
-                {p.same_name_as ? (
-                  <p className="text-xs font-medium">
-                    Same name as {p.same_name_as}, who is already here. Delete one afterwards if
-                    they are the same pilot.
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ReviewSection>
-          <ReviewSection title="Already here" count={data.skip.length}>
-            {data.skip.map((p, i) => (
-              <li key={i} className="py-2">
-                <p className="font-medium">{p.name}</p>
-                <p className="text-xs text-muted-foreground">{p.reason}</p>
-              </li>
-            ))}
-          </ReviewSection>
-          <p className="text-sm">
-            <Link className="underline underline-offset-4" to={chooseAgain}>
-              Choose a different competition
-            </Link>
-          </p>
-      </Page>
-    </Form>
+      <ReviewSection title="To copy" count={n}>
+        {data.copy.map((p, i) => (
+          <li key={i} className="py-2">
+            <p className="font-medium">{p.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {[p.pilot_class, p.team_name].filter(Boolean).join(" · ")}
+            </p>
+            {p.same_name_as ? (
+              <p className="text-xs font-medium">
+                Same name as {p.same_name_as}, who is already here. Delete one afterwards if
+                they are the same pilot.
+              </p>
+            ) : null}
+          </li>
+        ))}
+      </ReviewSection>
+      <ReviewSection title="Already here" count={data.skip.length}>
+        {data.skip.map((p, i) => (
+          <li key={i} className="py-2">
+            <p className="font-medium">{p.name}</p>
+            <p className="text-xs text-muted-foreground">{p.reason}</p>
+          </li>
+        ))}
+      </ReviewSection>
+      <p className="text-sm">
+        <Link className="underline underline-offset-4" to={chooseAgain}>
+          Choose a different competition
+        </Link>
+      </p>
+    </FormPage>
   );
 }
 

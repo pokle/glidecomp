@@ -65,8 +65,8 @@ function commitLabels(): { file: string; label: string }[] {
   for (const { path, src } of FILES) {
     if (path === "pages/KitFormFixture.tsx") continue; // the kit form's bench
     const text = code(src);
-    // submitLabel="…" on a SettingsForm, commit="…" on a roster page, and
-    // commit={{ label: "…" }} on a kit Form that draws its commit twice.
+    // submitLabel="…" on a FormPage, and commit={{ label: "…" }} on a kit
+    // Form that draws its commit twice.
     for (const m of text.matchAll(/\b(?:submitLabel|commit)=(?:"([^"]+)"|\{[^}]*?[`"]([A-Z][a-z]+)[^}]*\})/g)) {
       found.push({ file: path, label: m[1] ?? m[2]! });
     }
@@ -121,6 +121,34 @@ describe("5.6: a commit drawn twice is one commit", () => {
       })
       .map((f) => f.path);
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("5.6: the pages whose commit is in the bar only", () => {
+  /**
+   * A form page has its commit in the bar and again at its foot (FormPage,
+   * or BarCommit and FootCommit). These are the ones that keep a button of
+   * their own in the bar, and why (owner's decision, 8 December 2026; the
+   * guide's 5.6). A new one is a decision for the owner, not an accident.
+   */
+  const BAR_ONLY: Record<string, string> = {
+    "pages/CompWaypointPage.tsx": "Done only closes the page: the changes are already in the draft",
+    "pages/TaskRouteTurnpointPage.tsx": "Done only closes the page: the changes are already in the draft",
+    "comp/RouteEditor.tsx": "A list and a map with no last field; the form wraps only the bar",
+    "pages/CompWaypoints.tsx": "A list and a map with no last field; the form wraps only the bar",
+    "pages/DevImportCompPage.tsx": "Development only; its Import is a useAction button",
+  };
+
+  const drawn = FILES.filter(
+    ({ path, src }) => !path.startsWith("rac/") && /className=\{commitClass\}/.test(code(src))
+  ).map((f) => f.path);
+
+  it("each is a listed decision", () => {
+    expect(drawn.filter((path) => !(path in BAR_ONLY))).toEqual([]);
+  });
+
+  it("every listed page still draws one", () => {
+    expect(Object.keys(BAR_ONLY).filter((path) => !drawn.includes(path))).toEqual([]);
   });
 });
 

@@ -8,7 +8,7 @@
  *   /settings/api-keys/new   the form that makes a key
  *
  * It was one page of eight cards, each with its own way of saving. Now a group
- * that is a form has Save in the bar (`SettingsForm`), Appearance and Units
+ * that is a form has Save in the bar (`FormPage`), Appearance and Units
  * included (#870: they applied each click at once until 2026-12), and a list
  * has + in the bar.
  * The site admin pages (/admin/users, /admin/cache) hang under this index for
@@ -41,7 +41,7 @@ import { storage } from "../../analysis/storage";
 import { useConfirm } from "../lib/confirm";
 import { underSettings, type Crumb } from "../lib/crumbs";
 import { NotFound } from "../components/NotFound";
-import { SettingsForm } from "../components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { SettingsPage } from "../components/SettingsPage";
 import { useGoToSignIn, useUser } from "../lib/user";
 import { type ThemePreference, useTheme } from "../lib/theme";
@@ -279,7 +279,7 @@ function AppearancePage() {
   const [savedNonce, setSavedNonce] = useState(0);
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underSettings()}
       title={groupTitle("appearance")}
       description="How GlideComp looks on this device."
@@ -316,7 +316,7 @@ function AppearancePage() {
         ))}
       </RadioGroup>
       <SavedFlash nonce={savedNonce} />
-    </SettingsForm>
+    </FormPage>
   );
 }
 
@@ -393,7 +393,7 @@ function UnitsForm() {
   const dirty = UNIT_GROUPS.some((g) => draft[g.key] !== units[g.key]);
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underSettings()}
       title={groupTitle("units")}
       description={UNITS_DESCRIPTION}
@@ -466,7 +466,7 @@ function UnitsForm() {
         ))}
       </div>
       <SavedFlash nonce={savedNonce} />
-    </SettingsForm>
+    </FormPage>
   );
 }
 
@@ -599,7 +599,7 @@ function ProfilePage() {
     // The form page: Save in the bar, live only while the fields differ from
     // what is stored, and the guard against silently losing edits
     // (lib/use-unsaved-changes-guard).
-    <SettingsForm
+    <FormPage
       crumbs={underSettings()}
       title={groupTitle("profile")}
       description={description}
@@ -631,7 +631,7 @@ function ProfilePage() {
           account.
         </p>
       ) : null}
-    </SettingsForm>
+    </FormPage>
   );
 }
 
@@ -888,7 +888,7 @@ export function NewApiKeyPage() {
   }
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underApiKeys()}
       title="New API key"
       onSubmit={() =>
@@ -925,7 +925,7 @@ export function NewApiKeyPage() {
         placeholder="e.g. My scoring agent"
         description="This key will expire in 90 days. Create a new one when it does."
       />
-    </SettingsForm>
+    </FormPage>
   );
 }
 

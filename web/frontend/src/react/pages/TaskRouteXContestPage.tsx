@@ -10,14 +10,15 @@
  *
  * Load puts the task into the route's DRAFT (comp/route-draft.ts) — asking
  * first when that would replace turnpoints already there — and goes back to
- * the route. Nothing is saved until Save on the route. Cancel is the bar's
- * left control and Load its commit button (#863); Back is Cancel too.
+ * the route. Nothing is saved until Save on the route. A form page
+ * (rac/form-page.tsx): Cancel is the bar's left control, and Load is its
+ * commit, in the bar and under the field; Back is Cancel too.
  */
 import { useRef, useState } from "react";
 import type { XCTask } from "@glidecomp/engine";
 import { TextField } from "@/react/rac/field";
-import { Form, FormErrorBanner, SubmitButton, refusal } from "@/react/rac/form";
-import { Page, PageBar, commitClass } from "@/react/rac/page-bar";
+import { refusal } from "@/react/rac/form";
+import { FormPage } from "@/react/rac/form-page";
 import { fetchTaskByCodeWithRaw } from "../../analysis/xctsk-fetch";
 import { underTaskRoute } from "../lib/crumbs";
 import { taskRouteXContestPath } from "../lib/slug";
@@ -52,66 +53,48 @@ function XContestForm({ editor }: { editor: RouteEditorState }) {
   const fetched = useRef<{ task: XCTask; code: string } | null>(null);
 
   return (
-      <Form
-        className="contents"
-        onSubmit={async () => {
-          const wanted = code.trim();
-          try {
-            const { task } = await fetchTaskByCodeWithRaw(wanted);
-            fetched.current = { task, code: wanted.toUpperCase() };
-            return undefined;
-          } catch (err) {
-            // A request that never got an answer is the kit form's to say.
-            if (err instanceof TypeError) throw err;
-            return refusal(err instanceof Error ? err.message : "Failed to load XContest task", {
-              field: CODE,
-            });
-          }
-        }}
-        onSuccess={async () => {
-          const got = fetched.current;
-          if (!got) return;
-          // The load may have asked first ("Replace the route…?").
-          if (await loadRoute(got.task, `XContest task ${got.code}`)) {
-            editor.leave();
-          }
-        }}
-      >
-        <Page
-          className="flex flex-col gap-4"
-          bar={
-            <PageBar
-              title="Load from XContest"
-              trail={underTaskRoute(urlId, compName, taskId, taskName)}
-              // Nothing typed here is worth asking about: a code is pasted.
-              cancel={() => editor.leave()}
-              commit={
-                <SubmitButton
-                  className={commitClass}
-                  pendingLabel="Loading"
-                  isDisabled={code.trim() === ""}
-                >
-                  Load
-                </SubmitButton>
-              }
-            />
-          }
-        >
-        <FormErrorBanner />
-          <p className="text-sm text-muted-foreground">
-            Paste an XContest/XCTrack task code. It replaces the route; nothing
-            is saved until you press Save.
-          </p>
-          <TextField
-            label="Task code"
-            name={CODE}
-            autoFocus
-            placeholder="e.g. 3sVv6dV"
-            spellCheck="false"
-            value={code}
-            onChange={setCode}
-          />
-        </Page>
-      </Form>
+    <FormPage
+      crumbs={underTaskRoute(urlId, compName, taskId, taskName)}
+      title="Load from XContest"
+      description="Paste an XContest/XCTrack task code. It replaces the route; nothing is saved until you press Save."
+      // Nothing typed here is worth asking about: a code is pasted.
+      leaveTo={() => editor.leave()}
+      dirty={false}
+      canCommit={code.trim() !== ""}
+      submitLabel="Load"
+      pendingLabel="Loading"
+      onSubmit={async () => {
+        const wanted = code.trim();
+        try {
+          const { task } = await fetchTaskByCodeWithRaw(wanted);
+          fetched.current = { task, code: wanted.toUpperCase() };
+          return undefined;
+        } catch (err) {
+          // A request that never got an answer is the kit form's to say.
+          if (err instanceof TypeError) throw err;
+          return refusal(err instanceof Error ? err.message : "Failed to load XContest task", {
+            field: CODE,
+          });
+        }
+      }}
+      onSuccess={async () => {
+        const got = fetched.current;
+        if (!got) return;
+        // The load may have asked first ("Replace the route…?").
+        if (await loadRoute(got.task, `XContest task ${got.code}`)) {
+          editor.leave();
+        }
+      }}
+    >
+      <TextField
+        label="Task code"
+        name={CODE}
+        autoFocus
+        placeholder="e.g. 3sVv6dV"
+        spellCheck="false"
+        value={code}
+        onChange={setCode}
+      />
+    </FormPage>
   );
 }

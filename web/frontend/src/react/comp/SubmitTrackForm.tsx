@@ -1040,7 +1040,7 @@ export function SubmitTrackForm({
 
   return (
     // The form wraps the page, because Submit is in the bar. `contents`, so
-    // the bar still sticks to the page (components/SettingsForm.tsx).
+    // the bar still sticks to the page (rac/form-page.tsx).
     <Form
       className="contents"
       onSubmit={upload}

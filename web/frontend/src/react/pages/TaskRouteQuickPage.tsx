@@ -19,16 +19,15 @@
  * position on the ground and their elevation.
  *
  * The page opens showing the route in the draft, so it edits a route as well
- * as enters one. Done, in the bar (#863; it was "Use this route"), writes the
- * result into the route's draft (comp/route-draft.ts) and goes back; leaving
+ * as enters one. Done, in the bar and under the line (#863; it was "Use this
+ * route"; a form page, rac/form-page.tsx), writes the result into the route's draft (comp/route-draft.ts) and goes back; leaving
  * any other way — Cancel, Back — leaves the route exactly as it was. Done and
  * not Save: only Save on the route page writes to the server. The line itself is not kept: it is a
  * view of the route, made again from the draft each time the page opens.
  */
 import { useMemo, useState } from "react";
 import { Explain } from "@/react/rac/explain";
-import { Form, FormErrorBanner, SubmitButton } from "@/react/rac/form";
-import { Page, PageBar, commitClass } from "@/react/rac/page-bar";
+import { FormPage } from "@/react/rac/form-page";
 import { useConfirm } from "../lib/confirm";
 import { underTaskRoute } from "../lib/crumbs";
 import { taskRouteQuickPath } from "../lib/slug";
@@ -121,74 +120,65 @@ function QuickEntryForm({ editor }: { editor: RouteEditorState }) {
   }
 
   return (
-    <Form
-      className="contents"
+    <FormPage
+      crumbs={underTaskRoute(urlId, compName, taskId, taskName)}
+      title="Quick entry"
+      description={
+        <>
+          Type waypoints in order, each with a radius — e.g.{" "}
+          <span className="font-medium">ell 400m mitta 5k</span>.{" "}
+          <Explain label="Syntax" className="align-middle">
+            <p>
+              Add a type (<span className="font-medium">to</span>,{" "}
+              <span className="font-medium">sss</span>,{" "}
+              <span className="font-medium">ess</span>,{" "}
+              <span className="font-medium">tp</span>,{" "}
+              <span className="font-medium">goal</span>) where position
+              doesn&apos;t already imply it.
+            </p>
+            {!openDistance ? (
+              <p>
+                The start takes its settings the same way —{" "}
+                <span className="font-medium">enter</span> or{" "}
+                <span className="font-medium">exit</span>,{" "}
+                <span className="font-medium">race</span> or{" "}
+                <span className="font-medium">elapsed</span>, and any start
+                gates as times:{" "}
+                <span className="font-medium">sss enter 13:15 13:30</span>.
+              </p>
+            ) : null}
+          </Explain>
+        </>
+      }
+      // The line is not a change to the route until Done; Cancel asks about
+      // it itself (above), in its own words.
+      leaveTo={() => void cancel()}
+      dirty={false}
+      canCommit={parsed.picks.length > 0}
+      submitLabel="Done"
       // Nothing to send: the route joins the draft, saved with the route.
       onSuccess={() => {
         editor.update((d) => applyQuickEntry(d, parsed, { openDistance }));
         editor.leave();
       }}
     >
-      <Page
-        className="flex flex-col gap-3"
-        bar={
-          <PageBar
-            title="Quick entry"
-            trail={underTaskRoute(urlId, compName, taskId, taskName)}
-            cancel={() => void cancel()}
-            commit={
-              <SubmitButton className={commitClass} isDisabled={parsed.picks.length === 0}>
-                Done
-              </SubmitButton>
-            }
-          />
-        }
-      >
-        <FormErrorBanner />
-          <p className="text-sm text-muted-foreground">
-            Type waypoints in order, each with a radius — e.g.{" "}
-            <span className="font-medium">ell 400m mitta 5k</span>.{" "}
-            <Explain label="Syntax" className="align-middle">
-              <p>
-                Add a type (<span className="font-medium">to</span>,{" "}
-                <span className="font-medium">sss</span>,{" "}
-                <span className="font-medium">ess</span>,{" "}
-                <span className="font-medium">tp</span>,{" "}
-                <span className="font-medium">goal</span>) where position
-                doesn&apos;t already imply it.
-              </p>
-              {!openDistance ? (
-                <p>
-                  The start takes its settings the same way —{" "}
-                  <span className="font-medium">enter</span> or{" "}
-                  <span className="font-medium">exit</span>,{" "}
-                  <span className="font-medium">race</span> or{" "}
-                  <span className="font-medium">elapsed</span>, and any start
-                  gates as times:{" "}
-                  <span className="font-medium">sss enter 13:15 13:30</span>.
-                </p>
-              ) : null}
-            </Explain>
-          </p>
+      <QuickTaskField
+        waypoints={editor.waypoints}
+        defaultRadius={NEW_ROW_RADIUS}
+        value={text}
+        onChange={setText}
+        knownNames={known}
+        placeholder={openDistance ? "ell 5k" : "ell 400m ell 5k mitta cudg ncor 1k"}
+        exampleSize={openDistance ? 1 : undefined}
+        timeZoneLabel={openDistance ? undefined : editor.timeZoneLabel}
+      />
 
-          <QuickTaskField
-            waypoints={editor.waypoints}
-            defaultRadius={NEW_ROW_RADIUS}
-            value={text}
-            onChange={setText}
-            knownNames={known}
-            placeholder={openDistance ? "ell 5k" : "ell 400m ell 5k mitta cudg ncor 1k"}
-            exampleSize={openDistance ? 1 : undefined}
-            timeZoneLabel={openDistance ? undefined : editor.timeZoneLabel}
-          />
-
-          {/* What the line cannot say, said once — so nobody has to discover
-              by losing an altitude that the grammar has no word for one. */}
-          <p className="text-sm text-muted-foreground">
-            Only sets the order, radii, types and the start — coordinates,
-            altitudes and names are unchanged.
-          </p>
-      </Page>
-    </Form>
+      {/* What the line cannot say, said once — so nobody has to discover
+          by losing an altitude that the grammar has no word for one. */}
+      <p className="text-sm text-muted-foreground">
+        Only sets the order, radii, types and the start — coordinates,
+        altitudes and names are unchanged.
+      </p>
+    </FormPage>
   );
 }

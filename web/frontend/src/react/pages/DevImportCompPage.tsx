@@ -23,7 +23,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
 import { Button } from "@/react/rac/button";
 import { TextField } from "@/react/rac/field";
@@ -228,7 +228,7 @@ function Ask() {
   const [address, setAddress] = useState("");
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={compCrumbs()}
       title={TITLE}
       description="Development only. Copies a whole competition from another GlideComp instance into this one, keeping its id. A competition here with the same id is replaced."
@@ -299,7 +299,7 @@ function Ask() {
         description="Any page of the competition, copied from the address bar. You'll sign in there and be asked to allow the copy; only an organiser of the competition can."
         autoFocus
       />
-    </SettingsForm>
+    </FormPage>
   );
 }
 

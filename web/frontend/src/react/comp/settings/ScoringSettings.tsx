@@ -17,7 +17,7 @@ import {
   scoringFormValues,
   scoringPatch,
 } from "./scoring-settings";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { NumberField } from "@/react/rac/field";
 import { api } from "@/comp/api";
 import { underCompSettings } from "@/react/lib/crumbs";
@@ -130,7 +130,7 @@ export function ScoringSettings({ compId, comp, onSaved }: SettingsGroupProps) {
   }
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underCompSettings(compId, comp.name)}
       title={SETTINGS_GROUP_TITLES.scoring}
       fullTitle={`${SETTINGS_GROUP_TITLES.scoring} settings`}
@@ -367,6 +367,6 @@ export function ScoringSettings({ compId, comp, onSaved }: SettingsGroupProps) {
           </div>
         </details>
       ) : null}
-    </SettingsForm>
+    </FormPage>
   );
 }

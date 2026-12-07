@@ -10,7 +10,7 @@
  * longer lists. That changes scores, so the save asks first.
  */
 import { useState } from "react";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { api } from "@/comp/api";
 import { underCompSettings } from "@/react/lib/crumbs";
 import { ChoiceList } from "@/react/rac/choice-list";
@@ -45,7 +45,7 @@ export function ClassesSettings({ compId, comp, onSaved }: SettingsGroupProps) {
     effectiveDefault !== comp.default_pilot_class;
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underCompSettings(compId, comp.name)}
       title={SETTINGS_GROUP_TITLES.classes}
       fullTitle={`${SETTINGS_GROUP_TITLES.classes} settings`}
@@ -93,6 +93,6 @@ export function ClassesSettings({ compId, comp, onSaved }: SettingsGroupProps) {
         options={classes.map((cls) => ({ value: cls, label: cls }))}
         description="Assigned to auto-registered pilots"
       />
-    </SettingsForm>
+    </FormPage>
   );
 }

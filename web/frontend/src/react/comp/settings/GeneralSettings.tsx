@@ -9,7 +9,7 @@
  */
 import { useState } from "react";
 import { TextField as AriaTextField } from "react-aria-components";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { api } from "@/comp/api";
 import { underCompSettings } from "@/react/lib/crumbs";
 import { SearchableChoiceList } from "@/react/rac/choice-list";
@@ -59,7 +59,7 @@ export function GeneralSettings({ compId, comp, onSaved }: SettingsGroupProps) {
     notes.trim() !== savedNotes.trim();
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underCompSettings(compId, comp.name)}
       title={SETTINGS_GROUP_TITLES.general}
       fullTitle={`${SETTINGS_GROUP_TITLES.general} settings`}
@@ -117,6 +117,6 @@ export function GeneralSettings({ compId, comp, onSaved }: SettingsGroupProps) {
         </Description>
         <FieldError />
       </AriaTextField>
-    </SettingsForm>
+    </FormPage>
   );
 }

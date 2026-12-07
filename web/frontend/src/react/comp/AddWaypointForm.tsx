@@ -3,8 +3,8 @@
  * snap-to-peak (#341) — as fields any form can hold.
  *
  * The waypoints editor shows them on a page of its own
- * (pages/CompWaypointNewPage.tsx, /comp/:id/waypoints/new), on the kit
- * `Form`; it was a dialog with three text fields over the list until #811,
+ * (pages/CompWaypointNewPage.tsx, /comp/:id/waypoints/new), a form page
+ * (rac/form-page.tsx); it was a dialog with three text fields over the list until #811,
  * which the overlays rule in docs/interaction-guide.md retired. The task route editor shows
  * the same fields on its own Add waypoint page (pages/TaskRouteAddWaypointPage.tsx,
  * /comp/:c/task/:t/route/add-waypoint; a dialog until #812), so the fields,
@@ -28,8 +28,7 @@ import { cleanWaypointCodes, type WaypointFileRecord } from "@glidecomp/engine";
 import type { MapPickDetails, PickedPeak } from "../../analysis/map-provider";
 import { Button } from "@/react/rac/button";
 import { TextField } from "@/react/rac/field";
-import { Form, FormErrorBanner, SubmitButton } from "@/react/rac/form";
-import { Page, PageBar, commitClass } from "@/react/rac/page-bar";
+import { FormPage } from "@/react/rac/form-page";
 import type { Crumb } from "../lib/crumbs";
 import { toast } from "../lib/toast";
 import { useUnits } from "../lib/units";
@@ -325,8 +324,9 @@ export function AddWaypointFields({
 }
 
 /**
- * An Add waypoint page: the fields under a kit form, with Cancel and Add in
- * the page's bar (issue #863). Nothing is sent — Add hands the record to
+ * An Add waypoint page: the fields on a form page (rac/form-page.tsx), with
+ * Cancel and Add in the page's bar and Add again under the last field
+ * (issue #863). Nothing is sent — Add hands the record to
  * `onAdd`, which puts it in its editor's draft and says where it went, and
  * then the page leaves (`onLeave`, as Cancel does).
  *
@@ -355,9 +355,14 @@ export function NewWaypointPage({
   const waypoint = useNewWaypoint(seed, taken);
 
   return (
-    <Form
-      // `contents`, so the bar sticks to the page and not to the form.
-      className="contents"
+    <FormPage
+      crumbs={crumbs}
+      title="Add waypoint"
+      leaveTo={onLeave}
+      dirty={false}
+      canCommit={waypoint.state.coords.trim() !== ""}
+      submitLabel="Add"
+      pendingLabel="Adding"
       validate={() => newWaypointProblems(waypoint.state)}
       onSuccess={() => {
         const built = buildNewWaypoint(waypoint.state, codes());
@@ -367,28 +372,7 @@ export function NewWaypointPage({
         onLeave();
       }}
     >
-      <Page
-        bar={
-          <PageBar
-            title="Add waypoint"
-            trail={crumbs}
-            cancel={onLeave}
-            commit={
-              <SubmitButton
-                className={commitClass}
-                isDisabled={waypoint.state.coords.trim() === ""}
-                pendingLabel="Adding"
-              >
-                Add
-              </SubmitButton>
-            }
-          />
-        }
-        className="flex flex-col gap-4"
-      >
-        <FormErrorBanner />
-        <AddWaypointFields seed={seed} waypoint={waypoint} />
-      </Page>
-    </Form>
+      <AddWaypointFields seed={seed} waypoint={waypoint} />
+    </FormPage>
   );
 }

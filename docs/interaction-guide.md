@@ -874,11 +874,16 @@ failed save is never a toast and never an alert.
 
 - **It is live only when there is something to commit**: a change, on a form
   that edits; the required fields, on a form that makes something new.
+- **Cancel does nothing while the commit is in flight.** A commit that
+  lands usually leaves the page, so leaving during it would leave twice,
+  and the reader would not know whether it had saved. The roster tools held
+  Cancel this way; every form page built on `FormPage` does now. (Owner's
+  decision, 8 December 2026.)
 - Cancel asks before it throws a change away. A top-level form (Submit
   track) keeps the main menu on the left.
 - **The one destructive action for the thing being edited is last on the
   page, in a card of its own with a red outline** (`DangerCard` in
-  `rac/form.tsx`; `danger` on `SettingsForm`). It is under the foot's commit
+  `rac/form.tsx`; `danger` on `FormPage`). It is under the foot's commit
   and apart from it, so a thumb aiming at Save does not land on Remove. It
   was a button under a rule. The HIG says a destructive button is never the
   prominent one, is red, and is confirmed when it cannot be undone. It says
@@ -911,13 +916,29 @@ failed save is never a toast and never an alert.
   the reader sees that there is a next step. A pilot on Submit track read
   the page, with their file's card on it, as done, and never pressed the
   bar's Submit. (Owner's decisions, 7 and 8 December 2026.)
-  - Every page built on `SettingsForm` has it.
+  - Every page built on `FormPage` (`rac/form-page.tsx`) has it: the
+    settings pages and the other forms that edit or make one thing, the
+    roster's Import, Fill and Copy pilots, Add waypoint, and the route's Load
+    from XContest and Quick entry. The roster tools are the strongest case:
+    a long review, read top to bottom, then an action that was only in the
+    bar. (Owner's decision, 8 December 2026.)
   - Submit track has it once a file is chosen, under the last file's card.
     Both say what they send (**Submit 1 track**), each file's card says
     **Not sent**, the line above the foot's button opens with "Not sent
     yet.", and leaving by a link asks first.
-  - The form pages not built on `SettingsForm` have the bar's only, for now
-    ([9](#9-known-gaps)).
+  - **Four pages keep the commit in the bar only, on purpose** (owner's
+    decision, 8 December 2026):
+    - **The Done pages of a waypoint and a turnpoint.** Done only closes the
+      page. The changes are already in the draft, and Back does the same, so
+      there is nothing to commit.
+    - **The route editor and the waypoints editor.** The body is a list and a
+      map with no last field to put a commit under. The form wraps only the
+      bar, so Enter in a search box is not Save, and a status line already
+      says "Unsaved changes. Nothing is saved until you press Save."
+
+    The development-only competition import is not a reader's page and is
+    left as it is. `src/react/interaction-guide.test.ts` lists all five, so a
+    new page with a commit in the bar only is a decision too.
 - **A commit drawn twice is one commit, and the kit draws both.** The form
   states it once (`commit` on the kit `Form`). `BarCommit` draws the bar's
   and `FootCommit` the foot's, so no page decides any of the following.
@@ -1151,8 +1172,8 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | The trail ([5.3](#53-one-bar-no-tab-bar)) | `lib/crumbs.ts` | `src/react/interaction-guide.test.ts`: no page starts a trail by hand |
 | Actions in ⋯ ([5.4](#54-actions-go-in-)) | `rac/page-bar.tsx` | `src/react/interaction-guide.test.ts`, for the files in `pages/`: it records every button a page draws for itself. A component under `comp/` is found only in review |
 | One icon, one meaning ([5.5](#55-every--row-has-an-icon)) | The table of icons, labels and meanings in `src/react/interaction-guide.test.ts` | `src/react/interaction-guide.test.ts` |
-| The commit button and its words ([5.6](#56-forms)) | `components/SettingsForm.tsx` | `e2e/comp-settings-pages.spec.ts` for "live only when changed". `src/react/interaction-guide.test.ts` for the words |
-| The destructive action, last on the page in its own card ([5.6](#56-forms)) | `DangerCard` in `rac/form.tsx`, `danger` on `components/SettingsForm.tsx` | `e2e/forms.spec.ts`: it is under the foot's commit and apart from it. No test finds a Remove drawn outside the card |
+| The commit button and its words ([5.6](#56-forms)) | `FormPage` in `rac/form-page.tsx` | `e2e/comp-settings-pages.spec.ts` for "live only when changed". `src/react/interaction-guide.test.ts` for the words, and for the pages whose commit is in the bar only |
+| The destructive action, last on the page in its own card ([5.6](#56-forms)) | `DangerCard` in `rac/form.tsx`, `danger` on `rac/form-page.tsx` | `e2e/forms.spec.ts`: it is under the foot's commit and apart from it. No test finds a Remove drawn outside the card |
 | A refused save ([5.6](#56-forms)) | `rac/form.tsx` | `rac/form.test.ts`, `e2e/forms.spec.ts` |
 | A commit drawn twice: the same words, and a filled one always in view ([5.6](#56-forms)) | `commit` on `Form` and `FootCommit` in `rac/form.tsx`, `BarCommit` in `rac/page-bar.tsx`, `lib/keyboard.ts` | `e2e/forms.spec.ts` on a phone and a desktop, `lib/keyboard.test.ts`. `src/react/interaction-guide.test.ts`: a page with one draws the other |
 | Submit track: the file first, then a card for each file ([5.6](#56-forms)) | `comp/SubmitTrackForm.tsx` for the page, `FileCard` in `comp/SubmitTrackFiles.tsx` for a file | `e2e/submit-file-first.spec.ts`, `e2e/track-submission.spec.ts` |
@@ -1247,13 +1268,7 @@ to the list.
 5. **Forced colours** (Windows contrast themes). A switch is drawn only with
    backgrounds, so all three parts of it disappear, and a selected tab,
    segment or calendar day looks like the others.
-6. **Form pages with the commit in the bar only** ([5.6](#56-forms)). They
-   are not built on `SettingsForm`: the roster's Import, Fill and Copy
-   pilots, Add waypoint, the route's Load from XContest and Quick entry, and
-   the Done pages of a waypoint and a turnpoint. The route editor and the
-   waypoints editor are lists over a draft, with no last field to put a
-   commit under.
-7. **Patterns a test holds only in part.** Part 6 says where: a save or a
+6. **Patterns a test holds only in part.** Part 6 says where: a save or a
    delete on a new page that forgets how to leave, a view that is not in the
    URL, a new kit control under 44px, the kit tab strip's fades, and a button
    drawn by a component outside `pages/`.

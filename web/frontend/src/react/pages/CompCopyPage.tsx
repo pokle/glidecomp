@@ -27,7 +27,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { OrganisersOnly } from "@/react/components/OrganisersOnly";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { SettingsPage } from "@/react/components/SettingsPage";
 import { CheckList, type Choice } from "@/react/rac/choice-list";
 import { TextField } from "@/react/rac/field";
@@ -130,7 +130,7 @@ function CopyForm({ compId, comp }: { compId: string; comp: CompDetailData }) {
   const [bring, setBring] = useState<string[]>(() => options.map((o) => o.value));
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underComp(compId, comp.name)}
       title={TITLE}
       fullTitle={FULL_TITLE}
@@ -182,6 +182,6 @@ function CopyForm({ compId, comp }: { compId: string; comp: CompDetailData }) {
         Tasks are not copied. To use a route again, open the new task’s route and choose
         Copy from another competition.
       </p>
-    </SettingsForm>
+    </FormPage>
   );
 }
