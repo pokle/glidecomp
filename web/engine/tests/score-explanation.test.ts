@@ -2840,3 +2840,79 @@ describe('explainGapScore — no phantom penalty from rounding drift', () => {
     expect(s.items.find((i) => i.id === 'gap-penalty')!.detail).toBe('you 0, the leader −10');
   });
 });
+
+describe('explainGapScore — speed-section time in whole seconds (S7F §9.4)', () => {
+  /** SSS crossed at 02:30:00.7, ESS at 03:40:00.4: both mid-second. */
+  function midSecondResult(): TurnpointSequenceResult {
+    const base = makeReentryResult();
+    const sss = { ...base.sssReaching!, time: new Date(at(30).getTime() + 700) };
+    const ess = { ...base.essReaching!, time: new Date(at(100).getTime() + 400) };
+    return {
+      ...base,
+      sssReaching: sss,
+      essReaching: ess,
+      speedSectionTime: 4199,
+      speedSectionClock: { startMs: at(30).getTime() + 1000, essMs: at(100).getTime() },
+    };
+  }
+
+  it('prints the subtraction and marks each rounded time', () => {
+    const x = explainGapScore({
+      task: makeTask(),
+      result: midSecondResult(),
+      entry: { ...makeGoalEntry(), speed_section_time: 4199 },
+      classContext: makeClassContext(),
+    });
+    const yourTime = section(x, 'time').items.find((i) => i.id === 'your-time')!;
+    expect(yourTime.value).toBe('1:09:59');
+    expect(yourTime.detail).toBe(
+      'ESS 03:40:00 UTC (rounded) − start 02:30:01 UTC (rounded) = 4,199 s.',
+    );
+  });
+
+  it('does not mark a gate start, which is already a whole second', () => {
+    const gate = at(25);
+    const result: TurnpointSequenceResult = {
+      ...midSecondResult(),
+      startGate: { time: gate, index: 1, gateCount: 3 },
+      speedSectionTime: 4500,
+      speedSectionClock: { startMs: gate.getTime(), essMs: at(100).getTime() },
+    };
+    const x = explainGapScore({
+      task: makeTask(),
+      result,
+      entry: { ...makeGoalEntry(), speed_section_time: 4500 },
+      classContext: makeClassContext(),
+    });
+    const yourTime = section(x, 'time').items.find((i) => i.id === 'your-time')!;
+    expect(yourTime.detail).toContain('you crossed the start at');
+    expect(yourTime.detail).toEndWith(
+      '. ESS 03:40:00 UTC (rounded) − start 02:25:00 UTC = 4,500 s.',
+    );
+  });
+
+  it('prints no "(rounded)" when the crossings fell on whole seconds', () => {
+    const result: TurnpointSequenceResult = {
+      ...makeReentryResult(),
+      speedSectionClock: { startMs: at(30).getTime(), essMs: at(100).getTime() },
+    };
+    const x = explainGapScore({
+      task: makeTask(), result, entry: makeGoalEntry(), classContext: makeClassContext(),
+    });
+    const yourTime = section(x, 'time').items.find((i) => i.id === 'your-time')!;
+    expect(yourTime.detail).toBe('ESS 03:40:00 UTC − start 02:30:00 UTC = 4,200 s.');
+  });
+
+  it('falls back to the bare time for a score cached with fractional seconds', () => {
+    // Published before issue #586: the time carried the interpolated fraction.
+    const x = explainGapScore({
+      task: makeTask(),
+      result: midSecondResult(),
+      entry: { ...makeGoalEntry(), speed_section_time: 4199.7 },
+      classContext: makeClassContext(),
+    });
+    const yourTime = section(x, 'time').items.find((i) => i.id === 'your-time')!;
+    expect(yourTime.value).toBe('1:09:59');
+    expect(yourTime.detail).toBeUndefined();
+  });
+});

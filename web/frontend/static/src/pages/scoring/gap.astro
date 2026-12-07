@@ -1358,12 +1358,15 @@ const S7A_PDF =
                   itself follows the specification.
                 </li>
                 <li>
-                  <strong>Times carry fractions of a second (<SpecRef section="9.4" />):</strong>
-                  the specification's smallest unit of time is one second. GlideComp interpolates
-                  each crossing between the two nearest fixes, so a speed-section time can include
-                  a fraction of a second. That's more precise, but time points can differ by a
-                  fraction of a point from a scorer that works in whole seconds. Tracked in
-                  <a href="https://github.com/pokle/glidecomp/issues/586" target="_blank" rel="noopener noreferrer" class="underline hover:text-foreground">issue #586</a>.
+                  <strong>Crossing times are interpolated (<SpecRef section="9.2.1" />):</strong>
+                  the specification times a crossing at the first tracklog point past the cylinder
+                  edge. GlideComp places it between the two fixes either side, where the track meets
+                  the edge. A speed-section time is still whole seconds, as <SpecRef section="9.4" />
+                  requires: the start and the end of the speed section are each rounded to the
+                  nearest second. Taking the fix time instead would cost a pilot whose logger records
+                  only every few seconds up to that interval. Over our archive of past competitions,
+                  it would move a pilot by at most 2 points and change no podium. Tracked in
+                  <a href="https://github.com/pokle/glidecomp/issues/971" target="_blank" rel="noopener noreferrer" class="underline hover:text-foreground">issue #971</a>.
                 </li>
                 <li>
                   <strong>Optional leading and arrival points:</strong> the specification always

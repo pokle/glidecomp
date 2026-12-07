@@ -531,8 +531,23 @@ export interface TurnpointSequenceResult {
    * (FAI S7F §9.4) — not from the pilot's actual crossing. For elapsed-time
    * tasks and races without usable gates it is ESS reaching time minus SSS
    * reaching time.
+   *
+   * Always a whole number of seconds: §9.4 sets one second as the smallest
+   * unit of time, so both ends are rounded to the nearest second before the
+   * subtraction (see {@link speedSectionClock}). The crossings themselves
+   * keep their interpolated precision for everything else.
    */
   speedSectionTime: number | null;
+
+  /**
+   * The two whole-second instants {@link speedSectionTime} was measured
+   * between (FAI S7F §9.4), as epoch milliseconds: the official start (the
+   * gate taken, or the SSS reaching) and the ESS reaching, each rounded to
+   * the nearest second. `essMs − startMs` is exactly
+   * `speedSectionTime × 1000`, so the report card can print the subtraction
+   * as the scorer did it. Present exactly when speedSectionTime is non-null.
+   */
+  speedSectionClock?: { startMs: number; essMs: number };
 
   /**
    * Present for gated races when the pilot started: the gate that defined

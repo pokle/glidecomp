@@ -50,8 +50,7 @@ const COMMIT_WORDS = ["Save", "Create", "Add", "Done"];
 /**
  * A commit that sends, imports or fetches is named for that act (the guide's
  * 5.6, owner's decision 2026-11-24). These are the four, and where each is.
- * A fifth is a new word for the owner to rule on: wording is the owner's call
- * (CLAUDE.md, "Propose UI wording before you change it").
+ * A fifth is a new word for the owner to rule on, in the guide's 5.6.
  */
 const OTHER_COMMIT_WORDS: Record<string, string> = {
   Submit: "Submit track: the track goes to the organiser; nothing of the reader's is saved",

@@ -1,9 +1,8 @@
 /**
  * Every sentence the file-first submit form added, in one place.
  *
- * Wording is the owner's call (CLAUDE.md, "Propose UI wording before you
- * change it"). These were proposed with the change that built them and listed
- * in its pull request, so that changing one is an edit to this file and to
+ * Wording follows docs/language-guide.md. These were listed in the pull
+ * request that built them, and changing one is an edit to this file and to
  * nothing else: no component, test or e2e assertion spells any of them out a
  * second time — they import the function.
  *
@@ -118,6 +117,14 @@ export const SUBMIT_STRINGS = {
   notSentYet: "Not sent yet.",
   pressSubmit: (n: number) =>
     `Press Submit to send ${n === 1 ? "this track" : "these tracks"} to the organiser.`,
+  /**
+   * Said before anything is sent, so it must be true of every pilot. A pilot
+   * with no email on the roster and no account is not emailed (issue #802),
+   * and the form must not say which pilots those are: that would tell anyone
+   * whom they could submit as unseen.
+   */
+  loggedAndEmailed:
+    "Submissions are logged publicly and emailed to the registered pilot when we have their address.",
   /** Asked when the pilot leaves with files chosen and not sent. */
   leaveTitle: (n: number) => (n === 1 ? "Your track has not been sent" : "Your tracks have not been sent"),
   leaveMessage: (n: number) =>
