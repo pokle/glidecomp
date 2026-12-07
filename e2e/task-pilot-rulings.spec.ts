@@ -229,7 +229,10 @@ test.describe("a percentage penalty, and a bonus", () => {
     const reason = page.getByRole("textbox", { name: S.reasonLabel });
     // Penalty is the kind to begin with.
     await expect(page.getByRole("radio", { name: S.kindPenalty })).toBeChecked();
-    await expectTarget(page, page.getByRole("radio", { name: S.kindBonus }), "Bonus");
+    // The row is the target; the radio inside it is a visually hidden input.
+    const bonusRow = (p: Page) =>
+      p.locator("label").filter({ has: p.getByRole("radio", { name: S.kindBonus }) });
+    await expectTarget(page, bonusRow(page), "Bonus");
 
     // A reason with no amount: the page asks for one, under the percentage.
     await reason.fill("Entered restricted airspace");
@@ -265,7 +268,8 @@ test.describe("a percentage penalty, and a bonus", () => {
     main = await openPilotPage(page, fixture);
     await main.getByRole("link", { name: new RegExp(`^${S.changePenalty}`) }).click();
     await expect(page.getByRole("textbox", { name: S.percentLabel })).toHaveValue("10", { timeout: 20_000 });
-    await page.getByRole("radio", { name: S.kindBonus }).click();
+    await bonusRow(page).click();
+    await expect(page.getByRole("radio", { name: S.kindBonus })).toBeChecked();
     await page.getByRole("textbox", { name: S.percentLabel }).fill("");
     await page.getByRole("textbox", { name: S.pointsLabel(false) }).fill("20");
     await page.getByRole("textbox", { name: S.reasonLabel }).fill("Helped a pilot in distress");
