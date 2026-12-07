@@ -1,0 +1,67 @@
+{
+  "_about": "Hand-placed layout for docs/database-erd.svg. The tables and foreign keys come from web/db/migrations; only positions, groups and the links that have no foreign key live here. Distance means relatedness: put a new table beside the tables it belongs with. Regenerate with `bun run docs:erd`.",
+  "canvas": { "width": 1440, "height": 990 },
+  "actorColumn": "(_by|^actor)_user_id$",
+  "groups": {
+    "lib":    { "label": "Personal library",              "x": 30,  "y": 60,  "w": 480, "h": 175, "light": "#eef4fb", "dark": "#16212c" },
+    "id":     { "label": "Accounts & sign-in",            "x": 30,  "y": 290, "w": 505, "h": 300, "light": "#eef1fb", "dark": "#1a1d2e" },
+    "oa":     { "label": "OAuth for assistants (MCP)",    "x": 30,  "y": 630, "w": 560, "h": 280, "light": "#f3effa", "dark": "#211a2b" },
+    "rank":   { "label": "World rankings",                "x": 555, "y": 60,  "w": 175, "h": 85,  "light": "#f4f4f2", "dark": "#1d1f20" },
+    "comp":   { "label": "Competition",                   "x": 540, "y": 205, "w": 425, "h": 475, "light": "#fdf6e3", "dark": "#262212" },
+    "task":   { "label": "Task, tracks & derived results", "x": 905, "y": 110, "w": 505, "h": 490, "light": "#eef7f0", "dark": "#15241a" },
+    "search": { "label": "Search index",                  "x": 760, "y": 715, "w": 450, "h": 195, "light": "#f4f4f2", "dark": "#1d1f20" },
+    "bridge": { "label": null }
+  },
+  "tables": {
+    "user_annotation":      { "group": "lib",    "x": 105,  "y": 105 },
+    "user_track":           { "group": "lib",    "x": 105,  "y": 190 },
+    "user_preferences":     { "group": "lib",    "x": 270,  "y": 190 },
+    "user_task":            { "group": "lib",    "x": 420,  "y": 190 },
+
+    "user":                 { "group": "id",     "x": 270,  "y": 390, "hub": true },
+    "account":              { "group": "id",     "x": 95,   "y": 335 },
+    "apikey":               { "group": "id",     "x": 95,   "y": 410 },
+    "session":              { "group": "id",     "x": 440,  "y": 480 },
+    "verification":         { "group": "id",     "x": 95,   "y": 500 },
+    "rateLimit":            { "group": "id",     "x": 95,   "y": 560 },
+
+    "oauthConsent":         { "group": "oa",     "x": 95,   "y": 680 },
+    "oauthRefreshToken":    { "group": "oa",     "x": 300,  "y": 680 },
+    "oauthAccessToken":     { "group": "oa",     "x": 480,  "y": 680 },
+    "oauthClient":          { "group": "oa",     "x": 175,  "y": 790 },
+    "jwks":                 { "group": "oa",     "x": 480,  "y": 790 },
+    "oauthClientAssertion": { "group": "oa",     "x": 125,  "y": 870 },
+    "oauthClientResource":  { "group": "oa",     "x": 310,  "y": 870 },
+    "oauthResource":        { "group": "oa",     "x": 490,  "y": 870 },
+
+    "pilot":                { "group": "bridge", "x": 470,  "y": 250 },
+
+    "pilot_ranking":        { "group": "rank",   "x": 640,  "y": 105 },
+
+    "comp":                 { "group": "comp",   "x": 790,  "y": 470, "hub": true },
+    "comp_pilot":           { "group": "comp",   "x": 830,  "y": 255, "hub": true },
+    "comp_admin":           { "group": "comp",   "x": 600,  "y": 390 },
+    "audit_log":            { "group": "comp",   "x": 615,  "y": 530 },
+    "comp_waypoints":       { "group": "comp",   "x": 610,  "y": 625 },
+    "comp_area_features":   { "group": "comp",   "x": 770,  "y": 640 },
+
+    "task":                 { "group": "task",   "x": 1130, "y": 470, "hub": true },
+    "task_class":           { "group": "task",   "x": 1215, "y": 580 },
+    "task_manual_flight":   { "group": "task",   "x": 985,  "y": 170 },
+    "task_track":           { "group": "task",   "x": 1160, "y": 330 },
+    "task_pilot_status":    { "group": "task",   "x": 985,  "y": 410 },
+    "track_analysis":       { "group": "task",   "x": 1320, "y": 250 },
+    "task_scores":          { "group": "task",   "x": 1330, "y": 400 },
+    "task_analysis":        { "group": "task",   "x": 1330, "y": 470 },
+    "task_weather":         { "group": "task",   "x": 1330, "y": 540 },
+
+    "search_doc":           { "group": "search", "x": 960,  "y": 760 },
+    "search_fts":           { "group": "search", "x": 840,  "y": 860 },
+    "search_dirty":         { "group": "search", "x": 1100, "y": 860 }
+  },
+  "links": [
+    { "from": "pilot_ranking", "to": "comp_pilot", "label": "copied onto, never joined" },
+    { "from": "search_fts",    "to": "search_doc", "label": "trigger-fed" },
+    { "from": "search_dirty",  "to": "search_doc", "label": "trigger-fed" }
+  ]
+}

@@ -19,6 +19,7 @@
     "engine:fingerprint": "bun web/scripts/generate-scoring-fingerprint.ts",
     "engine:fingerprint:check": "bun web/scripts/generate-scoring-fingerprint.ts --check",
     "check:scoring-note": "bun web/scripts/check-scoring-change-note.ts",
+    "docs:erd": "bun web/scripts/database-erd.ts",
     "postinstall": "bun web/scripts/generate-scoring-fingerprint.ts --quiet",
     "dev": "[ -d node_modules ] || bun install; bun run engine:fingerprint --quiet; concurrently --kill-others-on-fail -n workers,fe -c blue,cyan 'bun run dev:workers' 'bun run dev:frontend'",
     "dev:workers": "[ -d node_modules ] || bun install; bun run engine:fingerprint --quiet; bash web/scripts/dev-workers.sh",
