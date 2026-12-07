@@ -4,6 +4,128 @@ This log is written by the weekly upgrade routine at `.claude/commands/upgrade-d
 
 **Entries are point-in-time snapshots, and a lesson in one can be obsolete by the time you read it.** The routine is the current instruction; where the two disagree, the routine wins. One case is already known: the cycles below record hand-running `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=0 bunx playwright install chromium chromium-headless-shell` when the environment's pre-baked Chromium didn't match Playwright's pin. `bun run test:e2e` does that itself now — see `web/scripts/ensure-playwright-browsers.sh`. Don't repeat the manual step, and if you retire another recurring workaround, note it here rather than only in that cycle's Lessons, where the next session will read it as still-current advice. A second is the **wrangler cap**: the 2026-08-02 entry's advice to keep wrangler at 4.116.0 until Miniflare 5 leaves beta is retired, and its diagnosis was wrong. See "2026-11-22 — wrangler cap lifted".
 
+## 2026-12-06
+
+**`bun audit` opens and closes at 0.** Node 22.23.5 is still the newest 22.x,
+so `.node-version` stays. wrangler and the vitest plugin move as a pair to one
+Miniflare. Every other bump is a patch or an additive minor. No source change
+was needed. One release published on the day of this run (fontsource 5.3.1)
+is held back.
+
+### Security Vulnerabilities Fixed
+
+None in `bun audit`. Two bumps carry hardening that no advisory names:
+
+- **wrangler 4.171.0 / Miniflare 5.20261201.0-beta** move their exact `ws` pin
+  to 8.23.1 for GHSA-37g9-w4hg-h9qr (ping-flood memory exhaustion). Our
+  `ws ^8.23.1` override already resolved every copy to 8.23.1, so `bun.lock`
+  does not change for `ws`; the pin now agrees with the override.
+- **dompurify 3.5.1** (dist diff): a `MutationObserver` now watches every
+  `<selectedcontent>` under an in-place root, so the browser cannot copy
+  unsanitised markup into it after the walk. `sanitizeHtml()` in
+  `src/trusted-types.ts` does not sanitise in place, but takes the fix with
+  the rest.
+
+### Dependency Upgrades
+
+| Package | From | To | Workspaces | Notes |
+|---------|------|----|------------|-------|
+| **wrangler** | 4.169.0 | 4.171.0 | root, frontend, airscore-api, auth-api, competition-api, mcp-api, dev-router | Pinned exact. Bundles `miniflare 5.20261201.0-beta` and `workerd 1.20261201.1`. Read for this repository: **source maps are now uploaded by default only when `observability` is enabled** (4.171.0). auth-api, competition-api, airscore-api and mcp-api all set `[observability] enabled = true`, so their deploys still carry source maps; dev-router is never deployed. Miniflare now answers `/cdn-cgi/image/` locally when `images.url_transformations` is set (4.170.0); we set none, and no source names that path. Local Workflow errors match production (unused). Miniflare 5.20261127.0 to 5.20261201.0 changes no constructor option, so the seed is unaffected (re-seeded from a fresh state to confirm). Node floor unchanged. |
+| **@cloudflare/vitest-plugin** | 1.10.0 | 1.10.3 | auth-api, competition-api | Exact. Pairs with wrangler 4.171.0 on `miniflare 5.20261201.0-beta` (the 1.10.1 and 1.10.2 releases pair with 4.169.1 and 4.170.0). Peers `vitest ^4.1.0 \|\| ^5.0.0`. |
+| **react-aria-components** | 1.22.1 | 1.23.0 | frontend | The kit's minor. Typecheck, 2055 frontend tests and the full e2e (forms bench included) pass. |
+| **astro** | 7.4.13 | 7.4.14 | frontend (dev) | Fixes. One behaviour change: `image.domains` and `image.remotePatterns` entries without a `protocol` no longer allow data URIs. `static/astro.config.mjs` sets neither. Pulls `@astrojs/vite-plugin-astro` 0.1.4, which **removes the last nested rolldown** (1.2.19) from `bun.lock`. Node floor unchanged at `>=22.23.4`. |
+| **vite** | 8.4.0 | 8.4.1 | frontend (dev) + root override | Fixes (dev restart, HTML CSS caching in chunk cycles, static aliases on path boundaries). |
+| @vitejs/plugin-react | 6.3.0 | 6.3.1 | frontend (dev) | Patch. |
+| **mapbox-gl** | 3.36.0 | 3.36.1 | root, frontend | The changelog's 3.36.1 heading is empty. **CSP:** `WebAssembly.` (27), `new Function` (0) and `eval(` (0) across `dist/*.js`, the same as 3.36.0. |
+| dompurify | 3.5.0 | 3.5.1 | frontend | See above. |
+| lucide-react | 1.84.0 | 1.88.0 | frontend | 71 `declare const` names added, 11 gone. All 11 survive as aliases of renamed icons (e.g. `Accessibility` → `PersonWheelchairMobility`); `Accessibility` is the only one we use, and it still exports. |
+| tailwind-merge | 3.7.1 | 3.7.3 | frontend | Adds the `contain-*` groups, font-relative length units and numeric `grid-auto-*` values. |
+| @turf/bbox, @turf/bearing, @turf/helpers | 7.4.0 | 7.5.1 | engine | Dists identical to 7.4.0 (only the version strings differ), so no scoring change and no note in `scoring-changes/`. |
+| jose | 6.2.18 | 6.3.0 | competition-api (dev), shared | 6.2.19 rejects boxed audience options; 6.3.0 adds raw public key and seed imports and SHA-3 JWK thumbprints. Both additive for us. |
+| @cfworker/json-schema | 4.1.7 | 4.1.8 | mcp-api | The `uri` and `uri-reference` format regexes now require `//` before an authority (dist diff). |
+| @playwright/test | 1.65.1 | 1.65.2 | root (dev) | Patch. |
+| `anthropics/claude-code-action` | v1.0.290 | v1.0.296 | `.github/workflows/claude.yml` | Re-pinned to the peeled commit `d305b0f2…`. The other six actions are at the newest release in their major line. |
+
+### Code Changes Required
+
+None.
+
+### Overrides Added / Updated / Removed
+
+| Override | Action | Reason |
+|----------|--------|--------|
+| `vite` `^8.4.0` → `^8.4.1` | Updated | Aligned with the frontend. |
+
+Every override matches exactly one package key in `bun.lock` (a grep per
+override).
+
+### Packages Not Upgraded (intentional)
+
+| Package | Current | Latest | Reason |
+|---------|---------|--------|--------|
+| @fontsource/atkinson-hyperlegible-next, @fontsource-variable/atkinson-hyperlegible-next | 5.3.0 | 5.3.1 | Published 2026-12-06 12:59 UTC, hours before this run. Take next cycle. |
+| **@mapbox/vector-tile**, **pbf** | 2.0.4, 4.0.1 | 3.0.0, 5.2.1 | Majors, new to this table: the results-record base map (#955) brought them in, pinned exact. They decode vector tiles together, so move them together in a focused PR. |
+| **@astrojs/mdx** | 7.0.8 | 8.1.6 | Still vestigial. It wants its own PR to delete it. |
+| **three**, **@types/three** | 0.185.x | 0.187.0 | Pre-1.0 minor (two); focused PR. |
+| **katex** | 0.18.11 | 0.19.1 | Pre-1.0 minor; focused PR. |
+| kysely 0.29 | 0.28.20 | 0.29.9 | Pre-1.0 minor; `kysely-d1@0.4.0` (patched) is written against 0.28. |
+| @cloudflare/workers-types | 4.20260702.1 | 5.20261203.1 | Major. |
+| jsdom, concurrently 10, @types/node 26 | — | 31.0.1, 10.1.0, 26.6.11 | Majors. Reasons unchanged from 2026-09-27. |
+| Node | 22.23.5 | 22.23.5 | Already the newest 22.x (`nodejs.org/dist/index.json`). |
+
+### Verification
+
+All on Node 22.23.5 (the container's Node already matched `.node-version`).
+
+- `bun run typecheck:all` and `bun run --filter '@glidecomp/frontend' typecheck`:
+  clean.
+- `bun run test:all`: 2139 root/engine/airscore/dev-router/mcp-api/scripts,
+  2055 frontend, 250 auth-api (6 todo), 1104 competition-api. 0 fail.
+- `bun run build`: clean (only the known `configLoader: 'native'` and
+  chunk-size warnings).
+- `bun run kill-state && bun run seed`, after the Miniflare bump: clean, from a fresh state.
+- `bun run test:e2e:ssr`: **112/112 passed** in 1.3 minutes, run first.
+- `bun run test:e2e`: **633 passed, 1 skipped, 0 failed, 0 flaky** in 21.6 minutes, exit 0, on the first run (with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=0`). The only two wrangler `✘ [ERROR]` lines are `weather fetch failed`: Open-Meteo's archive answered HTTP 429 ("Daily API request limit exceeded") to the dev server's background weather refresh. That is the shared egress IP's quota, not a dependency, and no test depends on it.
+- `bun audit`: 0 before, 0 after.
+- `bun install` printed no `warn:` lines; both patches (`kysely-d1@0.4.0`,
+  `threebox-plugin@2.2.7`) still match the locked versions.
+- `bun.lock` holds one `wrangler`, one `miniflare`, one `workerd`, one
+  `vitest`, one `vite`, one `ws` and, for the first time since 2026-11-22,
+  one `rolldown` (1.3.4). No `@cloudflare/vitest-pool-workers`.
+- Root `package.json` `dependencies`: read first (the same three legitimate
+  entries). All edits were made by hand in each workspace's `package.json`,
+  then `bun install`; `git diff package.json` (root) shows only the intended
+  bumps.
+- `bun outdated` run in the root and in all ten workspaces (`web/samples` and
+  `web/workers/shared` list nothing).
+- GitHub Actions: `git ls-remote --tags` for all seven; one re-pin.
+- Map-library bump: CSP grep done (above).
+
+### Lessons / Notes for Future Sessions
+
+- **A `declare const` diff of lucide's `.d.ts` overstates removals.** A
+  renamed icon leaves its old name as an alias in the `export { X as Old }`
+  list, not as a `declare const`. Before calling a name removed, grep the
+  export list for ` as <Name>,`; this cycle all 11 "removed" names were
+  aliases.
+- **Pick the wrangler/plugin pair by Miniflare, not by version number.** Each
+  wrangler release this week had a plugin release two minutes before it on
+  the same Miniflare (4.169.1/1.10.1, 4.170.0/1.10.2, 4.171.0/1.10.3), so the
+  newest pair agrees. `npm view <pkg> time --json` shows the pairing at a
+  glance.
+- **The last nested rolldown went away with astro 7.4.14,** as the 2026-11-22
+  and 2026-11-29 entries predicted. If one comes back, it is again a vite and
+  astro disagreeing on the `~1.x` line; wait for them rather than overriding.
+- **A new feature can bring new majors into `bun outdated`.** `@mapbox/vector-tile`
+  and `pbf` were not in last cycle's list; they arrived with #955 already a
+  major behind. Read each workspace's list fresh rather than diffing it against
+  the previous entry's table.
+- **An Open-Meteo 429 in the e2e log is not a finding.** The dev server
+  refreshes task weather in the background, and the container's egress
+  shares Open-Meteo's free daily quota with everyone else on it. The suite
+  does not assert on live weather, so the lines are noise; don't chase them
+  when judging a dependency bump.
+
 ## 2026-11-29
 
 **`bun audit` opens and closes at 0.** Node 22.23.5 is still the newest 22.x,
