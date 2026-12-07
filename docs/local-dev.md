@@ -488,8 +488,9 @@ restarts.
   command) is a different file, and it names no requests. It holds every
   message at every level, debug included, whatever `WRANGLER_LOG` says, so a
   file runs to hundreds of kilobytes. `bash web/scripts/wrangler-debug-logs.sh`
-  prints each file's `error` blocks and its last 200 lines (pass a number for
-  more), which is what CI prints when an e2e job fails (#569). Do not set
+  prints each file's `error` blocks and its last few messages, debug left out
+  (pass a number for more), which is what CI prints when an e2e job fails
+  (#569). Do not set
   `WRANGLER_LOG=warn` to quieten a run: it does not shrink that file, and it
   drops the `[wrangler:info]` request lines the session log above is built
   from.

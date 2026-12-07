@@ -248,10 +248,11 @@ jobs:
         run: bash web/scripts/wrangler-crashes.sh
 
       # Only on failure, and filtered: each file's error blocks and its last
-      # 200 lines, folded into one group per file. A plain `cat` printed close
-      # to a megabyte per file after the Playwright output, which buried the
-      # test failure and pushed it past the ~37 KB tail the GitHub API returns
-      # for a job log (#569). The script says so when there is nothing to show.
+      # few messages, folded into one group per file. A plain `cat` printed
+      # close to a megabyte per file after the Playwright output, which buried
+      # the test failure and pushed it past the ~37 KB tail the GitHub API
+      # returns for a job log (#569). The script says so when there is nothing
+      # to show.
       - name: Dump wrangler logs on failure
         if: failure()
         run: bash web/scripts/wrangler-debug-logs.sh

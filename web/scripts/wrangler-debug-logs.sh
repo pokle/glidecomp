@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What did wrangler's own debug log say? Prints, for each file in wrangler's
-# log directory, its error blocks and its last lines, and nothing else.
+# log directory, its error blocks and its last few messages, and nothing else.
 #
 # CI runs this when an e2e job fails (.github/workflows/deploy.yml). It used to
 # `cat` every file in full: close to a megabyte each, nearly all of it debug
@@ -13,8 +13,8 @@
 #
 # Run it locally the same way:
 #
-#   bash web/scripts/wrangler-debug-logs.sh                 # last 200 lines of each file
-#   bash web/scripts/wrangler-debug-logs.sh 500             # more
+#   bash web/scripts/wrangler-debug-logs.sh                 # the default amounts below
+#   bash web/scripts/wrangler-debug-logs.sh 500             # more of a file with errors
 #   WRANGLER_LOG_PATH=some/dir bash web/scripts/wrangler-debug-logs.sh
 #
 # Locally the directory keeps 30 days of sessions, so expect many files; in CI
@@ -33,7 +33,17 @@
 # web/scripts/wrangler-crashes.sh.
 set -euo pipefail
 
-tail_lines="${1:-200}"
+# How much of each file's end to print, debug blocks left out (they are the
+# metrics and inspector chatter, a block every few seconds). A file with an
+# error block gets more, for what led up to it. A file without one is usually
+# a command that finished cleanly, like the migrations, and its end is a table.
+#
+# The sizes are small on purpose. The GitHub API returns only about the last
+# 37 KB of a job log, each line costs about 30 bytes of timestamp there, and
+# the Playwright summary sits just above this step: CI run 47790414049 printed
+# 48 KB here with 200 lines a file, which was still too much.
+tail_lines="${1:-100}"
+quiet_tail_lines="${WRANGLER_DEBUG_LOG_QUIET_TAIL:-20}"
 # The first this many error blocks of each file. A sick run can log an error
 # per request, and a dump of thousands of them would bury the failure again.
 max_errors="${WRANGLER_DEBUG_LOG_MAX_ERRORS:-20}"
@@ -91,6 +101,15 @@ error_blocks() {
   ' "$1"
 }
 
+# The file without its debug blocks, for the tail.
+without_debug() {
+  awk '
+    /^--- [0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ [a-z]+$/ { skip = ($3 == "debug") }
+    !skip { print }
+    skip && $0 == "---" { skip = 0 }
+  ' "$1"
+}
+
 # Every file's size and error count first, outside any group, so the dump says
 # where to look before anything is folded away.
 echo "wrangler-debug-logs: ${#files[@]} file(s) in $logs:"
@@ -103,7 +122,7 @@ for f in "${files[@]}"; do
   printf '  %s  %s lines, %s bytes, %s error block(s)\n' "$(basename "$f")" "$lines" "$bytes" "$errors"
 done
 if [ "$total_errors" -eq 0 ]; then
-  echo "wrangler-debug-logs: no error blocks in any file; the last $tail_lines lines of each follow."
+  echo "wrangler-debug-logs: no error blocks in any file; the end of each follows."
 fi
 echo
 
@@ -113,15 +132,12 @@ for f in "${files[@]}"; do
     echo "--- error blocks (line numbers in the file) ---"
     error_blocks "$f"
     echo
+    n="$tail_lines"
   else
     echo "--- no error blocks ---"
+    n="$quiet_tail_lines"
   fi
-  total=$(wc -l <"$f" | tr -d ' ')
-  if [ "$total" -gt "$tail_lines" ]; then
-    echo "--- last $tail_lines of $total lines ---"
-  else
-    echo "--- all $total lines ---"
-  fi
-  tail -n "$tail_lines" "$f"
+  echo "--- the last $n lines, debug blocks left out ---"
+  without_debug "$f" | tail -n "$n"
   endgroup
 done
