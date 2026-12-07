@@ -28,6 +28,13 @@ import {
 import { gzipSync } from "node:zlib";
 import { E2E_ORGANISER, FRONTEND_URL, SUPER_ADMIN, e2eCompName } from "./fixtures/stack";
 
+/**
+ * The form's Submit: "Submit" with no file, "Submit 1 track" with one. With
+ * a file it is drawn twice, in the bar and at the foot of the form; `.first()`
+ * is the bar's.
+ */
+const SUBMIT = /^Submit(?: \d+ tracks?)?$/;
+
 const utcDay = (offsetDays: number) =>
   new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 const TODAY = utcDay(0);
@@ -99,7 +106,7 @@ interface Fixture {
   yesterdayTask: string;
 }
 
-const PILOTS = ["Task", "Link", "Known", "Several", "Twice", "Alpha", "Bravo"] as const;
+const PILOTS = ["Task", "Link", "Known", "Several", "Twice", "Alpha", "Bravo", "Unsent"] as const;
 const emailOf = (who: (typeof PILOTS)[number]) => `file-first-${who.toLowerCase()}@test.local`;
 const civlOf = (who: (typeof PILOTS)[number]) => `e2e-ff-${who.toLowerCase()}`;
 const nameOf = (who: (typeof PILOTS)[number]) => `${who} Filefirst`;
@@ -166,7 +173,7 @@ const fileInput = (page: Page) => page.locator('input[type="file"]').first();
  */
 const taskRow = (scope: Page | Locator, task: string, isoDay: string) =>
   scope.getByText(`${task} · ${saidDay(isoDay)}`);
-const submit = (page: Page) => page.getByRole("button", { name: "Submit", exact: true });
+const submit = (page: Page) => page.getByRole("button", { name: SUBMIT }).first();
 
 test.describe("the submit form asks for the file first", () => {
   let admin: APIRequestContext;
@@ -219,6 +226,72 @@ test.describe("the submit form asks for the file first", () => {
     await page.getByRole("button", { name: "Remove today.igc" }).click();
     await expect(cards).toHaveText(["Submit your track log"]);
     await expect(submit(page)).toBeDisabled();
+  });
+
+  test("until Submit is pressed, the page says nothing has gone", async ({
+    page,
+  }, testInfo) => {
+    // A pilot read the form, with their file's card on it, as done, and
+    // never pressed Submit (December 2026).
+    const logger = loggerFor("unsent", testInfo.retry);
+    await page.goto(`${FRONTEND_URL}/submit?comp=${fixture.compId}`);
+    await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled();
+    // Nothing chosen: nothing to lose, and nothing to say about it.
+    await expect(page.getByTestId("not-sent-yet")).toHaveCount(0);
+
+    await fileInput(page).setInputFiles(asFile("today.igc", flightIgc(TODAY, logger)));
+    const card = page.getByTestId("file-card");
+    // On the file's card, and under the last card, beside a Submit that says
+    // what it sends: the same button as the bar's, where the eye already is.
+    await expect(card.getByTestId("file-not-sent")).toHaveText("Not sent");
+    const footer = page.getByTestId("not-sent-yet");
+    await expect(footer).toContainText(
+      "Not sent yet. Press Submit to send this track to the organiser."
+    );
+    await expect(page.getByRole("button", { name: "Submit 1 track" })).toHaveCount(2);
+    await expect(footer.getByRole("button", { name: "Submit 1 track" })).toBeVisible();
+
+    // Two files: the count follows.
+    await fileInput(page).setInputFiles(asFile("again.igc", flightIgc(YESTERDAY, logger)));
+    await expect(page.getByRole("button", { name: "Submit 2 tracks" })).toHaveCount(2);
+    await expect(footer).toContainText("Press Submit to send these tracks to the organiser.");
+
+    // One filled Submit in view: the foot's while it is on the screen, the
+    // bar's while it is a scroll away. Nothing sticks to the bottom.
+    const filled = /(^|\s)bg-primary(\s|$)/;
+    const barSubmit = page.getByRole("button", { name: "Submit 2 tracks" }).first();
+    const footSubmit = footer.getByRole("button", { name: "Submit 2 tracks" });
+    await page.setViewportSize({ width: 390, height: 600 });
+    await footSubmit.scrollIntoViewIfNeeded();
+    await expect(footSubmit).toHaveClass(filled);
+    await expect(barSubmit).not.toHaveClass(filled);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(footSubmit).not.toBeInViewport();
+    await expect(barSubmit).toHaveClass(filled);
+    await expect(footSubmit).not.toHaveClass(filled);
+    await page.getByRole("button", { name: "Remove again.igc" }).click();
+    await expect(page.getByRole("button", { name: "Submit 1 track" })).toHaveCount(2);
+
+    // Leaving by a link asks first. Stay keeps the file where it was.
+    await page.getByRole("button", { name: "Main menu" }).click();
+    await page.getByRole("menuitem", { name: "Competitions" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("Your track has not been sent");
+    await expect(dialog).toContainText("If you leave now, it will not reach the organiser.");
+    await dialog.getByRole("button", { name: "Stay" }).click();
+    await expect(page).toHaveURL(/\/submit\b/);
+    await expect(card).toHaveCount(1);
+
+    // The foot's Submit sends it, and then nothing is left to ask about.
+    await page.getByRole("textbox", { name: "Email address" }).fill(emailOf("Unsent"));
+    await footer.getByRole("button", { name: "Submit 1 track" }).click();
+    await expect(page.getByText(`Track submitted for ${nameOf("Unsent")}`)).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId("not-sent-yet")).toHaveCount(0);
+    await page.getByRole("button", { name: "Main menu" }).click();
+    await page.getByRole("menuitem", { name: "Competitions" }).click();
+    await expect(page).toHaveURL(/\/comp\b/);
   });
 
   test("the file's date chooses the task, on the file's card", async ({ page }, testInfo) => {

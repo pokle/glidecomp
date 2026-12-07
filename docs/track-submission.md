@@ -189,12 +189,36 @@ see the same two things, in the same order.
   to, with **Change** when another is open. A competition that nothing could
   name is a list to choose from.
 - **A card for each file** (`FileCard` in `SubmitTrackFiles.tsx`), titled
-  with the file's name, with **Remove** beside it. It holds the flight, the
-  file's **task** and its **pilot**. An organiser answers each file where
-  its flight and the pilot named in it are on screen.
+  with the file's name, a **Not sent** badge, and **Remove** beside it. It
+  holds the flight, the file's **task** and its **pilot**. An organiser
+  answers each file where its flight and the pilot named in it are on screen.
 
-Under the cards is one line: that a submission is logged publicly and
-emailed to the registered pilot.
+#### Nothing has gone until Submit is pressed
+
+A pilot read the page, with their file's card on it, as done, and never
+pressed Submit, which was only in the bar at the top (December 2026). So,
+once a file is chosen:
+
+- Each file's card says **Not sent**. A file that goes leaves the form for
+  the list of what went, where it says **Sent**.
+- Under the cards: "**Not sent yet.** Press Submit to send this track to
+  the organiser. Submissions are logged publicly and emailed to the
+  registered pilot." ("these tracks" for several.)
+- Under that line is a second Submit, the same submit as the bar's, where
+  the reader's eye already is after checking the last card. It eases in
+  when the first file is chosen. While it is on the screen it is the filled
+  one and the bar's is outline; scrolled out of view, as it is with several
+  files, the bar's is filled instead
+  ([interaction guide, 5.6](interaction-guide.md#56-forms)). It does not
+  stick to the bottom of the screen: nothing does (2.8, the iPhone keyboard).
+- Both say what they send: **Submit 1 track**, **Submit 3 tracks**. With no
+  file the bar's says **Submit**, and is not live.
+- Leaving by a link, a reload or closing the tab asks first ("Your track has
+  not been sent"). Back does not ask: it never does
+  (`lib/use-unsaved-changes-guard.ts`).
+
+Nothing is sent without the press: the form proposes a task and a pilot,
+and only a person who has seen them files the track.
 
 There is no button to change a file: the pilot removes it and adds another.
 Removing the last file takes the page back to the one button.
