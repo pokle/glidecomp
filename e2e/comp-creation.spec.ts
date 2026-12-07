@@ -184,3 +184,11 @@ test("dev login, create competition and task", async ({ page, request }) => {
   await guide.getByRole("button", { name: "Hide guide" }).click();
   await expect(guide).toBeHidden();
 });
+
+// TEMPORARY (#569): proves the wrangler log dump in CI. Reverted before merge.
+test("TEMPORARY #569: fail on purpose so CI dumps the wrangler logs", async ({ request }) => {
+  // An AirScore task that cannot exist, so the airscore Worker logs an error.
+  const res = await request.get("http://localhost:8790/api/airscore/task?comPk=999999999&tasPk=999999999");
+  console.log(`airscore answered ${res.status()}`);
+  expect(res.status(), "TEMPORARY #569: this assertion fails on purpose").toBe(299);
+});
