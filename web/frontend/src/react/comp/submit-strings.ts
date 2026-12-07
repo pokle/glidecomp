@@ -1,9 +1,8 @@
 /**
  * Every sentence the file-first submit form added, in one place.
  *
- * Wording is the owner's call (CLAUDE.md, "Propose UI wording before you
- * change it"). These were proposed with the change that built them and listed
- * in its pull request, so that changing one is an edit to this file and to
+ * Wording follows docs/language-guide.md. These were listed in the pull
+ * request that built them, and changing one is an edit to this file and to
  * nothing else: no component, test or e2e assertion spells any of them out a
  * second time — they import the function.
  *
