@@ -179,8 +179,8 @@ These are the standing imperatives. Each links to the reference that explains it
   - **Every submission emails the registered pilot** (`track-notice-email.ts`),
     and the submit form promises that upfront — "when we have their
     address", because a pilot with no email and no account cannot be told
-    (#802). A route that skipped it would make the copy a lie. The one exception is a file that is already this
-    pilot's track for this task: it answers `duplicate: true` and writes
+    (#802). A route that skipped it would make the copy a lie. The one
+    exception is a file that is already this pilot's track for this task: it answers `duplicate: true` and writes
     nothing — no audit line, no score bump, no email — so a re-send on a
     weak connection is safe. See
     [docs/track-submission.md](docs/track-submission.md).
