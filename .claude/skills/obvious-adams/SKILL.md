@@ -115,36 +115,32 @@ A clever draft often has few facts in it. The honest rewrite may be much shorter
 
 ## Examples
 
-The facts in these examples are made up to show the style. In real work the facts come from the user or from what you find.
+Each "After" is GlideComp's own copy, from the file named under it, with a sample name where the copy takes one. Each "Before" is made up to show what the method removes. In real work the facts come from the code, the data or the user.
 
-**Product copy**
+**A pilot, on the submit form, with a track chosen but not sent**
 
-Before: Reimagine your mornings. Our artisanal small-batch coffee delivers an unparalleled sensory journey from the very first sip.
+Before: Almost there! Your flight is ready to soar — just one more click and your epic day will be on its way.
 
-After: We roast on Monday and post on Tuesday. The beans reach you within four days of roasting. The roast date is stamped on the bottom of each bag. 250 g, £9, postage included.
+After: Not sent yet. Press Submit to send this track to the organiser.
 
-**Team announcement**
+(`web/frontend/src/react/comp/submit-strings.ts`. The pilot is in a hurry. They need to know the one fact, that nothing has gone yet, and the one action.)
 
-Before: Exciting news! We're thrilled to announce a transformative upgrade to our deployment experience that will supercharge developer velocity.
+**An organiser, after uploading a track that failed a hard check**
 
-After: From Monday 3 March, deploys run from the main branch only. Merge your pull request and the deploy starts by itself. It takes about eight minutes. If it fails, the old version stays live and you get a message in #deploys. Staging does not change.
+Before: Upload successful! We noticed a small issue you may want to look at when you have a moment.
 
-**README opening**
+After: Track uploaded for Jo Smith, but it will not be scored: track is from a different day
 
-Before: FooSync is a blazing-fast, next-generation, developer-first synchronization framework built for the modern era.
+(`describeUploadOutcome()` in `web/frontend/src/react/comp/submit-track.ts`. The upload did work, but calling it a success would hide the fact that matters. The organiser is the only person who can act on it, so the warning says what happened and what it affects.)
 
-After: FooSync copies a folder to another machine and keeps the two the same. It sends only the parts of files that changed. Install it with `brew install foosync`. Run it with `foosync ~/notes server:/notes`.
+**An info popup explaining a statistic**
 
-**Email that asks for something**
+Before: This powerful metric leverages advanced statistical techniques to reveal the hidden drivers of competitive success.
 
-Before: I hope this finds you well! I wanted to reach out and explore potential synergies between our organizations.
+After: How closely the pilots' order on this behaviour matched their order in the results on this task, from −1 to +1. At +1, the pilot with the most of it placed first, the next placed second, and so on down the field. At −1 the order is exactly reversed. Near 0 there is no link between the two orders.
 
-After: I would like twenty minutes with you this week. We make the label printers your Leeds warehouse uses. Our new model prints the same labels at half the cost per roll. I can come on Thursday or Friday. Which suits you?
+(`web/frontend/src/react/analysis/ReadingNotes.tsx`. It assumes the reader knows what an order and a scale are, explains the rest with the field they flew in, and names Spearman's ρ only after that, for the reader who wants it.)
 
 ## What to hand back
 
 Give the text. Add a short note after it only when there is something the user must know: the holes you marked, anything you assumed, and the trouble that words will not fix, if you found one. Do not explain the method or mention Adams unless the user asks.
-
-## Reference
-
-`references/the-story.md` retells the book's episodes and the lesson each one teaches. Read it when you want to check a judgment against the source.
