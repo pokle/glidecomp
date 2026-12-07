@@ -205,9 +205,12 @@ once a file is chosen:
   the organiser. Submissions are logged publicly and emailed to the
   registered pilot." ("these tracks" for several.)
 - Under that line is a second Submit, the same submit as the bar's, where
-  the reader's eye already is after checking the last card. It is the filled
-  one; the bar's is drawn outline
-  ([interaction guide, 5.6](interaction-guide.md#56-forms)).
+  the reader's eye already is after checking the last card. It eases in
+  when the first file is chosen. While it is on the screen it is the filled
+  one and the bar's is outline; scrolled out of view, as it is with several
+  files, the bar's is filled instead
+  ([interaction guide, 5.6](interaction-guide.md#56-forms)). It does not
+  stick to the bottom of the screen: nothing does (2.8, the iPhone keyboard).
 - Both say what they send: **Submit 1 track**, **Submit 3 tracks**. With no
   file the bar's says **Submit**, and is not live.
 - Leaving by a link, a reload or closing the tab asks first ("Your track has

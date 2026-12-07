@@ -255,6 +255,20 @@ test.describe("the submit form asks for the file first", () => {
     await fileInput(page).setInputFiles(asFile("again.igc", flightIgc(YESTERDAY, logger)));
     await expect(page.getByRole("button", { name: "Submit 2 tracks" })).toHaveCount(2);
     await expect(footer).toContainText("Press Submit to send these tracks to the organiser.");
+
+    // One filled Submit in view: the foot's while it is on the screen, the
+    // bar's while it is a scroll away. Nothing sticks to the bottom.
+    const filled = /(^|\s)bg-primary(\s|$)/;
+    const barSubmit = page.getByRole("button", { name: "Submit 2 tracks" }).first();
+    const footSubmit = footer.getByRole("button", { name: "Submit 2 tracks" });
+    await page.setViewportSize({ width: 390, height: 600 });
+    await footSubmit.scrollIntoViewIfNeeded();
+    await expect(footSubmit).toHaveClass(filled);
+    await expect(barSubmit).not.toHaveClass(filled);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(footSubmit).not.toBeInViewport();
+    await expect(barSubmit).toHaveClass(filled);
+    await expect(footSubmit).not.toHaveClass(filled);
     await page.getByRole("button", { name: "Remove again.igc" }).click();
     await expect(page.getByRole("button", { name: "Submit 1 track" })).toHaveCount(2);
 

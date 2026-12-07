@@ -864,6 +864,23 @@ export function SubmitTrackForm({
     cancelLabel: S.leaveCancel,
   });
 
+  // Which of the two Submits is the filled one. The foot's, while it is on
+  // the screen; the bar's, while it is not. With several files the foot is a
+  // long scroll away, and nothing may stick to the bottom of the screen
+  // (docs/interaction-guide.md 2.8), so the bar's, which is always there,
+  // takes the weight instead. One filled Submit in view at a time.
+  const [footSubmit, setFootSubmit] = useState<HTMLDivElement | null>(null);
+  const [footInView, setFootInView] = useState(true);
+  useEffect(() => {
+    if (!footSubmit || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setFootInView(entry?.isIntersecting ?? true),
+      { threshold: 0.5 }
+    );
+    observer.observe(footSubmit);
+    return () => observer.disconnect();
+  }, [footSubmit]);
+
   const outboxPanel = (
     <OutboxPanel
       items={outbox}
@@ -1027,22 +1044,31 @@ export function SubmitTrackForm({
   // under their file's card, as a receipt, and never pressed Submit
   // (December 2026). Submit is under it, where the reader's eye already is.
   const notice = (
-    <div className="flex flex-col gap-4" data-testid="not-sent-yet">
+    // It eases in when the first file is chosen, so the reader sees that
+    // something arrived below the card (reduced motion: it just appears,
+    // react/globals.css).
+    <div
+      className="flex animate-in flex-col gap-4 duration-500 fade-in-0 slide-in-from-bottom-4"
+      data-testid="not-sent-yet"
+    >
       <p className="text-sm text-muted-foreground">
         <strong className="font-semibold text-foreground">{S.notSentYet}</strong>{" "}
         {S.pressSubmit(rows.length)} Submissions are logged publicly and emailed to the
         registered pilot.
       </p>
-      {/* The same submit as the bar's, at the foot of the form. This one is
-          filled and the bar's is outline: two live filled buttons are never
-          on the page together (docs/interaction-guide.md 5.6). */}
-      <SubmitButton
-        pendingLabel="Submitting"
-        size="lg"
-        className="w-full sm:w-auto sm:self-end"
-      >
-        {S.submitTracks(rows.length)}
-      </SubmitButton>
+      {/* The same submit as the bar's, at the foot of the form. While it is
+          on the screen it is the filled one, and the bar's is outline: two
+          filled Submits are never in view together (docs/interaction-guide.md 5.6). */}
+      <div ref={setFootSubmit} className="flex flex-col sm:items-end">
+        <SubmitButton
+          pendingLabel="Submitting"
+          size="lg"
+          variant={footInView ? "default" : "outline"}
+          className="w-full duration-300 sm:w-auto"
+        >
+          {S.submitTracks(rows.length)}
+        </SubmitButton>
+      </div>
     </div>
   );
 
@@ -1060,8 +1086,8 @@ export function SubmitTrackForm({
           // A top-level page: the main menu stays where a form under another
           // page has Cancel. Submit is live once there is a file to send;
           // everything else it needs is asked for when it is pressed. With a
-          // file it says how many tracks it sends, and is drawn outline: the
-          // filled one is its twin at the foot of the form, under the cards.
+          // file it says how many tracks it sends, and it is filled only while
+          // its twin at the foot of the form is off the screen.
           <PageBar
             title={TITLE}
             commit={
@@ -1069,7 +1095,7 @@ export function SubmitTrackForm({
                 className={commitClass}
                 pendingLabel="Submitting"
                 isDisabled={rows.length === 0}
-                variant={rows.length === 0 ? "default" : "outline"}
+                variant={rows.length === 0 || !footInView ? "default" : "outline"}
               >
                 Submit{rows.length === 0 ? null : ` ${S.trackCount(rows.length)}`}
               </SubmitButton>

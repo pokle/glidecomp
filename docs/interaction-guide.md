@@ -890,8 +890,12 @@ Cancel is on the left. A failed save is never a toast and never an alert.
   never on the page together. (5 December 2026.)
 - **Submit track has its commit twice once a file is chosen: in the bar, and
   at the foot of the form, under the last file's card**, where the reader's
-  eye is after checking it. The foot's is the filled one and the bar's is
-  drawn outline. Both say what they send (**Submit 1 track**), each file's
+  eye is after checking it. **The filled one is whichever is in view**: the
+  foot's while it is on the screen, the bar's while it is not, so with
+  several files there is always a filled Submit to see, in the bar, and
+  never two. It is not stuck to the bottom of the screen instead: nothing
+  is (2.8). The foot's eases in when the first file is chosen (reduced
+  motion: it appears). Both say what they send (**Submit 1 track**), each file's
   card says **Not sent**, the line above the foot's button opens with "Not
   sent yet.", and leaving by a link asks first. A pilot read the page, with
   their file's card on it, as done, and never pressed the bar's Submit.
