@@ -81,6 +81,22 @@ The verdict is computed on the read path and cached as the `"quality"`
 `track_analysis` variant — **never** stored on `task_track`, because it depends
 on the task's route, date and zone, all of which an admin can edit.
 
+**Where an organiser makes the ruling.** On the pilot's page for the task
+(`/comp/:id/task/:id/pilot/:id/manage`, `pages/TaskPilotPage.tsx`): "Score
+this track anyway" while a check withholds the track, and "Withhold this track
+again" once it is overruled. Both are one press, and the second undoes the
+first. Each writes its own line in the public activity log
+(`PATCH …/quality-override` in `routes/igc.ts`). A second press of the same
+ruling writes nothing.
+
+- **A file with no fixes is offered no ruling.** `isWithheld()` keeps it out
+  whatever the flag says, so the score publishes
+  `track_excluded.overrulable: false` and the page shows no row.
+- **The report card says it was overruled.** A scored track with a hard
+  verdict can only be an overruled one, so its note is headed "Tracklog
+  accepted by the scorekeeper" and lists the findings
+  (`score-detail/TrackNotes.tsx`). It never calls a scored track excluded.
+
 ## Re-tuning the thresholds
 
 Thresholds are calibrated against the whole archive. Re-tune them only with both

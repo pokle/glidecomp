@@ -157,6 +157,11 @@ export const COMP_SHELL_ROUTES: readonly CompShellRoute[] = [
     why: "One pilot on one task, for the organiser: status, track, manual flight (#860).",
   },
   {
+    path: "/comp/:compId/task/:taskId/pilot/:pilotId/penalty",
+    admin: true,
+    why: "One pilot's penalty on one task, with its reason (FAI S7F §13.5, #799).",
+  },
+  {
     path: "/comp/:compId/task/:taskId/pilot/:pilotId/manual-flight",
     admin: true,
     why: "Recording a manual flight for one pilot (FAI S7F §9.2.2).",

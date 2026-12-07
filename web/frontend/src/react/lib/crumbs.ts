@@ -23,6 +23,7 @@ import {
   compAnalysisPath,
   compAltitudeReviewPath,
   taskRoutePath,
+  taskPilotPath,
 } from "./slug";
 
 export type Crumb = { label: string; to: string };
@@ -218,6 +219,30 @@ export function underPilot(
       to:
         compId && taskId && pilotId
           ? pilotPath(compId, compName, taskId, taskName, pilotId, pilotName)
+          : "/comp",
+    },
+  ];
+}
+
+/**
+ * Ancestors of a page under the organiser's page for one pilot on one task
+ * (their penalty). That page, named for the pilot, is the last ancestor.
+ */
+export function underTaskPilot(
+  compId: string | undefined,
+  compName: string | null | undefined,
+  taskId: string | undefined,
+  taskName: string | null | undefined,
+  pilotId: string | undefined,
+  pilotName: string | null | undefined
+): Crumb[] {
+  return [
+    ...underTask(compId, compName, taskId, taskName),
+    {
+      label: pilotName || "Pilot",
+      to:
+        compId && taskId && pilotId
+          ? taskPilotPath(compId, compName, taskId, taskName, pilotId, pilotName)
           : "/comp",
     },
   ];

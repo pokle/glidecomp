@@ -56,6 +56,8 @@ export interface RowPilot {
   supersededManual: boolean;
   /** The pilot's active manual flight, for prefilling an edit. */
   activeManual: ManualFlightEntry | null;
+  /** The pilot's active track: its penalty and the organiser's ruling on it. */
+  activeTrack: TrackInfo | null;
 }
 
 /** One class of the task: its pilots in the order the list shows them. */
@@ -220,6 +222,9 @@ export function useTaskPilots({
   );
   const manualEntryFor = (compPilotId: string): ManualFlightEntry | null =>
     activeManualByPilot.get(compPilotId) ?? null;
+  const activeTrackByPilot = new Map(tracks.filter((t) => t.active).map((t) => [t.comp_pilot_id, t]));
+  const trackFor = (compPilotId: string): TrackInfo | null =>
+    activeTrackByPilot.get(compPilotId) ?? null;
 
 
   const classes: ClassRows[] = score.class_scores.map((cls) => ({
@@ -247,6 +252,7 @@ export function useTaskPilots({
         supersededTrack: supersededTrackIds.has(p.comp_pilot_id),
         supersededManual: supersededManualIds.has(p.comp_pilot_id),
         activeManual: manualEntryFor(p.comp_pilot_id),
+        activeTrack: trackFor(p.comp_pilot_id),
       };
       if (outcome === "landed") ranked.push(row);
       else tail.push(row);
@@ -268,6 +274,7 @@ export function useTaskPilots({
           supersededTrack: supersededTrackIds.has(rp.comp_pilot_id),
           supersededManual: supersededManualIds.has(rp.comp_pilot_id),
           activeManual: manualEntryFor(rp.comp_pilot_id),
+          activeTrack: trackFor(rp.comp_pilot_id),
         });
       }
     }

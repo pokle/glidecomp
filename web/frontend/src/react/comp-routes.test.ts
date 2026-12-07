@@ -189,6 +189,7 @@ describe("the path builders land where the tables say", () => {
     [slug.taskFurthestPilotPath(...t), "shell"],
     [slug.taskAnalysisSectionPath(...t, "furthest"), "ssr"],
     [slug.manualFlightPath(...p), "shell"],
+    [slug.taskPilotPenaltyPath(...p), "shell"],
   ];
 
   it.each(cases)("%s is %s", (url, kind) => {

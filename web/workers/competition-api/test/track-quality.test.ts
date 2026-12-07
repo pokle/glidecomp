@@ -283,6 +283,8 @@ describe("hard-failed tracks in the scores", () => {
     expect(open.pilots).toHaveLength(1);
     expect(open.pilots[0].total_score).toBe(0);
     expect(open.pilots[0].track_excluded!.reasons.length).toBeGreaterThan(0);
+    // A ruling can score it, so the organiser's page offers one (#799).
+    expect(open.pilots[0].track_excluded!.overrulable).toBe(true);
   });
 
   // S7A §4.4.6 makes rejection the organiser's call, so the automatic verdict
@@ -308,6 +310,33 @@ describe("hard-failed tracks in the scores", () => {
     // It scores like any other short flight — the S7F §5.3 minimum distance,
     // which is exactly what the rules require for a pilot who took off.
     expect(open.pilots.some((p) => p.total_score > 0)).toBe(true);
+  });
+
+  // The organiser's page presses it, and a re-send on a weak connection must
+  // not log the same ruling twice (#799). Withholding again is logged too.
+  test("a repeated ruling is logged once, and its undo has a line of its own", async () => {
+    const { compId, taskId } = await seedTask({ good: 1, bad: true });
+    const before = await getFreshScores(`/api/comp/${compId}/task/${taskId}/score`);
+    const withheld = before.class_scores
+      .find((c) => c.pilot_class === "open")!
+      .pilots.find((p) => p.track_excluded)!;
+    const url = `/api/comp/${compId}/task/${taskId}/igc/${withheld.comp_pilot_id}/quality-override`;
+
+    await authRequest("PATCH", url, { quality_override: true });
+    await authRequest("PATCH", url, { quality_override: true });
+    await authRequest("PATCH", url, { quality_override: false });
+
+    const log = await env.DB.prepare(
+      "SELECT description FROM audit_log WHERE subject_type = 'track' ORDER BY audit_id"
+    ).all<{ description: string }>();
+    const lines = log.results.map((r) => r.description);
+    expect(lines.filter((l) => l.startsWith("Accepted "))).toHaveLength(1);
+    expect(lines.filter((l) => l.startsWith("Withdrew "))).toHaveLength(1);
+
+    const after = await getFreshScores(`/api/comp/${compId}/task/${taskId}/score`);
+    expect(
+      after.class_scores.find((c) => c.pilot_class === "open")!.pilots.some((p) => p.track_excluded)
+    ).toBe(true);
   });
 });
 

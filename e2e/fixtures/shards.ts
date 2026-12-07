@@ -156,6 +156,7 @@ export const E2E_SHARDS = {
     "page-bar.spec.ts", // new (#863) — measure on its first CI run (chromium + mobile)
     "scoring-mutations.spec.ts", // 7.2s
     "task-scores-admin.spec.ts", // new — measure on its first CI run (chromium + mobile)
+    "task-pilot-rulings.spec.ts", // new (#799) — measure on its first CI run (chromium + mobile)
   ],
 
   /**

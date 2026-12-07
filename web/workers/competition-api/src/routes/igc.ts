@@ -11,6 +11,7 @@ import {
   validated,
 } from "../validators";
 import { audit } from "../audit";
+import { describePenaltyChange } from "../penalty-audit";
 import { bumpAndRevalidateScores } from "../score-store";
 import {
   ID_FIELDS as ROSTER_ID_KINDS,
@@ -606,7 +607,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
         `SELECT tt.task_track_id, tt.comp_pilot_id, tt.igc_filename,
                 tt.uploaded_at, tt.file_size, tt.penalty_points, tt.penalty_reason,
                 tt.igc_pilot_name, tt.uploaded_by_user_id, tt.uploaded_by_name,
-                tt.active,
+                tt.active, tt.quality_override,
                 cp.registered_pilot_name as pilot_name,
                 cp.pilot_class
          FROM task_track tt
@@ -627,6 +628,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
           uploaded_by_user_id: string | null;
           uploaded_by_name: string | null;
           active: number;
+          quality_override: number | null;
           pilot_name: string;
           pilot_class: string;
         }>();
@@ -646,6 +648,11 @@ export const igcRoutes = new Hono<AuthedEnv>()
           /** False when superseded by DNF/Absent/Present or a manual flight
            * (retained, not scored, restorable). */
           active: !!t.active,
+          /** True when an organiser ruled this track scored despite a failed
+           * data-quality check (FAI S7A §4.4.6, the route below). Read here,
+           * fresh, because the score that says the track is withheld can be
+           * a rescore behind. */
+          quality_override: !!t.quality_override,
           /**
            * True when an IGC was uploaded by someone other than the pilot
            * it belongs to. Computed server-side so the UI can just show
@@ -735,25 +742,42 @@ export const igcRoutes = new Hono<AuthedEnv>()
       const compPilotId = c.var.ids.comp_pilot_id!;
       const body = c.req.valid("json");
 
-      // Verify track exists and capture pilot name for audit
+      // The ACTIVE track: a superseded one is not scored, so a penalty on it
+      // would change nothing a reader can see (the move route carries a
+      // penalty with its track; restoring one brings its penalty back).
       const track = await c.env.DB.prepare(
-        `SELECT tt.task_track_id, tt.penalty_points AS old_points, cp.registered_pilot_name
+        `SELECT tt.task_track_id, tt.penalty_points AS old_points,
+                tt.penalty_reason AS old_reason, cp.registered_pilot_name,
+                c.scoring_format
          FROM task_track tt
          JOIN task t ON tt.task_id = t.task_id
+         JOIN comp c ON c.comp_id = t.comp_id
          JOIN comp_pilot cp ON tt.comp_pilot_id = cp.comp_pilot_id
          WHERE tt.task_id = ? AND tt.comp_pilot_id = ? AND t.comp_id = ?
-           AND cp.comp_id = t.comp_id`
+           AND cp.comp_id = t.comp_id
+           AND tt.active = 1`
       )
         .bind(taskId, compPilotId, compId)
         .first<{
           task_track_id: number;
           old_points: number;
+          old_reason: string | null;
           registered_pilot_name: string;
+          scoring_format: string | null;
         }>();
 
       if (!track) {
         return c.json({ error: "Track not found" }, 404);
       }
+
+      const description = describePenaltyChange(
+        track.registered_pilot_name,
+        { points: track.old_points, reason: track.old_reason },
+        { points: body.penalty_points, reason: body.penalty_reason ?? null },
+        track.scoring_format === "open_distance" ? "m" : "pts"
+      );
+      // Nothing changed: no write, no rescore and no line in the public log.
+      if (!description) return c.json({ success: true });
 
       await c.env.DB.prepare(
         `UPDATE task_track SET penalty_points = ?, penalty_reason = ?
@@ -761,18 +785,14 @@ export const igcRoutes = new Hono<AuthedEnv>()
       )
         .bind(
           body.penalty_points,
-          body.penalty_reason ?? null,
+          // No penalty, no reason: a removed penalty leaves nothing behind
+          // for the report card to print.
+          body.penalty_points === 0 ? null : (body.penalty_reason ?? null),
           track.task_track_id
         )
         .run();
 
       await bumpAndRevalidateScores(c, [taskId]);
-
-      const reasonSuffix = body.penalty_reason ? `: ${body.penalty_reason}` : "";
-      const description =
-        track.old_points === 0
-          ? `Set penalty for ${track.registered_pilot_name} to ${body.penalty_points} pts${reasonSuffix}`
-          : `Changed penalty for ${track.registered_pilot_name} from ${track.old_points} to ${body.penalty_points} pts${reasonSuffix}`;
 
       await audit(c.env.DB, c.var.user, compId, {
         subject_type: "track",
@@ -823,6 +843,11 @@ export const igcRoutes = new Hono<AuthedEnv>()
 
       if (!track) {
         return c.json({ error: "Track not found" }, 404);
+      }
+      // Already so (a second press, or a re-send on a weak connection): no
+      // rescore and no second line in the public log.
+      if (!!track.old_override === quality_override) {
+        return c.json({ success: true, quality_override });
       }
 
       await c.env.DB.prepare(

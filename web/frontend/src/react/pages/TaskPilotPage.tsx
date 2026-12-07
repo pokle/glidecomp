@@ -4,8 +4,10 @@
  * /comp/:compId/task/:taskId/pilot/:pilotId/manage — what a row of the task
  * page's "Manage pilots & tracks" opens (issue #860). Everything an organiser
  * does to a pilot on a task is here: their status, uploading or replacing
- * their track, recording a manual flight, restoring a superseded track, and
- * the way to their score card. The list had all of it as buttons in every
+ * their track, recording a manual flight, their penalty (a page of its own,
+ * TaskPilotPenaltyPage.tsx), the ruling on a track a data-quality check
+ * withheld (FAI S7A §4.4.6, #799), restoring a superseded track, and the way
+ * to their score card. The list had all of it as buttons in every
  * row, which made each row 180px of a phone.
  *
  * Its actions are ON the page, not in the bar's ⋯: they are what the page is
@@ -17,6 +19,7 @@
  * shared link open the same page. Admin-only and never server-rendered;
  * anyone else is sent to the task page (components/OrganisersOnly.tsx).
  */
+import { useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { OrganisersOnly } from "@/react/components/OrganisersOnly";
@@ -52,7 +55,9 @@ import {
   pilotPath,
   taskPath,
   taskPilotPath,
+  taskPilotPenaltyPath,
 } from "../lib/slug";
+import { penaltyRowWords, trackRuling } from "../comp/track-ruling";
 import { toast } from "../lib/toast";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { useSeededResource } from "../lib/use-seeded-resource";
@@ -163,6 +168,7 @@ export function TaskPilotPage() {
           compName={comp.name}
           taskId={taskId}
           taskName={task.name}
+          isOpenDistance={isOpenDistance}
           isClosed={isPastCloseDate(comp.close_date ?? null)}
           hasRoute={!!task.xctsk && task.xctsk.turnpoints.length > 0}
           statuses={pilots.statuses}
@@ -184,6 +190,7 @@ function PilotActions({
   compName,
   taskId,
   taskName,
+  isOpenDistance,
   isClosed,
   hasRoute,
   statuses,
@@ -194,6 +201,8 @@ function PilotActions({
   compName: string;
   taskId: string;
   taskName: string;
+  /** Penalties are metres off an open-distance score, points off a GAP one. */
+  isOpenDistance: boolean;
   /** Past the competition's close date: nothing here changes any more. */
   isClosed: boolean;
   /** A manual flight needs a route to measure against. */
@@ -283,6 +292,48 @@ function PilotActions({
     if (res) onMutated();
   }
 
+  // The organiser's ruling on a track a data-quality check withheld (FAI
+  // S7A §4.4.6, docs/track-quality.md). Whether they overruled it is read
+  // fresh from the track; whether a check withholds it comes from the score,
+  // which is a rescore behind for a moment after each press. So the page
+  // remembers its own last ruling and the check's reasons, and the row does
+  // not vanish while the rescore lands.
+  const [justWithheld, setJustWithheld] = useState(false);
+  const reasonsSeen = useRef<string[]>([]);
+  if (row.score?.track_excluded?.reasons.length) {
+    reasonsSeen.current = row.score.track_excluded.reasons;
+  }
+  const ruling = trackRuling({
+    hasTrack: row.evidence === "track" && !!row.activeTrack,
+    overruled: !!row.activeTrack?.quality_override,
+    excluded: row.score?.track_excluded ?? null,
+    justWithheld,
+    reasons: reasonsSeen.current,
+  });
+
+  async function rule(scoreIt: boolean) {
+    const res = await action.run(
+      () =>
+        fetch(
+          `/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}/igc/${encodeURIComponent(row.compPilotId)}/quality-override`,
+          {
+            method: "PATCH",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ quality_override: scoreIt }),
+          }
+        ),
+      { key: "ruling" }
+    );
+    if (!res) return;
+    setJustWithheld(!scoreIt);
+    onMutated();
+  }
+
+  const penalty = row.activeTrack
+    ? penaltyRowWords(row.activeTrack.penalty_points, row.activeTrack.penalty_reason, isOpenDistance)
+    : null;
+
   const canRestore = row.supersededTrack && row.evidence !== "track" && !isClosed;
   const scored = row.outcome === "landed" && !!row.score;
 
@@ -334,6 +385,26 @@ function PilotActions({
               to={manualFlightPath(compId, compName, taskId, taskName, row.compPilotId, row.name)}
               label={row.evidence === "manual" ? "Edit manual flight" : "Add manual flight"}
               description="For a pilot with no tracklog"
+            />
+          ) : null}
+          {penalty && row.evidence === "track" ? (
+            // A page: the points and the reason are a form (#799).
+            <NavRow
+              to={taskPilotPenaltyPath(compId, compName, taskId, taskName, row.compPilotId, row.name)}
+              label={penalty.label}
+              description={penalty.description}
+            />
+          ) : null}
+          {ruling ? (
+            <NavActionRow
+              onPress={() => void rule(ruling.kind === "withheld")}
+              label={ruling.label}
+              description={ruling.description}
+              isPending={action.pendingKey === "ruling"}
+              pendingLabel={
+                ruling.kind === "withheld" ? `Scoring ${row.name}'s track` : `Withholding ${row.name}'s track`
+              }
+              isDisabled={busy && action.pendingKey !== "ruling"}
             />
           ) : null}
           {canRestore ? (

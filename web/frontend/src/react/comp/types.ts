@@ -156,6 +156,9 @@ export interface TrackInfo {
   /** False when superseded (DNF/Absent/Present or a manual flight) — retained,
    * not scored, restorable (issue #306). */
   active: boolean;
+  /** An organiser ruled this track scored despite a failed data-quality
+   * check (FAI S7A §4.4.6). Absent from an older worker: read it as false. */
+  quality_override?: boolean;
 }
 
 /**
@@ -222,8 +225,10 @@ export interface PilotScoreEntry {
   ess_time_ms?: number | null;
   /** Set when a HARD data-quality check withheld this pilot's tracklog from
    * scoring: they hold a place in the scores at 0 rather than vanishing.
-   * Null/absent for every normally-scored pilot. */
-  track_excluded?: { reasons: string[] } | null;
+   * Null/absent for every normally-scored pilot. `overrulable` is false when
+   * no ruling can score the track (a file that holds no flight); absent on a
+   * body stored before it was published, read as true. */
+  track_excluded?: { reasons: string[]; overrulable?: boolean } | null;
   /**
    * Open distance only: where the scored line ends (the furthest fix, or a
    * manual flight's landing point). Null for a pilot who never left the
