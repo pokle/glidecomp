@@ -11,6 +11,7 @@ import { Badge } from "@/react/rac/badge";
 import { TrackCleaningChart } from "@/react/charts/TrackCleaningChart";
 import { formatTimeInZone } from "../lib/time";
 import type { AltitudeCleaningData, TrackQualityData } from "../comp/types";
+import { RULING_STRINGS } from "../comp/ruling-strings";
 
 /**
  * What the data-quality checks made of this tracklog (engine
@@ -49,17 +50,14 @@ export function TrackQualityNote({
     <Card aria-labelledby="track-quality-heading">
       <div className="flex items-baseline justify-between gap-2">
         <h2 id="track-quality-heading" className="font-semibold">
-          {overruled ? "Tracklog accepted by the scorekeeper" : "Check this tracklog"}
+          {overruled ? RULING_STRINGS.overruledHeading : "Check this tracklog"}
         </h2>
         <Badge variant="outline" className="shrink-0">
-          {overruled ? "Overruled" : "Flagged"}
+          {overruled ? RULING_STRINGS.overruledBadge : "Flagged"}
         </Badge>
       </div>
       {overruled ? (
-        <p className="mt-1 text-sm text-muted-foreground">
-          The checks withheld this tracklog, and the scorekeeper chose to score it anyway (FAI
-          S7A §4.4.6). What the checks found:
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">{RULING_STRINGS.overruledNote}</p>
       ) : null}
       <ul className="mt-2 space-y-2">
         {quality.findings.map((f) => (

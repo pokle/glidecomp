@@ -46,6 +46,7 @@ import { useCanonicalPath } from "../lib/use-canonical-path";
 import { useSeededResource } from "../lib/use-seeded-resource";
 import { useAdminView, useUser } from "../lib/user";
 import { parsePenaltyDraft } from "../comp/penalty-draft";
+import { RULING_STRINGS as S } from "../comp/ruling-strings";
 
 export function TaskPilotPenaltyPage() {
   const {
@@ -119,7 +120,7 @@ export function TaskPilotPenaltyPage() {
 
   if (!comp || !task || loading || trackState === "loading") {
     return (
-      <SettingsPage crumbs={crumbs} title="Penalty">
+      <SettingsPage crumbs={crumbs} title={S.pageTitle}>
         <Loading>Loading…</Loading>
       </SettingsPage>
     );
@@ -130,7 +131,7 @@ export function TaskPilotPenaltyPage() {
   }
   if (trackState === "error") {
     return (
-      <SettingsPage crumbs={crumbs} title="Penalty">
+      <SettingsPage crumbs={crumbs} title={S.pageTitle}>
         <p className="text-muted-foreground">Pilot management not available</p>
       </SettingsPage>
     );
@@ -193,13 +194,13 @@ function PenaltyForm({
   return (
     <SettingsForm
       crumbs={crumbs}
-      title="Penalty"
+      title={S.pageTitle}
       leaveTo={back}
       dirty={dirty && !finished}
       canCommit={dirty}
-      validate={() => parsePenaltyDraft(points, reason, isOpenDistance).problems}
+      validate={() => parsePenaltyDraft(points, reason).problems}
       onSubmit={async () => {
-        const parsed = parsePenaltyDraft(points, reason, isOpenDistance);
+        const parsed = parsePenaltyDraft(points, reason);
         if (!parsed.value) return undefined;
         return endpoint.$patch({
           param,
@@ -210,26 +211,26 @@ function PenaltyForm({
       fieldNames={{ penalty_points: "points", penalty_reason: "reason" }}
       guard={{
         title: "Discard changes?",
-        message: `Your changes to ${track.pilot_name}'s penalty are not saved.`,
+        message: S.unsaved(track.pilot_name),
       }}
     >
       <div className="flex flex-col gap-4">
         <TextField
-          label={isOpenDistance ? "Metres" : "Points"}
+          label={S.pointsLabel(isOpenDistance)}
           name="points"
           inputMode="decimal"
           autoComplete="off"
           value={points}
           onChange={setPoints}
-          description="Taken off the pilot's total for this task. A score never goes below zero."
+          description={S.pointsHint}
         />
         <TextField
-          label="Reason"
+          label={S.reasonLabel}
           name="reason"
           autoComplete="off"
           value={reason}
           onChange={setReason}
-          description="Shown to everyone on the pilot's report card and in the public activity log."
+          description={S.reasonHint}
         />
       </div>
       {track.penalty_points ? (
@@ -266,7 +267,7 @@ function RemovePenalty({
         }}
       >
         <Trash2Icon className="size-4" aria-hidden="true" />
-        Remove penalty
+        {S.removePenalty}
       </Button>
     </div>
   );

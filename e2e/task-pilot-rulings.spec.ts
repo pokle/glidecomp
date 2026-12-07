@@ -16,6 +16,7 @@
 import { test, expect, type APIRequestContext, type Page } from "./fixtures/test";
 import { expectNoSidewaysScroll } from "./fixtures/layout";
 import { FRONTEND_URL, SUPER_ADMIN } from "./fixtures/stack";
+import { RULING_STRINGS as S } from "../web/frontend/src/react/comp/ruling-strings";
 import {
   createScoredComp,
   openClass,
@@ -114,23 +115,23 @@ test.describe("a penalty, with a reason", () => {
 
     // ── Apply ──
     let main = await openPilotPage(page, fixture);
-    const add = main.getByRole("link", { name: /^Add penalty/ });
-    await expect(add).toContainText("Points taken off this pilot's score, with the reason");
+    const add = main.getByRole("link", { name: new RegExp(`^${S.addPenalty}`) });
+    await expect(add).toContainText(S.addPenaltyLine(false));
     await expectTarget(page, add, "Add penalty");
     await add.click();
     await expect(page).toHaveURL(/\/pilot\/[^/]+\/penalty$/, { timeout: 20_000 });
-    await expect(page.getByRole("heading", { level: 1, name: "Penalty" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: S.pageTitle })).toBeVisible();
     await expectNoSidewaysScroll(page);
 
     const save = page.getByRole("button", { name: "Save", exact: true });
-    const points = page.getByRole("textbox", { name: "Points" });
-    const reason = page.getByRole("textbox", { name: "Reason" });
+    const points = page.getByRole("textbox", { name: S.pointsLabel(false) });
+    const reason = page.getByRole("textbox", { name: S.reasonLabel });
     // Nothing typed, nothing to save.
     await expect(save).toBeDisabled();
     // A penalty needs its reason: said under the field, which takes focus.
     await points.fill("10");
     await save.click();
-    await expect(page.getByText("Say why the penalty was given.")).toBeVisible();
+    await expect(page.getByText(S.reasonRefusal)).toBeVisible();
     await expect(reason).toBeFocused();
     await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
 
@@ -139,8 +140,8 @@ test.describe("a penalty, with a reason", () => {
     // A save leaves, back to the pilot's page, which says what it is now.
     await expect(page).toHaveURL(/\/pilot\/[^/]+\/manage$/, { timeout: 20_000 });
     main = page.getByRole("main");
-    await expect(main.getByRole("link", { name: /^Change penalty/ })).toContainText(
-      "10 points off: Entered restricted airspace",
+    await expect(main.getByRole("link", { name: new RegExp(`^${S.changePenalty}`) })).toContainText(
+      S.penaltyLine(10, "Entered restricted airspace", false),
       { timeout: 20_000 }
     );
 
@@ -157,29 +158,29 @@ test.describe("a penalty, with a reason", () => {
 
     // ── Change ──
     main = await openPilotPage(page, fixture);
-    await main.getByRole("link", { name: /^Change penalty/ }).click();
-    await expect(page.getByRole("textbox", { name: "Points" })).toHaveValue("10", {
+    await main.getByRole("link", { name: new RegExp(`^${S.changePenalty}`) }).click();
+    await expect(page.getByRole("textbox", { name: S.pointsLabel(false) })).toHaveValue("10", {
       timeout: 20_000,
     });
-    await expect(page.getByRole("textbox", { name: "Reason" })).toHaveValue(
+    await expect(page.getByRole("textbox", { name: S.reasonLabel })).toHaveValue(
       "Entered restricted airspace"
     );
-    await page.getByRole("textbox", { name: "Points" }).fill("15");
+    await page.getByRole("textbox", { name: S.pointsLabel(false) }).fill("15");
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByRole("main").getByRole("link", { name: /^Change penalty/ })).toContainText(
-      "15 points off",
+    await expect(page.getByRole("main").getByRole("link", { name: new RegExp(`^${S.changePenalty}`) })).toContainText(
+      S.penaltyLine(15, "Entered restricted airspace", false),
       { timeout: 20_000 }
     );
     scored = await pilotScore(fixture);
     expect(scored.penalty_points).toBe(15);
 
     // ── Remove ──
-    await page.getByRole("main").getByRole("link", { name: /^Change penalty/ }).click();
-    const remove = page.getByRole("button", { name: "Remove penalty" });
+    await page.getByRole("main").getByRole("link", { name: new RegExp(`^${S.changePenalty}`) }).click();
+    const remove = page.getByRole("button", { name: S.removePenalty });
     await expectTarget(page, remove, "Remove penalty");
     await remove.click();
     await expect(page).toHaveURL(/\/pilot\/[^/]+\/manage$/, { timeout: 20_000 });
-    await expect(page.getByRole("main").getByRole("link", { name: /^Add penalty/ })).toBeVisible({
+    await expect(page.getByRole("main").getByRole("link", { name: new RegExp(`^${S.addPenalty}`) })).toBeVisible({
       timeout: 20_000,
     });
     scored = await pilotScore(fixture);
@@ -221,14 +222,16 @@ test.describe("the ruling on a withheld track", () => {
 
     const main = await openPilotPage(page, fixture);
     await expectNoSidewaysScroll(page);
-    const scoreIt = main.getByRole("button", { name: /^Score this track anyway/ });
-    await expect(scoreIt).toContainText("Withheld:");
-    await expect(scoreIt).toContainText("You can overrule the check (FAI S7A §4.4.6).");
+    const scoreIt = main.getByRole("button", { name: new RegExp(`^${S.scoreAnyway}`) });
+    // What is true now (withheld, and why), then what the press does.
+    await expect(scoreIt).toContainText("Withheld from scoring: ");
+    await expect(scoreIt).toContainText("Overruling the check scores it normally (FAI S7A §4.4.6).");
     await expectTarget(page, scoreIt, "Score this track anyway");
     await scoreIt.click();
 
     // The row turns into its undo at once, without waiting for the rescore.
-    const withhold = main.getByRole("button", { name: /^Withhold this track again/ });
+    const withhold = main.getByRole("button", { name: new RegExp(`^${S.withholdAgain}`) });
+    await expect(withhold).toContainText(S.overruledLine);
     await expect(withhold).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
 
@@ -240,15 +243,15 @@ test.describe("the ruling on a withheld track", () => {
     // call a scored track excluded.
     await page.goto(`${BASE_URL}/comp/${fixture.compId}/task/${fixture.taskId}/pilot/${fixture.pilotIds.get(PILOT)}`);
     await expect(
-      page.getByRole("heading", { name: "Tracklog accepted by the scorekeeper" })
+      page.getByRole("heading", { name: S.overruledHeading })
     ).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("heading", { name: "Tracklog excluded from scoring" })).toHaveCount(0);
 
     // ── Undo ──
     const again = await openPilotPage(page, fixture);
-    await again.getByRole("button", { name: /^Withhold this track again/ }).click();
+    await again.getByRole("button", { name: new RegExp(`^${S.withholdAgain}`) }).click();
     // The row stays, offering the ruling once more, while the rescore lands.
-    await expect(again.getByRole("button", { name: /^Score this track anyway/ })).toBeVisible({
+    await expect(again.getByRole("button", { name: new RegExp(`^${S.scoreAnyway}`) })).toBeVisible({
       timeout: 20_000,
     });
     scored = await pilotScore(fixture);

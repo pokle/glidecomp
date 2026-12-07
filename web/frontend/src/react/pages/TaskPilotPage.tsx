@@ -57,6 +57,7 @@ import {
   taskPilotPath,
   taskPilotPenaltyPath,
 } from "../lib/slug";
+import { RULING_STRINGS } from "../comp/ruling-strings";
 import { penaltyRowWords, trackRuling } from "../comp/track-ruling";
 import { toast } from "../lib/toast";
 import { useCanonicalPath } from "../lib/use-canonical-path";
@@ -402,7 +403,9 @@ function PilotActions({
               description={ruling.description}
               isPending={action.pendingKey === "ruling"}
               pendingLabel={
-                ruling.kind === "withheld" ? `Scoring ${row.name}'s track` : `Withholding ${row.name}'s track`
+                ruling.kind === "withheld"
+                  ? RULING_STRINGS.scoringPending(row.name)
+                  : RULING_STRINGS.withholdingPending(row.name)
               }
               isDisabled={busy && action.pendingKey !== "ruling"}
             />

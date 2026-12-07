@@ -3,8 +3,10 @@
  * page for one pilot on one task (pages/TaskPilotPage.tsx): their penalty,
  * and the ruling on a track a data-quality check withheld.
  *
- * DOM-free, so the rules are unit-tested (track-ruling.test.ts).
+ * DOM-free, so the rules are unit-tested (track-ruling.test.ts). The words
+ * themselves are in ruling-strings.ts.
  */
+import { RULING_STRINGS as S } from "./ruling-strings";
 
 /** The penalty row: Add penalty, or Change penalty with what it is now. */
 export function penaltyRowWords(
@@ -13,27 +15,9 @@ export function penaltyRowWords(
   isOpenDistance: boolean
 ): { label: string; description: string } {
   if (!points) {
-    return {
-      label: "Add penalty",
-      description: isOpenDistance
-        ? "Metres taken off this pilot's score, with the reason"
-        : "Points taken off this pilot's score, with the reason",
-    };
+    return { label: S.addPenalty, description: S.addPenaltyLine(isOpenDistance) };
   }
-  const amount = isOpenDistance
-    ? `${formatWhole(points)} m`
-    : `${formatWhole(points)} ${Math.abs(points) === 1 ? "point" : "points"}`;
-  return {
-    label: "Change penalty",
-    description: reason ? `${amount} off: ${reason}` : `${amount} off`,
-  };
-}
-
-/** Thousands grouped by hand, so no runtime locale decides the separator. */
-function formatWhole(n: number): string {
-  const [whole, frac] = String(Math.abs(n)).split(".");
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${n < 0 ? "−" : ""}${grouped}${frac ? `.${frac}` : ""}`;
+  return { label: S.changePenalty, description: S.penaltyLine(points, reason, isOpenDistance) };
 }
 
 export type TrackRuling =
@@ -67,17 +51,12 @@ export function trackRuling({
   if (!hasTrack) return null;
   if (excluded?.overrulable === false) return null;
   if (overruled) {
-    return {
-      kind: "overruled",
-      label: "Withhold this track again",
-      description: "You accepted it despite a failed check. This puts the check's verdict back.",
-    };
+    return { kind: "overruled", label: S.withholdAgain, description: S.overruledLine };
   }
   if (!excluded && !justWithheld) return null;
-  const why = (excluded?.reasons.length ? excluded.reasons : reasons).join("; ");
   return {
     kind: "withheld",
-    label: "Score this track anyway",
-    description: `${why ? `Withheld: ${why}. ` : ""}You can overrule the check (FAI S7A §4.4.6).`,
+    label: S.scoreAnyway,
+    description: S.withheldLine(excluded?.reasons.length ? excluded.reasons : reasons),
   };
 }
