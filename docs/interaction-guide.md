@@ -301,6 +301,10 @@ broke on an iPhone.
   with one transform (`useKeepOnScreen` in `rac/page-bar.tsx`). That and
   the floating map below are the only places the app positions anything
   from script. Do not add a third.
+- Whether the keyboard is up is asked in one place, `keyboardIsUp` in
+  `lib/keyboard.ts`. The bar asks, to follow the pan. A form with a commit
+  at its foot asks, because the keyboard may be over that button
+  ([5.6](#56-forms)).
 - **Nothing sticks to the bottom.**
 - **One thing floats: a map on a phone** (`components/FloatingWindow.tsx`,
   owner's decisions, 28 November and 2 December 2026). A map pinned under the
@@ -891,17 +895,33 @@ Cancel is on the left. A failed save is never a toast and never an alert.
   never on the page together. (5 December 2026.)
 - **Submit track has its commit twice once a file is chosen: in the bar, and
   at the foot of the form, under the last file's card**, where the reader's
-  eye is after checking it. **The filled one is whichever is in view**: the
-  foot's while it is on the screen, the bar's while it is not, so with
-  several files there is always a filled Submit to see, in the bar, and
-  never two. It is not stuck to the bottom of the screen instead: nothing
-  is (2.8). The foot's eases in when the first file is chosen (reduced
-  motion: it appears). Both say what they send (**Submit 1 track**), each file's
-  card says **Not sent**, the line above the foot's button opens with "Not
-  sent yet.", and leaving by a link asks first. A pilot read the page, with
-  their file's card on it, as done, and never pressed the bar's Submit.
-  No other form repeats its commit: a form that edits is still there when
-  its reader comes back. (Owner's decision, 7 December 2026.)
+  eye is after checking it. A pilot read the page, with their file's card on
+  it, as done, and never pressed the bar's Submit. Both say what they send
+  (**Submit 1 track**), each file's card says **Not sent**, the line above
+  the foot's button opens with "Not sent yet.", and leaving by a link asks
+  first. No other form repeats its commit: a form that edits is still there
+  when its reader comes back. (Owner's decision, 7 December 2026.)
+- **A commit drawn twice is one commit, and the kit draws both.** The form
+  states it once (`commit` on the kit `Form`). `BarCommit` draws the bar's
+  and `FootCommit` the foot's, so no page decides any of the following.
+  - The two have the same words, are live together and are busy together.
+  - The foot's is drawn only while there is something to commit. It eases
+    in when there is (reduced motion: it appears).
+  - **A filled commit is always in view.** The foot's is always filled. The
+    bar's is filled until the foot's is on the screen, and outline while it
+    is. With several files the foot is a long scroll away, and the bar's is
+    the filled one.
+  - "On the screen" means nine-tenths of the button, with no on-screen
+    keyboard up. At half, a 390px phone showed a sliver of the foot's Submit
+    at the edge of the screen, and the bar's had already stepped back. A
+    keyboard covers the foot of the screen and tells the page nothing
+    ([2.8](#28-the-keyboard-and-the-screens-edges)).
+  - Where the page cannot tell, the bar's stays filled. Two filled commits
+    in view do no harm. None in view is how the pilot's track was lost.
+  - The bar's keeps its width when it steps back, so the title beside it
+    does not move.
+  - The foot's is in the page's flow. It is not stuck to the bottom of the
+    screen: nothing is (2.8).
 
 **Button wording**
 
@@ -1116,8 +1136,9 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | One icon, one meaning ([5.5](#55-every--row-has-an-icon)) | The table of icons, labels and meanings in `src/react/interaction-guide.test.ts` | `src/react/interaction-guide.test.ts` |
 | The commit button and its words ([5.6](#56-forms)) | `components/SettingsForm.tsx` | `e2e/comp-settings-pages.spec.ts` for "live only when changed". `src/react/interaction-guide.test.ts` for the words |
 | A refused save ([5.6](#56-forms)) | `rac/form.tsx` | `rac/form.test.ts`, `e2e/forms.spec.ts` |
+| A commit drawn twice: the same words, and a filled one always in view ([5.6](#56-forms)) | `commit` on `Form` and `FootCommit` in `rac/form.tsx`, `BarCommit` in `rac/page-bar.tsx`, `lib/keyboard.ts` | `e2e/forms.spec.ts` on a phone and a desktop, `lib/keyboard.test.ts`. `src/react/interaction-guide.test.ts`: a page with one draws the other |
 | Submit track: the file first, then a card for each file ([5.6](#56-forms)) | `comp/SubmitTrackForm.tsx` for the page, `FileCard` in `comp/SubmitTrackFiles.tsx` for a file | `e2e/submit-file-first.spec.ts`, `e2e/track-submission.spec.ts` |
-| Submit track: nothing has gone until Submit is pressed: the commit at the foot too, Not sent on each card, leaving asks ([5.6](#56-forms)) | `comp/SubmitTrackForm.tsx`, `useUnsavedChangesGuard` in `lib/use-unsaved-changes-guard.ts` for leaving | `e2e/submit-file-first.spec.ts` ("until Submit is pressed") |
+| Submit track: nothing has gone until Submit is pressed: the commit at the foot too, Not sent on each card, leaving asks ([5.6](#56-forms)) | `comp/SubmitTrackForm.tsx`, `FootCommit` in `rac/form.tsx` for the second Submit, `useUnsavedChangesGuard` in `lib/use-unsaved-changes-guard.ts` for leaving | `e2e/submit-file-first.spec.ts` ("until Submit is pressed") |
 | A choice too long to leave open: a row that holds the value and opens in flow ([5.6](#56-forms)) | `ChoiceRow` and `SearchableChoiceList` in `rac/choice-list.tsx` | `e2e/track-submission.spec.ts` for the row's name and for focus when it opens. `e2e/comp-detail.spec.ts` for the timezone |
 | A track kept to send later ([5.6](#56-forms)) | `src/outbox.ts` for what is kept and when, `comp/SubmitOutbox.tsx` for the list, `lib/outbox-sender.ts` for the sending | `src/outbox.test.ts`, `e2e/submit-outbox.spec.ts` on a phone and a desktop |
 | One kit ([3.12](#312-name-role-value-and-status)) | `src/react/rac/` | `src/react/one-kit.test.ts` |

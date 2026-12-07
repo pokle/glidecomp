@@ -65,7 +65,8 @@ function commitLabels(): { file: string; label: string }[] {
   for (const { path, src } of FILES) {
     if (path === "pages/KitFormFixture.tsx") continue; // the kit form's bench
     const text = code(src);
-    // submitLabel="…" on a SettingsForm, and commit="…" on a roster page.
+    // submitLabel="…" on a SettingsForm, commit="…" on a roster page, and
+    // commit={{ label: "…" }} on a kit Form that draws its commit twice.
     for (const m of text.matchAll(/\b(?:submitLabel|commit)=(?:"([^"]+)"|\{[^}]*?[`"]([A-Z][a-z]+)[^}]*\})/g)) {
       found.push({ file: path, label: m[1] ?? m[2]! });
     }
@@ -99,6 +100,27 @@ describe("5.6: the words on a commit button", () => {
       (word) => !labels.some(({ label }) => label === word || label.startsWith(`${word} `))
     );
     expect(unused).toEqual([]);
+  });
+});
+
+describe("5.6: a commit drawn twice is one commit", () => {
+  // The bar's and the foot's take their words from the form's `commit`. A
+  // page that drew the foot's beside a bar button of its own could give the
+  // two different words, or leave one live while the other was not.
+  const drawsFoot = FILES.filter(({ path, src }) => !path.startsWith("rac/") && /<FootCommit\b/.test(code(src)));
+
+  it("finds the pages with a commit at the foot", () => {
+    expect(drawsFoot.map((f) => f.path)).toContain("comp/SubmitTrackForm.tsx");
+  });
+
+  it("each draws the bar's as BarCommit, and no bar button of its own", () => {
+    const wrong = drawsFoot
+      .filter(({ src }) => {
+        const text = code(src);
+        return !/<BarCommit\b/.test(text) || /className=\{commitClass\}/.test(text);
+      })
+      .map((f) => f.path);
+    expect(wrong).toEqual([]);
   });
 });
 

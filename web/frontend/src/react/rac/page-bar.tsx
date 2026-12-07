@@ -66,9 +66,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button, LinkButton, buttonVariants } from "./button";
+import { useFormState } from "./form";
 import { Menu, MenuHeader, MenuItem, MenuSection, MenuSeparator } from "./menu";
 import { useTabsCollectionPass } from "./tabs";
 import { cn } from "@/react/lib/utils";
+import { keyboardIsUp } from "@/react/lib/keyboard";
 import { useBackLabel, useLeave } from "@/react/lib/leave";
 import {
   DEV_SIGN_IN_ENABLED,
@@ -160,6 +162,36 @@ export interface BarPrimary {
 // 360 px to share, and "Competitions" was cut short there.
 export const commitClass = "h-11 rounded-full px-4 text-[0.9375rem] sm:px-5";
 
+/**
+ * A form's commit button, in the bar, for a form that states its commit once
+ * and draws it twice (`commit` on the kit `Form`; `FootCommit` in
+ * rac/form.tsx is the other one).
+ *
+ * It is the filled button until the foot's is on the screen, and outline
+ * while it is: one filled commit in view. The form decides which
+ * (`footCommitOnScreen`), and says "not on the screen" whenever it cannot
+ * tell, so this one is never outline with no other in view.
+ */
+export function BarCommit() {
+  const { commit, pending, footCommitOnScreen } = useFormState();
+  if (!commit) throw new Error("<BarCommit> needs the form's `commit`");
+  return (
+    <Button
+      type="submit"
+      variant={footCommitOnScreen ? "outline" : "default"}
+      isDisabled={commit.live === false}
+      isPending={pending}
+      pendingLabel={commit.pendingLabel ?? "Saving"}
+      // The words keep their weight when the button steps back. An outline
+      // button's are lighter, so it was 2 px narrower, and the title beside
+      // it moved each time the two changed places.
+      className={cn(commitClass, "font-semibold")}
+    >
+      {commit.label}
+    </Button>
+  );
+}
+
 /** The two widths a page's column, and its bar with it, can have. */
 export type PageWidth = "narrow" | "wide";
 const WIDTH: Record<PageWidth, string> = { narrow: "max-w-3xl", wide: "max-w-6xl" };
@@ -209,7 +241,11 @@ function Bar({
   add?: BarAdd | BarAdd[];
   /** Something in flight, beside ⋯: a spinner. */
   status?: ReactNode;
-  /** A form's commit button: a `SubmitButton` or `Button` with {@link commitClass}. */
+  /**
+   * A form's commit button: a `SubmitButton` or `Button` with
+   * {@link commitClass}, or {@link BarCommit} where the form has a second
+   * one at its foot.
+   */
   commit?: ReactNode;
   /**
    * The one thing a reader comes to this page to DO, where that is not a
@@ -534,9 +570,6 @@ function Bar({
  * reports, with no keyboard height, no guess at when the keyboard opened and
  * nothing fixed to the screen. On every other browser the offset is always 0.
  */
-/** Shorter than any on-screen keyboard, taller than a browser toolbar that hides and shows. */
-const KEYBOARD_MIN_HEIGHT = 150;
-
 function useKeepOnScreen() {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -550,8 +583,7 @@ function useKeepOnScreen() {
       // full height; following that moved the bar down the screen by the
       // length of the drag. Pinch-zoom pans the visual viewport too; the bar
       // stays with the page then.
-      const keyboardUp = window.innerHeight - viewport.height > KEYBOARD_MIN_HEIGHT;
-      const top = keyboardUp && viewport.scale === 1 ? Math.max(0, viewport.offsetTop) : 0;
+      const top = keyboardIsUp(viewport, window.innerHeight) ? Math.max(0, viewport.offsetTop) : 0;
       el.style.transform = top > 0 ? `translateY(${top}px)` : "";
     };
     follow();

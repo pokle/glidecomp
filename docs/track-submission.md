@@ -207,9 +207,9 @@ once a file is chosen:
   several.)
 - Under that line is a second Submit, the same submit as the bar's, where
   the reader's eye already is after checking the last card. It eases in
-  when the first file is chosen. While it is on the screen it is the filled
-  one and the bar's is outline; scrolled out of view, as it is with several
-  files, the bar's is filled instead
+  when the first file is chosen. It is always filled. The bar's is outline
+  while the foot's is on the screen, and filled the rest of the time, as it
+  is with several files. The kit draws both and decides which is filled
   ([interaction guide, 5.6](interaction-guide.md#56-forms)). It does not
   stick to the bottom of the screen: nothing does (2.8, the iPhone keyboard).
 - Both say what they send: **Submit 1 track**, **Submit 3 tracks**. With no

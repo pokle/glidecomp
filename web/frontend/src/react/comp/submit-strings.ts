@@ -107,8 +107,6 @@ export const SUBMIT_STRINGS = {
   // every card and under the last one, that nothing has gone.
   /** The commit button, once there is a file: "Submit 1 track". */
   submitTracks: (n: number) => `Submit ${tracks(n)}`,
-  /** What follows "Submit" on the bar's button: "1 track". */
-  trackCount: tracks,
   /** On each file's card, until it has gone. */
   notSent: "Not sent",
   /** On each file that has gone, in the list of what went. */
