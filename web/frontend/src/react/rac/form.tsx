@@ -717,7 +717,7 @@ export function DangerCard({ children, className }: { children: ReactNode; class
       data-danger-card
       className={cn(
         cardSurface,
-        "flex flex-col items-start gap-3 border-destructive/60 p-4",
+        "flex flex-col items-start gap-3 border-destructive p-4",
         className
       )}
     >
