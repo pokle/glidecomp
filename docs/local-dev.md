@@ -484,6 +484,15 @@ restarts.
   output would make wrangler's stdout a pipe, and wrangler offers its hotkeys,
   `q` among them, only to a terminal. You can read a terminal yourself.
   `bun run dev` and every e2e run do keep the file.
+- wrangler's own debug log (`~/.config/.wrangler/logs`, one file per wrangler
+  command) is a different file, and it names no requests. It holds every
+  message at every level, debug included, whatever `WRANGLER_LOG` says, so a
+  file runs to hundreds of kilobytes. `bash web/scripts/wrangler-debug-logs.sh`
+  prints each file's `error` blocks and its last 200 lines (pass a number for
+  more), which is what CI prints when an e2e job fails (#569). Do not set
+  `WRANGLER_LOG=warn` to quieten a run: it does not shrink that file, and it
+  drops the `[wrangler:info]` request lines the session log above is built
+  from.
 
 **Every failing spec passing in isolation** is the tell for shared-state trouble.
 The e2e suite writes to the *persistent* local D1 (`web/.wrangler/state`), so

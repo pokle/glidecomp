@@ -1,4 +1,8 @@
 GOOGLE_CLIENT_ID=dummy-for-dev
 GOOGLE_CLIENT_SECRET=dummy-for-dev
+# A throwaway secret for local dev only. Keep it at least 32 characters and
+# random-looking: a shorter or plainer one makes better-auth warn, and over a
+# whole e2e run those two warnings repeated about 1,600 times in the wrangler
+# log that CI prints when the run fails (#569).
 BETTER_AUTH_SECRET=dev-only-not-for-production-udYkKa80ccUbQLHAOdqAcnFfUEiHBA51YLpwgpwYZcSA
 BETTER_AUTH_URL=http://localhost:3000

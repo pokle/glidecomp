@@ -224,6 +224,14 @@ jobs:
       - name: Run E2E tests
         run: bun run test:e2e
         env:
+          # `log`, wrangler's own default, pinned on purpose: NOT `warn`. At
+          # `warn` wrangler stops printing its `[wrangler:info] GET …` request
+          # lines and the Workers' console.log, which is where dev-workers.sh's
+          # session log, and so the crash step below, get every request from.
+          # It would not shrink the debug log either: wrangler 4.x writes every
+          # level, debug included, to ~/.config/.wrangler/logs whatever this
+          # says. Measured on #569.
+          WRANGLER_LOG: log
           # playwright.config.ts narrows both projects to this shard's specs,
           # and drops a project the shard leaves empty. An unrecognised name
           # throws rather than running everything, so a typo here fails the job
@@ -239,16 +247,14 @@ jobs:
         if: always()
         run: bash web/scripts/wrangler-crashes.sh
 
+      # Only on failure, and filtered: each file's error blocks and its last
+      # 200 lines, folded into one group per file. A plain `cat` printed close
+      # to a megabyte per file after the Playwright output, which buried the
+      # test failure and pushed it past the ~37 KB tail the GitHub API returns
+      # for a job log (#569). The script says so when there is nothing to show.
       - name: Dump wrangler logs on failure
         if: failure()
-        run: |
-          echo "=== ~/.config/.wrangler/logs ==="
-          ls -la ~/.config/.wrangler/logs/ 2>/dev/null || echo "(no logs dir)"
-          for f in ~/.config/.wrangler/logs/*.log; do
-            [ -f "$f" ] || continue
-            echo "--- $f ---"
-            cat "$f"
-          done
+        run: bash web/scripts/wrangler-debug-logs.sh
 
       - name: Upload Playwright report
         if: always()
@@ -357,6 +363,9 @@ jobs:
       # `test:e2e:ssr` runs the same migration directly itself.
       - name: Run SSR E2E tests
         run: bun run test:e2e:ssr
+        env:
+          # See the note on the E2E job: `log`, never `warn`.
+          WRANGLER_LOG: log
 
       # Every run, not only a failed one: a wrangler crash usually costs one
       # retried test and a green run now, so a green run is where the evidence
@@ -367,16 +376,10 @@ jobs:
         if: always()
         run: bash web/scripts/wrangler-crashes.sh
 
+      # See the note on the E2E job: filtered, and only on failure.
       - name: Dump wrangler logs on failure
         if: failure()
-        run: |
-          echo "=== ~/.config/.wrangler/logs ==="
-          ls -la ~/.config/.wrangler/logs/ 2>/dev/null || echo "(no logs dir)"
-          for f in ~/.config/.wrangler/logs/*.log; do
-            [ -f "$f" ] || continue
-            echo "--- $f ---"
-            cat "$f"
-          done
+        run: bash web/scripts/wrangler-debug-logs.sh
 
       - name: Upload Playwright report
         if: always()
