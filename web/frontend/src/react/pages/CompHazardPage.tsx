@@ -24,7 +24,7 @@ import { Trash2Icon } from "lucide-react";
 import { areaFeatureLayer, areaFeatureShape, type AreaFeature } from "@glidecomp/engine";
 import { NotFound } from "@/react/components/NotFound";
 import { OrganisersOnly } from "@/react/components/OrganisersOnly";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { SettingsPage } from "@/react/components/SettingsPage";
 import { Alert, AlertDescription } from "@/react/rac/alert";
 import { Button } from "@/react/rac/button";
@@ -136,7 +136,7 @@ function HazardForm({
   };
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underCompWaypoints(compId, compName)}
       title={title}
       danger={
@@ -191,7 +191,7 @@ function HazardForm({
         <Description>Optional. Pilots read it under the name on the waypoints page.</Description>
         <FieldError />
       </AriaTextField>
-    </SettingsForm>
+    </FormPage>
   );
 }
 

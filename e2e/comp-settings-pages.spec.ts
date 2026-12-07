@@ -358,7 +358,7 @@ test("Back on a dirty sub-page leaves without asking; a reload still asks", asyn
 
 /**
  * The settings pages are the kit form (rac/form.tsx through
- * components/SettingsForm.tsx), and `e2e/forms.spec.ts` holds the kit's rules.
+ * rac/form-page.tsx), and `e2e/forms.spec.ts` holds the kit's rules.
  * What is pinned here is these pages' own half: their fields carry the names
  * the server's refusals are about, so a refusal lands under its field rather
  * than in a toast that fades.

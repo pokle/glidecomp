@@ -18,7 +18,7 @@
  */
 import { useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { NavActionRow, NavList } from "@/react/rac/nav-list";
 import { CheckList } from "@/react/rac/choice-list";
 import { SwitchField, SwitchList } from "@/react/rac/switch";
@@ -133,7 +133,7 @@ export function TaskSettings({
   }
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underTask(compId, comp.name, taskId, task.name)}
       title="Settings"
       dirty={dirty}
@@ -245,6 +245,6 @@ export function TaskSettings({
         />
       </NavList>
       <ActionErrorBanner action={deletion} />
-    </SettingsForm>
+    </FormPage>
   );
 }

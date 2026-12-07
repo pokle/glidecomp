@@ -55,7 +55,7 @@ export function KitFormFixture() {
 
   return (
     // The form wraps the page, because Save is in the bar; `contents`, so the
-    // bar still sticks (components/SettingsForm.tsx).
+    // bar still sticks (rac/form-page.tsx).
     <Form
       className="contents"
       commit={{ label: "Save" }}

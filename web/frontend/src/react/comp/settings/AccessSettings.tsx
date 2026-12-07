@@ -15,7 +15,7 @@
 import { useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/react/rac/button";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { Label, TextField } from "@/react/rac/field";
 import { DatePicker } from "@/react/rac/date-picker";
 import { api } from "@/comp/api";
@@ -88,7 +88,7 @@ export function AccessSettings({ compId, comp, onSaved }: SettingsGroupProps) {
   }
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underCompSettings(compId, comp.name)}
       title={SETTINGS_GROUP_TITLES.access}
       fullTitle={`${SETTINGS_GROUP_TITLES.access} settings`}
@@ -184,6 +184,6 @@ export function AccessSettings({ compId, comp, onSaved }: SettingsGroupProps) {
         onChange={setAdminsText}
         description="Comma-separated. At least one required."
       />
-    </SettingsForm>
+    </FormPage>
   );
 }

@@ -25,10 +25,12 @@
  *   - /pilots/civl-fill (pages/CompCivlFillPage.tsx): it asks the rankings
  *     itself, about the roster the page fetched.
  *
- * Both are kit forms (rac/form.tsx) around the page's bar (rac/page-bar.tsx,
- * issue #863): Cancel on the left, the commit (Apply, Fill) on the right and
- * live only when there is something to write, and a refusal first in the
- * column, never a toast. Both write through the bulk route with a `remove` list and
+ * Both are form pages (rac/form-page.tsx): Cancel on the left of the bar,
+ * the commit (Import, Fill) on the right and again at the foot of the
+ * review, live only when there is something to write, and a refusal first in
+ * the column, never a toast. The review is long and read top to bottom, so
+ * the foot is where its reader is when they decide. Cancel waits while the
+ * commit is in flight: leaving then would leave twice once it landed. Both write through the bulk route with a `remove` list and
  * ONLY the rows that change, so a pilot who joins while a review is open is
  * left alone — and the audit log and the score bump happen there, on the
  * server, as they always have.
@@ -38,14 +40,9 @@ import { FileTrigger } from "react-aria-components";
 import { Alert, AlertDescription } from "@/react/rac/alert";
 import { Button } from "@/react/rac/button";
 import { Disclosure } from "@/react/rac/disclosure";
-import {
-  Form,
-  FormErrorBanner,
-  SubmitButton,
-  useFormAction,
-  useFormState,
-} from "@/react/rac/form";
-import { Page, PageBar, commitClass } from "@/react/rac/page-bar";
+import { useFormAction, useFormState } from "@/react/rac/form";
+import { FormPage } from "@/react/rac/form-page";
+import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
 import type { Crumb } from "../lib/crumbs";
@@ -73,49 +70,6 @@ import {
   type ImportPlan,
   type ProblemRows,
 } from "./roster-import";
-
-/**
- * The bar of a roster tool that writes, inside its kit `Form`: Cancel on the
- * left, the commit on the right, live only when there is something to write.
- * Cancel waits while the commit is in flight: leaving then would leave twice
- * once the commit landed.
- */
-export function RosterToolBar({
-  crumbs,
-  title,
-  fullTitle,
-  onCancel,
-  commit,
-  canCommit,
-  pendingLabel,
-}: {
-  crumbs: Crumb[];
-  title: string;
-  /** The name in full, where the title is a short form of it. */
-  fullTitle?: string;
-  onCancel: () => void;
-  /** The commit button's word: Apply, Fill. */
-  commit: string;
-  canCommit: boolean;
-  pendingLabel: string;
-}) {
-  const { pending } = useFormState();
-  return (
-    <PageBar
-      title={title}
-      fullTitle={fullTitle}
-      trail={crumbs}
-      cancel={() => {
-        if (!pending) onCancel();
-      }}
-      commit={
-        <SubmitButton className={commitClass} isDisabled={!canCommit} pendingLabel={pendingLabel}>
-          {commit}
-        </SubmitButton>
-      }
-    />
-  );
-}
 
 /**
  * A CSV file chosen for import and not yet applied: what the review page
@@ -249,7 +203,19 @@ export function ImportReview({
   const canApply = plan.errors.length === 0 && changes > 0;
 
   return (
-    <Form
+    <FormPage
+      crumbs={crumbs}
+      // One line, cut short if the file's name is long; the title's menu
+      // prints it in full.
+      title={`Import ${plan.fileName}`}
+      description={summary}
+      // Discarding the file is the page's to do; the file is a draft, so
+      // there is nothing here for the unsaved-changes guard to ask about.
+      leaveTo={onCancel}
+      dirty={false}
+      canCommit={canApply}
+      submitLabel="Import"
+      pendingLabel="Importing"
       onSubmit={() =>
         api.api.comp[":comp_id"].pilot.bulk.$post({
           param: { comp_id: compId },
@@ -260,90 +226,71 @@ export function ImportReview({
         toast.success(`Imported ${plan.fileName}`);
         onApplied();
       }}
-      className="contents"
     >
-      <Page
-        bar={
-          <RosterToolBar
-            crumbs={crumbs}
-            // One line, cut short if the file's name is long; the title's
-            // menu prints it in full.
-            title={`Import ${plan.fileName}`}
-            onCancel={onCancel}
-            commit="Import"
-            canCommit={canApply}
-            pendingLabel="Importing"
-          />
-        }
-        className="flex flex-col gap-6"
-      >
-        <FormErrorBanner />
-        <p className="text-sm text-muted-foreground">{summary}</p>
-          {plan.errors.length > 0 ? (
-            <ImportBlocked
-              compId={compId}
-              compName={compName}
-              plan={plan}
-              compClasses={compClasses}
-              fallback={fallback}
-              onUseFallback={onUseFallback}
-              onClassesAdded={onClassesAdded}
-            />
-          ) : null}
-          {plan.remapped.length > 0 ? (
-            <Alert>
-              <AlertDescription className="flex flex-wrap items-center justify-between gap-2 [&_p:not(:last-child)]:mb-0">
-                <div>
-                  {plan.remapped.map((r) => (
-                    <p key={r.from}>
-                      {pilots(r.count)} from "{r.from}" will be in "{r.to}".
-                    </p>
-                  ))}
-                </div>
-                <Button variant="outline" size="sm" onPress={onUndoFallback}>
-                  Undo
-                </Button>
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          {changes === 0 && plan.errors.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              This file matches the roster. There is nothing to change.
-            </p>
-          ) : null}
-
-          {/* Removed first: it is the part that cannot be undone. */}
-          <ReviewSection title="Removed" count={plan.removed.length}>
-            {plan.removed.map(({ pilot, sameNameAsNew }) => (
-              <li key={pilot.comp_pilot_id} className="py-2">
-                <p className="font-medium">{pilot.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {[
-                    tracksNote(pilot.track_count),
-                    sameNameAsNew ? "Same name as a new row in the file" : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+      {plan.errors.length > 0 ? (
+        <ImportBlocked
+          compId={compId}
+          compName={compName}
+          plan={plan}
+          compClasses={compClasses}
+          fallback={fallback}
+          onUseFallback={onUseFallback}
+          onClassesAdded={onClassesAdded}
+        />
+      ) : null}
+      {plan.remapped.length > 0 ? (
+        <Alert>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2 [&_p:not(:last-child)]:mb-0">
+            <div>
+              {plan.remapped.map((r) => (
+                <p key={r.from}>
+                  {pilots(r.count)} from "{r.from}" will be in "{r.to}".
                 </p>
-              </li>
-            ))}
-          </ReviewSection>
-          <ReviewSection title="New" count={plan.added.length}>
-            {plan.added.map((row, i) => (
-              <li key={i} className="py-2 font-medium">
-                {row.registered_pilot_name}
-              </li>
-            ))}
-          </ReviewSection>
-          <ReviewSection title="Updated" count={plan.updated.length}>
-            {plan.updated.map(({ before }) => (
-              <li key={before.comp_pilot_id} className="py-2 font-medium">
-                {before.name}
-              </li>
-            ))}
-          </ReviewSection>
-      </Page>
-    </Form>
+              ))}
+            </div>
+            <Button variant="outline" size="sm" onPress={onUndoFallback}>
+              Undo
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {changes === 0 && plan.errors.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          This file matches the roster. There is nothing to change.
+        </p>
+      ) : null}
+
+      {/* Removed first: it is the part that cannot be undone. */}
+      <ReviewSection title="Removed" count={plan.removed.length}>
+        {plan.removed.map(({ pilot, sameNameAsNew }) => (
+          <li key={pilot.comp_pilot_id} className="py-2">
+            <p className="font-medium">{pilot.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {[
+                tracksNote(pilot.track_count),
+                sameNameAsNew ? "Same name as a new row in the file" : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </li>
+        ))}
+      </ReviewSection>
+      <ReviewSection title="New" count={plan.added.length}>
+        {plan.added.map((row, i) => (
+          <li key={i} className="py-2 font-medium">
+            {row.registered_pilot_name}
+          </li>
+        ))}
+      </ReviewSection>
+      <ReviewSection title="Updated" count={plan.updated.length}>
+        {plan.updated.map(({ before }) => (
+          <li key={before.comp_pilot_id} className="py-2 font-medium">
+            {before.name}
+          </li>
+        ))}
+      </ReviewSection>
+    </FormPage>
   );
 }
 
@@ -610,7 +557,15 @@ export function CivlFill({
   }, [compId, roster]);
 
   return (
-    <Form
+    <FormPage
+      crumbs={crumbs}
+      title={CIVL_FILL_TITLE}
+      fullTitle={CIVL_FILL_FULL_TITLE}
+      leaveTo={onDone}
+      dirty={false}
+      canCommit={!!plan && plan.changes.length > 0}
+      submitLabel="Fill"
+      pendingLabel="Filling from the rankings"
       onSubmit={() =>
         api.api.comp[":comp_id"].pilot.bulk.$post({
           param: { comp_id: compId },
@@ -621,64 +576,47 @@ export function CivlFill({
         toast.success(plan!.outcome);
         onDone();
       }}
-      className="contents"
     >
-      <Page
-        bar={
-          <RosterToolBar
-            crumbs={crumbs}
-            title={CIVL_FILL_TITLE}
-            fullTitle={CIVL_FILL_FULL_TITLE}
-            onCancel={onDone}
-            commit="Fill"
-            canCommit={!!plan && plan.changes.length > 0}
-            pendingLabel="Filling from the rankings"
-          />
-        }
-        className="flex flex-col gap-4"
-      >
-        <FormErrorBanner />
-          {loadError ? (
-            <Alert variant="destructive">
-              <AlertDescription>{loadError}</AlertDescription>
-            </Alert>
-          ) : null}
-          {plan === null ? (
-            loadError ? null : <Loading className="text-sm">Reading the CIVL world rankings…</Loading>
-          ) : plan.changes.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {plan.alreadySet > 0
-                ? `${plan.alreadySet} already had a score and ${plan.alreadySet === 1 ? "was" : "were"} left alone — clear one to refill.`
-                : "No CIVL rankings match this roster. You can still type them in by hand."}
-            </p>
-          ) : (
-            <>
-              <p className="text-sm text-muted-foreground">
-                Add CIVL IDs and WPRS (World Pilot Ranking Scheme) points when missing
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {plan.matched} of {roster.length}{" "}
-                {roster.length === 1 ? "pilot has" : "pilots have"} one.
-              </p>
-              <ul aria-label="What Fill will set" className="divide-y divide-border">
-                {plan.changes.map((c) => (
-                  <li key={c.pilot.comp_pilot_id} className="py-2">
-                    <p className="font-medium">{c.pilot.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {[
-                        c.civlId ? `CIVL ID ${c.civlId}` : null,
-                        c.points !== null ? `${c.points} pts` : null,
-                        c.points !== null ? c.source : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-      </Page>
-    </Form>
+      {loadError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      ) : null}
+      {plan === null ? (
+        loadError ? null : <Loading className="text-sm">Reading the CIVL world rankings…</Loading>
+      ) : plan.changes.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {plan.alreadySet > 0
+            ? `${plan.alreadySet} already had a score and ${plan.alreadySet === 1 ? "was" : "were"} left alone — clear one to refill.`
+            : "No CIVL rankings match this roster. You can still type them in by hand."}
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Add CIVL IDs and WPRS (World Pilot Ranking Scheme) points when missing
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {plan.matched} of {roster.length}{" "}
+            {roster.length === 1 ? "pilot has" : "pilots have"} one.
+          </p>
+          <ul aria-label="What Fill will set" className="divide-y divide-border">
+            {plan.changes.map((c) => (
+              <li key={c.pilot.comp_pilot_id} className="py-2">
+                <p className="font-medium">{c.pilot.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {[
+                    c.civlId ? `CIVL ID ${c.civlId}` : null,
+                    c.points !== null ? `${c.points} pts` : null,
+                    c.points !== null ? c.source : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </FormPage>
   );
 }

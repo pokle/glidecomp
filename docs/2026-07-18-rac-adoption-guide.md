@@ -359,9 +359,11 @@ What goes in the bar, and why, is in the [interaction guide](interaction-guide.m
   `trail`). Centre: `title` over the tree menu (`trail`, `related`, and the
   top-level places). Right: `commit` on a form; else `status`, `add` (+) and
   `actions` (⋯).
-- **A form** is `components/SettingsForm.tsx`, which renders the kit `Form`,
-  the `Page` and the bar together, because the commit button is in the bar and
-  so the form has to wrap it. The form element is `display: contents`, so the
+- **A form** is `FormPage` in `rac/form-page.tsx`, which renders the kit
+  `Form`, the `Page` and the bar together, because the commit button is in the
+  bar and so the form has to wrap it. It draws the commit again at the foot,
+  and `danger` last in its own card. A page that leaves its own way (through a
+  draft's editor) passes `leaveTo` as a function. The form element is `display: contents`, so the
   bar still sticks to the page. Where Enter in some other field of the page
   would then submit (the route page's place search), give the `Form` only the
   bar and the error banner. `FormErrorBanner` is the first thing in the
@@ -421,7 +423,7 @@ What goes in the bar, and why, is in the [interaction guide](interaction-guide.m
   the surviving call sites). `rac/checkbox.tsx` and `rac/radio-group.tsx`
   remain the compact forms for a small dialog.
 - **An editor is a page, never a sheet or a centred modal** (interaction guide
-  2.1). Build one from `components/SettingsPage` + `components/SettingsForm` +
+  2.1). Build one from `components/SettingsPage` + `rac/form-page` +
   `rac/nav-list`, guarded by `lib/use-unsaved-changes-guard`. Create flows are
   pages too (`/comp/new`, `/comp/:id/task/new`).
 - **44px on a coarse pointer** (interaction guide 3.9). A control below 44px

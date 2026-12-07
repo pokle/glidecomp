@@ -15,7 +15,7 @@
  * comp id is at least four characters (competition-api's sqids.ts), so a real
  * comp is never shadowed by it.
  *
- * It is a kit `Form` (rac/form.tsx, through SettingsForm): the form's own
+ * It is a kit `Form` (rac/form.tsx, through FormPage): the form's own
  * check and the server's refusals land under the field they are about.
  * Create is in the bar (issue #863), live once there is a name. It goes to the new
  * competition, REPLACING this page in the history, so Back from the new comp
@@ -23,7 +23,7 @@
  */
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { SettingsPage } from "@/react/components/SettingsPage";
 import { Button } from "@/react/rac/button";
 import { Loading } from "@/react/rac/progress";
@@ -77,7 +77,7 @@ export function NewCompPage() {
   }
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={compCrumbs()}
       title={TITLE}
       fullTitle={FULL_TITLE}
@@ -122,7 +122,7 @@ export function NewCompPage() {
         pilotClasses={pilotClasses}
         setPilotClasses={setPilotClasses}
       />
-    </SettingsForm>
+    </FormPage>
   );
 }
 

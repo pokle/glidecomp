@@ -35,7 +35,7 @@ import {
   type AreaLayerSummary,
   type ParsedAreaFile,
 } from "@glidecomp/engine";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { Button } from "@/react/rac/button";
 import { CheckList, type Choice } from "@/react/rac/choice-list";
 import { TextField } from "@/react/rac/field";
@@ -158,7 +158,7 @@ function ChooseMap({
   const fetched = useRef<Loaded | null>(null);
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={crumbs}
       title={TITLE}
       fullTitle={FULL_TITLE}
@@ -195,7 +195,7 @@ function ChooseMap({
       {current.features.features.length > 0 ? (
         <ImportedNow compId={compId} compName={compName} current={current} />
       ) : null}
-    </SettingsForm>
+    </FormPage>
   );
 }
 
@@ -373,7 +373,7 @@ function ChooseLayers({
   const source: AreaFeatureSource = { ...from, layers: [...names] };
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={crumbs}
       title={TITLE}
       fullTitle={FULL_TITLE}
@@ -409,6 +409,6 @@ function ChooseLayers({
           : null}
         {had > 0 ? ` This replaces the ${featureCount(had)} imported now.` : null}
       </p>
-    </SettingsForm>
+    </FormPage>
   );
 }

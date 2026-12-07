@@ -61,7 +61,7 @@ import { NumberField, TextField } from "@/react/rac/field";
 import { refusal, type SubmitResponse } from "@/react/rac/form";
 import { SimpleSelect } from "@/react/rac/select";
 import { Slider } from "@/react/rac/slider";
-import { SettingsForm } from "../components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { underTask } from "../lib/crumbs";
 import { downloadFile } from "../lib/format";
 import { slugify } from "./csv";
@@ -217,7 +217,7 @@ export function ForgeIgcForm({
     verdict != null && sabotage === "none" && verdict.hardFailed;
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underTask(compId, compName, taskId, taskName)}
       // The bar has one line: the short name there, the sentence in its menu.
       title="Test IGC"
@@ -361,7 +361,7 @@ export function ForgeIgcForm({
           </AlertDescription>
         </Alert>
       ) : null}
-    </SettingsForm>
+    </FormPage>
   );
 }
 

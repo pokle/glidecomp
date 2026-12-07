@@ -28,7 +28,7 @@ import { useId, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { OrganisersOnly } from "@/react/components/OrganisersOnly";
-import { SettingsForm } from "@/react/components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { SettingsPage } from "@/react/components/SettingsPage";
 import { CheckList } from "@/react/rac/choice-list";
 import { DatePicker } from "@/react/rac/date-picker";
@@ -90,7 +90,7 @@ function NewTaskForm({ compId, comp }: { compId: string; comp: CompDetailData })
   const [selectedClasses, setSelectedClasses] = useState<string[]>(comp.pilot_classes);
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underComp(compId, comp.name)}
       title={TITLE}
       // Something typed or changed is something Cancel would throw away.
@@ -150,6 +150,6 @@ function NewTaskForm({ compId, comp }: { compId: string; comp: CompDetailData })
         onChange={setSelectedClasses}
         options={comp.pilot_classes.map((cls) => ({ value: cls, label: cls }))}
       />
-    </SettingsForm>
+    </FormPage>
   );
 }

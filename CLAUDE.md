@@ -421,9 +421,11 @@ These are the standing imperatives. Each links to the reference that explains it
     `rac/grid-list.tsx`), a list of readings (`rac/reading-list.tsx`), a wait
     (`rac/progress.tsx`), a draft (`lib/draft-store.ts`,
     [docs/drafts.md](docs/drafts.md)), a typed altitude (`AltitudeField` in
-    `comp/fields.tsx`), a form page's commit (`commit` on the kit `Form`,
-    drawn in the bar by `BarCommit` and at the foot by `FootCommit`), a
-    form's destructive action (`DangerCard` in `rac/form.tsx`). There is no
+    `comp/fields.tsx`), a page that is a form (`FormPage` in
+    `rac/form-page.tsx`), a form page's commit (`commit` on the kit `Form`,
+    drawn in the bar by `BarCommit` and at the foot by `FootCommit`; a
+    `FormPage` draws both), a form's destructive action (`DangerCard` in
+    `rac/form.tsx`; `danger` on `FormPage`). There is no
     sheet component and no grid library; `src/react/no-overlays.test.ts`
     fails if the sheets come back, and
     `src/react/interaction-guide.test.ts` fails on a grid library. That

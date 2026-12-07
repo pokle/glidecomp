@@ -870,10 +870,17 @@ test("Quick entry rebuilds the route without losing what the line can't say", as
   await expect(line).toHaveValue(/ALPHA/);
   await expect(line).toHaveValue(/CHARL/);
 
+  // Done is at the foot of the page as well as in the bar, while the line
+  // names a turnpoint, and not drawn there while it names none.
+  const footDone = page.locator("[data-foot-commit]").getByRole("button", { name: "Done" });
+  await expect(footDone).toBeVisible();
+  await line.fill("");
+  await expect(footDone).toHaveCount(0);
+
   await line.fill("ALPHA, BRAVO");
-  // Done, in the bar: it puts the line into the draft, and only Save on the
-  // route writes anything to the server.
-  await page.getByRole("button", { name: "Done", exact: true }).click();
+  // Done puts the line into the draft, and only Save on the route writes
+  // anything to the server. From the foot: the bar's is the same button.
+  await footDone.click();
   await expect(page).toHaveURL(ROUTE_URL);
 
   expect(await routeCodes(page)).toEqual(["ALPHA", "BRAVO"]);
@@ -941,15 +948,21 @@ test("Load from XContest is a page, and refuses a code under its field", async (
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   const code = page.getByRole("textbox", { name: "Task code" });
+  // Load is at the foot as well as in the bar once a code is typed, and not
+  // drawn there before.
+  const footLoad = page.locator("[data-foot-commit]").getByRole("button", { name: "Load" });
+  await expect(footLoad).toHaveCount(0);
   await code.fill("NOPE");
-  await page.getByRole("button", { name: "Load", exact: true }).click();
+  await expect(footLoad).toBeVisible();
+  // The bar's is first in the page.
+  await page.getByRole("button", { name: "Load", exact: true }).first().click();
   // Under the field it is about, which keeps what was typed.
   await expect(page.getByText('Task code "NOPE" not found')).toBeVisible();
   await expect(code).toHaveValue("NOPE");
   await expect(code).toHaveAttribute("aria-invalid", "true");
 
   await code.fill("ABC123");
-  await page.getByRole("button", { name: "Load", exact: true }).click();
+  await page.getByRole("button", { name: "Load", exact: true }).first().click();
   // The route already has turnpoints, so it asks before replacing them.
   await page.getByRole("alertdialog").getByRole("button", { name: "Replace" }).click();
   // Straight back to the route: no dialog holds a history entry to wait for
@@ -1224,7 +1237,7 @@ test("a waypoint added from the route's map is a page, and is saved with the rou
   await expect(coordsFields(page).lat).toHaveValue("-36.9");
   await expect(coordsFields(page).lon).toHaveValue("148.2");
   await page.getByRole("textbox", { name: "Code" }).fill("ECHO");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
   await expect(page).toHaveURL(ROUTE_URL);
   expect(await routeCodes(page)).toEqual(["ALPHA", "BRAVO", "CHARL", "ECHO"]);
   await expect(

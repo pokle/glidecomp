@@ -13,7 +13,7 @@
  * router's restoration. See the overlays rule in docs/interaction-guide.md.
  *
  * **Save saves this pilot, and only this pilot** (Add, on a new one). It is
- * in the page's bar, with Cancel on the other side (components/SettingsForm.tsx,
+ * in the page's bar, with Cancel on the other side (rac/form-page.tsx,
  * issue #863): live only when something changed, or, on a new pilot, once
  * there is a name. An existing pilot is a PATCH
  * of the fields that changed (comp/pilot-edit.ts), a new one a POST. A pilot
@@ -40,7 +40,7 @@ import { TextField } from "@/react/rac/field";
 import { FIELD_NAME, asFieldNames } from "./pilot-field-names";
 import { FormSection, useFormAction, useFormState } from "@/react/rac/form";
 import { Radio, RadioGroup } from "@/react/rac/radio-group";
-import { SettingsForm } from "../components/SettingsForm";
+import { FormPage } from "@/react/rac/form-page";
 import { api } from "../../comp/api";
 import { useConfirm } from "../lib/confirm";
 import { underCompPilots } from "../lib/crumbs";
@@ -160,7 +160,7 @@ export function PilotForm({
   };
 
   return (
-    <SettingsForm
+    <FormPage
       crumbs={underCompPilots(compId, compName)}
       title={pilot?.name ?? "New pilot"}
       validate={() => (unsaved ? asFieldNames(problems()) : {})}
@@ -207,7 +207,7 @@ export function PilotForm({
         teams={teams}
         onNewTeam={setNewTeam}
       />
-    </SettingsForm>
+    </FormPage>
   );
 }
 
