@@ -70,8 +70,9 @@ function commitLabels(): { file: string; label: string }[] {
     for (const m of text.matchAll(/\b(?:submitLabel|commit)=(?:"([^"]+)"|\{[^}]*?[`"]([A-Z][a-z]+)[^}]*\})/g)) {
       found.push({ file: path, label: m[1] ?? m[2]! });
     }
-    // A button drawn in the bar's commit slot: its text is its label.
-    for (const m of text.matchAll(/<(?:SubmitButton|Button)\b[^>]*className=\{commitClass\}[^>]*>\s*(?:\{[^}]*\}\s*)?([A-Z][A-Za-z ]*?)\s*</g)) {
+    // A button drawn in the bar's commit slot: its text is its label, up to
+    // any count it adds ("Submit" of "Submit 3 tracks").
+    for (const m of text.matchAll(/<(?:SubmitButton|Button)\b[^>]*className=\{commitClass\}[^>]*>\s*(?:\{[^}]*\}\s*)?([A-Z][A-Za-z ]*?)\s*[<{]/g)) {
       found.push({ file: path, label: m[1]! });
     }
   }

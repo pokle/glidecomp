@@ -18,6 +18,9 @@ const day = (isoDay: string) => formatTaskDate(isoDay);
 /** "3 files" / "1 file". */
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
+/** "3 tracks" / "1 track". */
+const tracks = (n: number) => `${n} ${n === 1 ? "track" : "tracks"}`;
+
 export const SUBMIT_STRINGS = {
   // ── The files ─────────────────────────────────────────────────────────────
   chooseFile: "Choose IGC file…",
@@ -98,6 +101,29 @@ export const SUBMIT_STRINGS = {
    * question is asked once, on the first file it is about.
    */
   samePilotAs: (fileName: string) => `The same pilot as ${fileName}.`,
+
+  // ── Not sent yet ──────────────────────────────────────────────────────────
+  // A pilot read the form, with their file's card on it, as done, and never
+  // pressed Submit (December 2026). Until it is pressed the page says, on
+  // every card and under the last one, that nothing has gone.
+  /** The commit button, once there is a file: "Submit 1 track". */
+  submitTracks: (n: number) => `Submit ${tracks(n)}`,
+  /** What follows "Submit" on the bar's button: "1 track". */
+  trackCount: tracks,
+  /** On each file's card, until it has gone. */
+  notSent: "Not sent",
+  /** On each file that has gone, in the list of what went. */
+  sent: "Sent",
+  /** Under the last card, before the line about what a submission does. */
+  notSentYet: "Not sent yet.",
+  pressSubmit: (n: number) =>
+    `Press Submit to send ${n === 1 ? "this track" : "these tracks"} to the organiser.`,
+  /** Asked when the pilot leaves with files chosen and not sent. */
+  leaveTitle: (n: number) => (n === 1 ? "Your track has not been sent" : "Your tracks have not been sent"),
+  leaveMessage: (n: number) =>
+    `If you leave now, ${n === 1 ? "it" : "they"} will not reach the organiser.`,
+  leaveConfirm: "Leave without submitting",
+  leaveCancel: "Stay",
 
   // ── The form's own refusals ───────────────────────────────────────────────
   chooseCompetition: "Choose a competition.",

@@ -19,6 +19,7 @@
     "engine:fingerprint": "bun web/scripts/generate-scoring-fingerprint.ts",
     "engine:fingerprint:check": "bun web/scripts/generate-scoring-fingerprint.ts --check",
     "check:scoring-note": "bun web/scripts/check-scoring-change-note.ts",
+    "docs:erd": "bun web/scripts/database-erd.ts",
     "postinstall": "bun web/scripts/generate-scoring-fingerprint.ts --quiet",
     "dev": "[ -d node_modules ] || bun install; bun run engine:fingerprint --quiet; concurrently --kill-others-on-fail -n workers,fe -c blue,cyan 'bun run dev:workers' 'bun run dev:frontend'",
     "dev:workers": "[ -d node_modules ] || bun install; bun run engine:fingerprint --quiet; bash web/scripts/dev-workers.sh",
@@ -75,19 +76,19 @@
   ],
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260702.1",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/bun": "^1.4.5",
     "@types/node": "^25.9.12",
     "concurrently": "^9.2.5",
     "typescript": "^7.0.2",
-    "wrangler": "4.169.0"
+    "wrangler": "4.171.0"
   },
   "engines": {
     "node": ">=22.23.5"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible-next": "^5.3.0",
-    "mapbox-gl": "^3.36.0",
+    "mapbox-gl": "^3.36.1",
     "threebox-plugin": "^2.2.7"
   },
   "overrides": {
@@ -107,7 +108,7 @@
     "smol-toml": "^1.9.0",
     "svgo": "^4.1.0",
     "undici": "^7.30.2",
-    "vite": "^8.4.0",
+    "vite": "^8.4.1",
     "ws": "^8.23.1"
   },
   "patchedDependencies": {

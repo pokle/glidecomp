@@ -26,6 +26,13 @@ import { readFile } from "fs/promises";
 import { fileURLToPath } from "url";
 import { E2E_ORGANISER, FRONTEND_URL, SUPER_ADMIN, e2eCompName } from "./fixtures/stack";
 
+/**
+ * The form's Submit: "Submit" with no file, "Submit 1 track" with one. With
+ * a file it is drawn twice, in the bar and at the foot of the form; `.first()`
+ * is the bar's.
+ */
+const SUBMIT = /^Submit(?: \d+ tracks?)?$/;
+
 const SAMPLES = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "..",
@@ -102,7 +109,7 @@ test.describe("sharing a track to the installed app", () => {
     ).toBeVisible();
     await expect(page.getByText("Ilin Ilinov")).toBeVisible();
     // A file to send, so Submit in the bar is live.
-    await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: SUBMIT }).first()).toBeEnabled();
 
     // The share lives in the worker's cache, not in the page's memory, so a
     // reload (or Back from a page opened from this one) finds it again.
@@ -190,7 +197,7 @@ test.describe("sharing a track to the installed app", () => {
         .first()
         .click();
       await page.getByRole("textbox", { name: "Email address" }).fill(PILOT_EMAIL);
-      await page.getByRole("button", { name: "Submit", exact: true }).click();
+      await page.getByRole("button", { name: SUBMIT }).first().click();
       await expect(page.getByText(/Track (submitted|replaced) for Sharon Share/)).toBeVisible({
         timeout: 15_000,
       });

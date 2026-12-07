@@ -527,6 +527,8 @@ export function SubmitButton({
   className,
   autoFocus,
   isDisabled,
+  variant,
+  size,
 }: {
   children: ReactNode;
   pendingLabel?: string;
@@ -534,11 +536,19 @@ export function SubmitButton({
   autoFocus?: boolean;
   /** Nothing to submit yet — the waypoints page's Save with no changes. */
   isDisabled?: boolean;
+  /**
+   * Filled unless said otherwise. A form with a second submit at its foot
+   * (Submit track) draws only one of the two filled (docs/interaction-guide.md 5.6).
+   */
+  variant?: "default" | "outline";
+  size?: "default" | "lg";
 }) {
   const { pending } = useFormState();
   return (
     <Button
       type="submit"
+      variant={variant}
+      size={size}
       isDisabled={isDisabled}
       isPending={pending}
       pendingLabel={pendingLabel}

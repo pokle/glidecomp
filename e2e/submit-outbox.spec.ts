@@ -20,6 +20,13 @@
 import { test, expect, type APIRequestContext, type Page } from "./fixtures/test";
 import { E2E_ORGANISER, FRONTEND_URL, SUPER_ADMIN, e2eCompName } from "./fixtures/stack";
 
+/**
+ * The form's Submit: "Submit" with no file, "Submit 1 track" with one. With
+ * a file it is drawn twice, in the bar and at the foot of the form; `.first()`
+ * is the bar's.
+ */
+const SUBMIT = /^Submit(?: \d+ tracks?)?$/;
+
 const TODAY = new Date().toISOString().slice(0, 10);
 
 /**
@@ -102,7 +109,7 @@ async function createFixture(admin: APIRequestContext): Promise<Fixture> {
 
 const UPLOADS = "**/api/comp/*/task/*/igc/open-submit";
 const fileInput = (page: Page) => page.locator('input[type="file"]').first();
-const submit = (page: Page) => page.getByRole("button", { name: "Submit", exact: true });
+const submit = (page: Page) => page.getByRole("button", { name: SUBMIT }).first();
 const outbox = (page: Page) => page.getByTestId("outbox");
 /** The paths the service worker has kept for `/submit` to open offline. */
 const shellPaths = (page: Page) =>

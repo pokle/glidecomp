@@ -23,6 +23,13 @@ import {
 } from "./fixtures/stack";
 
 /**
+ * The form's Submit: "Submit" with no file, "Submit 1 track" with one. With
+ * a file it is drawn twice, in the bar and at the foot of the form; `.first()`
+ * is the bar's.
+ */
+const SUBMIT = /^Submit(?: \d+ tracks?)?$/;
+
+/**
  * A tracklog with REAL fixes, and the route it was flown on.
  *
  * It has to be a file with B records: track quality assesses fixes, so a
@@ -344,7 +351,7 @@ test.describe("submitting a track without an account", () => {
     // once there is a file to send.
     await expect(page.getByRole("button", { name: "Main menu" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: SUBMIT }).first()).toBeDisabled();
     // Until a file is chosen, the file is the only thing asked for.
     await expect(page.getByRole("radiogroup")).toHaveCount(0);
     await chooseFile(page);
@@ -467,7 +474,7 @@ test.describe("submitting a track without an account", () => {
     // drive — the kind selector's options are asserted separately below.
     await page.getByRole("textbox", { name: "Email address" }).fill(PILOT_EMAIL);
 
-    await page.getByRole("button", { name: "Submit", exact: true }).click();
+    await page.getByRole("button", { name: SUBMIT }).first().click();
 
     // The summary is the whole point of the success state: it is where a
     // pilot notices they sent the wrong file.
@@ -477,7 +484,7 @@ test.describe("submitting a track without an account", () => {
     // The result took the form's place, at the top of the page and on screen;
     // nothing is left to submit, so the bar has no Submit.
     await expect(page.getByText(/Track (submitted|replaced) for Jane E2E/)).toBeInViewport();
-    await expect(page.getByRole("button", { name: "Submit", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: SUBMIT })).toHaveCount(0);
     await expect(page.getByText("2026-01-01")).toBeVisible(); // the file's own date
     await expect(
       page.getByRole("link", { name: "View provisional score card" })
@@ -500,7 +507,7 @@ test.describe("submitting a track without an account", () => {
     await pickTask(page, "Today's Task");
     const identifier = page.getByRole("textbox", { name: "Email address" });
     await identifier.fill("nobody@nowhere.test");
-    await page.getByRole("button", { name: "Submit", exact: true }).click();
+    await page.getByRole("button", { name: SUBMIT }).first().click();
 
     // The server's sentence, under the field it is about and read out with it.
     await expect(identifier).toHaveAttribute("aria-invalid", "true", { timeout: 15_000 });
@@ -549,7 +556,7 @@ test.describe("submitting a track without an account", () => {
       await page.goto(`${BASE_URL}/submit?comp=${compId}&task=${taskId}`);
       await chooseFile(page);
       await page.getByRole("textbox", { name: "Email address" }).fill(email);
-      await page.getByRole("button", { name: "Submit", exact: true }).click();
+      await page.getByRole("button", { name: SUBMIT }).first().click();
 
       // The refusal still says what happened, and the way on is under it.
       const block = page.getByTestId("register-inline");
@@ -604,7 +611,7 @@ test.describe("submitting a track without an account", () => {
       await pickTask(page, "Today's Task");
       const identifier = page.getByRole("textbox", { name: "Email address" });
       await identifier.fill("nobody@nowhere.test");
-      await page.getByRole("button", { name: "Submit", exact: true }).click();
+      await page.getByRole("button", { name: SUBMIT }).first().click();
       await expect(identifier).toHaveAttribute("aria-invalid", "true", { timeout: 15_000 });
       await expect(page.getByTestId("register-inline")).toHaveCount(0);
     } finally {
@@ -620,7 +627,7 @@ test.describe("submitting a track without an account", () => {
     await chooseFile(page, { name: "holiday-photo.igc", text: "Not a tracklog at all.\r\n" });
     await pickTask(page, "Today's Task");
     await page.getByRole("textbox", { name: "Email address" }).fill(PILOT_EMAIL);
-    await page.getByRole("button", { name: "Submit", exact: true }).click();
+    await page.getByRole("button", { name: SUBMIT }).first().click();
 
     // The server's sentence, on the card of the file it is about: the file
     // is still there, with the reason, and Remove beside its name.
@@ -664,7 +671,7 @@ test.describe("submitting a track without an account", () => {
       await expect(page.getByText(/^Today's Task \(open\)/)).toBeVisible({ timeout: 20_000 });
       await expect(page.getByText(`Competition: ${compName}`)).toBeVisible();
       await page.getByRole("textbox", { name: "Email address" }).fill(PILOT_EMAIL);
-      const submit = page.getByRole("button", { name: "Submit", exact: true });
+      const submit = page.getByRole("button", { name: SUBMIT }).first();
       await submit.click();
 
       const pinned = page
@@ -1119,7 +1126,7 @@ test.describe("submitting a track without an account", () => {
       // Choosing the registration files the track against it — the roster
       // does not grow, which is the entire point.
       await page.getByText("Mistyped Pilot", { exact: true }).click();
-      await page.getByRole("button", { name: "Submit", exact: true }).click();
+      await page.getByRole("button", { name: SUBMIT }).first().click();
 
       await expect(
         page.getByText(/Track (submitted|replaced) for Mistyped Pilot/)
