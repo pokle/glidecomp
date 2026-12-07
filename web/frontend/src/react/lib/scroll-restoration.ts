@@ -73,6 +73,31 @@
  * after it starts a scroll nobody asked for is put right rather than obeyed.
  * The swipe's touches came before the popstate, so they are not a takeover;
  * the reader's next touch, wheel or key still is, at once.
+ *
+ * ## A press on a kit button is a takeover too
+ *
+ * Back to a form, then Save pressed with a mouse or a key within
+ * {@link FOREIGN_GRACE_MS}: the server refused a field, the form scrolled it
+ * into view, and the hold scrolled it out again. The takeover listeners were
+ * on `window` in the bubble phase, and react-aria's `usePress` stops a
+ * `pointerdown` or `keydown` it handles from propagating. React delegates
+ * events at its root, so that stops the native event there and `window` never
+ * heard it. A finger was not affected: its `touchstart` is not stopped.
+ *
+ * The listeners now capture. `window` hears an event first on its way down,
+ * before any handler below it can stop it, so every press is the reader's
+ * whatever it lands on. That is the rule the hold always stated; it had
+ * exempted the kit's own controls by accident.
+ *
+ * ## The page load is told by its location, not by a count
+ *
+ * Whether a POP is Back or the page load used to be a count of the locations
+ * the hook's layout effect had run for. In development React's StrictMode
+ * runs every effect twice on mount, so the count passed 1 on the load itself:
+ * a hold started on every page load, a scroll made in its first second was
+ * put back, and the page's own hash was not scrolled to. A production build
+ * mounts once and was not affected. The hook now keeps the location it
+ * mounted on and compares, so running the effect again changes nothing.
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
@@ -108,12 +133,15 @@ function entryIndex(): number | null {
 }
 
 /**
- * How many locations the hook has rendered in this document. The first is
- * the page load itself, which react-router also calls a POP: there is no
- * page before it whose offset could leak, and a hash in its URL is the
+ * True while the location on screen is the one the document loaded on.
+ * react-router calls the page load a POP as well, and it is not a Back: there
+ * is no page before it whose offset could leak, and a hash in its URL is the
  * page's to scroll to.
+ *
+ * Set from the location itself, never counted: StrictMode runs the hook's
+ * effect twice on mount, and a second run must leave it as it is.
  */
-let locationsRendered = 0;
+let onLoadLocation = true;
 
 /**
  * True when this navigation is Back or Forward to an entry the reader has
@@ -124,7 +152,7 @@ let locationsRendered = 0;
  * from an effect, after the hook has seen the location.
  */
 export function isBackOrForward(navigationType: string): boolean {
-  return navigationType === "POP" && locationsRendered > 1;
+  return navigationType === "POP" && !onLoadLocation;
 }
 
 /** How long a restore waits for async content to reach the target height. */
@@ -152,6 +180,11 @@ const TOLERANCE_PX = 1;
 /** Input that means the reader has taken over scrolling. A pointer press
  * covers a scrollbar drag in the browsers that report one. */
 const TAKEOVER_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+/**
+ * Heard in the capture phase, on `window`, so nothing below can keep one from
+ * the hold: react-aria stops the presses and keys its controls handle.
+ */
+const TAKEOVER_LISTENER = { passive: true, capture: true } as const;
 
 /** A Back/Forward restore in flight. */
 export interface ScrollRestore {
@@ -186,7 +219,9 @@ export function restoreScroll(target: number): ScrollRestore {
     if (!active) return;
     active = false;
     cancelAnimationFrame(frame);
-    for (const type of TAKEOVER_EVENTS) window.removeEventListener(type, stop);
+    for (const type of TAKEOVER_EVENTS) {
+      window.removeEventListener(type, stop, TAKEOVER_LISTENER);
+    }
     window.removeEventListener("scroll", onScroll);
     root.style.overflowAnchor = anchorBefore;
   };
@@ -236,7 +271,7 @@ export function restoreScroll(target: number): ScrollRestore {
   };
 
   for (const type of TAKEOVER_EVENTS) {
-    window.addEventListener(type, stop, { passive: true });
+    window.addEventListener(type, stop, TAKEOVER_LISTENER);
   }
   window.addEventListener("scroll", onScroll, { passive: true });
   tick();
@@ -256,7 +291,9 @@ export function useScrollRestoration(): void {
   const currentKey = useRef(location.key);
   const currentIndex = useRef<number | null>(null);
   const prevPathname = useRef(location.pathname);
-  const mounted = useRef(false);
+  // The location the hook mounted on, which is the page load: the Shell
+  // mounts it once per document.
+  const loadLocation = useRef(location);
   // The Back/Forward restore in flight. A ref, not the layout effect's
   // cleanup: a same-page REPLACE straight after Back must not cancel it.
   const restoring = useRef<ScrollRestore | null>(null);
@@ -286,10 +323,9 @@ export function useScrollRestoration(): void {
     // any clamp-induced scroll event — so re-keying here keeps the old
     // entry's saved offset intact.
     currentKey.current = location.key;
-    // Counted from the hook's mount, which is the page load: the Shell mounts
-    // it once per document.
-    locationsRendered = mounted.current ? locationsRendered + 1 : 1;
-    mounted.current = true;
+    // Every navigation is a new location object, Back to the first entry
+    // included, so this is true for the page load alone.
+    onLoadLocation = location === loadLocation.current;
     const index = entryIndex();
     currentIndex.current = index;
     const samePathname = location.pathname === prevPathname.current;
@@ -307,7 +343,7 @@ export function useScrollRestoration(): void {
       // back) would otherwise leave the last page's offset on this one. The
       // page load is a POP as well, with no last page and nothing saved, and
       // its hash (the comp page's #scores) must be free to move it.
-      if (target > 0 || locationsRendered > 1) restoring.current = restoreScroll(target);
+      if (target > 0 || !onLoadLocation) restoring.current = restoreScroll(target);
       else window.scrollTo(0, 0);
       return;
     }

@@ -11,10 +11,15 @@
  *   reader off it, because the restore scrolled once and stopped;
  * - iOS Safari's swipe back: the browser moved the page itself a few frames
  *   after Back, and the page the reader returned to kept the offset of the
- *   one they had left.
+ *   one they had left;
+ * - a press on a kit button did not end a hold, because react-aria stops the
+ *   event before it bubbles to the window, so the scroll the press led to (a
+ *   refused field brought into view) was undone;
+ * - in development, StrictMode ran the hook's effect twice on mount, and the
+ *   page load was taken for a Back and held.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
+import { StrictMode, act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
   BrowserRouter,
@@ -27,6 +32,7 @@ import {
   HOLD_MS,
   RESTORE_GRACE_MS,
   SETTLE_MS,
+  isBackOrForward,
   restoreScroll,
   useScrollRestoration,
 } from "./scroll-restoration";
@@ -197,6 +203,34 @@ describe("restoreScroll", () => {
     });
   }
 
+  for (const type of ["pointerdown", "keydown"]) {
+    it(`a ${type} the control keeps to itself still ends it — a press on a kit button`, () => {
+      // react-aria stops a press it handles from propagating, and React
+      // listens at its root, so the event never bubbles as far as the window.
+      const reactRoot = document.body.appendChild(document.createElement("div"));
+      const button = reactRoot.appendChild(document.createElement("button"));
+      reactRoot.addEventListener(type, (event) => event.stopPropagation());
+
+      page.height = 3000;
+      const restore = restoreScroll(0);
+      try {
+        frames(48);
+        button.dispatchEvent(new Event(type, { bubbles: true }));
+        expect(restore.active).toBe(false);
+
+        // What the press led to is the reader's: Save refused, and the form
+        // brought the field into view.
+        scrollBySomeoneElse(900);
+        frames(32);
+        expect(page.y).toBe(900);
+      } finally {
+        // A hold left running would fight the next test's.
+        restore.cancel();
+        reactRoot.remove();
+      }
+    });
+  }
+
   it("puts right a scroll nobody asked for straight after Back — Safari's swipe back", () => {
     page.height = 3000;
     const restore = restoreScroll(0);
@@ -269,11 +303,13 @@ describe("useScrollRestoration", () => {
 
   let entry = 0;
   beforeEach(() => {
-    // A key of its own per test: offsets are kept per key for the life of
-    // the module, and react-router would call every test's first entry
-    // "default".
+    // A key and a place in the stack of its own per test: offsets are kept
+    // per key and per place for the life of the module. react-router would
+    // call every test's first entry "default" and put it at place 0, and a
+    // test would then load on an offset an earlier one had saved there.
+    entry += 1;
     window.history.replaceState(
-      { usr: null, key: `entry-${++entry}`, idx: 0 },
+      { usr: null, key: `entry-${entry}`, idx: entry * 100 },
       "",
       "/comp/1/task/2/analysis/strategies"
     );
@@ -398,5 +434,46 @@ describe("useScrollRestoration", () => {
     scrollBySomeoneElse(900);
     go("/comp/1/task/2");
     expect(page.y).toBe(0);
+  });
+
+  it("the page load is not a Back, and Back to the page loaded on is", async () => {
+    expect(isBackOrForward("POP")).toBe(false);
+    go("/comp/1/task/2");
+    await back();
+    expect(isBackOrForward("POP")).toBe(true);
+  });
+
+  describe("in development, where StrictMode runs the hook's effect twice on mount", () => {
+    beforeEach(() => {
+      act(() => root.unmount());
+      root = createRoot(container);
+      act(() =>
+        root.render(
+          createElement(StrictMode, null, createElement(BrowserRouter, null, createElement(Probe)))
+        )
+      );
+    });
+
+    it("the page load is not held: a scroll straight after it stays", () => {
+      // The dev server put this back to the top for a second after every
+      // page load, which no production build did.
+      page.height = 3000;
+      scrollBySomeoneElse(400);
+      frames(32);
+      expect(page.y).toBe(400);
+      expect(document.documentElement.style.overflowAnchor).toBe("");
+      expect(isBackOrForward("POP")).toBe(false);
+    });
+
+    it("Back is still restored and held", async () => {
+      readThenLeave(1200);
+      await back();
+      frames(32);
+      expect(page.y).toBe(1200);
+      expect(isBackOrForward("POP")).toBe(true);
+      // Held: a scroll nobody asked for is put right.
+      scrollBySomeoneElse(300);
+      expect(page.y).toBe(1200);
+    });
   });
 });

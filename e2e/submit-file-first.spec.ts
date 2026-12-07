@@ -263,12 +263,8 @@ test.describe("the submit form asks for the file first", () => {
     const barSubmit = page.getByRole("button", { name: "Submit 2 tracks" }).first();
     const footSubmit = footer.getByRole("button", { name: "Submit 2 tracks" });
     await page.setViewportSize({ width: 390, height: 600 });
-    // Until it holds: in the dev server a page load keeps the page at the
-    // top for a moment, and undoes a scroll made in it (lib/scroll-restoration.ts).
-    await expect(async () => {
-      await footSubmit.scrollIntoViewIfNeeded();
-      await expect(barSubmit).not.toHaveClass(filled, { timeout: 1000 });
-    }).toPass();
+    await footSubmit.scrollIntoViewIfNeeded();
+    await expect(barSubmit).not.toHaveClass(filled);
     await expect(footSubmit).toHaveClass(filled);
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect(footSubmit).not.toBeInViewport();
