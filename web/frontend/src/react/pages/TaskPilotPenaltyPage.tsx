@@ -1,21 +1,23 @@
 /**
- * One pilot's penalty on one task, for the organiser
+ * One pilot's penalty or bonus on one task, for the organiser
  * (/comp/:compId/task/:taskId/pilot/:pilotId/penalty) — ADMIN-ONLY and NOT
  * SSR'd (comp-routes.ts serves it a noindex shell). Issue #799.
  *
  * Opened from the "Add penalty" / "Change penalty" row of the organiser's
  * page for the pilot (pages/TaskPilotPage.tsx), and a page of its own because
- * it is a form: the points and the reason, Save in the bar, and Remove at the
- * foot once there is a penalty to remove.
+ * it is a form: penalty or bonus, a percentage, points and the reason, Save in
+ * the bar, and Remove at the foot once there is a penalty to remove.
  *
  * The penalty belongs to the pilot's ACTIVE track (`task_track.penalty_*`),
  * so a pilot with no track, or with a manual flight, has none to set. FAI
- * S7F §13.5: it is taken off the total after scoring, and a score never goes
- * below zero. On an open-distance task it is metres off the distance.
+ * S7F §13.5: it is applied to the total after scoring, the percentage first
+ * and then the points, and a score never goes below zero. On an
+ * open-distance task the points are metres off the distance.
  *
- * Only a penalty, and only a positive one. A bonus and a percentage penalty
- * are #265; they would be one more choice above the number, and the server
- * route and the report card already carry a negative value.
+ * A bonus is a negative penalty (§13.5, #265). The form takes positive
+ * numbers and one choice of kind, which gives both numbers their sign. A
+ * track can carry a penalty and a bonus at once only through the API; the
+ * form says so, and saving gives both the chosen kind.
  *
  * The route (routes/igc.ts PATCH …/igc/:comp_pilot_id) writes the audit line
  * and bumps the scores; a save that changes nothing does neither.
@@ -28,7 +30,9 @@ import { OrganisersOnly } from "@/react/components/OrganisersOnly";
 import { SettingsForm } from "@/react/components/SettingsForm";
 import { SettingsPage } from "@/react/components/SettingsPage";
 import { Button } from "@/react/rac/button";
+import { Alert, AlertDescription } from "@/react/rac/alert";
 import { TextField } from "@/react/rac/field";
+import { ChoiceList } from "@/react/rac/choice-list";
 import { useFormAction, useFormState, type SubmitResponse } from "@/react/rac/form";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
@@ -45,8 +49,8 @@ import {
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { useSeededResource } from "../lib/use-seeded-resource";
 import { useAdminView, useUser } from "../lib/user";
-import { parsePenaltyDraft } from "../comp/penalty-draft";
-import { RULING_STRINGS as S } from "../comp/ruling-strings";
+import { parsePenaltyDraft, type PenaltyKind } from "../comp/penalty-draft";
+import { RULING_STRINGS as S, penaltyKind } from "../comp/ruling-strings";
 
 export function TaskPilotPenaltyPage() {
   const {
@@ -170,17 +174,30 @@ function PenaltyForm({
   isOpenDistance: boolean;
 }) {
   const leave = useLeave();
+  const percentNow = track.penalty_percent ?? 0;
+  const stored = penaltyKind({ points: track.penalty_points, percent: percentNow });
+  const has = stored !== null;
   const start = {
-    points: track.penalty_points ? String(track.penalty_points) : "",
-    reason: track.penalty_points ? (track.penalty_reason ?? "") : "",
+    kind: (stored === "bonus" ? "bonus" : "penalty") as PenaltyKind,
+    percent: percentNow ? String(Math.abs(percentNow)) : "",
+    points: track.penalty_points ? String(Math.abs(track.penalty_points)) : "",
+    reason: has ? (track.penalty_reason ?? "") : "",
   };
+  const [kind, setKind] = useState<PenaltyKind>(start.kind);
+  const [percent, setPercent] = useState(start.percent);
   const [points, setPoints] = useState(start.points);
   const [reason, setReason] = useState(start.reason);
   // Set the moment a save or a removal lands, so the guard stands down
   // before the page leaves.
   const [finished, setFinished] = useState(false);
+  const bonus = kind === "bonus";
+  const draft = { kind, percent, points, reason };
 
-  const dirty = points.trim() !== start.points || reason.trim() !== start.reason.trim();
+  const dirty =
+    kind !== start.kind ||
+    percent.trim() !== start.percent ||
+    points.trim() !== start.points ||
+    reason.trim() !== start.reason.trim();
   const crumbs = underTaskPilot(compId, compName, taskId, taskName, track.comp_pilot_id, track.pilot_name);
   const back = taskPilotPath(compId, compName, taskId, taskName, track.comp_pilot_id, track.pilot_name);
   const endpoint = api.api.comp[":comp_id"].task[":task_id"].igc[":comp_pilot_id"];
@@ -198,23 +215,52 @@ function PenaltyForm({
       leaveTo={back}
       dirty={dirty && !finished}
       canCommit={dirty}
-      validate={() => parsePenaltyDraft(points, reason).problems}
+      validate={() => parsePenaltyDraft(draft, isOpenDistance).problems}
       onSubmit={async () => {
-        const parsed = parsePenaltyDraft(points, reason);
+        const parsed = parsePenaltyDraft(draft, isOpenDistance);
         if (!parsed.value) return undefined;
         return endpoint.$patch({
           param,
-          json: { penalty_points: parsed.value.points, penalty_reason: parsed.value.reason },
+          json: {
+            penalty_points: parsed.value.points,
+            penalty_percent: parsed.value.percent,
+            penalty_reason: parsed.value.reason,
+          },
         });
       }}
       onSuccess={finish}
-      fieldNames={{ penalty_points: "points", penalty_reason: "reason" }}
+      fieldNames={{ penalty_points: "points", penalty_percent: "percent", penalty_reason: "reason" }}
       guard={{
         title: "Discard changes?",
         message: S.unsaved(track.pilot_name),
       }}
     >
       <div className="flex flex-col gap-4">
+        <ChoiceList
+          label={S.kindLabel}
+          name="kind"
+          value={kind}
+          onChange={(v) => setKind(v as PenaltyKind)}
+          options={[
+            { value: "penalty", label: S.kindPenalty },
+            { value: "bonus", label: S.kindBonus },
+          ]}
+          description={S.kindHint}
+        />
+        {stored === "mixed" ? (
+          <Alert>
+            <AlertDescription>{S.mixedNote}</AlertDescription>
+          </Alert>
+        ) : null}
+        <TextField
+          label={S.percentLabel}
+          name="percent"
+          inputMode="decimal"
+          autoComplete="off"
+          value={percent}
+          onChange={setPercent}
+          description={S.percentHint(bonus)}
+        />
         <TextField
           label={S.pointsLabel(isOpenDistance)}
           name="points"
@@ -222,7 +268,7 @@ function PenaltyForm({
           autoComplete="off"
           value={points}
           onChange={setPoints}
-          description={S.pointsHint}
+          description={S.pointsHint(bonus)}
         />
         <TextField
           label={S.reasonLabel}
@@ -233,9 +279,15 @@ function PenaltyForm({
           description={S.reasonHint}
         />
       </div>
-      {track.penalty_points ? (
+      {has ? (
         <RemovePenalty
-          onRemove={() => endpoint.$patch({ param, json: { penalty_points: 0, penalty_reason: null } })}
+          label={stored === "bonus" ? S.removeBonus : S.removePenalty}
+          onRemove={() =>
+            endpoint.$patch({
+              param,
+              json: { penalty_points: 0, penalty_percent: 0, penalty_reason: null },
+            })
+          }
           onRemoved={finish}
         />
       ) : null}
@@ -245,9 +297,11 @@ function PenaltyForm({
 
 /** The one destructive action, at the foot of the form, away from Save. */
 function RemovePenalty({
+  label,
   onRemove,
   onRemoved,
 }: {
+  label: string;
   onRemove: () => Promise<SubmitResponse>;
   onRemoved: () => void;
 }) {
@@ -267,7 +321,7 @@ function RemovePenalty({
         }}
       >
         <Trash2Icon className="size-4" aria-hidden="true" />
-        {S.removePenalty}
+        {label}
       </Button>
     </div>
   );

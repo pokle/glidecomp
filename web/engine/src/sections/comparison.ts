@@ -14,6 +14,7 @@ import type {
 } from '../score-explanation-types';
 import { fmtPoints, duration } from '../score-explanation-format';
 import { scoredPilots, stoppedTimePointsZeroed, stopTimeReduction } from './shared';
+import { percentPenaltyPoints } from './penalty';
 
 /**
  * A single loss must account for this share of the gap before the summary
@@ -62,6 +63,7 @@ function netPenalty(p: {
  */
 function hasPenalty(p: {
   penalty_points?: number;
+  penalty_percent?: number;
   jump_the_gun_penalty?: number | null;
   distance_points?: number;
   time_points?: number;
@@ -72,7 +74,11 @@ function hasPenalty(p: {
   if (p.penalty_points === undefined) {
     return Math.abs(netPenalty(p)) > FLOOR_VS_PUBLISHED_TOLERANCE;
   }
-  return p.penalty_points !== 0 || (p.jump_the_gun_penalty ?? 0) > 0;
+  return (
+    p.penalty_points !== 0 ||
+    (p.penalty_percent ?? 0) !== 0 ||
+    (p.jump_the_gun_penalty ?? 0) > 0
+  );
 }
 
 /** The loss the {@link DOMINANT_LOSS_RATIO} rule lets the summary name, if any. */
@@ -163,7 +169,9 @@ export function buildComparisonSection(
   const minePenalty = netPenalty(entry);
   const leaderPenalty = netPenalty(leader);
   const publishedPenalty =
-    entry.penalty_points + (entry.jump_the_gun_penalty ?? 0);
+    entry.penalty_points +
+    percentPenaltyPoints(entry) +
+    (entry.jump_the_gun_penalty ?? 0);
   // Shown only when a penalty was actually applied (see hasPenalty) —
   // components − total alone carries rounding drift on every pilot.
   const minePenalised = hasPenalty(entry);

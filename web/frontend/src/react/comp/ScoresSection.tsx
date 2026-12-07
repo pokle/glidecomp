@@ -15,6 +15,7 @@ import { ScoreFreshness } from "./ScoreFreshness";
 import { pilotPath } from "../lib/slug";
 import { useCompName } from "./comp-name-context";
 import { Points, ScoreLinkRow, ScoreList } from "./score-rows";
+import { penaltyFigures, penaltyKind } from "./ruling-strings";
 import type {
   ClassScore,
   ScoringFormat,
@@ -255,11 +256,12 @@ function ScoreClassList({
                       (#{p.arrival_position})
                     </>
                   ) : null}
-                  {p.penalty_points !== 0 ? (
+                  {penaltyKind({ points: p.penalty_points, percent: p.penalty_percent }) ? (
                     <span className="text-caution">
-                      {" · Penalty "}
-                      {p.penalty_points < 0 ? "+" : "−"}
-                      {Math.abs(p.penalty_points)}
+                      {penaltyKind({ points: p.penalty_points, percent: p.penalty_percent }) === "bonus"
+                        ? " · Bonus "
+                        : " · Penalty "}
+                      {penaltyFigures({ points: p.penalty_points, percent: p.penalty_percent })}
                     </span>
                   ) : null}
                 </>

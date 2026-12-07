@@ -45,6 +45,7 @@ import { AFRelationship } from "pdf-lib";
 import { encode as encodeQr } from "uqr";
 import type { PilotScoreEntry, TaskDetailData, ClassScore } from "../react/comp/types";
 import { buildTaskLegs } from "../react/comp/task-legs";
+import { penaltyFigures } from "../react/comp/ruling-strings";
 import {
   formatDuration,
   formatRankedScore,
@@ -900,7 +901,7 @@ function drawTaskClass(
   const hasTime = !isOpen && pilots.some((p) => p.time_points !== 0);
   const hasLead = !isOpen && pilots.some((p) => p.leading_points !== 0);
   const hasArr = !isOpen && pilots.some((p) => p.arrival_points !== 0);
-  const hasPen = pilots.some((p) => p.penalty_points !== 0);
+  const hasPen = pilots.some((p) => p.penalty_points !== 0 || !!p.penalty_percent);
 
   const columns: TableColumn[] = [
     { header: "#", width: 26, align: "right" },
@@ -949,10 +950,28 @@ function drawTaskClass(
   }
 }
 
-/** A deduction prints as "−50"; a negative penalty is a bonus, "+50". */
+/** A deduction prints as "−50"; a negative penalty is a bonus, "+50". A
+ * percentage prints with its sign too: "−10% −50". */
 function penaltyText(p: PilotScoreEntry): string {
-  if (p.penalty_points === 0) return "";
-  return p.penalty_points < 0 ? `+${Math.abs(p.penalty_points)}` : `−${p.penalty_points}`;
+  return penaltyFigures({ points: p.penalty_points, percent: p.penalty_percent });
+}
+
+/** "penalty of 10% (81.2 points)", "bonus of 20 points": one clause per
+ * kind, the percentage first, as S7F §13.5 applies them. */
+function penaltyClauses(p: PilotScoreEntry): string[] {
+  const out: string[] = [];
+  const pct = p.penalty_percent ?? 0;
+  if (pct !== 0) {
+    const of = p.penalty_percent_of;
+    out.push(
+      `${pct < 0 ? "bonus" : "penalty"} of ${Math.abs(pct)}%` +
+        (of != null ? ` (${Math.round((Math.abs(pct) * of) / 10) / 10} points)` : "")
+    );
+  }
+  if (p.penalty_points !== 0) {
+    out.push(`${p.penalty_points < 0 ? "bonus" : "penalty"} of ${Math.abs(p.penalty_points)} points`);
+  }
+  return out;
 }
 
 /** Everything about a pilot's score that the table cannot say in a cell. */
@@ -961,9 +980,10 @@ function pilotNotes(p: PilotScoreEntry): string[] {
   if (p.track_excluded) {
     out.push(`${p.pilot_name}: track withheld from scoring — ${p.track_excluded.reasons.join("; ")}.`);
   }
-  if (p.penalty_points !== 0) {
+  const clauses = penaltyClauses(p);
+  if (clauses.length > 0) {
     out.push(
-      `${p.pilot_name}: ${p.penalty_points < 0 ? "bonus" : "penalty"} of ${Math.abs(p.penalty_points)} points` +
+      `${p.pilot_name}: ${clauses.join(", then a ")}` +
         (p.penalty_reason ? ` — ${p.penalty_reason}` : "") +
         "."
     );

@@ -4,7 +4,8 @@
  * (`/comp/:c/task/:t/pilot/:p/manage`, pages/TaskPilotPage.tsx):
  *
  *  - a penalty with a reason, set, changed and removed on its own page
- *    (`…/pilot/:p/penalty`, pages/TaskPilotPenaltyPage.tsx);
+ *    (`…/pilot/:p/penalty`, pages/TaskPilotPenaltyPage.tsx), and a
+ *    percentage penalty and a bonus (FAI S7F §13.5, issue #265);
  *  - the ruling on a track a data-quality check withheld (FAI S7A §4.4.6):
  *    "Score this track anyway", and "Withhold this track again" to undo it.
  *
@@ -131,7 +132,7 @@ test.describe("a penalty, with a reason", () => {
     // A penalty needs its reason: said under the field, which takes focus.
     await points.fill("10");
     await save.click();
-    await expect(page.getByText(S.reasonRefusal)).toBeVisible();
+    await expect(page.getByText(S.reasonRefusal(false))).toBeVisible();
     await expect(reason).toBeFocused();
     await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
 
@@ -141,7 +142,7 @@ test.describe("a penalty, with a reason", () => {
     await expect(page).toHaveURL(/\/pilot\/[^/]+\/manage$/, { timeout: 20_000 });
     main = page.getByRole("main");
     await expect(main.getByRole("link", { name: new RegExp(`^${S.changePenalty}`) })).toContainText(
-      S.penaltyLine(10, "Entered restricted airspace", false),
+      S.penaltyLine({ points: 10 }, "Entered restricted airspace", false),
       { timeout: 20_000 }
     );
 
@@ -168,7 +169,7 @@ test.describe("a penalty, with a reason", () => {
     await page.getByRole("textbox", { name: S.pointsLabel(false) }).fill("15");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("main").getByRole("link", { name: new RegExp(`^${S.changePenalty}`) })).toContainText(
-      S.penaltyLine(15, "Entered restricted airspace", false),
+      S.penaltyLine({ points: 15 }, "Entered restricted airspace", false),
       { timeout: 20_000 }
     );
     scored = await pilotScore(fixture);
@@ -194,6 +195,106 @@ test.describe("a penalty, with a reason", () => {
       `Changed ${PILOT}'s penalty from 10 to 15 pts: Entered restricted airspace`
     );
     expect(lines).toContain(`Removed ${PILOT}'s penalty of 15 pts`);
+  });
+});
+
+// #265: a percentage of the score, and a bonus, through the same page. S7F
+// §13.5 takes the percentage first, then the points, and a bonus is a
+// negative penalty.
+test.describe("a percentage penalty, and a bonus", () => {
+  test.describe.configure({ mode: "serial" });
+  let fixture: ScoredComp;
+
+  test.beforeAll(async () => {
+    test.setTimeout(120_000);
+    fixture = await createScoredComp(admin, "percentage penalty");
+  });
+  test.afterAll(async () => {
+    if (fixture?.compId) await admin.delete(`/api/comp/${fixture.compId}`);
+  });
+
+  test("takes a percentage off, then gives a bonus instead", async ({ page }) => {
+    test.setTimeout(180_000);
+    const before = (await pilotScore(fixture)).total_score;
+    expect(before).toBeGreaterThan(20);
+    const tenth = (x: number) => Math.round(x * 10) / 10;
+
+    // ── A percentage penalty ──
+    let main = await openPilotPage(page, fixture);
+    await main.getByRole("link", { name: new RegExp(`^${S.addPenalty}`) }).click();
+    await expect(page).toHaveURL(/\/pilot\/[^/]+\/penalty$/, { timeout: 20_000 });
+    await expectNoSidewaysScroll(page);
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    const percent = page.getByRole("textbox", { name: S.percentLabel });
+    const reason = page.getByRole("textbox", { name: S.reasonLabel });
+    // Penalty is the kind to begin with.
+    await expect(page.getByRole("radio", { name: S.kindPenalty })).toBeChecked();
+    await expectTarget(page, page.getByRole("radio", { name: S.kindBonus }), "Bonus");
+
+    // A reason with no amount: the page asks for one, under the percentage.
+    await reason.fill("Entered restricted airspace");
+    await save.click();
+    await expect(page.getByText(S.amountRefusal(false))).toBeVisible();
+    await expect(percent).toBeFocused();
+    // Past 100% is refused before anything is sent.
+    await percent.fill("150");
+    await save.click();
+    await expect(page.getByText(S.percentRefusal)).toBeVisible();
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+
+    await percent.fill("10");
+    await save.click();
+    await expect(page).toHaveURL(/\/pilot\/[^/]+\/manage$/, { timeout: 20_000 });
+    main = page.getByRole("main");
+    await expect(main.getByRole("link", { name: new RegExp(`^${S.changePenalty}`) })).toContainText(
+      S.penaltyLine({ points: 0, percent: 10 }, "Entered restricted airspace", false),
+      { timeout: 20_000 }
+    );
+
+    let scored = await pilotScore(fixture);
+    expect(scored.penalty_percent).toBe(10);
+    expect(scored.penalty_points).toBe(0);
+    expect(scored.total_score).toBeCloseTo(tenth(before * 0.9), 1);
+
+    // The report card prints the arithmetic (report card rule (a)).
+    await page.goto(`${BASE_URL}/comp/${fixture.compId}/task/${fixture.taskId}/pilot/${fixture.pilotIds.get(PILOT)}`);
+    const base = String(Math.round(before * 10) / 10).replace(/\.0$/, "");
+    await expect(page.getByText(`10% of ${base} pts =`).first()).toBeVisible({ timeout: 30_000 });
+
+    // ── Changed to a bonus of points ──
+    main = await openPilotPage(page, fixture);
+    await main.getByRole("link", { name: new RegExp(`^${S.changePenalty}`) }).click();
+    await expect(page.getByRole("textbox", { name: S.percentLabel })).toHaveValue("10", { timeout: 20_000 });
+    await page.getByRole("radio", { name: S.kindBonus }).click();
+    await page.getByRole("textbox", { name: S.percentLabel }).fill("");
+    await page.getByRole("textbox", { name: S.pointsLabel(false) }).fill("20");
+    await page.getByRole("textbox", { name: S.reasonLabel }).fill("Helped a pilot in distress");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page).toHaveURL(/\/pilot\/[^/]+\/manage$/, { timeout: 20_000 });
+    await expect(page.getByRole("main").getByRole("link", { name: new RegExp(`^${S.changeBonus}`) })).toContainText(
+      S.penaltyLine({ points: -20 }, "Helped a pilot in distress", false),
+      { timeout: 20_000 }
+    );
+    scored = await pilotScore(fixture);
+    expect(scored.penalty_points).toBe(-20);
+    expect(scored.penalty_percent).toBe(0);
+    expect(scored.total_score).toBeCloseTo(tenth(before + 20), 1);
+
+    // ── Removed ──
+    await page.getByRole("main").getByRole("link", { name: new RegExp(`^${S.changeBonus}`) }).click();
+    await page.getByRole("button", { name: S.removeBonus }).click();
+    await expect(page.getByRole("main").getByRole("link", { name: new RegExp(`^${S.addPenalty}`) })).toBeVisible({
+      timeout: 20_000,
+    });
+    scored = await pilotScore(fixture);
+    expect(scored.total_score).toBeCloseTo(before, 1);
+
+    const lines = await auditLines(fixture);
+    expect(lines).toContain(`Gave ${PILOT} a penalty of 10%: Entered restricted airspace`);
+    expect(lines).toContain(
+      `Changed ${PILOT}'s penalty of 10% to a bonus of 20 pts: Helped a pilot in distress`
+    );
+    expect(lines).toContain(`Removed ${PILOT}'s bonus of 20 pts`);
   });
 });
 

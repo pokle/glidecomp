@@ -286,7 +286,7 @@ yet are scheduled and reported as `pending` rather than computed inline.
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc` | Upload **your own** track (gzipped IGC) |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Upload on behalf of a pilot — **admin**, or open upload |
 | `GET` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/download` | Download the stored track as raw IGC |
-| `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Set a penalty or its reason — **admin** |
+| `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Set a penalty or bonus (points and/or a percentage, S7F §13.5) or its reason — **admin** |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/quality-override` | Overrule a track-quality verdict (FAI S7A §4.4.6) — **admin** |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Withdraw the track — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Restore a withdrawn track — **admin** |

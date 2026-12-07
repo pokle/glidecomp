@@ -144,3 +144,24 @@ export function accessSummary(comp: Pick<CompDetailData, "test" | "open_registra
     .filter(Boolean)
     .join(" · ");
 }
+
+/**
+ * The note beside the leading and arrival switches when one is off where FAI
+ * S7F §11 gives that component weight (issue #366): leading in both sports,
+ * arrival in hang gliding only (PG's ArrivalWeight is 0, so switching it off
+ * there changes nothing). The weight then goes to time points, because time
+ * is the remainder of the allocation (`gap-formulas.ts`). Null when the
+ * switch is on, or when off changes nothing.
+ */
+export const ALLOCATION_NOTE =
+  "Turning this off is common in club scoring, but departs from the FAI S7F points allocation (§11). Its weight moves to time points.";
+
+export function allocationNotes(
+  wing: "hg" | "pg",
+  v: Pick<ScoringFormValues, "useLeading" | "useArrival">
+): { leading: string | null; arrival: string | null } {
+  return {
+    leading: v.useLeading ? null : ALLOCATION_NOTE,
+    arrival: wing === "hg" && !v.useArrival ? ALLOCATION_NOTE : null,
+  };
+}

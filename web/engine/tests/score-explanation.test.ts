@@ -734,6 +734,87 @@ describe('explainGapScore — point components', () => {
     expect(total.items[0].detail).toContain('= 730.5');
   });
 
+  // #265, report card rule (a): a percentage names its inputs and prints the
+  // substituted arithmetic, in S7F §13.5's order (percentage, then points).
+  it('prints a percentage penalty and a points bonus with their arithmetic', () => {
+    const x = explainGapScore({
+      task: makeTask(),
+      result: makeReentryResult(),
+      entry: {
+        ...makeGoalEntry(),
+        penalty_percent: 20,
+        penalty_percent_of: 780.5,
+        penalty_points: -20,
+        penalty_reason: 'Airspace; helped a pilot in distress',
+        total_score: 644.4, // 780.5 × 0.8 + 20
+      },
+      classContext: makeClassContext(),
+    });
+    const penalty = section(x, 'penalty');
+    expect(penalty.title).toBe('Penalty');
+    const pct = penalty.items.find((i) => i.id === 'penalty-percent')!;
+    expect(pct.text).toBe('Airspace; helped a pilot in distress');
+    expect(pct.value).toBe('−156.1 pts');
+    expect(pct.detail).toContain('20% of 780.5 pts = 156.1 pts taken off');
+    expect(pct.detail).toContain('FAI S7F §13.5');
+    const pts = penalty.items.find((i) => i.id === 'penalty')!;
+    expect(pts.text).toBe('Bonus points, added after the percentage.');
+    expect(pts.value).toBe('+20 pts');
+    expect(penalty.points).toBeCloseTo(-136.1, 6);
+    const total = section(x, 'total');
+    expect(total.items[0].detail).toBe('round(400.0 + 380.5 − 156.1 (20%) + 20 penalty, 1 dp) = 644.4');
+  });
+
+  it('calls a percentage bonus alone a bonus', () => {
+    const x = explainGapScore({
+      task: makeTask(),
+      result: makeReentryResult(),
+      entry: {
+        ...makeGoalEntry(),
+        penalty_percent: -10,
+        penalty_percent_of: 780.5,
+        penalty_reason: 'Helped a pilot in distress',
+        total_score: 858.6, // 780.5 × 1.1 = 858.55
+      },
+      classContext: makeClassContext(),
+    });
+    const penalty = section(x, 'penalty');
+    expect(penalty.title).toBe('Bonus');
+    expect(penalty.items[0].value).toBe('+78.05 pts');
+    expect(penalty.items[0].detail).toContain('10% of 780.5 pts = 78.05 pts added');
+  });
+
+  it('narrates the zero floor for a percentage too', () => {
+    const x = explainGapScore({
+      task: makeTask(),
+      result: makeReentryResult(),
+      entry: {
+        ...makeGoalEntry(),
+        penalty_percent: 100,
+        penalty_percent_of: 780.5,
+        penalty_points: 10,
+        penalty_reason: 'Dangerous flying',
+        total_score: 0,
+      },
+      classContext: makeClassContext(),
+    });
+    expect(section(x, 'total').items[0].detail).toContain('scores never go below 0');
+  });
+
+  // A payload naming a percentage but not the score it came from can only
+  // state the rate: no arithmetic it cannot back.
+  it('states the bare rate when the score it was taken from is missing', () => {
+    const x = explainGapScore({
+      task: makeTask(),
+      result: makeReentryResult(),
+      entry: { ...makeGoalEntry(), penalty_percent: 10, penalty_reason: 'Airspace', total_score: 702.5 },
+      classContext: makeClassContext(),
+    });
+    const pct = section(x, 'penalty').items[0];
+    expect(pct.value).toBe('−10%');
+    expect(pct.detail).toContain('10% of the score taken off');
+  });
+
   // The published components are rounded to 0.1 but the engine rounds the
   // total from their unrounded sum, so the printed figures can drift apart —
   // the equation must never claim "=" between figures that don't equate.
@@ -1035,6 +1116,25 @@ describe('explainOpenDistanceScore', () => {
     expect(flight.items.find((i) => i.id === 'distance')!.value).toBe('52.3 km');
     expect(section(explanation, 'total').items[0].detail).toBe('52341 m flown = 52341 points');
     expect(explanation.headline).toBe('Flew 52.3 km open distance — 52341 points');
+  });
+
+  // #265: on an open-distance task the score is metres, so a percentage is
+  // a percentage of the metres, taken before any points (S7F §13.5).
+  it('prints a percentage of the distance, then the points, in the total', () => {
+    const explanation = explainOpenDistanceScore({
+      task: odTask,
+      geometry: null,
+      entry: {
+        flown_distance: 50_000,
+        penalty_percent: 10,
+        penalty_percent_of: 50_000,
+        penalty_points: 1000,
+        penalty_reason: 'Late landing report',
+        total_score: 44_000,
+      },
+    });
+    expect(section(explanation, 'total').items[0].detail).toBe('50000 − 5000 (10%) − 1000 penalty = 44000');
+    expect(section(explanation, 'penalty').items[0].detail).toContain('10% of 50000 pts = 5000 pts taken off');
   });
 
   it('explains a zero score when the flight never left the launch cylinder', () => {

@@ -198,7 +198,7 @@ export async function resolveTaskScoringConfig(
   const tracks = await db
     .prepare(
       `SELECT tt.task_track_id, tt.comp_pilot_id, tt.igc_filename, tt.uploaded_at,
-              tt.penalty_points, tt.penalty_reason, tt.quality_override,
+              tt.penalty_points, tt.penalty_percent, tt.penalty_reason, tt.quality_override,
               cp.registered_pilot_name AS pilot_name,
               cp.pilot_class
        FROM task_track tt

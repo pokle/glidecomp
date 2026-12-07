@@ -50,6 +50,10 @@ export const CHANGES_DIR = join(import.meta.dir, '..', 'engine', 'scoring-change
  * calls it directly (manual-flight-store.ts) rather than through any root
  * below — so its geometry reaches published scores while sitting outside
  * every other root's import closure.
+ *
+ * official-penalties.ts likewise: the backend applies an official's
+ * percentage and absolute penalties (S7F §13.5) through it, after the engine
+ * has scored the flight.
  */
 export const SCORING_ROOTS = [
   'gap-scoring.ts',
@@ -59,6 +63,7 @@ export const SCORING_ROOTS = [
   'xctsk-parser.ts',
   'track-quality.ts',
   'manual-flight.ts',
+  'official-penalties.ts',
 ];
 
 export interface ScoringFingerprint {

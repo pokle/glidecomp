@@ -291,6 +291,7 @@ async function scoreOpenDistanceTask(
         comp_pilot_id: track.comp_pilot_id,
         pilot_class: track.pilot_class,
         penalty_points: track.penalty_points,
+        penalty_percent: track.penalty_percent,
         penalty_reason: track.penalty_reason,
         furthest_point: furthest,
         track,
@@ -320,6 +321,7 @@ async function scoreOpenDistanceTask(
       comp_pilot_id: m.comp_pilot_id,
       pilot_class: m.pilot_class,
       penalty_points: 0,
+      penalty_percent: 0,
       penalty_reason: null,
       // A landing inside the take-off cylinder scored nothing: no line.
       furthest_point: od.distance > 0 ? furthestPoint(m.landing_lat, m.landing_lon) : null,
@@ -482,6 +484,7 @@ async function scoreGapTask(
         comp_pilot_id: track.comp_pilot_id,
         pilot_class: track.pilot_class,
         penalty_points: track.penalty_points,
+        penalty_percent: track.penalty_percent,
         penalty_reason: track.penalty_reason,
         track,
       };
@@ -508,6 +511,7 @@ async function scoreGapTask(
       comp_pilot_id: m.comp_pilot_id,
       pilot_class: m.pilot_class,
       penalty_points: 0,
+      penalty_percent: 0,
       penalty_reason: null,
       track: null,
     });

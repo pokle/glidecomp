@@ -12,6 +12,7 @@
  */
 import { useRef, useState } from "react";
 import {
+  allocationNotes,
   scoringDefaults,
   scoringFormValues,
   scoringPatch,
@@ -98,6 +99,9 @@ export function ScoringSettings({ compId, comp, onSaved }: SettingsGroupProps) {
     essNotGoal,
     class2Classes,
   };
+  // FAI S7F §11 always gives leading weight, and arrival weight in HG: a
+  // note says so beside a switch that is off (issue #366).
+  const notes = allocationNotes(wing, snapshot);
   const initialRef = useRef<string | null>(null);
   if (initialRef.current === null) initialRef.current = JSON.stringify(snapshot);
   const dirty = JSON.stringify(snapshot) !== initialRef.current;
@@ -316,12 +320,14 @@ export function ScoringSettings({ compId, comp, onSaved }: SettingsGroupProps) {
                 checked={useLeading}
                 onChange={setUseLeading}
                 label="Leading (departure) points"
+                hint={notes.leading ? <span className="text-caution">{notes.leading}</span> : undefined}
               />
               <SwitchField
                 name="use_arrival"
                 checked={useArrival}
                 onChange={setUseArrival}
                 label="Arrival points (HG only)"
+                hint={notes.arrival ? <span className="text-caution">{notes.arrival}</span> : undefined}
               />
               <SwitchField
                 name="use_difficulty"

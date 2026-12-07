@@ -149,6 +149,9 @@ export interface TrackInfo {
   uploaded_at: string;
   file_size: number;
   penalty_points: number;
+  /** Percent of the task score (S7F §13.5, #265); negative is a bonus.
+   * Absent from an older worker: read it as 0. */
+  penalty_percent?: number;
   penalty_reason: string | null;
   uploaded_by_name: string | null;
   /** True when the uploader is someone other than the pilot the track belongs to. */
@@ -196,6 +199,11 @@ export interface PilotScoreEntry {
   leading_points: number;
   arrival_points: number;
   penalty_points: number;
+  /** Percent of the score, before the points (S7F §13.5, #265); negative is
+   * a bonus. Absent from a body stored before it: read it as 0. */
+  penalty_percent?: number;
+  /** The score the percentage was taken from; null with no percentage. */
+  penalty_percent_of?: number | null;
   penalty_reason: string | null;
   total_score: number;
   /** Seconds started before the first start gate (S7F §13.3), when early. */

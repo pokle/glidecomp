@@ -323,7 +323,7 @@ Object.assign(PAGE_BUTTONS, {
   "pages/Onboarding.tsx": { count: 1, why: "No bar: Continue" },
   "pages/Settings.tsx": { count: 4, why: "Revoke and Disconnect on a row, and Copy beside a key and the MCP address" },
   "pages/SignIn.tsx": { count: 5, why: "No bar: the ways to sign in" },
-  "pages/TaskPilotPenaltyPage.tsx": { count: 1, why: "The destructive action at the foot of the form: Remove penalty" },
+  "pages/TaskPilotPenaltyPage.tsx": { count: 1, why: "The destructive action at the foot of the form: Remove penalty (or Remove bonus)" },
   "pages/TaskPilotSimilarity.tsx": { count: 3, why: "Select all and Clear on the behaviour picker, and Show all pilots under the list" },
   "pages/TaskRouteTurnpointPage.tsx": { count: 1, why: "The destructive action at the foot of the form" },
 });

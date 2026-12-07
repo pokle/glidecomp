@@ -3,6 +3,7 @@
  * ranking, and the transparency extras the report card reads.
  */
 
+import { applyOfficialPenalty } from "@glidecomp/engine";
 import type {
   GapTaskScoreCore,
   GAPParameters,
@@ -137,6 +138,8 @@ function excludedPilotEntry(
     leading_points: 0,
     arrival_points: 0,
     penalty_points: 0,
+    penalty_percent: 0,
+    penalty_percent_of: null,
     penalty_reason: null,
     total_score: 0,
     early_start_seconds: null,
@@ -156,6 +159,8 @@ function excludedPilotEntry(
 export interface PilotMeta {
   comp_pilot_id: number;
   penalty_points: number;
+  /** Percent of the score taken off (negative: added), S7F §13.5. */
+  penalty_percent: number;
   penalty_reason: string | null;
   /** Open distance only — see PilotScoreEntry.furthest_point. */
   furthest_point?: FurthestPoint | null;
@@ -176,6 +181,7 @@ export function pilotMetaByTrackFile(
       {
         comp_pilot_id: p.comp_pilot_id,
         penalty_points: p.penalty_points,
+        penalty_percent: p.penalty_percent,
         penalty_reason: p.penalty_reason,
         ...(p.furthest_point !== undefined ? { furthest_point: p.furthest_point } : {}),
       },
@@ -208,19 +214,23 @@ export function buildClassScore(
 ): ClassScore {
   const withPenalties = result.pilotScores.map((ps) => {
     const pilot = pilotMeta.get(ps.trackFile)!;
-    // FAI S7F §13.5: apply the scorekeeper's absolute penalty, then round to
-    // one decimal place (rounding is done after penalties), floored at zero
-    // (the lowest score a pilot can attain is 0). ps.totalScore is already the
-    // §12 one-decimal total; re-rounding keeps the final clean when the
-    // penalty itself carries more precision.
-    const penalised = ps.totalScore - pilot.penalty_points;
+    // FAI S7F §13.5: the scorekeeper's percentage, then absolute, penalty or
+    // bonus, then rounded to one decimal place (rounding is done after
+    // penalties) and floored at zero (the lowest score a pilot can attain is
+    // 0). ps.totalScore is already the §12 one-decimal total, with any
+    // jump-the-gun deduction (§13.3, first in §13.5's order) inside it.
+    const { finalScore } = applyOfficialPenalty(ps.totalScore, {
+      percent: pilot.penalty_percent,
+      points: pilot.penalty_points,
+    });
     return {
       pilotScore: ps,
       comp_pilot_id: pilot.comp_pilot_id,
       penalty_points: pilot.penalty_points,
+      penalty_percent: pilot.penalty_percent,
       penalty_reason: pilot.penalty_reason,
       furthest_point: pilot.furthest_point,
-      finalScore: Math.max(0, Math.round(penalised * 10) / 10),
+      finalScore,
     };
   });
 
@@ -246,6 +256,10 @@ export function buildClassScore(
     leading_points: p.pilotScore.leadingPoints,
     arrival_points: p.pilotScore.arrivalPoints,
     penalty_points: p.penalty_points,
+    penalty_percent: p.penalty_percent,
+    // The score the percentage was taken from, so the report card can print
+    // "10% of 812.4" (report card rule (a)). Null with no percentage.
+    penalty_percent_of: p.penalty_percent ? p.pilotScore.totalScore : null,
     penalty_reason: p.penalty_reason,
     total_score: p.finalScore,
     early_start_seconds: p.pilotScore.earlyStartSeconds ?? null,

@@ -6,18 +6,23 @@
  * DOM-free, so the rules are unit-tested (track-ruling.test.ts). The words
  * themselves are in ruling-strings.ts.
  */
-import { RULING_STRINGS as S } from "./ruling-strings";
+import { RULING_STRINGS as S, penaltyKind, type PenaltyAmounts } from "./ruling-strings";
 
-/** The penalty row: Add penalty, or Change penalty with what it is now. */
+/** The penalty row: Add penalty or bonus, or Change penalty (or bonus) with
+ * what it is now. */
 export function penaltyRowWords(
-  points: number,
+  v: PenaltyAmounts,
   reason: string | null,
   isOpenDistance: boolean
 ): { label: string; description: string } {
-  if (!points) {
+  const kind = penaltyKind(v);
+  if (!kind) {
     return { label: S.addPenalty, description: S.addPenaltyLine(isOpenDistance) };
   }
-  return { label: S.changePenalty, description: S.penaltyLine(points, reason, isOpenDistance) };
+  return {
+    label: kind === "bonus" ? S.changeBonus : S.changePenalty,
+    description: S.penaltyLine(v, reason, isOpenDistance),
+  };
 }
 
 export type TrackRuling =

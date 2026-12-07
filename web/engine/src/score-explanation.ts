@@ -29,6 +29,7 @@ import type { GAPParameters } from './gap-scoring';
 import { DEFAULT_GAP_PARAMETERS, scoresArrival } from './gap-scoring';
 import type { TurnpointSequenceResult } from './turnpoint-sequence';
 import { km, pts, fmtPoints, duration, defaultFormatTime } from './score-explanation-format';
+import { fmtExact, percentPenaltyPoints } from './sections/penalty';
 import {
   buildFlightSection,
   buildValiditySection,
@@ -261,6 +262,32 @@ export function explainGapScore(input: ExplainGapScoreInput): ScoreExplanation {
  * starts (the launch cylinder edge, toward the furthest point), where it
  * ends (the furthest fix), and how that becomes the score.
  */
+/**
+ * The open-distance total's arithmetic: metres flown, then any percentage,
+ * then any points, in S7F §13.5's order. The score is metres, so the
+ * deductions are too.
+ */
+function openDistanceTotalDetail(entry: {
+  flown_distance: number;
+  penalty_points: number;
+  penalty_percent?: number;
+  penalty_percent_of?: number | null;
+  total_score: number;
+}): string {
+  const flown = Math.round(entry.flown_distance);
+  const pp = percentPenaltyPoints(entry);
+  const steps: string[] = [];
+  if (pp !== 0) {
+    steps.push(`${pp > 0 ? '−' : '+'} ${fmtExact(pp)} (${fmtExact(entry.penalty_percent ?? 0)}%)`);
+  }
+  if (entry.penalty_points !== 0) {
+    steps.push(`${entry.penalty_points > 0 ? '−' : '+'} ${Math.abs(entry.penalty_points)} penalty`);
+  }
+  return steps.length
+    ? `${flown} ${steps.join(' ')} = ${entry.total_score}`
+    : `${flown} m flown = ${entry.total_score} points`;
+}
+
 export function explainOpenDistanceScore(
   input: ExplainOpenDistanceInput,
 ): ScoreExplanation {
@@ -345,10 +372,7 @@ export function explainOpenDistanceScore(
         id: 'total-sum',
         text: 'The score is the flown distance in metres, minus any penalty',
         value: `${entry.total_score} pts`,
-        detail:
-          entry.penalty_points !== 0
-            ? `${Math.round(entry.flown_distance)} ${entry.penalty_points > 0 ? '−' : '+'} ${Math.abs(entry.penalty_points)} penalty = ${entry.total_score}`
-            : `${Math.round(entry.flown_distance)} m flown = ${entry.total_score} points`,
+        detail: openDistanceTotalDetail(entry),
       },
     ],
   });

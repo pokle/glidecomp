@@ -453,6 +453,11 @@ export {
   type ManualFlightGeometry,
   type ManualOpenDistanceGeometry,
 } from './manual-flight';
+export {
+  applyOfficialPenalty,
+  type OfficialPenalty,
+  type PenalisedScore,
+} from './official-penalties';
 export { SCORING_ENGINE_VERSION, SCORING_SOURCE_FINGERPRINT } from './scoring-version';
 export {
   aggregateComp,
