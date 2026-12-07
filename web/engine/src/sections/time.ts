@@ -95,20 +95,22 @@ export function buildTimeSection(
     });
   } else {
     const sf = calculateSpeedFraction(entry.speed_section_time, bestTime);
+    // In a gated race the clock ran from the gate, not the crossing —
+    // spell it out so the time never looks wrong next to the tracklog.
+    const gateNote = result.startGate
+      ? `Timed from your ${fmt(result.startGate.time)} start gate to the end of the speed section (FAI S7F §9.4)${
+          result.sssReaching &&
+          result.sssReaching.time.getTime() !== result.startGate.time.getTime()
+            ? ` — you crossed the start at ${fmt(result.sssReaching.time)}`
+            : ''
+        }.`
+      : undefined;
+    const clockEq = speedSectionArithmetic(entry.speed_section_time, result, fmt);
     items.push({
       id: 'your-time',
       text: 'Your speed section time',
       value: duration(entry.speed_section_time),
-      // In a gated race the clock ran from the gate, not the crossing —
-      // spell it out so the time never looks wrong next to the tracklog.
-      detail: result.startGate
-        ? `Timed from your ${fmt(result.startGate.time)} start gate to the end of the speed section (FAI S7F §9.4)${
-            result.sssReaching &&
-            result.sssReaching.time.getTime() !== result.startGate.time.getTime()
-              ? ` — you crossed the start at ${fmt(result.sssReaching.time)}`
-              : ''
-          }.`
-        : undefined,
+      detail: gateNote && clockEq ? `${gateNote} ${clockEq}` : gateNote ?? clockEq,
     });
     // The header's rank, and the gap behind the fastest pilot: the two
     // facts a reader otherwise has to derive by subtracting the rows above.
@@ -234,6 +236,33 @@ export function buildTimeSection(
     docHref: '/scoring/gap#time-points',
     items,
   };
+}
+
+/**
+ * The subtraction behind the speed-section time, in the whole seconds the
+ * scorer used (FAI S7F §9.4): "ESS 14:32:16 (rounded) − start 13:30:00 =
+ * 3,736 s". A time that was rounded to the second says so.
+ *
+ * Undefined when the published time is not that subtraction — a score
+ * cached before times were whole seconds (issue #586) — so the row falls
+ * back to the bare value rather than print arithmetic that disagrees with it.
+ */
+function speedSectionArithmetic(
+  published: number,
+  result: TurnpointSequenceResult,
+  fmt: (d: Date) => string,
+): string | undefined {
+  const clock = result.speedSectionClock;
+  if (!clock || !result.essReaching) return undefined;
+  const seconds = (clock.essMs - clock.startMs) / 1000;
+  if (seconds !== published) return undefined;
+  const rawStartMs = (result.startGate ?? result.sssReaching)?.time.getTime();
+  const reading = (ms: number, rawMs: number | undefined) =>
+    `${fmt(new Date(ms))}${rawMs !== undefined && rawMs !== ms ? ' (rounded)' : ''}`;
+  return (
+    `ESS ${reading(clock.essMs, result.essReaching.time.getTime())} − ` +
+    `start ${reading(clock.startMs, rawStartMs)} = ${seconds.toLocaleString('en-AU')} s.`
+  );
 }
 
 /** "Distance, leading and arrival points" — the components a day still offered. */
