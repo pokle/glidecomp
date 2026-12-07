@@ -47,12 +47,15 @@
  * (`lib/leave.ts`). The unsaved-changes guard asks the same question of an
  * in-app link, a reload and a tab close — never of Back.
  *
+ * Cancel does nothing while the commit is in flight. A commit that lands
+ * usually leaves the page itself, so leaving during it would leave twice;
+ * and the reader who pressed Cancel would not know whether the save had
+ * happened. The roster tools held Cancel this way from #863; every form page
+ * has since 8 December 2026 (owner's decision).
+ *
  * A page that leaves its own way passes `leaveTo` as a function: a draft's
  * page leaves through its editor (`editor.leave()`), a roster tool through
- * its page (`page.leave`). Such a page's commit leaves too, so its Cancel
- * does nothing while the commit is in flight, which would leave twice once
- * the commit landed (the roster tools' rule since #863). A page that leaves
- * for a path does not wait.
+ * its page (`page.leave`).
  */
 import type { ReactNode } from "react";
 import {
@@ -187,7 +190,6 @@ export function FormPage({
             fullTitle={fullTitle}
             crumbs={crumbs}
             cancel={cancel}
-            holdWhilePending={typeof back === "function"}
             actions={actions}
           />
         }
@@ -204,22 +206,20 @@ export function FormPage({
 }
 
 /**
- * The bar, inside the form, where it can see a commit in flight. Cancel is
- * held then only for a page that leaves its own way ("Leaving" above).
+ * The bar, inside the form, where it can see a commit in flight: Cancel does
+ * nothing then ("Leaving" above).
  */
 function FormPageBar({
   title,
   fullTitle,
   crumbs,
   cancel,
-  holdWhilePending,
   actions,
 }: {
   title: string;
   fullTitle?: string;
   crumbs: Crumb[];
   cancel: () => Promise<void>;
-  holdWhilePending: boolean;
   actions?: BarAction[];
 }) {
   const { pending } = useFormState();
@@ -229,7 +229,7 @@ function FormPageBar({
       fullTitle={fullTitle}
       trail={crumbs}
       cancel={() => {
-        if (!(holdWhilePending && pending)) void cancel();
+        if (!pending) void cancel();
       }}
       actions={actions}
       commit={<BarCommit />}

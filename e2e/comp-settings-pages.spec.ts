@@ -269,6 +269,36 @@ test("Save is live only while something has changed; Scoring's reset is under Mo
   await expect(nominalTime).toHaveValue(original);
 });
 
+test("Cancel does nothing while a save is in flight", async ({ page }) => {
+  await devLogin(page, ADMIN_USER);
+  await page.goto(`/comp/${compId}/settings/general`);
+  await expect(page.getByRole("heading", { name: "General", exact: true })).toBeVisible();
+  await page.getByLabel("Name").fill(`${COMP_NAME} (in flight)`);
+
+  // Hold the save's request, so the commit stays in flight.
+  let held: (() => Promise<void>) | null = null;
+  const arrived = new Promise<void>((resolve) => {
+    void page.route(`**/api/comp/${compId}`, async (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      held = () => route.abort();
+      resolve();
+    });
+  });
+  await page.getByRole("button", { name: "Save" }).first().click();
+  await arrived;
+
+  // Cancel neither asks nor leaves: leaving now would leave twice once the
+  // save landed.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/settings\/general$/);
+
+  // The request never gets an answer: nothing is saved, and the page says so.
+  await held!();
+  await expect(page.getByText(/could not reach|check your connection/i).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/general$/);
+});
+
 test("leaving a dirty sub-page is guarded: Keep stays, Discard leaves", async ({
   page,
 }) => {

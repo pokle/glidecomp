@@ -874,6 +874,11 @@ failed save is never a toast and never an alert.
 
 - **It is live only when there is something to commit**: a change, on a form
   that edits; the required fields, on a form that makes something new.
+- **Cancel does nothing while the commit is in flight.** A commit that
+  lands usually leaves the page, so leaving during it would leave twice,
+  and the reader would not know whether it had saved. The roster tools held
+  Cancel this way; every form page built on `FormPage` does now. (Owner's
+  decision, 8 December 2026.)
 - Cancel asks before it throws a change away. A top-level form (Submit
   track) keeps the main menu on the left.
 - **The one destructive action for the thing being edited is last on the
