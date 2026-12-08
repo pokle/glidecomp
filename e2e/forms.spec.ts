@@ -29,20 +29,6 @@ const footSave = (page: Page) =>
 /** A filled button, as the kit draws one (rac/button.tsx). */
 const FILLED = /(^|\s)bg-primary(\s|$)/;
 
-/**
- * Scroll, then check, until the check holds. In the dev server a page load
- * holds the page at the top for a moment and undoes a scroll made in it
- * (lib/scroll-restoration.ts), and a fast machine gets here inside that
- * moment.
- */
-async function scrolled(scroll: () => Promise<unknown>, check: () => Promise<void>): Promise<void> {
-  await expect(async () => {
-    await scroll();
-    await check();
-  }).toPass();
-}
-const soon = { timeout: 1000 };
-
 /** Count the saves, and answer each one with `answer`. */
 async function server(page: Page, answer: (route: Route) => Promise<void>): Promise<() => number> {
   let saves = 0;
@@ -126,6 +112,34 @@ test("a refusal about a field lands under that field, focused, and clears when i
   // And the edit itself survived clearing the error. It once did not: the
   // field re-rendered with its old value and swallowed what was typed.
   await expect(email).toHaveValue("someone@example.com");
+});
+
+test("a refusal straight after Back still brings its field into view", async ({ page }) => {
+  // Back holds the page at the offset it was left at, and for a second puts
+  // right any scroll the reader did not start (lib/scroll-restoration.ts).
+  // A press on Save is the reader's. It was not counted as one: react-aria
+  // keeps the press from reaching the window, so the hold undid the scroll
+  // to the refused field, which stayed off screen with the focus in it.
+  await server(
+    page,
+    refuse(409, { error: "Ana is already registered with this email.", field: "contact_email" })
+  );
+  await openForm(page);
+  // Away by the bar's trail link, to a page of this app, and Back. The link
+  // is in the bar's hidden nav (docs/interaction-guide.md 2.6), so it is
+  // followed, not pressed.
+  await page.locator('a[href="/comp"]').first().dispatchEvent("click");
+  await expect(page.getByRole("heading", { level: 1, name: "Competitions" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Test form", level: 1 })).toBeVisible();
+
+  // At once, inside that second. Filling a field is not a press or a key.
+  await field(page, "Name").fill("Ana");
+  await save(page).click();
+  const email = field(page, "Email");
+  await expect(form(page)).toContainText("Ana is already registered with this email.");
+  await expect(email).toBeFocused();
+  await expectInView(page, email, "the Email field");
 });
 
 test("a refusal about nothing in particular is shown at the top of the column, focused and on screen", async ({
@@ -263,11 +277,10 @@ test("Save is in the bar and at the foot of the form, and one of them is always 
 
   // With the foot's on the screen, the bar's steps back. The foot's is
   // filled wherever it is.
-  const footInView = () =>
-    scrolled(
-      () => footSave(page).scrollIntoViewIfNeeded(),
-      () => expect(save(page)).not.toHaveClass(FILLED, soon)
-    );
+  const footInView = async () => {
+    await footSave(page).scrollIntoViewIfNeeded();
+    await expect(save(page)).not.toHaveClass(FILLED);
+  };
   await footInView();
   await expect(footSave(page)).toHaveClass(FILLED);
   // The bar's keeps its width, so the title beside it does not move.
@@ -275,13 +288,10 @@ test("Save is in the bar and at the foot of the form, and one of them is always 
 
   // A sliver of the foot's at the edge of the screen is not a button in
   // view: the bar's is filled again before the foot's has gone.
-  await scrolled(
-    () =>
-      footSave(page).evaluate((el) => {
-        window.scrollBy(0, el.getBoundingClientRect().top - (window.innerHeight - 12));
-      }),
-    () => expect(footSave(page)).toBeInViewport(soon)
-  );
+  await footSave(page).evaluate((el) => {
+    window.scrollBy(0, el.getBoundingClientRect().top - (window.innerHeight - 12));
+  });
+  await expect(footSave(page)).toBeInViewport();
   await expect(save(page)).toHaveClass(FILLED);
 
   // The on-screen keyboard covers the foot of the screen and tells the page

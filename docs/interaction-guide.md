@@ -287,6 +287,12 @@ single-page app must give both back.
 
 - **Scroll**: Back returns a page to where it was left
   (`lib/scroll-restoration.ts`).
+  - The offset is held for a few seconds while late content loads above it.
+    Anything the reader does ends the hold at once: a wheel, a touch, a key,
+    or a press on any control. What follows the press is theirs, such as a
+    refused Save scrolling to its field.
+  - A page load is not a Back. Nothing is held, and a hash in the URL is the
+    page's to scroll to.
 - **Focus**: arriving on a page focuses its `<h1>`, unless the page focused
   something itself. Back returns focus to the control the reader left from
   (`lib/route-focus.ts`).
@@ -1156,7 +1162,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | The view is in the URL ([2.4](#24-the-url-holds-the-view)) | Each page | `e2e/comp-detail.spec.ts` for the scores views. None in general |
 | Drafts ([2.5](#25-reload-a-shared-link-and-drafts)) | `lib/draft-store.ts`, `lib/draft-editor.ts` | `lib/draft-store.test.ts`, `e2e/comp-waypoints.spec.ts` |
 | Links in the markup ([2.6](#26-links-are-links)) | `rac/page-bar.tsx` | `e2e/page-bar.spec.ts`, `bun run test:e2e:ssr` |
-| Scroll on Back ([2.7](#27-scroll-and-focus-follow-the-navigation)) | `lib/scroll-restoration.ts` | `lib/scroll-restoration.test.ts`, `e2e/task-thermal-map.spec.ts` |
+| Scroll on Back ([2.7](#27-scroll-and-focus-follow-the-navigation)) | `lib/scroll-restoration.ts` | `lib/scroll-restoration.test.ts`, `e2e/task-thermal-map.spec.ts`. `e2e/forms.spec.ts` for a press straight after Back |
 | Focus on arrival ([2.7](#27-scroll-and-focus-follow-the-navigation)) | `lib/route-focus.ts` | `e2e/page-bar.spec.ts` |
 | Nothing fixed to an edge ([2.8](#28-the-keyboard-and-the-screens-edges)) | `rac/page-bar.tsx` | `e2e/page-bar.spec.ts` |
 | A map floats on a phone ([2.8](#28-the-keyboard-and-the-screens-edges)) | `components/FloatingWindow.tsx` (`useFloatingDetail`, `FloatingContent`, `FloatSlot`), with its rules in `components/floating-window.ts`; for a map inside it, `comp/float-map.ts` | `components/floating-window.test.ts`, `e2e/report-card.spec.ts`, `e2e/comp-waypoints.spec.ts`, `e2e/task-settings-pages.spec.ts`, `e2e/kit-touch-targets.spec.ts` on a phone |
