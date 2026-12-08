@@ -120,9 +120,12 @@ always:
   decision.
 - **An IGC format change** that touches parsing or validation.
 - **A new MCP protocol revision.** What the endpoint speaks comes from
-  `@modelcontextprotocol/server` (`SUPPORTED_PROTOCOL_VERSIONS`). Adopting a
-  revision is an SDK upgrade plus a read of what the revision changes, for the
-  owner and the dependency routine together.
+  `@modelcontextprotocol/server`'s `createMcpHandler`; read it off the
+  endpoint's `server/discover`, not off the SDK's
+  `SUPPORTED_PROTOCOL_VERSIONS`, which lists only the 2025-era revisions (see
+  the register's `mcp-protocol` entry). Adopting a revision is an SDK upgrade
+  plus a read of what the revision changes, for the owner and the dependency
+  routine together.
 - **Anything in OAuth or the MCP authorisation spec.**
 - **A new WCAG version, or one that moves from draft to Recommendation.**
   Adopting it is a policy change to Part 3 of `docs/interaction-guide.md`.

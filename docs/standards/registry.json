@@ -315,7 +315,7 @@
     },
     {
       "id": "oauth-2-1",
-      "name": "OAuth 2.1 (IETF draft draft-ietf-oauth-v2-1)",
+      "name": "OAuth 2.1 draft cited by the MCP authorisation spec",
       "follows": "13",
       "statedIn": [
         "docs/auth.md",
@@ -327,13 +327,35 @@
       ],
       "check": {
         "kind": "regex",
-        "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/",
+        "url": "https://modelcontextprotocol.io/specification/latest/basic/authorization",
         "pattern": "draft-ietf-oauth-v2-1-(\\d+)"
       },
-      "onChange": "Owner, but usually informational: `follows` is the draft revision the MCP authorisation spec we implement (2026-07-28; 2025-11-25 cited the same draft) cites, and the provider itself is Better Auth's mcp() plugin. A newer draft is a log line until the MCP spec adopts it; publication as an RFC, or a newer MCP revision citing a newer draft, is an issue.",
+      "onChange": "Owner. `follows` is the draft of draft-ietf-oauth-v2-1 that the latest MCP authorisation spec cites (2025-11-25 and 2026-07-28 both cite 13); the provider itself is Better Auth's mcp() plugin. The IETF's own newer drafts are not watched: they matter only once MCP cites one, which this check sees, or once OAuth 2.1 becomes an RFC, which `oauth-2-1-rfc` sees. A change here is an issue: read the cited draft's change log against @better-auth/oauth-provider (PKCE methods, `iss` on redirects, repeated parameters, token rules). #780 has the reading for drafts 14 to 17.",
       "seen": {
-        "value": "17",
-        "checkedAt": "2026-10-31"
+        "value": "13",
+        "checkedAt": "2026-12-08"
+      }
+    },
+    {
+      "id": "oauth-2-1-rfc",
+      "name": "OAuth 2.1 (draft-ietf-oauth-v2-1) publication as an RFC",
+      "follows": "Active",
+      "statedIn": [
+        "docs/auth.md",
+        "docs/2026-10-24-mcp-oauth-plan.md"
+      ],
+      "searchFor": [
+        "OAuth 2.1"
+      ],
+      "check": {
+        "kind": "regex",
+        "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/doc.json",
+        "pattern": "\"state\":\\s*\"([^\"]+)\""
+      },
+      "onChange": "`follows: Active` means it is still an Internet-Draft. The datatracker's document `state` turns to `RFC` when it is published (`Expired` or `Replaced` are findings too). Publication is an issue for the owner: read the RFC against the draft MCP cites (`oauth-2-1`) and against @better-auth/oauth-provider, and update docs/auth.md and docs/mcp.md. The same JSON's `iesg_state` shows how far along it is (\"I-D Exists\" in December 2026; the working group's milestone was to send it to the IESG that month).",
+      "seen": {
+        "value": "Active",
+        "checkedAt": "2026-12-08"
       }
     },
     {
