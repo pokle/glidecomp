@@ -31,7 +31,7 @@ import { execSync } from "node:child_process";
 import { test, expect, PHONE_ONLY, type Locator, type Page } from "./fixtures/test";
 import { FRONTEND_URL } from "./fixtures/stack";
 import { installMapbox } from "./fixtures/mapbox";
-import { expectNoSidewaysScroll } from "./fixtures/layout";
+import { expectNoSidewaysScroll, expectRowTargets } from "./fixtures/layout";
 import { SAMPLE_COMP_NAME } from "../web/workers/competition-api/src/sample";
 
 /** The floor: a control a finger can hit. Half a pixel of slack for rounding. */
@@ -112,62 +112,101 @@ async function panelSettled(page: Page): Promise<void> {
 }
 
 test.describe("the analysis page's bar", () => {
-  test("Back leads to the report card, and the title menu holds the trail", async ({ page, context }) => {
-    await installMapbox(context);
-    await openFromReportCard(page);
-    await expect(page.locator("#bar-back")).toHaveAttribute(
-      "href",
-      new RegExp(`/comp/[^/]*${compId}/task/[^/]*${taskId}/pilot/[^/]*${pilotId}$`),
-    );
-
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Climbs and glides");
-    await expect(page).toHaveTitle("GlideComp - Climbs and glides");
-    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link");
-    await expect(crumbs).toHaveText(["Competitions", SAMPLE_COMP_NAME, taskName, pilotName]);
-
-    await title(page).click();
-    const pages = page.getByRole("navigation", { name: "Pages" });
-    await expect(pages).toBeVisible();
-    await expect(pages.getByRole("link", { name: pilotName })).toBeVisible();
-    await expect(pages.locator('[aria-current="page"]')).toHaveText("Climbs and glides");
-    // Competitions is in the trail, so "Elsewhere" does not repeat it.
-    await expect(pages.getByRole("link", { name: "Competitions" })).toHaveCount(1);
-    await page.keyboard.press("Escape");
-    await expect(pages).toBeHidden();
-    await expect(title(page)).toBeFocused();
-  });
-
-  test("⋯ is a plain menu: a Show row ticks, writes the URL and closes it", async ({ page, context }) => {
+  // One page load for everything a reader arriving from the report card meets
+  // in its default state: each load of this page draws the map and takes
+  // several seconds on a CI runner, so four tests that each loaded it cost
+  // three extra loads a project. The steps run in an order that leaves each
+  // one the state it expects; a failure names its step.
+  test("from the report card: the trail, the targets, the ⋯ menu and the panel", async ({ page, context }) => {
     await installMapbox(context);
     await openFromReportCard(page);
 
-    const track = page.locator("#menu-toggle-track");
-    await dots(page).click();
-    await expect(track).toBeVisible();
-    await expect(track).toHaveAttribute("aria-pressed", "true");
-    await track.click();
-    await expect(more(page)).not.toHaveAttribute("open", "");
-    await expect(page).toHaveURL(/track-visible=0/);
-    await dots(page).click();
-    await expect(track).toHaveAttribute("aria-pressed", "false");
+    await test.step("Back leads to the report card, and the title menu holds the trail", async () => {
+      await expect(page.locator("#bar-back")).toHaveAttribute(
+        "href",
+        new RegExp(`/comp/[^/]*${compId}/task/[^/]*${taskId}/pilot/[^/]*${pilotId}$`),
+      );
 
-    // Escape closes it and gives focus back to ⋯.
-    await page.keyboard.press("Escape");
-    await expect(more(page)).not.toHaveAttribute("open", "");
-    await expect(dots(page)).toBeFocused();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Climbs and glides");
+      await expect(page).toHaveTitle("GlideComp - Climbs and glides");
+      const crumbs = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link");
+      await expect(crumbs).toHaveText(["Competitions", SAMPLE_COMP_NAME, taskName, pilotName]);
 
-    // ⌘K / Ctrl+K opens it, focused on its first row.
-    await page.keyboard.press("ControlOrMeta+k");
-    await expect(more(page)).toHaveAttribute("open", "");
-    await expect(page.locator("#menu-toggle-task")).toBeFocused();
-    await page.keyboard.press("Escape");
+      await title(page).click();
+      const pages = page.getByRole("navigation", { name: "Pages" });
+      await expect(pages).toBeVisible();
+      await expect(pages.getByRole("link", { name: pilotName })).toBeVisible();
+      await expect(pages.locator('[aria-current="page"]')).toHaveText("Climbs and glides");
+      // Competitions is in the trail, so "Elsewhere" does not repeat it.
+      await expect(pages.getByRole("link", { name: "Competitions" })).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(pages).toBeHidden();
+      await expect(title(page)).toBeFocused();
+    });
 
-    // A reader with no session is not offered what would send them to sign in.
-    await dots(page).click();
-    await expect(page.locator("#bar-samples")).toBeHidden();
-    await expect(more(page).getByRole("link", { name: "My Flights" })).toBeHidden();
-    await expect(page.locator("#menu-open-igc")).toBeVisible();
+    await test.step("every control in the bar and its menus is a 44 px target", async () => {
+      await expectTarget(page.locator("#bar-back"), "Back");
+      await expectTarget(title(page), "The title");
+      await expectTarget(page.getByRole("button", { name: "Lists", exact: true }), "Lists");
+      await expectTarget(dots(page), "⋯");
+
+      await dots(page).click();
+      await expect(more(page).locator(".bar-row").first()).toBeVisible();
+      await expectRowTargets(more(page), "⋯", TARGET);
+      await page.keyboard.press("Escape");
+      await expectNoSidewaysScroll(page, "the analysis page");
+    });
+
+    await test.step("⋯ is a plain menu: a Show row ticks, writes the URL and closes it", async () => {
+      const track = page.locator("#menu-toggle-track");
+      await dots(page).click();
+      await expect(track).toBeVisible();
+      await expect(track).toHaveAttribute("aria-pressed", "true");
+      await track.click();
+      await expect(more(page)).not.toHaveAttribute("open", "");
+      await expect(page).toHaveURL(/track-visible=0/);
+      await dots(page).click();
+      await expect(track).toHaveAttribute("aria-pressed", "false");
+
+      // Escape closes it and gives focus back to ⋯.
+      await page.keyboard.press("Escape");
+      await expect(more(page)).not.toHaveAttribute("open", "");
+      await expect(dots(page)).toBeFocused();
+
+      // ⌘K / Ctrl+K opens it, focused on its first row.
+      await page.keyboard.press("ControlOrMeta+k");
+      await expect(more(page)).toHaveAttribute("open", "");
+      await expect(page.locator("#menu-toggle-task")).toBeFocused();
+      await page.keyboard.press("Escape");
+
+      // A reader with no session is not offered what would send them to sign in.
+      await dots(page).click();
+      await expect(page.locator("#bar-samples")).toBeHidden();
+      await expect(more(page).getByRole("link", { name: "My Flights" })).toBeHidden();
+      await expect(page.locator("#menu-open-igc")).toBeVisible();
+      await page.keyboard.press("Escape");
+    });
+
+    await test.step("the panel button opens the panel, and the bar keeps clear of it", async () => {
+      const toggle = page.getByRole("button", { name: "Lists", exact: true });
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await toggle.click();
+      await expect(page.locator("#waypoint-sidebar")).toHaveAttribute("aria-hidden", "false");
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+      // On a wide screen the panel sits beside the map: ⋯ is left of it, not under it.
+      const wide = (page.viewportSize()?.width ?? 0) >= 768;
+      if (wide) {
+        await expect
+          .poll(async () => {
+            const button = await dots(page).boundingBox();
+            const panel = await page.locator("#waypoint-sidebar").boundingBox();
+            return button && panel ? panel.x - (button.x + button.width) : -1;
+          })
+          .toBeGreaterThanOrEqual(0);
+      }
+    });
   });
 
   test("the whole field is \"All tracks\", and its panel button is \"Scores\"", async ({ page, context }) => {
@@ -185,49 +224,6 @@ test.describe("the analysis page's bar", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("All tracks");
     await expect(page).toHaveTitle("GlideComp - All tracks");
     await expect(page.getByRole("button", { name: "Scores", exact: true })).toBeVisible();
-  });
-
-  test("the panel button opens the panel, and the bar keeps clear of it", async ({ page, context }) => {
-    await installMapbox(context);
-    await openFromReportCard(page);
-    const toggle = page.getByRole("button", { name: "Lists", exact: true });
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await toggle.click();
-    await expect(page.locator("#waypoint-sidebar")).toHaveAttribute("aria-hidden", "false");
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-
-    // On a wide screen the panel sits beside the map: ⋯ is left of it, not under it.
-    const wide = (page.viewportSize()?.width ?? 0) >= 768;
-    if (wide) {
-      await expect
-        .poll(async () => {
-          const button = await dots(page).boundingBox();
-          const panel = await page.locator("#waypoint-sidebar").boundingBox();
-          return button && panel ? panel.x - (button.x + button.width) : -1;
-        })
-        .toBeGreaterThanOrEqual(0);
-    }
-  });
-
-  test("every control in the bar and its menus is a 44 px target", async ({ page, context }) => {
-    await installMapbox(context);
-    await openFromReportCard(page);
-    await expectTarget(page.locator("#bar-back"), "Back");
-    await expectTarget(title(page), "The title");
-    await expectTarget(page.getByRole("button", { name: "Lists", exact: true }), "Lists");
-    await expectTarget(dots(page), "⋯");
-
-    await dots(page).click();
-    const rows = more(page).locator(".bar-row");
-    const count = await rows.count();
-    expect(count).toBeGreaterThan(0);
-    for (let i = 0; i < count; i++) {
-      const row = rows.nth(i);
-      if (await row.isVisible()) await expectTarget(row, `⋯ row ${i + 1}`);
-    }
-    await page.keyboard.press("Escape");
-    await expectNoSidewaysScroll(page, "the analysis page");
-
   });
 
   // On a coarse pointer, the map's controls and the panel's are 44 px too

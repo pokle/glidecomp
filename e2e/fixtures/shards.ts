@@ -35,6 +35,20 @@
  * against 426s in one on the fastest dev-server run (41422433753) — and that
  * 293s includes seeding the sample comp in two shards rather than one.
  *
+ * It needed doing a third time in December. Thirteen specs joined
+ * maps-and-analysis between mid-November and early December, each marked
+ * "measure on its first CI run" and none measured, and its test step went
+ * from a median of 4m14s (week of 9 November, 60 tests) to 11m54s (week of 7
+ * December, 173 tests). It was the last job to finish in every sampled run
+ * from 16 November on, and the whole run's median went from 5.1 to 12.9
+ * minutes. It is now three shards (analysis-map, analysis-pages,
+ * replay-and-charts), and analysis-bar and replay-bar load their page once
+ * instead of four and three times.
+ *
+ * Nobody noticed for three weeks because nothing reads these numbers. The
+ * monthly build-speed check (.claude/commands/build-speed-check.md,
+ * `bun web/scripts/ci-timings.ts`) now does, and refreshes them.
+ *
  * ── Plan for the slow runner ────────────────────────────────────────────────
  *
  * GitHub's runners are not all one speed. The same 146 tests took 7.2m on
@@ -72,49 +86,77 @@
  * the phone pass.
  *
  * Rebalance when a shard drifts far enough to become the long pole on its own.
- * There is no point chasing much below the `test` → `deploy` chain: Test's job
- * has a median of 3m38s and Deploy's 1m26s on a branch (about 2m on master,
- * which deploys the Workers too), so that ~5–5.5 minutes is the floor for the
- * whole build until the deploy path changes.
+ * `bun web/scripts/ci-timings.ts` prints each job's median and each spec's
+ * duration from recent runs, which is what the numbers below come from. There
+ * is no point chasing much below the `test` → `deploy` chain, which is the
+ * floor for the whole build (about 5 minutes in December 2026; see the note
+ * at the top of .github/workflows/deploy.yml).
  */
 
 /**
- * The shards, subject by subject. Seconds are the measured chromium+mobile
- * wall clock for that spec on run 41430947899 (production build), including
- * any seeding that ran just before it; a slow runner takes about 1.45× as long.
+ * The shards, subject by subject. Seconds are the median chromium+mobile
+ * test time for that spec over five green runs in the week of 7 December 2026
+ * (the list reporter's durations, so a `beforeAll` seed is not in them). The
+ * runs mix fast and slow runners. A new spec says "new — measure" until the
+ * monthly check measures it.
  */
 export const E2E_SHARDS = {
+  /*
+   * The map, the analysis page, the 3D replay and the charts that explain a
+   * score, in three shards. These are the heaviest specs per test in the
+   * suite, and heavy for real reasons: they render Mapbox (from recordings) or
+   * the 3D scene in software WebGL, draw charts, and wait on the analysis the
+   * engine computes. While a map or the scene is drawing, every Playwright
+   * round trip waits behind it, so a test here costs several seconds a page
+   * load where an organiser page costs one. They were one shard until
+   * December 2026, when it reached 173 tests and a median of 12 minutes.
+   */
+
   /**
-   * The map, the analysis page and the charts that explain a score — the
-   * heaviest specs in the suite, and heavy for real reasons: they render
-   * Mapbox (from recordings), draw charts, and wait on the analysis the engine
-   * computes. With page loads cheap, this is now the slowest shard; most of it
-   * is the map itself, which a production build does not make faster.
+   * The analysis page's map: the map itself, the field's scores panel and the
+   * lazy map.
+   */
+  "analysis-map": [
+    "analysis-map.spec.ts", // 109.4s
+    "analysis-field-scores.spec.ts", // 68.1s
+    "explain-affordance.spec.ts", // 3.5s
+    "lazy-map-in-view.spec.ts", // 2.0s
+  ],
+
+  /**
+   * The pages a reader reaches from a score: the analysis page's bar, the
+   * report card, the task analysis pages that draw a map or a diagram, and
+   * Trusted Types on the analysis page and the replay. trusted-types was in
+   * analysis-map until that shard's first run: a 5m44s test step on a slow
+   * runner, 1m31s after the next job finished.
    * task-analysis is `mode: "serial"` with a shared `beforeAll` page, so it
    * cannot be split further.
    */
-  "maps-and-analysis": [
-    "analysis-map.spec.ts", // 76.8s
-    "trusted-types.spec.ts", // 57.1s
-    "replay-bar.spec.ts", // new (#869) — measure on its first CI run (chromium + mobile)
-    "replay-ranks.spec.ts", // new (#942) — measure on its first CI run
-    "analysis-bar.spec.ts", // new (#869) — measure on its first CI run (chromium + mobile)
-    "analysis-field-scores.spec.ts", // new — measure on its first CI run
-    "report-card.spec.ts", // 28.4s
-    "task-analysis.spec.ts", // 20.6s
-    "task-analysis-contents.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "task-analysis-open-distance.spec.ts", // new — measure on its first CI run
-    "task-analysis-open-distance-places.spec.ts", // new — measure on its first CI run
-    "task-analysis-furthest.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "comp-analysis.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "task-analysis-metric-chart.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "task-weather-charts.spec.ts", // new (#860) — measure on its first CI run (chromium + mobile)
-    "open-distance-diagram.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "analysis-charts.spec.ts", // new (#860) — measure on its first CI run (chromium + mobile)
-    "kit-touch-targets.spec.ts", // new (#860) — measure on its first CI run (mobile only)
-    "task-thermal-map.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "explain-affordance.spec.ts", // 4.5s
-    "lazy-map-in-view.spec.ts", // 2.0s
+  "analysis-pages": [
+    "analysis-bar.spec.ts", // 140.1s (chromium + mobile) before four tests became one; expect ~100s
+    "trusted-types.spec.ts", // 42.7s
+    "report-card.spec.ts", // 36.3s
+    "task-thermal-map.spec.ts", // 15.9s (chromium + mobile)
+    "task-analysis-open-distance.spec.ts", // 11.6s
+    "open-distance-diagram.spec.ts", // 10.5s (chromium + mobile)
+    "task-analysis.spec.ts", // 9.8s
+    "task-analysis-open-distance-places.spec.ts", // 0.7s
+  ],
+
+  /**
+   * The 3D replay, and the charts: the task analysis's chart pages, the comp
+   * analysis, the weather charts and the kit's touch targets.
+   */
+  "replay-and-charts": [
+    "replay-bar.spec.ts", // 87.0s (chromium + mobile) before three tests became one; expect ~65s
+    "analysis-charts.spec.ts", // 37.1s (chromium + mobile)
+    "task-analysis-metric-chart.spec.ts", // 11.5s (chromium + mobile)
+    "replay-ranks.spec.ts", // 11.1s
+    "task-analysis-furthest.spec.ts", // 9.0s (chromium + mobile)
+    "task-weather-charts.spec.ts", // 8.9s (chromium + mobile)
+    "task-analysis-contents.spec.ts", // 6.9s (chromium + mobile)
+    "comp-analysis.spec.ts", // 6.5s (chromium + mobile)
+    "kit-touch-targets.spec.ts", // 4.8s (mobile only)
   ],
 
   /*
@@ -129,18 +171,18 @@ export const E2E_SHARDS = {
    * about creating something on a comp page (a task, a test IGC) goes here.
    */
   "organiser-comp": [
-    "comp-detail.spec.ts", // 33.5s (chromium + mobile), ~12s of it seeding the sample comp
-    "comp-settings-pages.spec.ts", // 21.2s (chromium + mobile)
-    "comp-new.spec.ts", // 5.0s (chromium + mobile)
-    "comp-copy.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "task-new-page.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "task-test-igc.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "hidden-comp-share-link.spec.ts", // 4.9s
-    "results-record.spec.ts", // 2.9s
-    "comp-creation.spec.ts", // 2.5s
+    "comp-detail.spec.ts", // 28.4s (chromium + mobile)
+    "comp-settings-pages.spec.ts", // 29.6s (chromium + mobile)
+    "comp-new.spec.ts", // 4.7s (chromium + mobile)
+    "comp-copy.spec.ts", // 15.2s (chromium + mobile)
+    "task-new-page.spec.ts", // 9.8s (chromium + mobile)
+    "task-test-igc.spec.ts", // 10.3s (chromium + mobile)
+    "hidden-comp-share-link.spec.ts", // 2.8s
+    "results-record.spec.ts", // 2.7s
+    "comp-creation.spec.ts", // 2.2s
     "mcp.spec.ts", // 2.3s
-    "dev-import-comp.spec.ts", // new — measure on its first CI run
-    "popover-position.spec.ts", // 1.3s
+    "dev-import-comp.spec.ts", // 2.1s
+    "popover-position.spec.ts", // 1.2s
   ],
 
   /**
@@ -149,14 +191,14 @@ export const E2E_SHARDS = {
    * kit form's own rules, whose worked example is the pilot page.
    */
   "organiser-pilots": [
-    "comp-pilots.spec.ts", // 54.4s (chromium + mobile)
-    "roster-pages.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "civl-rankings.spec.ts", // 20.8s, ~11s of it seeding 14,535 ranked pilots
-    "forms.spec.ts", // 10.0s (chromium + mobile)
-    "page-bar.spec.ts", // new (#863) — measure on its first CI run (chromium + mobile)
-    "scoring-mutations.spec.ts", // 7.2s
-    "task-scores-admin.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "task-pilot-rulings.spec.ts", // new (#799) — measure on its first CI run (chromium + mobile)
+    "comp-pilots.spec.ts", // 62.1s (chromium + mobile)
+    "roster-pages.spec.ts", // 19.7s (chromium + mobile)
+    "civl-rankings.spec.ts", // 7.4s (seeding 14,535 ranked pilots is in its beforeAll, not counted)
+    "forms.spec.ts", // 20.3s (chromium + mobile)
+    "page-bar.spec.ts", // 27.7s (chromium + mobile)
+    "scoring-mutations.spec.ts", // 6.2s
+    "task-scores-admin.spec.ts", // 5.8s (chromium + mobile)
+    "task-pilot-rulings.spec.ts", // 13.1s (chromium + mobile)
   ],
 
   /**
@@ -165,10 +207,10 @@ export const E2E_SHARDS = {
    * heaviest spec an organiser has.
    */
   "organiser-tasks": [
-    "comp-waypoints.spec.ts", // 89.0s (chromium + mobile), ~17s of it seeding the sample comp
-    "waypoint-altitude-review.spec.ts", // new (#811) — measure on its first CI run (chromium + mobile)
-    "comp-hazards.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "task-settings-pages.spec.ts", // 36.7s (chromium + mobile)
+    "comp-waypoints.spec.ts", // 85.9s (chromium + mobile)
+    "waypoint-altitude-review.spec.ts", // 21.2s (chromium + mobile)
+    "comp-hazards.spec.ts", // 25.8s (chromium + mobile)
+    "task-settings-pages.spec.ts", // 93.5s (chromium + mobile)
   ],
 
   /**
@@ -177,29 +219,29 @@ export const E2E_SHARDS = {
    * documentation (api-doc.spec.ts, which is about the public API surface).
    */
   "public-and-pilot": [
-    "track-submission.spec.ts", // 25.9s (chromium + mobile)
-    "submit-file-first.spec.ts", // new — the file chooses the task and names the pilot (chromium + mobile)
-    "submit-outbox.spec.ts", // new — a track that gets no answer is kept and sent later (chromium + mobile)
-    "share-target.spec.ts", // new — a track shared to the installed app (#800) (chromium + mobile)
-    "task-submit-link.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "task-qr-page.spec.ts", // new — measure on its first CI run (chromium + mobile)
-    "comp-tasks-list.spec.ts", // Back to the comp's task list at the same scroll (chromium + mobile)
-    "legal-notice.spec.ts", // 12.9s
-    "settings-save-ux.spec.ts", // 7.2s
-    "settings-api-keys.spec.ts", // new — creating an API key (chromium + mobile)
-    "settings-profile-form.spec.ts", // new — the profile on the kit form (chromium + mobile)
+    "track-submission.spec.ts", // 32.1s (chromium + mobile)
+    "submit-file-first.spec.ts", // 18.4s — the file chooses the task and names the pilot (chromium + mobile)
+    "submit-outbox.spec.ts", // 24.1s — a track that gets no answer is kept and sent later (chromium + mobile)
+    "share-target.spec.ts", // 4.1s — a track shared to the installed app (#800) (chromium + mobile)
+    "task-submit-link.spec.ts", // 3.8s (chromium + mobile)
+    "task-qr-page.spec.ts", // 6.8s (chromium + mobile)
+    "comp-tasks-list.spec.ts", // 6.7s — Back to the comp's task list at the same scroll (chromium + mobile)
+    "legal-notice.spec.ts", // 12.7s
+    "settings-save-ux.spec.ts", // 7.8s
+    "settings-api-keys.spec.ts", // 8.5s — creating an API key (chromium + mobile)
+    "settings-profile-form.spec.ts", // 13.7s — the profile on the kit form (chromium + mobile)
     "user-files-upload.spec.ts", // 5.6s
-    "email-otp-signin.spec.ts", // 5.4s
-    "account-name-sync.spec.ts", // 5.3s
-    "static-pages.spec.ts", // 5.1s
-    "data-cleaning-charts.spec.ts", // new — the content page's charts, as painted (#860) (chromium + mobile)
-    "search.spec.ts", // 4.6s
-    "transient-api-failure.spec.ts", // 4.5s
-    "stack-wait.spec.ts", // new — the stack wait reaches hooks; ~0s, chromium only
-    "not-found-suggestions.spec.ts", // 4.4s
-    "last-used-sign-in.spec.ts", // 3.8s
-    "api-doc.spec.ts", // 2.3s
-    "non-route-links.spec.ts", // 0.7s
+    "email-otp-signin.spec.ts", // 6.7s
+    "account-name-sync.spec.ts", // 2.6s
+    "static-pages.spec.ts", // 4.7s
+    "data-cleaning-charts.spec.ts", // 1.7s — the content page's charts, as painted (#860) (chromium + mobile)
+    "search.spec.ts", // 4.1s
+    "transient-api-failure.spec.ts", // 4.1s
+    "stack-wait.spec.ts", // 0.0s — the stack wait reaches hooks, chromium only
+    "not-found-suggestions.spec.ts", // 3.4s
+    "last-used-sign-in.spec.ts", // 3.5s
+    "api-doc.spec.ts", // 0.9s
+    "non-route-links.spec.ts", // 0.5s
   ],
 } as const satisfies Record<string, readonly string[]>;
 
