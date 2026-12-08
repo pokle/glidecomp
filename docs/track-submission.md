@@ -436,9 +436,19 @@ suggested task is derived from the dates and never from the array's ends — it
 used to read `tasks[tasks.length - 1]`, which silently meant "oldest" the
 moment the wire order flipped.
 
-A task that a link named need not be among the open ones: a poster outlives
-the list. Its card then shows the task's name, looked up from the two ids
-(`linkedTaskLabel()`), with no list to change it in.
+A task that a link named need not be among the open ones: a poster, or the
+task page's own **Submit your track** link, outlives the list's two days. The
+form asks the task and its competition for it by the two ids
+(`useLinkedNames()`), and adds it to the tasks the file's day is read against
+(`withLinkedTask()`). The day then decides as it does for any open task: a
+file flown on the linked task's day is that task's, and a file flown on
+another day gets "has no task open for that day". The server takes a track on
+an open task of any past day when the file was flown that day, so the form
+must not refuse what the server would take. A task the organiser has closed is
+not added, but its competition is, so the card can still name it. Until
+December 2026 the form read the file against the open list alone: the card
+for an older task had no task line and no note, and Submit did nothing a pilot
+could see.
 
 ### What the browser remembers
 

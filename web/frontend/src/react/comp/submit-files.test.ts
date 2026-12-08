@@ -10,7 +10,9 @@ import {
   matchTasksToFlight,
   routeFiles,
   stopsTheBatch,
+  withLinkedTask,
   type FileRow,
+  type LinkedTask,
   type TaskSelection,
 } from "./submit-files";
 import { submissionRequest, type FlightSummaryWire, type OpenComp } from "./submit-track";
@@ -495,6 +497,84 @@ describe("routeFiles", () => {
     const rows = [row("a", ON_THE_3RD), row("b", ON_THE_4TH)];
     const once = routeFiles([week], rows, guess);
     expect(routeFiles([week], rows, guess)).toEqual(once);
+  });
+});
+
+describe("withLinkedTask", () => {
+  // The task a link named, flown long before the open list's two days.
+  const linked: LinkedTask = {
+    comp: {
+      comp_id: "old",
+      name: "Unungra Cup",
+      category: "hg",
+      timezone: "Australia/Sydney",
+      close_date: null,
+    },
+    task: {
+      task_id: "t4",
+      name: "Task 4",
+      task_date: "2020-12-12",
+      pilot_classes: ["open"],
+      has_xctsk: true,
+    },
+    closed: false,
+  };
+  const link: TaskSelection = { compId: "old", taskId: "t4", source: "link" };
+  const flown = (takeoffAt: string): FileRow => ({
+    id: "a",
+    file: file("a.igc"),
+    preflight: { isIgc: true, loggerId: null, pilotName: null, summary: flight(takeoffAt) },
+    handTask: null,
+    handPilot: null,
+  });
+  const today = comp("now", [{ id: "n1", date: "2026-12-07" }]);
+
+  test("nothing linked: the open list as it is", () => {
+    const comps = [today];
+    expect(withLinkedTask(comps, null)).toBe(comps);
+  });
+
+  test("a linked task outside the open list stands for a file flown on its day", () => {
+    const comps = withLinkedTask([today], linked);
+    expect(comps.map((c) => c.comp_id)).toEqual(["now", "old"]);
+    const routed = routeFiles(comps, [flown("2020-12-12T01:30:00.000Z")], link, {
+      compNamed: true,
+    });
+    expect(routed.rows[0]).toMatchObject({
+      taskId: "t4",
+      taskSource: "file",
+      note: { kind: "from-file", day: "2020-12-12" },
+    });
+  });
+
+  test("a file flown on another day has no task, and the card is told so", () => {
+    const routed = routeFiles(
+      withLinkedTask([today], linked),
+      [flown("2020-12-14T01:30:00.000Z")],
+      link,
+      { compNamed: true }
+    );
+    expect(routed.rows[0]).toMatchObject({
+      taskId: "",
+      note: { kind: "no-task-that-day", day: "2020-12-14" },
+    });
+  });
+
+  test("a closed task is not offered, but its competition is named", () => {
+    const comps = withLinkedTask([today], { ...linked, closed: true });
+    expect(comps.find((c) => c.comp_id === "old")).toMatchObject({
+      name: "Unungra Cup",
+      tasks: [],
+    });
+  });
+
+  test("joins its competition when that is already listed for a newer task", () => {
+    const listed = comp("old", [{ id: "t9", date: "2026-12-07" }], "Australia/Sydney");
+    const comps = withLinkedTask([listed], linked);
+    expect(comps).toHaveLength(1);
+    expect(comps[0].tasks.map((t) => t.task_id)).toEqual(["t9", "t4"]);
+    // Already there: nothing added twice.
+    expect(withLinkedTask(comps, linked)).toBe(comps);
   });
 });
 

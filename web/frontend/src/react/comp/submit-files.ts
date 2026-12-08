@@ -208,6 +208,47 @@ export function decideTask(
   }
 }
 
+/**
+ * The task a link named, read from the task and competition themselves
+ * (`useLinkedNames`), in the shape of the open list.
+ */
+export interface LinkedTask {
+  comp: Omit<OpenComp, "tasks" | "suggested_task_id">;
+  task: OpenTask;
+  /** The organiser has closed the task for submissions. */
+  closed: boolean;
+}
+
+/**
+ * The open competitions, with the task a link named among them.
+ *
+ * `GET /api/comp/open-now` lists the tasks of the last two days, and a link
+ * outlives that: a task page stays up, and a poster stays on the wall. The
+ * server takes a track on an open task of ANY past day, so long as the file
+ * was flown that day (competition-api `track-day.ts`). So the linked task is
+ * added to the list the file's day is read against, and the file's day then
+ * decides as it does for any open task: a file flown that day is that task's,
+ * and a file flown another day says the competition has no task open for it.
+ *
+ * The competition is added even when its task is closed: the card can then
+ * say which competition has no task open for the file's day, where without
+ * it the card had no task part at all and Submit did nothing a pilot could
+ * see.
+ */
+export function withLinkedTask(
+  comps: readonly OpenComp[],
+  linked: LinkedTask | null
+): readonly OpenComp[] {
+  if (!linked) return comps;
+  const tasks = linked.closed ? [] : [linked.task];
+  const listed = comps.find((c) => c.comp_id === linked.comp.comp_id);
+  if (!listed) {
+    return [...comps, { ...linked.comp, suggested_task_id: "", tasks }];
+  }
+  if (listed.tasks.some((t) => t.task_id === linked.task.task_id)) return comps;
+  return comps.map((c) => (c === listed ? { ...c, tasks: [...c.tasks, ...tasks] } : c));
+}
+
 // ---------------------------------------------------------------------------
 // The files
 // ---------------------------------------------------------------------------
