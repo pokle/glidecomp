@@ -684,6 +684,98 @@ test.describe("the submitter's own entry is named as it is filed", () => {
     await expect(page.getByRole("option", { name: "Rohan Ownentry (open)", exact: true })).toHaveCount(0);
   });
 
+  // The everyday case the two organiser tests above stand beside: a pilot with
+  // an account, no organiser, whose account is linked to their own entry.
+  // They are asked nothing about who they are — not even with an unclaimed
+  // entry on the roster, which is what makes the server ask a pilot who is
+  // NOT linked yet — and the track is filed under their entry, as their own.
+  test("a pilot linked to their own entry is asked nothing, and the track is theirs", async ({
+    page,
+  }, testInfo) => {
+    // A stable identity, not a per-run one (issue #477): dev-login signs up
+    // or in, so the account is made on the first run and reused after that.
+    const PILOT = { name: "Linda Ownentry", email: "own-entry-pilot@test.local" };
+    await signIn(page, PILOT);
+    // A pilot profile, so a roster entry carrying this email links to it.
+    const profile = await page.request.patch("/api/comp/pilot", { data: { name: PILOT.name } });
+    expect(profile.ok(), await profile.text()).toBeTruthy();
+
+    const compName = e2eCompName("own-pilot");
+    const comp = await admin.post("/api/comp", {
+      data: { name: compName, category: "hg", pilot_classes: ["open"], test: false },
+    });
+    expect(comp.ok()).toBeTruthy();
+    const pilotComp = ((await comp.json()) as { comp_id: string }).comp_id;
+    try {
+      const admins = await admin.patch(`/api/comp/${pilotComp}`, {
+        data: { admin_emails: [E2E_ORGANISER.email] },
+      });
+      expect(admins.ok()).toBeTruthy();
+      const task = await admin.post(`/api/comp/${pilotComp}/task`, {
+        data: { name: "Today's Task", task_date: TODAY, pilot_classes: ["open"] },
+      });
+      expect(task.ok()).toBeTruthy();
+      const taskId = ((await task.json()) as { task_id: string }).task_id;
+      for (const [name, email] of [
+        [PILOT.name, PILOT.email],
+        // Unclaimed: no account has this address.
+        ["Unclaimed Ownpilot", "own-pilot-unclaimed@test.local"],
+      ]) {
+        const res = await admin.post(`/api/comp/${pilotComp}/pilot`, {
+          data: { registered_pilot_name: name, pilot_class: "open", registered_pilot_email: email },
+        });
+        expect(res.ok(), `register ${name}`).toBeTruthy();
+      }
+
+      await page.goto(`${FRONTEND_URL}/submit?comp=${pilotComp}`);
+      await fileInput(page).setInputFiles(
+        asFile("today.igc", flightIgc(TODAY, `0a1b2c3d-d${testInfo.retry}00-4a6b-8c9d-00000000000d`))
+      );
+      const card = page.getByTestId("file-card");
+      await expect(taskRow(card, "Today's Task (open)", TODAY)).toBeVisible({ timeout: 15_000 });
+
+      // The pilot is named by their entry, as a line to read: a pilot who is
+      // not an organiser has no roster to choose from.
+      await expect(card.getByRole("heading", { name: "Pilot for today.igc" })).toBeVisible();
+      await expect(card.getByText(`${PILOT.name} (open) — your entry`, { exact: true })).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(card.getByRole("button", { name: "Pilot for today.igc" })).toHaveCount(0);
+      // Nothing is asked: no identifier, no "which of these is you?", and no
+      // warning, because the entry carries the account's own name.
+      await expect(page.getByRole("textbox", { name: "Email address" })).toHaveCount(0);
+      await expect(card.getByText("Which of these is you?")).toHaveCount(0);
+      await expect(card.getByText(/This entry is linked to your account/)).toHaveCount(0);
+
+      await submit(page).click();
+      await expect(page.getByText(`Track submitted for ${PILOT.name}`)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByText(new RegExp(`Today's Task, ${compName}`))).toBeVisible();
+
+      // Filed under their entry, as their own upload, not on anyone's behalf.
+      const tracks = await admin.get(`/api/comp/${pilotComp}/task/${taskId}/igc`);
+      expect(tracks.ok()).toBeTruthy();
+      const { tracks: list } = (await tracks.json()) as {
+        tracks: { pilot_name: string; uploaded_by_name: string | null; uploaded_on_behalf: boolean; active: boolean }[];
+      };
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({
+        pilot_name: PILOT.name,
+        uploaded_by_name: PILOT.name,
+        uploaded_on_behalf: false,
+        active: true,
+      });
+
+      // And the roster still holds them once: no second entry was made.
+      const roster = await admin.get(`/api/comp/${pilotComp}/pilot`);
+      const { pilots } = (await roster.json()) as { pilots: { name: string }[] };
+      expect(pilots.map((p) => p.name).sort()).toEqual([PILOT.name, "Unclaimed Ownpilot"].sort());
+    } finally {
+      expect((await admin.delete(`/api/comp/${pilotComp}`)).ok()).toBeTruthy();
+    }
+  });
+
   test("an organiser asked which entry is theirs is told it is not for other pilots", async ({
     page,
   }, testInfo) => {
