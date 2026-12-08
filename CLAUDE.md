@@ -723,6 +723,7 @@ These are the standing imperatives. Each links to the reference that explains it
 | Thermal shapes (reconstruction + surfaces) | [docs/thermal-shapes.md](docs/thermal-shapes.md) |
 | CIVL world rankings | [docs/civl-rankings.md](docs/civl-rankings.md) |
 | Standards register + monthly check | [docs/standards/review-log.md](docs/standards/review-log.md), `/standards-check` |
+| Build speed: CI timings + monthly check | [docs/build-speed-log.md](docs/build-speed-log.md), `/build-speed-check`, `web/scripts/ci-timings.ts` |
 | How the interface behaves (interaction + accessibility) | [docs/interaction-guide.md](docs/interaction-guide.md) |
 | How the words are written (who reads each screen) | [docs/language-guide.md](docs/language-guide.md) |
 | RAC component kit conventions | [docs/2026-07-18-rac-adoption-guide.md](docs/2026-07-18-rac-adoption-guide.md) |

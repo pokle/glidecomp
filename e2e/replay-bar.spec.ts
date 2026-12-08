@@ -20,7 +20,7 @@
  */
 import { execSync } from "node:child_process";
 import { test, expect, type Locator, type Page } from "./fixtures/test";
-import { expectNoSidewaysScroll } from "./fixtures/layout";
+import { expectNoSidewaysScroll, expectRowTargets } from "./fixtures/layout";
 import { FRONTEND_URL } from "./fixtures/stack";
 import { SAMPLE_COMP_NAME } from "../web/workers/competition-api/src/sample";
 
@@ -72,94 +72,93 @@ async function openTaskReplay(page: Page): Promise<void> {
 }
 
 test.describe("the 3D replay's page bar", () => {
-  test("Back leads to the task, and the title menu holds the trail", async ({ page }) => {
+  // One load of the task's replay for all three: the scene keeps the page busy
+  // on a CI runner, so each load costs seconds. The steps run in an order that
+  // leaves each one the state it expects; a failure names its step.
+  test("a task's replay: the trail, a tap on the scene, and every target", async ({ page }) => {
     await openTaskReplay(page);
-    await expect(back(page)).toHaveAttribute("href", new RegExp(`/comp/[^/]*${compId}/task/[^/]*${taskId}$`));
 
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("3D replay");
-    // The trail as real links with the menu closed (accessibility standard §4.3).
-    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link");
-    await expect(crumbs).toHaveText(["Competitions", SAMPLE_COMP_NAME, taskName]);
+    await test.step("Back leads to the task, and the title menu holds the trail", async () => {
+      await expect(back(page)).toHaveAttribute("href", new RegExp(`/comp/[^/]*${compId}/task/[^/]*${taskId}$`));
 
-    await title(page).click();
-    await expect(menu(page)).toBeVisible();
-    await expect(menu(page).getByRole("link", { name: taskName })).toBeVisible();
-    await expect(menu(page).locator('[aria-current="page"]')).toHaveText("3D replay");
-    // Competitions is in the trail, so "Elsewhere" does not repeat it.
-    await expect(menu(page).getByRole("link", { name: "Competitions" })).toHaveCount(1);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("3D replay");
+      // The trail as real links with the menu closed (accessibility standard §4.3).
+      const crumbs = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link");
+      await expect(crumbs).toHaveText(["Competitions", SAMPLE_COMP_NAME, taskName]);
 
-    await page.keyboard.press("Escape");
-    await expect(menu(page)).toBeHidden();
-    await expect(title(page)).toBeFocused();
-  });
+      await title(page).click();
+      await expect(menu(page)).toBeVisible();
+      await expect(menu(page).getByRole("link", { name: taskName })).toBeVisible();
+      await expect(menu(page).locator('[aria-current="page"]')).toHaveText("3D replay");
+      // Competitions is in the trail, so "Elsewhere" does not repeat it.
+      await expect(menu(page).getByRole("link", { name: "Competitions" })).toHaveCount(1);
 
-  test("a tap on the scene that closes the menu does not start playback", async ({ page }) => {
-    await openTaskReplay(page);
-    await expect(page.locator("#playPause")).toHaveText("▶");
-    await title(page).click();
-    await expect(menu(page)).toBeVisible();
-    // The scene at its left edge: clear of the bar, the open menu (centred
-    // under the title) and the timeline.
-    const size = page.viewportSize()!;
-    await page.mouse.click(24, size.height * 0.6);
-    await expect(menu(page)).toBeHidden();
-    await expect(page.locator("#playPause")).toHaveText("▶");
+      await page.keyboard.press("Escape");
+      await expect(menu(page)).toBeHidden();
+      await expect(title(page)).toBeFocused();
+    });
+
+    await test.step("a tap on the scene that closes the menu does not start playback", async () => {
+      await expect(page.locator("#playPause")).toHaveText("▶");
+      await title(page).click();
+      await expect(menu(page)).toBeVisible();
+      // The scene at its left edge: clear of the bar, the open menu (centred
+      // under the title) and the timeline.
+      const size = page.viewportSize()!;
+      await page.mouse.click(24, size.height * 0.6);
+      await expect(menu(page)).toBeHidden();
+      await expect(page.locator("#playPause")).toHaveText("▶");
+    });
+
+    await test.step("every control in the bar, its menu and the drawer is a target", async () => {
+      await expectTarget(back(page), "Back");
+      await expectTarget(title(page), "The title");
+      await expectTarget(page.locator("#menuToggle"), "⋯");
+
+      await title(page).click();
+      await expect(menu(page).locator(".bar-row").first()).toBeVisible();
+      await expectRowTargets(menu(page), "The title menu", TARGET);
+      await page.keyboard.press("Escape");
+
+      await expectTarget(page.locator("#playPause"), "Play");
+      await expectNoSidewaysScroll(page, "the replay");
+      const timelineOverflow = await page
+        .locator("#timeline")
+        .evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(timelineOverflow, "the timeline row must fit the screen").toBeLessThanOrEqual(0);
+
+      // On a coarse pointer the drawer's controls are 44 px too (#860 §1). A
+      // mouse is precise at 24 px, which the drawer's controls also clear.
+      const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+      await page.locator("#menuToggle").click();
+      await expect(page.locator("#menuClose")).toBeFocused();
+      // Wait for the pilot list, which the viewer fills once tracks are in.
+      await expect(page.locator("#legend li").first()).toBeVisible({ timeout: 60_000 });
+      // A checkbox's target is its label. Measured in one call: the scene keeps
+      // the page busy, and one round trip per control is a minute.
+      const floor = coarse ? TARGET : 23.5;
+      const small = await page.locator("#menuPanel").evaluate((panel, min) => {
+        const controls = panel.querySelectorAll<HTMLElement>(
+          "button, select, input:not([type=checkbox]), label:has(input[type=checkbox])",
+        );
+        const out: string[] = [];
+        for (const el of controls) {
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue; // hidden (a section with no data)
+          if (r.width < min || r.height < min) {
+            out.push(`${el.tagName.toLowerCase()}#${el.id} "${el.textContent?.trim().slice(0, 20)}" ${Math.round(r.width)}×${Math.round(r.height)}`);
+          }
+        }
+        return out;
+      }, floor);
+      expect(small, `drawer controls under ${Math.round(floor)} px`).toEqual([]);
+    });
   });
 
   test("the sample replay's Back leads Home", async ({ page }) => {
     await page.goto("/replay");
     await expect(back(page)).toHaveAttribute("href", "/");
     await expect(back(page)).toHaveAttribute("aria-label", "Back to Home");
-  });
-
-  test("every control in the bar, its menu and the drawer is a target", async ({ page }) => {
-    await openTaskReplay(page);
-    await expectTarget(back(page), "Back");
-    await expectTarget(title(page), "The title");
-    await expectTarget(page.locator("#menuToggle"), "⋯");
-
-    await title(page).click();
-    const rows = menu(page).locator(".bar-row");
-    const count = await rows.count();
-    expect(count).toBeGreaterThan(0);
-    for (let i = 0; i < count; i++) {
-      const row = rows.nth(i);
-      if (await row.isVisible()) await expectTarget(row, `Title menu row ${i + 1}`);
-    }
-    await page.keyboard.press("Escape");
-
-    await expectTarget(page.locator("#playPause"), "Play");
-    await expectNoSidewaysScroll(page, "the replay");
-    const timelineOverflow = await page
-      .locator("#timeline")
-      .evaluate((el) => el.scrollWidth - el.clientWidth);
-    expect(timelineOverflow, "the timeline row must fit the screen").toBeLessThanOrEqual(0);
-
-    // On a coarse pointer the drawer's controls are 44 px too (#860 §1). A
-    // mouse is precise at 24 px, which the drawer's controls also clear.
-    const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
-    await page.locator("#menuToggle").click();
-    await expect(page.locator("#menuClose")).toBeFocused();
-    // Wait for the pilot list, which the viewer fills once tracks are in.
-    await expect(page.locator("#legend li").first()).toBeVisible({ timeout: 60_000 });
-    // A checkbox's target is its label. Measured in one call: the scene keeps
-    // the page busy, and one round trip per control is a minute.
-    const floor = coarse ? TARGET : 23.5;
-    const small = await page.locator("#menuPanel").evaluate((panel, min) => {
-      const controls = panel.querySelectorAll<HTMLElement>(
-        "button, select, input:not([type=checkbox]), label:has(input[type=checkbox])",
-      );
-      const out: string[] = [];
-      for (const el of controls) {
-        const r = el.getBoundingClientRect();
-        if (r.width === 0 || r.height === 0) continue; // hidden (a section with no data)
-        if (r.width < min || r.height < min) {
-          out.push(`${el.tagName.toLowerCase()}#${el.id} "${el.textContent?.trim().slice(0, 20)}" ${Math.round(r.width)}×${Math.round(r.height)}`);
-        }
-      }
-      return out;
-    }, floor);
-    expect(small, `drawer controls under ${Math.round(floor)} px`).toEqual([]);
   });
 });

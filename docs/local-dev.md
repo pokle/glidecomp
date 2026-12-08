@@ -105,6 +105,12 @@ one). A failing suite still fails the whole invocation, so the gate is unchanged
 Interleaved output is the cost; each line is prefixed with its package name, and
 `test:comp` / `test:auth` / `test:frontend` still run one suite on its own.
 
+CI does not run `test:all`. The `Test` job runs `bun run test`, and two
+`Test (…)` jobs run the vitest suites on runners of their own: `test:comp`,
+and `test:auth-and-frontend`. On one runner the three suites took about 3m20s
+together in December 2026, because they compete for its four CPUs, and the
+deploy waits for all of it.
+
 There are **two** Playwright suites, and they need separate commands because
 they need different servers:
 
@@ -153,7 +159,7 @@ Outside CI an existing server on the port is reused whichever kind it is, so a
 ## The e2e suite is sharded in CI
 
 `test:e2e` runs the whole suite locally, as it always has. In CI it is split
-across five runners, because the suite runs `workers: 1` (shared mutable
+across seven runners, because the suite runs `workers: 1` (shared mutable
 fixtures — see the note in `playwright.config.ts`) and its wall clock is
 therefore the SUM of every test. That reached ~9m of test execution and made
 the E2E job the entire build's critical path: every other job, deploy included,
@@ -170,14 +176,23 @@ suite moved onto a production build (above). The first green run of both
 | public-and-pilot | 4m12s | 2m14s |
 | whole run | 11m32s | 5m16s |
 
-The long pole is now `test` → `deploy`, not e2e.
+The long pole was then `test` → `deploy`, not e2e. It did not stay that way:
+thirteen specs joined maps-and-analysis in the following three weeks, none of
+them measured, and the whole run's median went from 5.1 to 12.9 minutes with
+that shard last every time. In December it became three shards
+(`analysis-map`, `analysis-pages`, `replay-and-charts`), and the two page-bar
+specs there stopped reloading their page for every test. The monthly
+build-speed check (`/build-speed-check`, run on the 15th) now watches for this
+drift; `bun web/scripts/ci-timings.ts` prints the numbers it reads.
 
 The groups are in **`e2e/fixtures/shards.ts`**, balanced by measured duration
 and named by subject:
 
 | Shard | Roughly |
 |---|---|
-| `maps-and-analysis` | the map, the analysis page, the charts that explain a score |
+| `analysis-map` | the analysis page's map and its scores panel, Trusted Types |
+| `analysis-pages` | the analysis page's bar, the report card, the task analysis pages with a map or diagram |
+| `replay-and-charts` | the 3D replay, and the charts that explain a score |
 | `organiser-comp` | the comp's pages and settings, starting a comp, sharing, the results record |
 | `organiser-pilots` | the pilots list and pilot pages, the CIVL fill, scoring mutations, the kit form |
 | `organiser-tasks` | the waypoints page and the task's own pages (settings, route, weather) |

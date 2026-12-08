@@ -52,7 +52,7 @@ Read `docs/dependency-review-log.md`. At minimum, read the most recent two entri
   mapbox-gl 3.33 compiles WebAssembly to shape right-to-left text.
 - **GitHub Actions are pinned to commit SHAs**, with the release in a trailing
   comment (`uses: actions/checkout@<sha> # v5.1.0`), so nothing moves them for
-  you. Each cycle, for every `uses:` in `.github/workflows/*.yml`, list the
+  you. Each cycle, for every `uses:` in `.github/workflows/*.yml` and `.github/actions/*/action.yml` (the shared setup every Deploy job runs), list the
   action's tags (`git ls-remote --tags https://github.com/<owner>/<repo>`; use
   the peeled `^{}` line for an annotated tag) and re-pin to the newest release
   in the same major line, updating the comment with it. A new MAJOR is an

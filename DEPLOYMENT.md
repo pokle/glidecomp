@@ -94,8 +94,12 @@ Set these on the repository, or the workflows fail:
 `.github/workflows/deploy.yml` runs on **every branch**, as one definition, so
 the preview and production paths can't drift:
 
-- `test` (`bun run test:all`) and `e2e` (`bun run test:e2e`) start together;
-  `deploy` waits on `test` only.
+- `test` (`bun run test`: the bun tests and every typecheck), the two
+  `test-workspaces` jobs (the vitest suites: competition-api on its own,
+  auth-api with the frontend), the seven `e2e` shards (`bun run test:e2e`) and
+  `e2e-ssr` all start together; `deploy` waits on `test` and
+  `test-workspaces` only. Every job's Node, Bun and `bun install` come from
+  one shared action, `.github/actions/setup/action.yml`.
 - The production steps are gated on `github.ref_name == 'master'`, and run in
   this order: **airscore-api → D1 migrations → auth-api → competition-api →
   Pages**. Workers before Pages is load-bearing — the Pages Functions' service

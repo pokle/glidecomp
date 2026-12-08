@@ -1,0 +1,54 @@
+name: Set up Node, Bun and the workspace's dependencies
+description: >
+  The steps every job in deploy.yml ran by hand before it could do anything:
+  Node from .node-version, Bun (with one retry), the Bun package cache, and
+  `bun install --frozen-lockfile`. One copy, so a change to the cache key
+  reaches every job at once.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version-file: .node-version
+
+    # Two attempts, because the first one is a download from GitHub's release
+    # CDN and that has answered 500 three times in a row (run 30809701372, 33s
+    # and the job was over). The action retries internally on a 15s/17s
+    # schedule; a fourth try a moment later is what actually got past it.
+    - name: Setup Bun
+      id: setup-bun
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      continue-on-error: true
+
+    - name: Setup Bun (retry)
+      if: steps.setup-bun.outcome == 'failure'
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+    # The cache key starts with the month, and only this month's caches are
+    # restore keys. Without that the cache only ever grew: each lockfile bump
+    # restored the previous cache through `restore-keys`, installed the new
+    # packages beside the old ones, and saved the lot under the new key. By
+    # December 2026 it was 1.2 GB (932 MB a month earlier), and restoring it
+    # took 25–37s in every job, about 30s of that unpacking, where an install
+    # from a warm cache takes about 3s. A new month starts from nothing once,
+    # so the cache holds at most one month of lockfile bumps.
+    #
+    # It is still worth having: one run in ten sampled took 180s on a cold
+    # fetch and finished at 9m17s.
+    - name: Cache month
+      id: cache-month
+      shell: bash
+      run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache bun dependencies
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ~/.bun/install/cache
+        key: ${{ runner.os }}-bun-${{ steps.cache-month.outputs.month }}-${{ hashFiles('bun.lock') }}
+        restore-keys: ${{ runner.os }}-bun-${{ steps.cache-month.outputs.month }}-
+
+    - name: Install dependencies
+      shell: bash
+      run: bun install --frozen-lockfile

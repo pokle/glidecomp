@@ -15,7 +15,7 @@
  * number with nothing to point at.
  */
 import { expect } from "./test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** The page does not scroll sideways: nothing in it is wider than the viewport. */
 export async function expectNoSidewaysScroll(page: Page, where = "the page"): Promise<void> {
@@ -50,4 +50,23 @@ export async function expectNoSidewaysScroll(page: Page, where = "the page"): Pr
     overflow,
     `${where} must not scroll sideways${culprits.length ? `; past the edge: ${culprits.join(" · ")}` : ""}`
   ).toBeLessThanOrEqual(0);
+}
+
+/**
+ * Every shown `.bar-row` in a page bar's menu is at least `min` px each way,
+ * measured in one call. One round trip per row is slow while a map or the 3D
+ * scene is drawing, and a menu holds a dozen rows.
+ */
+export async function expectRowTargets(menu: Locator, what: string, min: number): Promise<void> {
+  const rows = await menu.evaluate((el) =>
+    [...el.querySelectorAll<HTMLElement>(".bar-row")]
+      .map((row, i) => ({ i, r: row.getBoundingClientRect(), hidden: getComputedStyle(row).visibility === "hidden" }))
+      .filter(({ r, hidden }) => r.width > 0 && r.height > 0 && !hidden)
+      .map(({ i, r }) => ({ i: i + 1, width: r.width, height: r.height })),
+  );
+  expect(rows.length, `${what} shows rows`).toBeGreaterThan(0);
+  const small = rows
+    .filter((r) => r.width < min || r.height < min)
+    .map((r) => `${what} row ${r.i} ${Math.round(r.width)}×${Math.round(r.height)}`);
+  expect(small, `${what} rows under ${Math.round(min)} px`).toEqual([]);
 }
