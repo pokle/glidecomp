@@ -43,12 +43,14 @@ export async function hiddenFromViewer(
 }
 
 /**
- * The competition a READ route was handed the id of, or null when this
- * caller must be told it does not exist: no such comp, or a hidden one
- * `hiddenFromViewer` refuses. The route answers 404 in its own wording.
+ * Loads a competition for a READ route and applies `hiddenFromViewer`.
  *
- * One query and one gate, so a read route cannot forget the share key or
- * gate on a different column.
+ * Returns the comp when this caller may see it. Returns null when the comp
+ * does not exist, or when it is hidden and the caller is neither an admin nor
+ * holding its share key. The route answers 404 for null, in its own wording.
+ *
+ * Read routes call this instead of repeating the query and the check, so
+ * none of them can leave out the share key.
  */
 export async function visibleComp(
   c: {
