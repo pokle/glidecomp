@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import type { AuthedEnv, Env } from "../env";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth } from "../middleware/auth";
-import { hiddenFromViewer } from "../comp-visibility";
+import { visibleComp } from "../comp-visibility";
 import { SAMPLE_COMP_NAME } from "../sample";
 import { encodeId } from "../sqids";
 import { buildTask3dvisBundle, compute3dvisCacheKey, NoTracksToPack } from "../visualization";
@@ -145,13 +145,8 @@ async function visibleTask(
 ): Promise<{ taskId: number; xctsk: string } | Response> {
   const compId = c.var.ids.comp_id!;
   const taskId = c.var.ids.task_id!;
-  const comp = await c.env.DB.prepare("SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?")
-    .bind(compId)
-    .first<{ comp_id: number; test: number; share_key: string | null }>();
+  const comp = await visibleComp(c, compId);
   if (!comp) return c.json({ error: "Not found" }, 404);
-  if (await hiddenFromViewer(c.env.DB, compId, comp, c.var.user, c.var.ids.comp_key)) {
-    return c.json({ error: "Not found" }, 404);
-  }
   const task = await c.env.DB.prepare("SELECT task_id, xctsk FROM task WHERE task_id = ? AND comp_id = ?")
     .bind(taskId, compId)
     .first<{ task_id: number; xctsk: string | null }>();

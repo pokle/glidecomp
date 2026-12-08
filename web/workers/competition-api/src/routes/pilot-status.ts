@@ -4,7 +4,7 @@ import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth } from "../middleware/auth";
 import { isCompAdmin } from "../super-admin";
-import { hiddenFromCaller, hiddenFromViewer } from "../comp-visibility";
+import { hiddenFromCaller, visibleComp } from "../comp-visibility";
 import {
   upsertPilotStatusSchema,
   updatePilotStatusNoteSchema,
@@ -120,21 +120,10 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
     async (c) => {
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
-      const user = c.var.user;
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
+      const comp = await visibleComp(c, compId);
       if (!comp) return c.json({ error: "Not found" }, 404);
-
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
 
       // Verify task belongs to this comp
       const task = await c.env.DB.prepare(

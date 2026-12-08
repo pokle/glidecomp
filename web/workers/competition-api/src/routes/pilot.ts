@@ -4,9 +4,8 @@ import { encodeId, decodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
 import { isCompAdmin } from "../super-admin";
-import { hiddenFromViewer } from "../comp-visibility";
+import { visibleComp } from "../comp-visibility";
 import {
-  updatePilotSchema,
   updateCompPilotSchema,
   createCompPilotSchema,
   bulkPilotsSchema,
@@ -16,30 +15,15 @@ import {
 } from "../validators";
 import { matchRoster, type RankedEntry } from "../civl-ranking-match";
 import { resolvePilotId, type MatchedBy } from "../pilot-resolver";
-import { linkExistingRegistrations } from "../pilot-linker";
 import { audit, auditAll, describeChange, describePrivateChange } from "../audit";
 import { mapWithConcurrency } from "../lib/concurrency";
 import { bumpAndRevalidateScores, taskIdsForPilots } from "../score-store";
 import { deleteTrackFiles, trackFileKeysForPilots } from "../track-files";
 import { TeamSpellings, rosterTeamNames } from "../team-name";
+import { bindList, chunkForBinds } from "../lib/bind-chunks";
 
 /** How many pilot-link lookups to run at once on a bulk roster import. */
 const PILOT_RESOLVE_CONCURRENCY = 10;
-
-/**
- * Values per statement in the CIVL ranking lookup. D1 rejects a statement with
- * more than 100 bound parameters ("too many SQL variables"), and a full roster
- * carries 250 names and 250 ids — so the IN lists are chunked, comfortably
- * under the limit.
- */
-const LOOKUP_CHUNK = 90;
-
-/** Split into runs of at most `size`. Empty in, empty out (no empty IN list). */
-function chunk<T>(values: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < values.length; i += size) out.push(values.slice(i, i + size));
-  return out;
-}
 
 /**
  * Each list we hold, mapped to its newest snapshot date.
@@ -76,12 +60,12 @@ async function rankedCandidates(
   const sql = (column: string, count: number) =>
     `SELECT ranking_slug, ranking_name, ranking_date, "rank", points, civl_id, pilot_name
      FROM pilot_ranking
-     WHERE ${column} IN (${Array(count).fill("?").join(",")})`;
+     WHERE ${column} IN (${bindList(count)})`;
   const statements = [
-    ...chunk(opts.ids, LOOKUP_CHUNK).map((values) =>
+    ...chunkForBinds(opts.ids).map((values) =>
       db.prepare(sql("civl_id", values.length)).bind(...values)
     ),
-    ...chunk(opts.names, LOOKUP_CHUNK).map((values) =>
+    ...chunkForBinds(opts.names).map((values) =>
       db.prepare(sql("pilot_name COLLATE NOCASE", values.length)).bind(...values)
     ),
   ];
@@ -214,8 +198,9 @@ function serializeCompPilotPublic(
   return full;
 }
 
-// Fields that both INSERT and UPDATE touch. Kept in lockstep with
-// buildInsertValues / buildUpdateValues and the SQL templates below.
+// The columns that both the INSERT and the UPDATE write. The two SQL
+// templates below and the bound values (writeValues) are built from this
+// list. `pilot_id` must stay first: writeValues takes it as its own argument.
 const COMP_PILOT_WRITE_COLUMNS = [
   "pilot_id",
   "registered_pilot_name",
@@ -265,32 +250,19 @@ const UPDATE_COMP_PILOT_SQL = `UPDATE comp_pilot SET ${COMP_PILOT_WRITE_COLUMNS
   .map((c) => `${c} = ?`)
   .join(", ")} WHERE comp_pilot_id = ? AND comp_id = ?`;
 
+/** The values to bind for COMP_PILOT_WRITE_COLUMNS, in the same order. A
+ * column added to that list is bound here without further change. */
+function writeValues(pilotId: number | null, row: WritableFields): unknown[] {
+  const [, ...columns] = COMP_PILOT_WRITE_COLUMNS;
+  return [pilotId, ...columns.map((column) => row[column] ?? null)];
+}
+
 function buildInsertValues(
   compId: number,
   pilotId: number | null,
   row: WritableFields
 ): unknown[] {
-  return [
-    compId,
-    pilotId,
-    row.registered_pilot_name,
-    row.registered_pilot_email ?? null,
-    row.registered_pilot_civl_id ?? null,
-    row.registered_pilot_safa_id ?? null,
-    row.registered_pilot_ushpa_id ?? null,
-    row.registered_pilot_bhpa_id ?? null,
-    row.registered_pilot_dhv_id ?? null,
-    row.registered_pilot_ffvl_id ?? null,
-    row.registered_pilot_fai_id ?? null,
-    row.registered_pilot_glider ?? null,
-    row.pilot_class,
-    row.team_name ?? null,
-    row.driver_contact ?? null,
-    row.wprs_points ?? null,
-    row.civl_ranking_slug ?? null,
-    row.civl_ranking_date ?? null,
-    row.first_start_order ?? null,
-  ];
+  return [compId, ...writeValues(pilotId, row)];
 }
 
 function buildUpdateValues(
@@ -299,28 +271,7 @@ function buildUpdateValues(
   compPilotId: number,
   compId: number
 ): unknown[] {
-  return [
-    pilotId,
-    row.registered_pilot_name,
-    row.registered_pilot_email ?? null,
-    row.registered_pilot_civl_id ?? null,
-    row.registered_pilot_safa_id ?? null,
-    row.registered_pilot_ushpa_id ?? null,
-    row.registered_pilot_bhpa_id ?? null,
-    row.registered_pilot_dhv_id ?? null,
-    row.registered_pilot_ffvl_id ?? null,
-    row.registered_pilot_fai_id ?? null,
-    row.registered_pilot_glider ?? null,
-    row.pilot_class,
-    row.team_name ?? null,
-    row.driver_contact ?? null,
-    row.wprs_points ?? null,
-    row.civl_ranking_slug ?? null,
-    row.civl_ranking_date ?? null,
-    row.first_start_order ?? null,
-    compPilotId,
-    compId,
-  ];
+  return [...writeValues(pilotId, row), compPilotId, compId];
 }
 
 async function fetchCompPilot(
@@ -478,22 +429,8 @@ export const pilotRoutes = new Hono<AuthedEnv>()
       const user = c.var.user;
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
-
-      if (!comp) {
-        return c.json({ error: "Not found" }, 404);
-      }
-
-      // A hidden comp opens for its admins and for whoever holds its link.
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
+      const comp = await visibleComp(c, compId);
+      if (!comp) return c.json({ error: "Not found" }, 404);
 
       // SEC-15: PII (admin-entered email, linked Better Auth email,
       // driver_contact phone) must only be returned to a comp admin — on a
@@ -939,7 +876,6 @@ export const pilotRoutes = new Hono<AuthedEnv>()
     requireCompAdmin,
     validated("json", civlRankingLookupSchema),
     async (c) => {
-      const compId = c.var.ids.comp_id!;
       const roster = c.req.valid("json").pilots;
       if (roster.length === 0) {
         return c.json({ matches: {}, matched_count: 0, rankable_count: 0 });

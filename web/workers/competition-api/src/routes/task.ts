@@ -3,7 +3,7 @@ import type { AuthUser, AuthedEnv } from "../env";
 import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
-import { hiddenFromViewer } from "../comp-visibility";
+import { visibleComp } from "../comp-visibility";
 import { createTaskSchema, updateTaskSchema, validated } from "../validators";
 import { audit, auditAll, describeChange, excerpt } from "../audit";
 import {
@@ -294,25 +294,11 @@ export const taskRoutes = new Hono<AuthedEnv>()
     async (c) => {
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
-      const user = c.var.user;
       const alphabet = c.env.SQIDS_ALPHABET;
 
       // Check comp exists and handle test visibility
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
-
-      if (!comp) {
-        return c.json({ error: "Not found" }, 404);
-      }
-
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
+      const comp = await visibleComp(c, compId);
+      if (!comp) return c.json({ error: "Not found" }, 404);
 
       const task = await c.env.DB.prepare(
         `SELECT task_id, comp_id, name, task_date, creation_date, xctsk,

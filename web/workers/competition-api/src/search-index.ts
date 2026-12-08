@@ -18,6 +18,7 @@
  */
 
 import { turnpointNames, type TurnpointName } from "./xctsk-summary";
+import { afterResponse, type BackgroundContext } from "./lib/after-response";
 
 /**
  * The version of the document builder below. Bump it whenever what goes into
@@ -418,9 +419,8 @@ export async function drainSearchIndex(
 
 /** Structural view of a Hono context: the bindings and the (possibly absent —
  *  the getter throws outside a Worker request) execution context. */
-export interface SearchIndexContext {
+export interface SearchIndexContext extends BackgroundContext {
   env: { DB: D1Database };
-  executionCtx: { waitUntil(promise: Promise<unknown>): void };
 }
 
 /**
@@ -432,14 +432,7 @@ export function scheduleSearchIndexDrain(
   c: SearchIndexContext,
   maxPasses = 1
 ): void {
-  const run = () => drainSearchIndex(c.env.DB, maxPasses);
-  try {
-    c.executionCtx.waitUntil(run());
-  } catch {
-    // Hono throws when there is no ExecutionContext (e.g. tests invoking the
-    // app directly). Best-effort; run it unanchored.
-    void run().catch(() => {});
-  }
+  afterResponse(c, drainSearchIndex(c.env.DB, maxPasses));
 }
 
 /**

@@ -9,8 +9,6 @@
  * unexpected shapes without throwing.
  */
 
-type Unknown = Record<string, unknown>;
-
 interface Waypoint {
   name?: string;
   description?: string;

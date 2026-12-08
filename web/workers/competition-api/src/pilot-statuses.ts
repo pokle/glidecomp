@@ -34,9 +34,6 @@ export const PILOT_STATUS_LABELS: Record<PilotStatusKey, string> = {
   landed: "Landed",
 };
 
-/** The label for the implicit default (no stored row). */
-export const PRESENT_LABEL = "Present";
-
 export function isPilotStatusKey(key: string): key is PilotStatusKey {
   return (PILOT_STATUS_KEYS as readonly string[]).includes(key);
 }

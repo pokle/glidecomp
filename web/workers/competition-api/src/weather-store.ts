@@ -38,6 +38,8 @@ import {
   type WeatherProvider,
 } from "@glidecomp/engine";
 import type { Env } from "./env";
+import { afterResponse, type BackgroundContext } from "./lib/after-response";
+import { withTaskLease } from "./lib/lease";
 
 /** One materialized row of the task_weather table. */
 export interface TaskWeatherRow {
@@ -255,9 +257,8 @@ function isVanishedTaskError(err: unknown): boolean {
 }
 
 /** Structural view of a Hono context — see ScoreStoreContext. */
-export interface WeatherStoreContext {
+export interface WeatherStoreContext extends BackgroundContext {
   env: Env;
-  executionCtx: { waitUntil(promise: Promise<unknown>): void };
 }
 
 /** Injection seam for tests: swap the provider list, the clock, the transport. */
@@ -288,14 +289,10 @@ export function scheduleWeatherFetch(
   overrides?: WeatherFetchOverrides
 ): void {
   if (taskIds.length === 0) return;
-  const run = () =>
-    Promise.allSettled(taskIds.map((id) => refreshTaskWeather(c.env, id, overrides)));
-  try {
-    c.executionCtx.waitUntil(run());
-  } catch {
-    // No ExecutionContext (e.g. tests invoking the app directly).
-    void run().catch(() => {});
-  }
+  afterResponse(
+    c,
+    Promise.allSettled(taskIds.map((id) => refreshTaskWeather(c.env, id, overrides)))
+  );
 }
 
 /** Create a task's placeholder row if it has none, leaving any existing row
@@ -335,55 +332,37 @@ export async function refreshTaskWeather(
 
   await ensureWeatherRow(env.DB, taskId);
 
-  const lease = new Date(nowMs + WEATHER_FETCH_LEASE_MS).toISOString();
-  const lock = await env.DB.prepare(
-    `UPDATE task_weather SET fetching_until = ?
-     WHERE task_id = ? AND fetching_until < ?`
-  )
-    .bind(lease, taskId, new Date(nowMs).toISOString())
-    .run();
-  if (lock.meta.changes === 0) return; // another fetch holds the lock
-
-  const releaseLock = async () => {
-    try {
-      await env.DB.prepare(
-        `UPDATE task_weather SET fetching_until = ''
-         WHERE task_id = ? AND fetching_until = ?`
-      )
-        .bind(taskId, lease)
-        .run();
-    } catch (err) {
-      console.error("weather lock release failed", err, { taskId });
-    }
-  };
-
-  try {
-    const row = await readWeatherRow(env.DB, taskId);
-    if (row && weatherRowHasResult(row) && !isWeatherRowStale(row, key, nowMs)) {
+  await withTaskLease(
+    env.DB,
+    {
+      table: "task_weather",
+      column: "fetching_until",
+      taskId,
+      leaseMs: WEATHER_FETCH_LEASE_MS,
+      label: "weather refresh",
+      nowMs,
+    },
+    async () => {
+      const row = await readWeatherRow(env.DB, taskId);
       // An earlier trigger finished between our caller seeing staleness and
       // us taking the lock. Don't spend a second request on the same day.
-      await releaseLock();
-      return;
-    }
+      if (row && weatherRowHasResult(row) && !isWeatherRowStale(row, key, nowMs)) return;
 
-    const previousAttempts = row?.attempts ?? 0;
-    try {
-      const weather = await fetchTaskWeather(query, {
-        fetchImpl: overrides?.fetchImpl ?? platformFetch,
-        nowMs,
-        providers: overrides?.providers,
-      });
-      await storeWeather(env.DB, taskId, key, weather);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error("weather fetch failed", err, { taskId });
-      await storeWeatherFailure(env.DB, taskId, key, message, previousAttempts + 1, nowMs);
+      const previousAttempts = row?.attempts ?? 0;
+      try {
+        const weather = await fetchTaskWeather(query, {
+          fetchImpl: overrides?.fetchImpl ?? platformFetch,
+          nowMs,
+          providers: overrides?.providers,
+        });
+        await storeWeather(env.DB, taskId, key, weather);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error("weather fetch failed", err, { taskId });
+        await storeWeatherFailure(env.DB, taskId, key, message, previousAttempts + 1, nowMs);
+      }
     }
-    await releaseLock();
-  } catch (err) {
-    console.error("weather refresh failed", err, { taskId });
-    await releaseLock();
-  }
+  );
 }
 
 /**

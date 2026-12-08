@@ -22,16 +22,13 @@
  */
 
 import { SCORING_ENGINE_VERSION } from "@glidecomp/engine";
+import { sha256Hex } from "../lib/sha256";
 import type { TaskScoringGeometry } from "./types";
 
 /** Short SHA-256 hex digest (16 chars) of a string — used for state keys
  * and the track_analysis geometry hashes. */
 export async function shortHash(input: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("")
-    .slice(0, 16);
+  return (await sha256Hex(input)).slice(0, 16);
 }
 
 /**

@@ -12,6 +12,7 @@
  * come from `igc_filename` rather than a `c/{comp}/` prefix listing, so a
  * track stored under any other layout goes too.
  */
+import { bindList, chunkForBinds } from "./lib/bind-chunks";
 
 /** R2's delete() takes at most 1000 keys per call. */
 const R2_DELETE_BATCH = 1000;
@@ -31,21 +32,17 @@ export async function trackFileKeys(
   return rows.results.map((r) => r.igc_filename).filter((k) => k.length > 0);
 }
 
-/** D1 binds at most 100 parameters per statement; stay well inside it. */
-const D1_BIND_CHUNK = 90;
-
 /** The R2 keys of every track flown by any of these roster entries. */
 export async function trackFileKeysForPilots(
   db: D1Database,
   compPilotIds: number[]
 ): Promise<string[]> {
   const keys: string[] = [];
-  for (let i = 0; i < compPilotIds.length; i += D1_BIND_CHUNK) {
-    const chunk = compPilotIds.slice(i, i + D1_BIND_CHUNK);
+  for (const chunk of chunkForBinds(compPilotIds)) {
     keys.push(
       ...(await trackFileKeys(
         db,
-        `comp_pilot_id IN (${chunk.map(() => "?").join(",")})`,
+        `comp_pilot_id IN (${bindList(chunk.length)})`,
         ...chunk
       ))
     );

@@ -3,6 +3,7 @@
  */
 
 import { SCORING_ENGINE_VERSION } from "@glidecomp/engine";
+import { shortHash } from "./geom-hash";
 
 /**
  * Compute a deterministic SHA-256 key identifying the current scoring state
@@ -19,7 +20,7 @@ export async function computeScoreStateKey(
   taskId: number,
   db: D1Database
 ): Promise<string> {
-  const task = await db
+  const taskQuery = db
     .prepare(
       `SELECT t.xctsk, t.task_date, t.stop_announcement_time,
               c.scoring_format, c.category, c.timezone
@@ -41,7 +42,7 @@ export async function computeScoreStateKey(
   // class change, or a re-seed that remaps comp_pilot IDs — must invalidate the
   // cache. Hashing only track-file identity let stale results (with the wrong
   // pilot names/IDs) survive a re-seed. See scores stale-cache investigation.
-  const tracks = await db
+  const tracksQuery = db
     .prepare(
       `SELECT tt.task_track_id, tt.uploaded_at, tt.penalty_points,
               tt.penalty_percent, tt.quality_override, tt.comp_pilot_id,
@@ -66,7 +67,7 @@ export async function computeScoreStateKey(
   // is scored as numFlying and its made-good depends on its inputs + the route.
   // Hash the geometric inputs + made_goal/duration so recording, editing, or
   // superseding one invalidates the served body. Only active rows count.
-  const manualFlights = await db
+  const manualFlightsQuery = db
     .prepare(
       `SELECT mf.comp_pilot_id, mf.last_reached_tp_index, mf.landing_lat,
               mf.landing_lon, mf.made_goal, mf.duration_seconds, cp.pilot_class
@@ -90,7 +91,7 @@ export async function computeScoreStateKey(
   // per-task statuses with the pilot's class (the count that matters is
   // per-class). Absent/DNF pilots typically have no track, so this is the
   // only place they enter the key.
-  const statuses = await db
+  const statusesQuery = db
     .prepare(
       `SELECT tps.comp_pilot_id, tps.status_key, cp.pilot_class
        FROM task_pilot_status tps
@@ -99,6 +100,14 @@ export async function computeScoreStateKey(
     )
     .bind(taskId)
     .all<{ comp_pilot_id: number; status_key: string; pilot_class: string }>();
+
+  // None of these queries depends on another, so they run at the same time.
+  const [task, tracks, manualFlights, statuses] = await Promise.all([
+    taskQuery,
+    tracksQuery,
+    manualFlightsQuery,
+    statusesQuery,
+  ]);
 
   const stateString = [
     // Engine generation: rolls every scoring cache key when scoring
@@ -140,14 +149,7 @@ export async function computeScoreStateKey(
     ),
   ].join("|");
 
-  const hashBuffer = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(stateString)
-  );
-  const hex = Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("")
-    .slice(0, 16);
+  const hex = await shortHash(stateString);
 
   // v5: added scoring_format to the hashed state (open-distance support).
   // v6: added per-task pilot statuses (they now feed launch validity).

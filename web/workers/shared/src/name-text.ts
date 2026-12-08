@@ -12,18 +12,18 @@
  */
 
 /** Unicode category Cc — C0, DEL and C1 — matched by code point. */
-function isControlChar(c: number): boolean {
+export function isControlChar(c: number): boolean {
   return c < 0x20 || (c >= 0x7f && c <= 0x9f);
 }
 
-function hasControlChars(v: string): boolean {
+export function hasControlChars(v: string): boolean {
   for (let i = 0; i < v.length; i++) {
     if (isControlChar(v.charCodeAt(i))) return true;
   }
   return false;
 }
 
-const ANGLE_BRACKETS = /[<>]/;
+export const ANGLE_BRACKETS = /[<>]/;
 
 export const NAME_TEXT_ERROR = "must not contain control characters or < or >";
 

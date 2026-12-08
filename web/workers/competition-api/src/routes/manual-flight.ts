@@ -3,7 +3,6 @@ import type { AuthedEnv } from "../env";
 import { encodeId, decodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth } from "../middleware/auth";
-import { isCompAdmin } from "../super-admin";
 import { upsertManualFlightSchema, validated } from "../validators";
 import { audit } from "../audit";
 import { bumpAndRevalidateScores } from "../score-store";
@@ -22,7 +21,7 @@ import {
   taskNotStartedFor,
   submissionsClosedBody,
 } from "../submission-gate";
-import { hiddenFromCaller, hiddenFromViewer } from "../comp-visibility";
+import { hiddenFromCaller, visibleComp } from "../comp-visibility";
 
 interface ManualFlightRow {
   task_manual_flight_id: number;
@@ -122,20 +121,10 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
     async (c) => {
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
-      const user = c.var.user;
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
+      const comp = await visibleComp(c, compId);
       if (!comp) return c.json({ error: "Not found" }, 404);
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
 
       const task = await c.env.DB.prepare(
         "SELECT task_id FROM task WHERE task_id = ? AND comp_id = ?"
@@ -171,20 +160,10 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
-      const user = c.var.user;
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
+      const comp = await visibleComp(c, compId);
       if (!comp) return c.json({ error: "Not found" }, 404);
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
 
       // The task must be THIS comp's. The gate above answered for the comp in
       // the URL only, and task and pilot ids are sequential in a public

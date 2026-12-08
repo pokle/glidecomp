@@ -28,6 +28,8 @@
 
 import { SCORING_ENGINE_VERSION, TASK_ANALYSIS_VERSION } from "@glidecomp/engine";
 import type { Env } from "./env";
+import { afterResponse, type BackgroundContext } from "./lib/after-response";
+import { withTaskLease } from "./lib/lease";
 import { computeScoreStateKey } from "./scoring";
 import {
   computeTaskAnalysis,
@@ -250,9 +252,8 @@ export function taskAnalysisBumpStatement(
 export type TaskAnalysisStoreEnv = Pick<Env, "DB" | "R2" | "SQIDS_ALPHABET">;
 
 /** Structural view of a Hono context — see ScoreStoreContext. */
-export interface TaskAnalysisStoreContext {
+export interface TaskAnalysisStoreContext extends BackgroundContext {
   env: Env;
-  executionCtx: { waitUntil(promise: Promise<unknown>): void };
 }
 
 /**
@@ -307,15 +308,10 @@ export function scheduleTaskAnalysisRevalidation(
       await revalidateTaskAnalysis(c.env, id).catch(() => {});
     }
   }));
-  try {
-    // The queue may be carrying earlier batches; waiting on `chained` keeps
-    // this invocation alive through those too. That is the point — the work
-    // must outlive whichever request happens to be at the head of the queue.
-    c.executionCtx.waitUntil(chained);
-  } catch {
-    // No ExecutionContext (e.g. tests invoking the app directly).
-    void chained.catch(() => {});
-  }
+  // The queue may be carrying earlier batches; waiting on `chained` keeps
+  // this invocation alive through those too. That is the point — the work
+  // must outlive whichever request happens to be at the head of the queue.
+  afterResponse(c, chained);
 }
 
 /**
@@ -335,66 +331,45 @@ export async function revalidateTaskAnalysis(
   // an existing row untouched so this can't clobber a live revision.
   await ensureTaskAnalysisRow(env.DB, taskId);
 
-  const now = Date.now();
-  const lease = new Date(now + FIELD_REVALIDATION_LEASE_MS).toISOString();
-  const lock = await env.DB.prepare(
-    `UPDATE task_analysis SET revalidating_until = ?
-     WHERE task_id = ? AND revalidating_until < ?`
-  )
-    .bind(lease, taskId, new Date(now).toISOString())
-    .run();
-  if (lock.meta.changes === 0) return;
-
-  const releaseLock = async () => {
-    try {
-      await env.DB.prepare(
-        `UPDATE task_analysis SET revalidating_until = ''
-         WHERE task_id = ? AND revalidating_until = ?`
+  await withTaskLease(
+    env.DB,
+    {
+      table: "task_analysis",
+      column: "revalidating_until",
+      taskId,
+      leaseMs: FIELD_REVALIDATION_LEASE_MS,
+      label: "task analysis revalidation",
+    },
+    async () => {
+      const row = await env.DB.prepare(
+        `SELECT inputs_rev, computed_rev, engine_version, analysis_version
+         FROM task_analysis WHERE task_id = ?`
       )
-        .bind(taskId, lease)
-        .run();
-    } catch (err) {
-      console.error("task analysis lock release failed", err, { taskId });
+        .bind(taskId)
+        .first<
+          Pick<
+            TaskAnalysisRow,
+            "inputs_rev" | "computed_rev" | "engine_version" | "analysis_version"
+          >
+        >();
+      const task = await env.DB.prepare(`SELECT xctsk FROM task WHERE task_id = ?`)
+        .bind(taskId)
+        .first<{ xctsk: string | null }>();
+      if (!row || !task) return; // task deleted under us — cascade cleans up
+      if (
+        row.computed_rev >= 0 &&
+        row.computed_rev === row.inputs_rev &&
+        row.engine_version === SCORING_ENGINE_VERSION &&
+        row.analysis_version === TASK_ANALYSIS_VERSION
+      ) {
+        // Already fresh — an earlier trigger finished between our caller
+        // observing staleness and us taking the lock.
+        return;
+      }
+      if (!task.xctsk) return;
+      await computeAndStoreTaskAnalysis(env, taskId, row.inputs_rev);
     }
-  };
-
-  try {
-    const row = await env.DB.prepare(
-      `SELECT inputs_rev, computed_rev, engine_version, analysis_version
-       FROM task_analysis WHERE task_id = ?`
-    )
-      .bind(taskId)
-      .first<
-        Pick<
-          TaskAnalysisRow,
-          "inputs_rev" | "computed_rev" | "engine_version" | "analysis_version"
-        >
-      >();
-    const task = await env.DB.prepare(`SELECT xctsk FROM task WHERE task_id = ?`)
-      .bind(taskId)
-      .first<{ xctsk: string | null }>();
-    if (!row || !task) return; // task deleted under us — cascade cleans up
-    if (
-      row.computed_rev >= 0 &&
-      row.computed_rev === row.inputs_rev &&
-      row.engine_version === SCORING_ENGINE_VERSION &&
-      row.analysis_version === TASK_ANALYSIS_VERSION
-    ) {
-      // Already fresh — an earlier trigger finished between our caller
-      // observing staleness and us taking the lock.
-      await releaseLock();
-      return;
-    }
-    if (!task.xctsk) {
-      await releaseLock();
-      return;
-    }
-    await computeAndStoreTaskAnalysis(env, taskId, row.inputs_rev);
-    await releaseLock();
-  } catch (err) {
-    console.error("task analysis revalidation failed", err, { taskId });
-    await releaseLock();
-  }
+  );
 }
 
 /**

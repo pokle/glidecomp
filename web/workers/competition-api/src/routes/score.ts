@@ -4,7 +4,7 @@ import { SCORING_ENGINE_VERSION } from "@glidecomp/engine";
 import type { AuthedEnv } from "../env";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth, requireAuth, requireCompAdmin } from "../middleware/auth";
-import { hiddenFromViewer } from "../comp-visibility";
+import { hiddenFromViewer, visibleComp } from "../comp-visibility";
 import { audit } from "../audit";
 import { encodeId } from "../sqids";
 import { mapWithConcurrency } from "../lib/concurrency";
@@ -174,22 +174,10 @@ export const scoreRoutes = new Hono<AuthedEnv>()
     async (c) => {
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
-      const user = c.var.user;
 
       // Check comp exists and handle test visibility
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
-
+      const comp = await visibleComp(c, compId);
       if (!comp) return c.json({ error: "Not found" }, 404);
-
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
 
       // Verify task exists, belongs to comp, and has an xctsk
       const task = await c.env.DB.prepare(
@@ -449,24 +437,10 @@ export const scoreRoutes = new Hono<AuthedEnv>()
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
-      const user = c.var.user;
 
       // Check comp exists and handle test visibility
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
-
-      if (!comp) {
-        return c.json({ error: "Not found" }, 404);
-      }
-
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
+      const comp = await visibleComp(c, compId);
+      if (!comp) return c.json({ error: "Not found" }, 404);
 
       // Verify task belongs to comp
       const task = await c.env.DB.prepare(

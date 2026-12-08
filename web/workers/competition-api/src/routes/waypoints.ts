@@ -12,7 +12,7 @@ import {
 import type { AuthUser, AuthedEnv, Env, RouteIds } from "../env";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
-import { hiddenFromViewer } from "../comp-visibility";
+import { visibleComp } from "../comp-visibility";
 import { validated } from "../validators";
 import { audit } from "../audit";
 import { bumpTaskAnalysisInputs } from "../task-analysis-store";
@@ -42,18 +42,7 @@ export async function loadVisibleComp(
   },
   compId: number
 ): Promise<{ name: string } | Response> {
-  const comp = await c.env.DB.prepare(
-    "SELECT test, share_key, name FROM comp WHERE comp_id = ?"
-  )
-    .bind(compId)
-    .first<{ test: number; share_key: string | null; name: string }>();
-  if (!comp) return c.json({ error: "Not found" }, 404);
-  if (
-    await hiddenFromViewer(c.env.DB, compId, comp, c.var.user, c.var.ids.comp_key)
-  ) {
-    return c.json({ error: "Not found" }, 404);
-  }
-  return { name: comp.name };
+  return (await visibleComp(c, compId)) ?? c.json({ error: "Not found" }, 404);
 }
 
 /**

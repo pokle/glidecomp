@@ -28,10 +28,10 @@
  */
 
 import { Hono } from "hono";
-import type { BareEnv, Env } from "../env";
+import type { BareEnv } from "../env";
 import { encodeId } from "../sqids";
 import { bindList, chunkForBinds } from "../lib/bind-chunks";
-import { isCompClosed, taskNotStarted, todayInZone } from "../submission-gate";
+import { isCompClosed, taskNotStarted } from "../submission-gate";
 
 /**
  * How far back from today a competition still counts as "on".
