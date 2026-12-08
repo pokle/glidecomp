@@ -63,11 +63,20 @@ export interface ScoredPilot {
 
 export interface ScoredClass {
   pilot_class: string;
-  task_validity: { launch: number; distance: number; time: number; task: number };
+  task_validity: {
+    launch: number;
+    distance: number;
+    time: number;
+    /** Stopped-task validity (S7F §13.4.3), only on a stopped task. */
+    stopped?: number;
+    task: number;
+  };
   validity_inputs?: { num_present: number; num_flying: number };
   /** The parameters the class was ACTUALLY scored with (migration 0021). */
   gap_params?: { nominalTime: number; nominalDistance: number; hgClass2?: boolean };
   available_points?: { arrival: number; time: number; total: number };
+  /** Present only when the task was scored as stopped (S7F §13.4). */
+  stopped?: { stop_time_ms: number; requirement_met: boolean };
   pilots: ScoredPilot[];
 }
 
