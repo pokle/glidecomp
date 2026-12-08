@@ -42,6 +42,24 @@ describe('reading a source', () => {
     expect(extract('nothing here', 'Version: (\\S+)')).toBeNull();
     expect(extract('"obsoleted_by": [],', '"obsoleted_by":\\s*\\[([^\\]]*)\\]')).toBe('none');
   });
+  // The datatracker's doc.json: the document's own `state`, which reads "RFC"
+  // once published, must win over anything nested (the group, the history).
+  test('the OAuth 2.1 publication check reads the document state', () => {
+    const register = JSON.parse(readFileSync(REGISTER, 'utf8')) as { standards: Standard[] };
+    const check = register.standards.find((s) => s.id === 'oauth-2-1-rfc')?.check;
+    if (check?.kind !== 'regex') throw new Error('oauth-2-1-rfc must be a regex check');
+    const doc = (state: string) =>
+      JSON.stringify({
+        name: 'draft-ietf-oauth-v2-1',
+        rev: '17',
+        group: { name: 'Web Authorization Protocol', type: 'WG' },
+        state,
+        rev_history: [{ name: 'draft-ietf-oauth-v2-1', rev: '17' }],
+        iesg_state: 'I-D Exists',
+      });
+    expect(extract(doc('Active'), check.pattern)).toBe('Active');
+    expect(extract(doc('RFC'), check.pattern)).toBe('RFC');
+  });
   test('a re-wrapped or re-indented page has the same fingerprint', () => {
     expect(fingerprint('a  b\r\n\r\n\r\nc ')).toBe(fingerprint('a b\n\nc'));
     expect(fingerprint('a b')).not.toBe(fingerprint('a c'));

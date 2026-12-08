@@ -4,6 +4,64 @@ One entry per run of the monthly standards routine
 ([`.claude/commands/standards-check.md`](../../.claude/commands/standards-check.md)),
 newest first. The register it works from is [`registry.json`](registry.json).
 
+## 2026-12-08: re-check for #779 and #780 (not a monthly run)
+
+A check of the MCP and OAuth sources so #779 and #780 could be closed.
+Nothing has moved upstream. The OAuth register entry is now two checks, one
+for each event that would make #780 matter again.
+
+| Standard | Follows | Latest | Status |
+|---|---|---|---|
+| Model Context Protocol | 2026-07-28 | 2026-07-28 | current |
+| OAuth 2.1 draft cited by the MCP authorisation spec | 13 | 13 | new entry (replaces the IETF draft-number check) |
+| OAuth 2.1 publication as an RFC | Active | Active | new entry |
+| llms.txt format | llmstxt.org proposal | `402c42ebc5535b58` | new (content): not recorded, left for the monthly run |
+
+### Findings
+
+- **MCP.** `/specification/latest` is still 2026-07-28, and the versioning
+  page lists nothing newer. The draft changelog has two unreleased entries:
+  the CIMD reference moves from `-00` to `-03`, and `_meta` is restored on
+  some types.
+- **OAuth 2.1.** Still draft 17 (31 October 2026). The datatracker shows
+  "I-D Exists", with a working-group milestone of December 2026 for sending
+  it to the IESG. The 2026-07-28 and draft MCP authorisation pages both
+  cite draft 13.
+- **The installed stack.** `@modelcontextprotocol/server` is still 2.4.0.
+  `@better-auth/oauth-provider` went from 1.7.12 to 1.7.29 in the weekly
+  upgrades. Read in its code, 1.7.29 still accepts only S256 for PKCE, sets
+  `iss` on success and error redirects, advertises
+  `authorization_response_iss_parameter_supported`, and refuses a repeated
+  parameter. The mcp-api tests (54) and auth-api tests (250) pass.
+- **CIMD.** `@better-auth/cimd` 1.7.30 still requires a fetch transport that
+  resolves DNS once, pins the address and refuses redirects, and ships only a
+  Node one. Raised as #983, linked from #779.
+- **llms.txt.** The page was rebuilt (navigation gone, straight quotes, and
+  the markdown-copy examples now read `page.md`). Not recorded here, so the
+  next monthly run still sees it as new and reads it.
+
+### Changes
+
+- **The OAuth entry watched the wrong thing.** It compared the IETF's latest
+  draft with the one MCP cites, so it stayed `behind` every month. With #780
+  closed, the routine would have raised a new issue each month for a known,
+  informational gap. RFC publication would not have shown either: the draft
+  number stops moving when an RFC comes out. It is now two entries.
+  `oauth-2-1` reads the draft the latest MCP authorisation page cites, and
+  `oauth-2-1-rfc` reads the document `state` in the datatracker's
+  `doc.json`, which turns from `Active` to `RFC` on publication. Both read
+  `current` today, and either change is an issue.
+- **The routine** still said the endpoint's revision comes from the SDK's
+  `SUPPORTED_PROTOCOL_VERSIONS`, which #783 found to be wrong. It now points
+  at `server/discover` and the `mcp-protocol` entry.
+
+### Lessons
+
+- A check should watch the event that needs action, not a gap we have
+  accepted. A permanent `behind` row asks for an issue every month.
+- `curl` gets 403 from modelcontextprotocol.io. The script's own `fetch`
+  gets 200, and it follows `/specification/latest/...` to the dated page.
+
 ## 2026-11-30: monthly run
 
 Five fingerprinted sources moved. Two were vendored schemas, now refreshed.
