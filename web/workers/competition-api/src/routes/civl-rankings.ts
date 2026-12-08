@@ -26,7 +26,7 @@
  * not something to hand a crawler; `?slug=` narrows the dump to one list.
  */
 import { Hono } from "hono";
-import type { BareEnv, Env } from "../env";
+import type { BareEnv } from "../env";
 
 /** Rows per D1 query while streaming. Large enough that the whole table is a
  *  handful of queries, small enough that one page is a small allocation. */

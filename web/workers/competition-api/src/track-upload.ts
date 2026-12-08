@@ -38,7 +38,8 @@ import type { FlightSummaryWire, IGCFile, TrackQualityReport } from "@glidecomp/
 import { audit, type AuditEntry } from "./audit";
 import { bumpAndRevalidateScores, type ScoreStoreContext } from "./score-store";
 import { encodeId } from "./sqids";
-import type { AuthUser, Env } from "./env";
+import { sha256Hex } from "./lib/sha256";
+import type { AuthUser } from "./env";
 import { applyStatusOnTrackUpload } from "./routes/pilot-status";
 import { validateAndDecompressIgc, IgcValidationException } from "./igc-validation";
 import { noticeOnUpload, type NoticeSubmitter } from "./track-notice-email";
@@ -222,15 +223,7 @@ export class TaskPilotLimitError extends Error {
 
 /** SHA-256 (hex) of a track's raw IGC text — the content identity a
  * re-seed compares against (migration 0032). */
-export async function igcSha256Hex(igcText: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(igcText)
-  );
-  return [...new Uint8Array(digest)]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
+export const igcSha256Hex: (igcText: string) => Promise<string> = sha256Hex;
 
 /**
  * Put the file in R2 and record it in D1, replacing this pilot's existing
@@ -535,7 +528,7 @@ export function loggerAuditLine(pilotName: string, lastFlewFor: string): string 
  * hits the task's pilot limit is told who to write to, as an anonymous one is.
  */
 export async function ingestTrackSubmission(
-  c: ScoreStoreContext & { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): void } },
+  c: ScoreStoreContext,
   sub: TrackSubmission
 ): Promise<{ ok: true; result: TrackSubmissionResult; status: 200 | 201 } | { ok: false; rejection: TrackSubmissionRejection }> {
   const db = c.env.DB;

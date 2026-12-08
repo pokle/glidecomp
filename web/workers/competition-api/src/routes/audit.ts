@@ -4,7 +4,7 @@ import type { PublicEnv } from "../env";
 import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth } from "../middleware/auth";
-import { hiddenFromViewer } from "../comp-visibility";
+import { visibleComp } from "../comp-visibility";
 import { validated } from "../validators";
 
 const auditQuerySchema = z.object({
@@ -24,24 +24,12 @@ export const auditRoutes = new Hono<PublicEnv>()
     validated("query", auditQuerySchema),
     async (c) => {
       const compId = c.var.ids.comp_id!;
-      const user = c.var.user;
       const { limit, before, subject_type } = c.req.valid("query");
       const alphabet = c.env.SQIDS_ALPHABET;
 
       // Test comps require admin access
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
-
+      const comp = await visibleComp(c, compId);
       if (!comp) return c.json({ error: "Not found" }, 404);
-
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
 
       const effectiveLimit = limit ?? DEFAULT_LIMIT;
 

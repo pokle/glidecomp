@@ -18,6 +18,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { parseIGC, parseXCTask, type XCTask, type IGCFile } from "@glidecomp/engine";
 import type { PublicEnv } from "../env";
+import { sha256Hex } from "../lib/sha256";
 import { requireAuth, optionalAuth } from "../middleware/auth";
 import { xctskSchema, validated } from "../validators";
 import {
@@ -76,14 +77,6 @@ const annotationSchema = z.object({
 });
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
-
-async function sha256Hex(text: string): Promise<string> {
-  const data = new TextEncoder().encode(text);
-  const buf = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
 
 function trackR2Key(userId: string, trackId: string): string {
   return `u/${userId}/track/${trackId}.igc.gz`;

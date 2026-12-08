@@ -22,7 +22,7 @@ import { aggregateComp, type CompTaskResult } from "@glidecomp/engine";
 import type { AuthedEnv } from "../env";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth, requireAuth, requireCompAdmin } from "../middleware/auth";
-import { hiddenFromViewer } from "../comp-visibility";
+import { hiddenFromViewer, visibleComp } from "../comp-visibility";
 import { audit } from "../audit";
 import { decodeId, encodeId } from "../sqids";
 import { buildCompStandings } from "../comp-standings";
@@ -127,18 +127,8 @@ export const analysisRoutes = new Hono<AuthedEnv>()
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
 
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
+      const comp = await visibleComp(c, compId);
       if (!comp) return c.json({ error: "Not found" }, 404);
-
-      // Public for a normal comp; a hidden `test` comp 404s for anyone who is
-      // neither an admin nor holding its link — the same way test comps are
-      // concealed, so the endpoint's existence isn't a signal.
-      if (!(await canViewAnalysis(c, compId, comp)))
-        return c.json({ error: "Not found" }, 404);
 
       const task = await c.env.DB.prepare(
         "SELECT task_id, xctsk FROM task WHERE task_id = ? AND comp_id = ?"

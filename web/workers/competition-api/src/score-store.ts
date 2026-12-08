@@ -22,6 +22,9 @@
 
 import { SCORING_ENGINE_VERSION } from "@glidecomp/engine";
 import type { Env } from "./env";
+import { afterResponse, type BackgroundContext } from "./lib/after-response";
+import { withTaskLease } from "./lib/lease";
+import { bindList, chunkForBinds } from "./lib/bind-chunks";
 import { taskAnalysisBumpStatement } from "./task-analysis-store";
 import {
   computeScoreStateKey,
@@ -167,9 +170,9 @@ export async function taskIdsForPilots(
   compPilotIds: number[]
 ): Promise<number[]> {
   const ids = new Set<number>();
-  for (let i = 0; i < compPilotIds.length; i += TASK_IDS_CHUNK) {
-    const chunk = compPilotIds.slice(i, i + TASK_IDS_CHUNK);
-    const placeholders = chunk.map(() => "?").join(", ");
+  // Three IN lists per statement.
+  for (const chunk of chunkForBinds(compPilotIds, 3)) {
+    const placeholders = bindList(chunk.length);
     const rows = await db
       .prepare(
         `SELECT task_id FROM task_track WHERE comp_pilot_id IN (${placeholders})
@@ -184,9 +187,6 @@ export async function taskIdsForPilots(
   }
   return [...ids];
 }
-
-/** Three IN lists per statement under D1's 100-parameter cap. */
-const TASK_IDS_CHUNK = 33;
 
 /** All scoreable task IDs of a comp — for comp-wide scoring-input changes
  * (scoring_format, gap_params). */
@@ -213,9 +213,8 @@ export type ScoreStoreEnv = Pick<Env, "DB" | "R2" | "SQIDS_ALPHABET">;
 
 /** Structural view of a Hono context: just the bindings and the (possibly
  * absent — the getter throws outside a Worker request) execution context. */
-export interface ScoreStoreContext {
+export interface ScoreStoreContext extends BackgroundContext {
   env: Env;
-  executionCtx: { waitUntil(promise: Promise<unknown>): void };
 }
 
 /**
@@ -228,15 +227,10 @@ export function scheduleTaskRevalidation(
   taskIds: number[]
 ): void {
   if (taskIds.length === 0) return;
-  const run = () =>
-    Promise.allSettled(taskIds.map((id) => revalidateTaskScores(c.env, id)));
-  try {
-    c.executionCtx.waitUntil(run());
-  } catch {
-    // Hono throws when there is no ExecutionContext (e.g. tests invoking the
-    // app directly). Revalidation is best-effort; run it unanchored.
-    void run().catch(() => {});
-  }
+  afterResponse(
+    c,
+    Promise.allSettled(taskIds.map((id) => revalidateTaskScores(c.env, id)))
+  );
 }
 
 /** bumpScoreInputs + scheduleTaskRevalidation — the pairing every
@@ -265,70 +259,46 @@ export async function revalidateTaskScores(
   env: ScoreStoreEnv,
   taskId: number
 ): Promise<void> {
-  const now = Date.now();
-  const lease = new Date(now + REVALIDATION_LEASE_MS).toISOString();
-  const lock = await env.DB.prepare(
-    `UPDATE task_scores SET revalidating_until = ?
-     WHERE task_id = ? AND revalidating_until < ?`
-  )
-    .bind(lease, taskId, new Date(now).toISOString())
-    .run();
-  if (lock.meta.changes === 0) return;
-
-  const releaseLock = async () => {
-    try {
-      await env.DB.prepare(
-        `UPDATE task_scores SET revalidating_until = ''
-         WHERE task_id = ? AND revalidating_until = ?`
+  await withTaskLease(
+    env.DB,
+    {
+      table: "task_scores",
+      column: "revalidating_until",
+      taskId,
+      leaseMs: REVALIDATION_LEASE_MS,
+      label: "score revalidation",
+    },
+    async () => {
+      const row = await env.DB.prepare(
+        `SELECT inputs_rev, computed_rev, engine_version FROM task_scores
+         WHERE task_id = ?`
       )
-        .bind(taskId, lease)
-        .run();
-    } catch (err) {
-      console.error("revalidation lock release failed", err, { taskId });
-    }
-  };
-
-  try {
-    const row = await env.DB.prepare(
-      `SELECT inputs_rev, computed_rev, engine_version FROM task_scores
-       WHERE task_id = ?`
-    )
-      .bind(taskId)
-      .first<Pick<TaskScoreRow, "inputs_rev" | "computed_rev" | "engine_version">>();
-    const task = await env.DB.prepare(
-      `SELECT xctsk FROM task WHERE task_id = ?`
-    )
-      .bind(taskId)
-      .first<{ xctsk: string | null }>();
-    if (!row || !task) return; // task deleted under us — cascade cleans up
-    if (
-      row.computed_rev >= 0 &&
-      row.computed_rev === row.inputs_rev &&
-      row.engine_version === SCORING_ENGINE_VERSION
-    ) {
-      // Already fresh — an earlier trigger finished between our caller
-      // observing staleness and us taking the lock. Don't recompute, and
-      // don't sit on the lease.
-      await releaseLock();
-      return;
-    }
-    if (!task.xctsk) {
+        .bind(taskId)
+        .first<Pick<TaskScoreRow, "inputs_rev" | "computed_rev" | "engine_version">>();
+      const task = await env.DB.prepare(
+        `SELECT xctsk FROM task WHERE task_id = ?`
+      )
+        .bind(taskId)
+        .first<{ xctsk: string | null }>();
+      if (!row || !task) return; // task deleted under us — cascade cleans up
+      if (
+        row.computed_rev >= 0 &&
+        row.computed_rev === row.inputs_rev &&
+        row.engine_version === SCORING_ENGINE_VERSION
+      ) {
+        // Already fresh — an earlier trigger finished between our caller
+        // observing staleness and us taking the lock. Don't recompute.
+        return;
+      }
       // Not scoreable (route cleared / never set). Leave the placeholder —
       // the endpoint 422s before ever reading it.
-      await releaseLock();
-      return;
+      if (!task.xctsk) return;
+      // The store write clears the lock when it lands; when its freshness
+      // guard filtered the write (a newer result is already in place), the
+      // lease's own release keeps it from outliving the work.
+      await computeAndStoreTaskScore(env, taskId, row.inputs_rev);
     }
-    await computeAndStoreTaskScore(env, taskId, row.inputs_rev);
-    // The store write clears the lock when it lands; when its freshness
-    // guard filtered the write (a newer result is already in place), release
-    // explicitly so the lease doesn't outlive the work.
-    await releaseLock();
-  } catch (err) {
-    console.error("score revalidation failed", err, { taskId });
-    // Release so the next stale read can retry immediately instead of
-    // waiting out the lease.
-    await releaseLock();
-  }
+  );
 }
 
 /**

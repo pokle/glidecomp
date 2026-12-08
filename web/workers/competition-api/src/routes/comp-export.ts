@@ -36,12 +36,10 @@ import {
   type TransferUser,
 } from "@glidecomp/worker-kit/comp-transfer";
 import type { AuthedEnv } from "../env";
+import { bindList, chunkForBinds } from "../lib/bind-chunks";
 import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, requireCompAdmin } from "../middleware/auth";
-
-/** D1 binds at most 100 parameters per statement; stay well inside it. */
-const D1_BIND_CHUNK = 90;
 
 /** A table's columns in schema order, from the database itself. */
 async function tableColumns(db: D1Database, table: string): Promise<string[]> {
@@ -51,10 +49,9 @@ async function tableColumns(db: D1Database, table: string): Promise<string[]> {
 
 async function rowsById<T>(db: D1Database, sql: (marks: string) => string, ids: readonly (string | number)[]): Promise<T[]> {
   const rows: T[] = [];
-  for (let i = 0; i < ids.length; i += D1_BIND_CHUNK) {
-    const chunk = ids.slice(i, i + D1_BIND_CHUNK);
+  for (const chunk of chunkForBinds(ids)) {
     const found = await db
-      .prepare(sql(chunk.map(() => "?").join(",")))
+      .prepare(sql(bindList(chunk.length)))
       .bind(...chunk)
       .all<T>();
     rows.push(...found.results);

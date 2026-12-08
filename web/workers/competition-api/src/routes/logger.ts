@@ -31,7 +31,7 @@ import type { PublicEnv } from "../env";
 import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth } from "../middleware/auth";
-import { hiddenFromViewer } from "../comp-visibility";
+import { visibleComp } from "../comp-visibility";
 import { validated } from "../validators";
 import { LOGGER_LOOKUP_MISSES, addressBucket, chargeBudget, peekBudget } from "../rate-limit";
 import {
@@ -104,14 +104,8 @@ export const loggerRoutes = new Hono<PublicEnv>().post(
       );
     }
 
-    const comp = await db
-      .prepare("SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?")
-      .bind(compId)
-      .first<{ comp_id: number; test: number; share_key: string | null }>();
+    const comp = await visibleComp(c, compId);
     if (!comp) return c.json({ error: "Competition not found" }, 404);
-    if (await hiddenFromViewer(db, compId, comp, c.var.user, c.var.ids.comp_key)) {
-      return c.json({ error: "Competition not found" }, 404);
-    }
 
     const asked = [...new Set(c.req.valid("json").logger_ids)].filter(isPlausibleLoggerId);
     const found = await findLoggerPilots(db, compId, asked);

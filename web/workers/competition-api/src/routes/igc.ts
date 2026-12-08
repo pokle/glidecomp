@@ -43,7 +43,7 @@ import {
   SUBMIT_FIELD,
   uploadRejection,
 } from "../submission-gate";
-import { hiddenFromViewer } from "../comp-visibility";
+import { visibleComp } from "../comp-visibility";
 
 /**
  * Ensure a `pilot` row exists for the given user. Returns the pilot_id.
@@ -572,25 +572,11 @@ export const igcRoutes = new Hono<AuthedEnv>()
     async (c) => {
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
-      const user = c.var.user;
       const alphabet = c.env.SQIDS_ALPHABET;
 
       // Check comp exists and handle test visibility
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
-
-      if (!comp) {
-        return c.json({ error: "Not found" }, 404);
-      }
-
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
+      const comp = await visibleComp(c, compId);
+      if (!comp) return c.json({ error: "Not found" }, 404);
 
       // Verify task belongs to comp
       const task = await c.env.DB.prepare(
@@ -677,24 +663,10 @@ export const igcRoutes = new Hono<AuthedEnv>()
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
-      const user = c.var.user;
 
       // Check comp exists and handle test visibility
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
-
-      if (!comp) {
-        return c.json({ error: "Not found" }, 404);
-      }
-
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
+      const comp = await visibleComp(c, compId);
+      if (!comp) return c.json({ error: "Not found" }, 404);
 
       // Get track
       const track = await c.env.DB.prepare(

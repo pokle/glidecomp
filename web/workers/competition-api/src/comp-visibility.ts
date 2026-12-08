@@ -43,6 +43,33 @@ export async function hiddenFromViewer(
 }
 
 /**
+ * The competition a READ route was handed the id of, or null when this
+ * caller must be told it does not exist: no such comp, or a hidden one
+ * `hiddenFromViewer` refuses. The route answers 404 in its own wording.
+ *
+ * One query and one gate, so a read route cannot forget the share key or
+ * gate on a different column.
+ */
+export async function visibleComp(
+  c: {
+    env: { DB: D1Database };
+    var: { user: Pick<AuthUser, "id" | "email"> | null; ids: { comp_key?: string } };
+  },
+  compId: number
+): Promise<{ name: string } | null> {
+  const comp = await c.env.DB.prepare(
+    "SELECT test, share_key, name FROM comp WHERE comp_id = ?"
+  )
+    .bind(compId)
+    .first<{ test: number; share_key: string | null; name: string }>();
+  if (!comp) return null;
+  if (await hiddenFromViewer(c.env.DB, compId, comp, c.var.user, c.var.ids.comp_key)) {
+    return null;
+  }
+  return { name: comp.name };
+}
+
+/**
  * Whether a WRITE to a hidden `test` competition must answer this caller as a
  * missing one. Reads use `hiddenFromViewer` above, which also honours the
  * share key; this deliberately does not. A `test` comp is the organiser's own

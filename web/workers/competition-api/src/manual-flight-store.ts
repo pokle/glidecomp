@@ -40,11 +40,6 @@ export function manualFlightKey(compPilotId: number): string {
   return `manual:${compPilotId}`;
 }
 
-/** True when a score's `trackFile` identifies a manual flight, not a track. */
-export function isManualFlightKey(trackFile: string): boolean {
-  return trackFile.startsWith("manual:");
-}
-
 /**
  * The distance-origin offset between the full task turnpoints[] (the frame the
  * UI dropdown and the stored `last_reached_tp_index` use) and the trimmed

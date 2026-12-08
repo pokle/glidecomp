@@ -16,6 +16,7 @@ import { packTracksFromIgc, type GAPParameters, type PilotIgc } from "@glidecomp
 import { timezoneForXctsk } from "@glidecomp/engine/timezone";
 import { mapWithConcurrency } from "./lib/concurrency";
 import { encodeId } from "./sqids";
+import { shortHash } from "./scoring/geom-hash";
 import {
   hardFindingTitles,
   mergeStoredGapParamsJson,
@@ -47,7 +48,7 @@ export async function compute3dvisCacheKey(
   taskId: number,
   db: D1Database
 ): Promise<string> {
-  const task = await db
+  const taskQuery = db
     .prepare(
       `SELECT t.xctsk, c.timezone FROM task t
        JOIN comp c ON t.comp_id = c.comp_id
@@ -56,7 +57,7 @@ export async function compute3dvisCacheKey(
     .bind(taskId)
     .first<{ xctsk: string | null; timezone: string | null }>();
 
-  const tracks = await db
+  const tracksQuery = db
     .prepare(
       `SELECT task_track_id, uploaded_at, quality_override
          FROM task_track WHERE task_id = ? ORDER BY task_track_id`
@@ -67,7 +68,7 @@ export async function compute3dvisCacheKey(
   // The stored HARD/soft verdict per track. Hashing the whole report is the
   // cheap way to be exactly right: any change to any finding moves the key,
   // and nothing has to know which fields the bundle happens to read.
-  const verdicts = await db
+  const verdictsQuery = db
     .prepare(
       `SELECT ta.task_track_id, ta.payload_json
          FROM track_analysis ta
@@ -78,6 +79,13 @@ export async function compute3dvisCacheKey(
     .bind(taskId)
     .all<{ task_track_id: number; payload_json: string }>();
 
+  // Independent reads: asked together, not one after another.
+  const [task, tracks, verdicts] = await Promise.all([
+    taskQuery,
+    tracksQuery,
+    verdictsQuery,
+  ]);
+
   const stateString = [
     task?.xctsk ?? "",
     task?.timezone ?? "",
@@ -87,14 +95,7 @@ export async function compute3dvisCacheKey(
     ...verdicts.results.map((v) => `q${v.task_track_id}:${v.payload_json}`),
   ].join("|");
 
-  const hashBuffer = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(stateString)
-  );
-  const hex = Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("")
-    .slice(0, 16);
+  const hex = await shortHash(stateString);
 
   // v2: manifest format gained task.goalLine (goal LINE endpoints).
   // v3: gained per-pilot turnpoint reach times, turnpoint altitudes and

@@ -37,7 +37,7 @@ import type { Context } from "hono";
 import type { AuthedEnv } from "../env";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth, requireAuth, requireCompAdmin } from "../middleware/auth";
-import { hiddenFromViewer } from "../comp-visibility";
+import { visibleComp } from "../comp-visibility";
 import { audit } from "../audit";
 import { encodeId } from "../sqids";
 import {
@@ -55,25 +55,6 @@ import {
   beyondForecastHorizon,
   weatherQueryKey,
 } from "@glidecomp/engine";
-
-/**
- * Who may read task weather. Public for a normal comp; a hidden `test` comp
- * opens for its admins and for whoever holds its share link. The same
- * `hiddenFromViewer()` rule as canViewAnalysis and every other read route.
- */
-async function canViewWeather(
-  c: Context<AuthedEnv>,
-  compId: number,
-  comp: { test: number; share_key: string | null }
-): Promise<boolean> {
-  return !(await hiddenFromViewer(
-    c.env.DB,
-    compId,
-    comp,
-    c.var.user,
-    c.var.ids.comp_key
-  ));
-}
 
 /**
  * Cache-Control for weather responses.
@@ -110,14 +91,8 @@ export const weatherRoutes = new Hono<AuthedEnv>()
       const taskId = c.var.ids.task_id!;
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number; share_key: string | null }>();
+      const comp = await visibleComp(c, compId);
       if (!comp) return c.json({ error: "Not found" }, 404);
-      if (!(await canViewWeather(c, compId, comp)))
-        return c.json({ error: "Not found" }, 404);
 
       const task = await c.env.DB.prepare(
         `SELECT task_id, name, xctsk, task_date, weather_notes

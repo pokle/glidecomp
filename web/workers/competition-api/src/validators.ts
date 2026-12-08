@@ -2,6 +2,12 @@ import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import type { ValidationTargets } from "hono";
 import { isValidTimezone } from "@glidecomp/engine/timezone";
+import {
+  ANGLE_BRACKETS,
+  hasControlChars,
+  isControlChar,
+  normaliseNameText,
+} from "@glidecomp/worker-kit/name-text";
 
 /**
  * zValidator with a hook that turns zod failures into the API's standard
@@ -61,22 +67,10 @@ const MAX_TEXT = 128;
 // silent repair. Nothing is audited because nothing is written: a rejected
 // request never reaches the handler that would have logged it.
 
-/**
- * Unicode category Cc — C0, DEL and C1 — matched by code point rather than by
- * an escape sequence, so what the rule covers is legible in the source. Same
- * set as the `\p{Cc}` check the waypoints route has carried since its own
- * import-validation change; the two agree on purpose.
- */
-function isControlChar(c: number): boolean {
-  return c < 0x20 || (c >= 0x7f && c <= 0x9f);
-}
-
-function hasControlChars(v: string): boolean {
-  for (let i = 0; i < v.length; i++) {
-    if (isControlChar(v.charCodeAt(i))) return true;
-  }
-  return false;
-}
+// `isControlChar` is Unicode category Cc — C0, DEL and C1 — matched by code
+// point. Same set as the `\p{Cc}` check the waypoints route has carried since
+// its own import-validation change; the two agree on purpose. The rule itself
+// lives in worker-kit, so auth-api cannot disagree about a name.
 
 /** The same, but tab / LF / CR are prose, not smuggling. */
 function hasControlCharsBeyondBreaks(v: string): boolean {
@@ -88,12 +82,10 @@ function hasControlCharsBeyondBreaks(v: string): boolean {
   return false;
 }
 
-const ANGLE_BRACKETS = /[<>]/;
-
 const NO_CONTROL_CHARS = "must not contain control characters";
 const NO_ANGLE_BRACKETS = "must not contain < or >";
 
-const toNFC = (v: string) => v.normalize("NFC");
+const toNFC = normaliseNameText;
 
 /**
  * Short free text a person typed that is not a name: phone numbers, sporting
