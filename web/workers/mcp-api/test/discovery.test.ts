@@ -66,7 +66,7 @@ describe("/.well-known/ard.json (ARD v0.91)", () => {
     const { entries } = await json(".well-known/ard.json");
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
-      identifier: "urn:air:glidecomp.com:mcp:glidecomp",
+      identifier: "urn:air:glidecomp.com:glidecomp:mcp",
       displayName: "GlideComp",
       type: "application/mcp-server-card+json",
       url: CARD_URL,
@@ -76,10 +76,12 @@ describe("/.well-known/ard.json (ARD v0.91)", () => {
   });
 });
 
-describe("/.well-known/ai-catalog.json (AI Catalog 1.0)", () => {
+describe("/.well-known/ai-catalog.json (AI Catalog v0.9 RC)", () => {
   test("has the members the spec requires, and points at the same card", async () => {
     const catalog = await json(".well-known/ai-catalog.json");
-    expect(catalog.specVersion).toMatch(/^1\.\d+$/);
+    // The RC says "0.9", but MCP's server-card discovery doc still shows
+    // "1.0", so we keep "1.0" until one of them moves (#920).
+    expect(catalog.specVersion).toBe("1.0");
     expect(Array.isArray(catalog.entries)).toBe(true);
     for (const entry of catalog.entries) {
       expect(typeof entry.identifier).toBe("string");
@@ -87,6 +89,8 @@ describe("/.well-known/ai-catalog.json (AI Catalog 1.0)", () => {
       // Exactly one of url or data.
       expect(("url" in entry) !== ("data" in entry)).toBe(true);
     }
+    // urn:air:{publisher}:{name}[:{kind}] — name "glidecomp", kind "mcp".
+    expect(catalog.entries[0].identifier).toBe("urn:air:glidecomp.com:glidecomp:mcp");
     const ard = await json(".well-known/ard.json");
     const pick = ({ identifier, type, url }: Record<string, string>) => ({ identifier, type, url });
     expect(catalog.entries.map(pick)).toEqual(ard.entries.map(pick));

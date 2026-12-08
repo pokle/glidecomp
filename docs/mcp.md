@@ -19,6 +19,15 @@ Catalog spec) and `/.well-known/ard.json` (Agentic Resource Discovery), two
 related specs whose clients look in different places. Each file is checked
 against its spec in `web/workers/mcp-api/test/discovery.test.ts`.
 
+Both files name the server `urn:air:glidecomp.com:glidecomp:mcp`, in the
+AI Catalog's `urn:air:{publisher}:{name}[:{kind}]` grammar, which ARD also
+uses. The identifier was `urn:air:glidecomp.com:mcp:glidecomp` until December
+2026, when the AI Catalog's v0.9 release candidate reversed the last two
+segments (#920). `ai-catalog.json` keeps `"specVersion": "1.0"`, although
+the release candidate asks for `"0.9"`, because MCP's server-card discovery
+doc still shows `"1.0"`. Change it when the AI Catalog reaches final 1.0 or
+MCP's doc moves.
+
 The endpoint speaks MCP **2026-07-28** (stateless: no `initialize`, the
 revision rides in each request's `_meta`) and, beside it, the 2025 revisions
 down to 2024-11-05, which most hosted assistants still use. Both come from
