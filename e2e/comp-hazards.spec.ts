@@ -211,7 +211,7 @@ test("an organiser imports the layers pilots need, and every reader then sees th
 
   await page.getByRole("button", { name: "Import", exact: true }).first().click();
   await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
-  await expect(page.getByText("Imported 3 features")).toBeVisible();
+  await expect(page.getByText("Imported 3 features")).toBeVisible(MAP_STARTING);
 
   // On the waypoints page, under the waypoints: it is their page.
   await expect(page.getByRole("heading", { name: "Hazards and areas of interest" })).toBeVisible();
@@ -261,7 +261,7 @@ test("an organiser imports the layers pilots need, and every reader then sees th
   const reader = await anon.newPage();
   await reader.goto(`/comp/${compId}/waypoints`);
   await expect(h1(reader, "Waypoints")).toBeVisible({ timeout: 20_000 });
-  await expect(hazardRows(reader)).toHaveCount(3);
+  await expect(hazardRows(reader)).toHaveCount(3, MAP_STARTING);
   expect(await barActionLabels(reader)).not.toContain("Import hazards");
   expect(await barActionLabels(reader)).toContain("Hazards (KML)");
   // The import page sends them back to the list they may read.
@@ -280,7 +280,7 @@ test("Remove hazards asks first, then takes them all away", async ({ page }, tes
   await expect(page.getByRole("group", { name: "Layers" })).toBeVisible();
   await page.getByRole("button", { name: "Import", exact: true }).first().click();
   await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
-  await expect(hazardRows(page)).toHaveCount(4);
+  await expect(hazardRows(page)).toHaveCount(4, MAP_STARTING);
 
   // Back on the import page, it says what is there now.
   await openImport(page);
@@ -359,7 +359,7 @@ test("any reader hides a layer, or all of them, and the printed map leaves them 
   const page = await anon.newPage();
   await page.goto(`/comp/${compId}/waypoints`);
   await expect(h1(page, "Waypoints")).toBeVisible({ timeout: 20_000 });
-  await expect(hazardRows(page)).toHaveCount(4);
+  await expect(hazardRows(page)).toHaveCount(4, MAP_STARTING);
 
   // One layer, for this reader only: the list, and the link to the PDF.
   const layers = page.getByRole("group", { name: "Layers" });
@@ -372,7 +372,7 @@ test("any reader hides a layer, or all of them, and the printed map leaves them 
   await expect(pdf).toHaveAttribute("href", /\/waypoints\.pdf\?hide=Shire\+boundary$/);
   // A view, so a reload shows the same one.
   await page.reload();
-  await expect(hazardRows(page)).toHaveCount(3);
+  await expect(hazardRows(page)).toHaveCount(3, MAP_STARTING);
 
   // Every layer at once, from ⋯, and back.
   await menu(page, "Hide hazards");
