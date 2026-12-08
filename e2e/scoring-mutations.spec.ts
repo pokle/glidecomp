@@ -63,6 +63,9 @@ const SAMPLE_DIR = resolve(
 
 const BASE_URL = FRONTEND_URL;
 
+/** The fixture comp's label; its name is `e2eCompName(FIXTURE_LABEL)`. */
+const FIXTURE_LABEL = "scoring mutations";
+
 /**
  * Two pilots with no tracklog, one per test that needs one. They are separate
  * on purpose: a manual flight resolves its pilot to Landed, so recording one
@@ -75,11 +78,40 @@ const MANUAL_PILOT = "Milo Manual";
 /** A landing point on the third leg — inside the route's bbox, short of goal. */
 const MANUAL_LANDING = "-36.2212878474, 147.729549408";
 
+/**
+ * A pilot with an account, linked to their own entry, who sends their own
+ * track through the submit form. A stable identity, not a per-run one (issue
+ * #477): dev-login signs up or in, so the account is made once and reused.
+ * Their file is a bundled tracklog no other spec files, so it is nobody
+ * else's track for this or any other task.
+ */
+const UPLOAD_PILOT = { name: "Wren Uploader", email: "scores-upload-pilot@test.local" };
+const UPLOAD_IGC = "wong_206676_121220.igc";
+const UPLOAD_TASK = "Yesterday's Task";
+/** Yesterday as a UTC day: inside the submit form's two-day window. */
+const YESTERDAY = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The stop the stopped-task test announces: 15:30 on the task's day in the
+ * comp's zone (Victoria, AEDT in December, UTC+11), so 04:30 UTC. The start
+ * gate opened at 02:45 UTC and every bundled pilot was still in the air at
+ * 04:30, so the stop clips real flights, and the task ran well past the
+ * §13.4.2 minimum of an hour.
+ */
+const STOP_WALL_CLOCK = { hour: "15", minute: "30" };
+const STOP_ISO = `${TASK_DATE}T04:30:00.000Z`;
+
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-/** Sign a browser page in as the super admin (cookie plumbing as elsewhere). */
-async function devLogin(page: Page): Promise<void> {
-  const res = await page.request.post("/api/auth/dev-login", { data: SUPER_ADMIN });
+/**
+ * Sign a browser page in — as the super admin unless told otherwise (cookie
+ * plumbing as elsewhere).
+ */
+async function devLogin(
+  page: Page,
+  who: { email: string; name?: string } = SUPER_ADMIN
+): Promise<void> {
+  const res = await page.request.post("/api/auth/dev-login", { data: who });
   if (!res.ok()) throw new Error(`Dev login failed: ${res.status()}`);
   const token = res.headers()["set-cookie"]?.match(/better-auth\.session_token=([^;]+)/)?.[1];
   if (token) {
@@ -128,7 +160,7 @@ test.describe("a scoring input changes: audit entry + recomputed scores", () => 
     admin = await playwright.request.newContext({ baseURL: BASE_URL });
     const signIn = await admin.post("/api/auth/dev-login", { data: SUPER_ADMIN });
     expect(signIn.ok(), "super admin dev-login").toBeTruthy();
-    fixture = await createScoredComp(admin, "scoring mutations", [
+    fixture = await createScoredComp(admin, FIXTURE_LABEL, [
       STATUS_PILOT,
       MANUAL_PILOT,
     ]);
@@ -388,6 +420,201 @@ test.describe("a scoring input changes: audit entry + recomputed scores", () => 
     expect(scoreAfter!.penalty_reason).toBe(reason);
     // The deduction reaches the total, which is the only number a pilot reads.
     expect(scoreAfter!.total_score).toBeLessThan(scoreBefore!.total_score);
+  });
+
+  test("track upload: a pilot's own submission is logged and scores on the scores page", async ({
+    page,
+    browser,
+  }) => {
+    // A task flown yesterday, on the fixture's route. Not the fixture's own
+    // 2020 task: the submit form works from the competitions flying now (the
+    // last two days), which is when a pilot sends a track. The bundled
+    // tracklog is redated to match, and is otherwise exactly as flown — its
+    // fixes carry no date, so the header alone moves it.
+    const xctsk = JSON.parse(await readFile(resolve(SAMPLE_DIR, "task.xctsk"), "utf8")) as unknown;
+    const taskRes = await admin.post(`/api/comp/${fixture.compId}/task`, {
+      data: { name: UPLOAD_TASK, task_date: YESTERDAY, pilot_classes: ["open"], xctsk },
+    });
+    expect(taskRes.ok(), await taskRes.text()).toBeTruthy();
+    const day = {
+      compId: fixture.compId,
+      taskId: ((await taskRes.json()) as { task_id: string }).task_id,
+    };
+    const [y, m, d] = YESTERDAY.split("-");
+    const igc = (await readFile(resolve(SAMPLE_DIR, UPLOAD_IGC), "utf8")).replace(
+      /^HFDTE\d{6}/m,
+      `HFDTE${d}${m}${y.slice(2)}`
+    );
+
+    // Registered by the organiser with the pilot's email, so the entry links
+    // to their account and the form asks them nothing about who they are.
+    const reg = await admin.post(`/api/comp/${fixture.compId}/pilot`, {
+      data: {
+        registered_pilot_name: UPLOAD_PILOT.name,
+        pilot_class: "open",
+        registered_pilot_email: UPLOAD_PILOT.email,
+      },
+    });
+    expect(reg.ok(), await reg.text()).toBeTruthy();
+
+    await devLogin(page, UPLOAD_PILOT);
+    // A pilot profile, so the roster entry carrying this email links to it.
+    const profile = await page.request.patch("/api/comp/pilot", {
+      data: { name: UPLOAD_PILOT.name },
+    });
+    expect(profile.ok(), await profile.text()).toBeTruthy();
+
+    // The pilot's way in: the task page's Submit, which opens the submit
+    // form with this task named. Mount-gated on a server-rendered page, so
+    // this waits for hydration.
+    await page.goto(`${BASE_URL}/comp/${day.compId}/task/${day.taskId}`);
+    const submitLink = page.locator("header").getByRole("link", { name: "Submit your track" });
+    await expect(submitLink).toBeVisible({ timeout: 20_000 });
+    await submitLink.click();
+    await expect(page).toHaveURL(/\/submit\?comp=/);
+    await page.locator('input[type="file"]').first().setInputFiles({
+      name: UPLOAD_IGC,
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from(igc),
+    });
+    const card = page.getByTestId("file-card");
+    await expect(card.getByText(new RegExp(`^${UPLOAD_TASK} \\(open\\)`))).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      card.getByText(`${UPLOAD_PILOT.name} (open) — your entry`, { exact: true })
+    ).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: /^Submit 1 track$/ }).first().click();
+    await expect(page.getByText(`Track submitted for ${UPLOAD_PILOT.name}`)).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(
+      page.getByText(new RegExp(`${UPLOAD_TASK}, ${e2eCompName(FIXTURE_LABEL)}`))
+    ).toBeVisible();
+
+    // The rest is read signed out, as anybody reads it: the log first…
+    const anon = await browser.newPage();
+    try {
+      await expectAuditEntry(anon, fixture.compId, new RegExp(`Uploaded IGC for ${UPLOAD_PILOT.name}`));
+
+      // …then the recomputed scores, with the pilot in them for real points.
+      const scored = pilotIn(openClass(await readFreshScore(admin, day)), UPLOAD_PILOT.name);
+      expect(scored, "the uploaded track must put the pilot in the scored field").toBeTruthy();
+      expect(scored!.flown_distance).toBeGreaterThan(0);
+      expect(scored!.total_score).toBeGreaterThan(0);
+
+      // …and the scores page, where a pilot looks: their row, with the
+      // published total printed as the page prints it (one decimal).
+      await anon.goto(`${BASE_URL}/comp/${day.compId}/scores?task=${day.taskId}`);
+      const row = anon
+        .getByRole("list", { name: "Scores — open" })
+        .getByRole("listitem")
+        .filter({ hasText: UPLOAD_PILOT.name });
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      const shown = (Math.round(scored!.total_score * 10) / 10).toLocaleString("en-US", {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      });
+      await expect(row).toContainText(`${shown} points`);
+    } finally {
+      await anon.close();
+    }
+  });
+
+  // FAI S7F §13.4. Last in this block on purpose: a stopped task rescores
+  // every pilot, so it puts the stop back when it is done, and nothing after
+  // it here reads this task.
+  test("task stop: announcing one is logged and rescores the task as stopped", async ({
+    page,
+  }) => {
+    const before = openClass(await readFreshScore(admin, fixture));
+    expect(before.stopped, "not stopped yet").toBeUndefined();
+    expect(before.task_validity.stopped).toBeUndefined();
+
+    await devLogin(page);
+    await page.goto(`${BASE_URL}/comp/${fixture.compId}/task/${fixture.taskId}/settings`);
+    await expect(page.getByRole("button", { name: "Delete task" })).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // A segmented 24-hour time field (rac/date-picker.tsx, loaded after the
+    // page). Typed until it holds, because of a bug of its own: around the
+    // moment the time is first complete, focus jumps to the task date's
+    // calendar and a key typed then is lost (typing 15:30 quickly can give
+    // 15:03). The PATCH below is what proves which time was saved; this test
+    // is about what a stop does to the scores.
+    const hour = page.getByRole("spinbutton", { name: /^hour/i });
+    const minute = page.getByRole("spinbutton", { name: /^minute/i });
+    await expect(hour).toBeVisible({ timeout: 20_000 });
+    await expect(async () => {
+      await hour.click();
+      await page.keyboard.type(STOP_WALL_CLOCK.hour);
+      await minute.click();
+      await page.keyboard.type(STOP_WALL_CLOCK.minute);
+      await expect(hour).toHaveText(STOP_WALL_CLOCK.hour, { timeout: 1_000 });
+      await expect(minute).toHaveText(STOP_WALL_CLOCK.minute, { timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
+
+    const [patch] = await Promise.all([
+      page.waitForRequest(
+        (r) => r.method() === "PATCH" && r.url().includes(`/task/${fixture.taskId}`)
+      ),
+      page.getByRole("button", { name: "Save" }).first().click(),
+    ]);
+    // The wall-clock time on the task's day, in the comp's zone, as one
+    // instant: the field never asks for a date or a zone.
+    const sent = (patch.postDataJSON() as { stop_announcement_time: string })
+      .stop_announcement_time;
+    expect(new Date(sent).toISOString()).toBe(STOP_ISO);
+
+    // The task page says so where a pilot looks first.
+    await expect(page.getByText("Task stopped", { exact: true }).first()).toBeVisible({
+      timeout: 20_000,
+    });
+
+    await expectAuditEntry(
+      page,
+      fixture.compId,
+      new RegExp(
+        `Stopped the task — stop announcement time ${STOP_ISO.replace(/\./g, "\\.")} ` +
+          `\\(scored per FAI S7F §13\\.4\\)`
+      )
+    );
+
+    // The scorer ran the §13.4 rules: the class publishes the stop, the task
+    // ran long enough to count, and the fourth validity factor is in.
+    const after = openClass(await readFreshScore(admin, fixture));
+    const stopped = after.stopped;
+    expect(stopped, "the class score must say the task was stopped").toBeTruthy();
+    expect(stopped!.requirement_met).toBe(true);
+    expect(stopped!.stop_time_ms).toBeLessThanOrEqual(Date.parse(STOP_ISO));
+    expect(after.task_validity.stopped).toBeGreaterThan(0);
+    // Flights are scored only up to the stop, so someone who flew on past
+    // it made less distance than before.
+    const clipped = before.pilots.filter((p) => {
+      const now = pilotIn(after, p.pilot_name);
+      return now && now.flown_distance < p.flown_distance - 1;
+    });
+    expect(clipped.length, "the stop must cut at least one flight short").toBeGreaterThan(0);
+
+    // The report card explains it, in the flight and in the day's quality.
+    const leader = after.pilots[0];
+    await page.goto(
+      `${BASE_URL}/comp/${fixture.compId}/task/${fixture.taskId}/pilot/${leader.comp_pilot_id}`
+    );
+    await expect(
+      page.getByRole("heading", { name: "Day quality — points on offer" })
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/^Stopped-task validity/).first()).toBeVisible();
+    await expect(page.getByText(/^The task was stopped/).first()).toBeVisible({
+      timeout: 30_000,
+    });
+
+    // Put it back, so the task scores as flown for anything that reads it next.
+    const cleared = await admin.patch(`/api/comp/${fixture.compId}/task/${fixture.taskId}`, {
+      data: { stop_announcement_time: null },
+    });
+    expect(cleared.ok(), await cleared.text()).toBeTruthy();
   });
 });
 
