@@ -62,6 +62,32 @@ for each event that would make #780 matter again.
 - `curl` gets 403 from modelcontextprotocol.io. The script's own `fetch`
   gets 200, and it follows `/specification/latest/...` to the dated page.
 
+## 2026-12-08: #920, the AI Catalog identifier
+
+A re-check before acting on #920. The three sources it depends on are
+unchanged since 30 November, byte for byte:
+
+| Standard | Follows | Latest | Status |
+|---|---|---|---|
+| AI Catalog specification | v0.9 RC grammar, `specVersion` 1.0 | `0004eaf7c4e4aa2b` (v0.9 RC) | unchanged: identifier changed, #920 |
+| ARD entry and manifest JSON Schema | v0.91 schema | `705aeb5e09bf42f9` | unchanged |
+| MCP Server Card discovery | SEP-2127 Final | `e9e5b9aee603cca9` | unchanged: still `"specVersion": "1.0"` and the old grammar |
+
+### Changes
+
+- **AI Catalog.** Still "v0.9, a Release Candidate for v1.0", with
+  `urn:air:{publisher}:{name}[:{kind}]`. ARD's schema still uses the same
+  grammar. MCP's discovery doc still shows `"specVersion": "1.0"` and
+  `urn:air:example.com:mcp:weather`. So the owner's option A applies: the
+  identifier in `ai-catalog.json` and `ard.json` is now
+  `urn:air:glidecomp.com:glidecomp:mcp` (name `glidecomp`, kind `mcp`), and
+  `specVersion` stays "1.0". The discovery test pins both. The register now
+  lists `ard.json` and `docs/mcp.md` under `statedIn`.
+- **Still to do.** Change `specVersion` when the AI Catalog reaches final 1.0
+  (use whatever it says) or MCP's discovery doc moves to "0.9".
+- The script also reported llms.txt as `new` again. That is for the next
+  monthly run, and was not looked at here.
+
 ## 2026-11-30: monthly run
 
 Five fingerprinted sources moved. Two were vendored schemas, now refreshed.

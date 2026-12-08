@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "identifier": "urn:air:glidecomp.com:mcp:glidecomp",
+      "identifier": "urn:air:glidecomp.com:glidecomp:mcp",
       "displayName": "GlideComp",
       "type": "application/mcp-server-card+json",
       "url": "https://glidecomp.com/mcp/server-card",

@@ -187,13 +187,16 @@
     {
       "id": "ai-catalog",
       "name": "AI Catalog specification",
-      "follows": "1.0",
+      "follows": "v0.9 RC identifier grammar; specVersion kept at 1.0 to match MCP's discovery doc (#920)",
       "statedIn": [
         "web/frontend/public/.well-known/ai-catalog.json",
-        "docs/api.md"
+        "web/frontend/public/.well-known/ard.json",
+        "docs/api.md",
+        "docs/mcp.md"
       ],
       "searchFor": [
         "application/ai-catalog+json",
+        "urn:air:",
         "ai-catalog.json"
       ],
       "check": {
