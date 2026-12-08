@@ -198,8 +198,9 @@ function serializeCompPilotPublic(
   return full;
 }
 
-// Fields that both INSERT and UPDATE touch. The SQL templates and the binds
-// (writeValues) are both built from this list; `pilot_id` stays first.
+// The columns that both the INSERT and the UPDATE write. The two SQL
+// templates below and the bound values (writeValues) are built from this
+// list. `pilot_id` must stay first: writeValues takes it as its own argument.
 const COMP_PILOT_WRITE_COLUMNS = [
   "pilot_id",
   "registered_pilot_name",
@@ -249,8 +250,8 @@ const UPDATE_COMP_PILOT_SQL = `UPDATE comp_pilot SET ${COMP_PILOT_WRITE_COLUMNS
   .map((c) => `${c} = ?`)
   .join(", ")} WHERE comp_pilot_id = ? AND comp_id = ?`;
 
-/** The binds for COMP_PILOT_WRITE_COLUMNS, in its order: the one list both
- * SQL templates above are built from, so a new column cannot shift a bind. */
+/** The values to bind for COMP_PILOT_WRITE_COLUMNS, in the same order. A
+ * column added to that list is bound here without further change. */
 function writeValues(pilotId: number | null, row: WritableFields): unknown[] {
   const [, ...columns] = COMP_PILOT_WRITE_COLUMNS;
   return [pilotId, ...columns.map((column) => row[column] ?? null)];

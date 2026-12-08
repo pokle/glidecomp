@@ -101,7 +101,7 @@ export async function computeScoreStateKey(
     .bind(taskId)
     .all<{ comp_pilot_id: number; status_key: string; pilot_class: string }>();
 
-  // Independent reads: asked together, not one after another.
+  // None of these queries depends on another, so they run at the same time.
   const [task, tracks, manualFlights, statuses] = await Promise.all([
     taskQuery,
     tracksQuery,

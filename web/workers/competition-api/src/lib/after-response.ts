@@ -1,12 +1,16 @@
 /**
- * Work that runs after the response, on the request's `waitUntil`.
+ * Runs work after the response has been sent.
  *
- * Hono's `executionCtx` getter throws when there is no ExecutionContext
- * (tests that invoke the app directly, non-request code). The work is
- * best-effort either way, so it then runs unanchored.
+ * In a Worker request, the work is handed to `waitUntil`, which keeps the
+ * request alive until the work finishes.
+ *
+ * Hono throws when it is asked for the execution context and there is none.
+ * That happens in tests that call the app directly, and in code that runs
+ * outside a request. The work then runs anyway, with nothing waiting for it
+ * and its failure ignored. Callers use this only for work that may be lost.
  */
 
-/** Structural view of a Hono context: the (possibly absent) execution context. */
+/** The one part of a Hono context that `afterResponse` needs. */
 export interface BackgroundContext {
   executionCtx: { waitUntil(promise: Promise<unknown>): void };
 }

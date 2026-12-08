@@ -67,10 +67,10 @@ const MAX_TEXT = 128;
 // silent repair. Nothing is audited because nothing is written: a rejected
 // request never reaches the handler that would have logged it.
 
-// `isControlChar` is Unicode category Cc — C0, DEL and C1 — matched by code
-// point. Same set as the `\p{Cc}` check the waypoints route has carried since
-// its own import-validation change; the two agree on purpose. The rule itself
-// lives in worker-kit, so auth-api cannot disagree about a name.
+// `isControlChar` matches Unicode category Cc (C0, DEL and C1) by code point.
+// The waypoints route checks the same set with `\p{Cc}`, on purpose. The
+// function is defined in worker-kit, which auth-api also imports, so both
+// workers apply one rule to a name.
 
 /** The same, but tab / LF / CR are prose, not smuggling. */
 function hasControlCharsBeyondBreaks(v: string): boolean {

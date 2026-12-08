@@ -170,7 +170,7 @@ export async function taskIdsForPilots(
   compPilotIds: number[]
 ): Promise<number[]> {
   const ids = new Set<number>();
-  // Three IN lists per statement.
+  // Each statement binds the list three times, once per IN.
   for (const chunk of chunkForBinds(compPilotIds, 3)) {
     const placeholders = bindList(chunk.length);
     const rows = await db
@@ -286,16 +286,16 @@ export async function revalidateTaskScores(
         row.computed_rev === row.inputs_rev &&
         row.engine_version === SCORING_ENGINE_VERSION
       ) {
-        // Already fresh — an earlier trigger finished between our caller
-        // observing staleness and us taking the lock. Don't recompute.
+        // Already fresh. Another revalidation finished after our caller saw
+        // the row as stale and before we took the lock. Do not recompute.
         return;
       }
       // Not scoreable (route cleared / never set). Leave the placeholder —
       // the endpoint 422s before ever reading it.
       if (!task.xctsk) return;
-      // The store write clears the lock when it lands; when its freshness
-      // guard filtered the write (a newer result is already in place), the
-      // lease's own release keeps it from outliving the work.
+      // Storing the result clears the lock. The store skips the write when
+      // a newer result is already in place, and withTaskLease then clears
+      // the lock.
       await computeAndStoreTaskScore(env, taskId, row.inputs_rev);
     }
   );

@@ -1,21 +1,25 @@
 /**
- * The lease lock the stale-first stores share: one task's background work
- * runs exactly once however many requests schedule it.
+ * Runs background work for one task under a lock, so that two requests
+ * cannot do the same work at the same time. The scores, task analysis and
+ * weather stores all use it.
  *
- * The lock is a conditional UPDATE on a timestamp column. Zero rows changed
- * means another worker holds a live lease, or the task has no row, and the
- * work is skipped. The lease is released on every way out, so the next
- * trigger can retry at once and no early return can forget it. A failure in
- * `work` is logged, never thrown.
+ * The lock is a timestamp column on the task's row. Taking it sets the
+ * column to a time in the future, and only succeeds when the column holds a
+ * time in the past. If the UPDATE changes no row, another request holds the
+ * lock or the task has no row, and the work does not run.
+ *
+ * The lock is released when the work ends, whether it returned or threw, so
+ * the next request can try again straight away. An error from `work` is
+ * logged and not rethrown.
  */
 export interface TaskLease {
-  /** Table and column holding the lease. Compile-time literals only: they
-   * are interpolated into the SQL. */
+  /** The table and column that hold the lock. They are written into the SQL
+   * as text, so the types allow only these fixed names. */
   table: "task_scores" | "task_analysis" | "task_weather";
   column: "revalidating_until" | "fetching_until";
   taskId: number;
   leaseMs: number;
-  /** What the work is, for the log line when it fails. */
+  /** A name for the work. It starts the log line when the work fails. */
   label: string;
   nowMs?: number;
 }
@@ -40,7 +44,8 @@ export async function withTaskLease(
   } catch (err) {
     console.error(`${label} failed`, err, { taskId });
   } finally {
-    // Only our own lease: a store write that landed has already cleared it.
+    // Clear the lock only if it still holds the time we set. When the work
+    // stored a result, that write has already cleared it.
     try {
       await db
         .prepare(

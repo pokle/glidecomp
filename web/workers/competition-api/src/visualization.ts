@@ -79,7 +79,7 @@ export async function compute3dvisCacheKey(
     .bind(taskId)
     .all<{ task_track_id: number; payload_json: string }>();
 
-  // Independent reads: asked together, not one after another.
+  // None of these queries depends on another, so they run at the same time.
   const [task, tracks, verdicts] = await Promise.all([
     taskQuery,
     tracksQuery,
