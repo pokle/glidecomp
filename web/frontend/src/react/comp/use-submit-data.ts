@@ -21,6 +21,7 @@ import {
   loggerLookups,
   type FilePreflight,
   type FileRow,
+  type LinkedTask,
   type LoggerPilot,
 } from "./submit-files";
 import {
@@ -106,69 +107,110 @@ export interface LinkedNames {
   compName: string | null;
   taskName: string | null;
   pilotClasses?: string[];
+  /**
+   * The task itself, with its date and its competition's zone: what a file's
+   * day is read against when the task is not in the open list. Null when
+   * either answer did not come.
+   */
+  linked: LinkedTask | null;
 }
 
 /**
- * Names for a task named by ID alone.
+ * The task a link named, asked of the task and the competition themselves.
  *
- * `/submit?comp=…&task=…` is the QR-code-on-the-hill case, and it arrives
- * with two sqids and nothing readable. Without this the collapsed step said
- * "Selected task" — which is precisely the failure the step exists to
- * prevent: filing a track against yesterday's task without ever being shown
- * which task it was.
+ * `/submit?comp=…&task=…` is the QR-code-on-the-hill case, and the task
+ * page's own Submit link. It arrives with two sqids and nothing readable.
+ * Without the names the card said "Selected task" — which is precisely the
+ * failure the card exists to prevent: filing a track against yesterday's
+ * task without ever being shown which task it was.
  *
  * Asked directly rather than read out of the open-comps list, because a
  * linked task need not be in it: the list is a two-day window over comps
- * still accepting uploads, and a poster outlives both.
+ * still accepting uploads, and a poster or a task page outlives it. The
+ * answer carries the task's date, so the form can read the file's day
+ * against it (`withLinkedTask` in submit-files.ts).
  *
- * Null until asked, and stays null when the caller supplied both names.
+ * Null until answered. A request that fails is answered with nothing known
+ * (all nulls), so the form does not wait on it for good; it then reads the
+ * file against the open list alone, as it did before.
  */
-export function useLinkedNames(named: {
-  compId?: string;
-  taskId?: string;
-  compName?: string;
-  taskName?: string;
-}): LinkedNames | null {
+export function useLinkedNames(named: { compId?: string; taskId?: string }): LinkedNames | null {
   const [linkedNames, setLinkedNames] = useState<LinkedNames | null>(null);
   useEffect(() => {
     const wantComp = named.compId;
     const wantTask = named.taskId;
     if (!wantComp || !wantTask) return;
-    if (named.compName && named.taskName) return; // the caller named both
     let cancelled = false;
     (async () => {
+      const nothing: LinkedNames = { compName: null, taskName: null, linked: null };
       try {
         const [compRes, taskRes] = await Promise.all([
-          api.api.comp[":comp_id"].$get({ param: { comp_id: wantComp } }),
-          api.api.comp[":comp_id"].task[":task_id"].$get({
-            param: { comp_id: wantComp, task_id: wantTask },
-          }),
+          fetchWithRetry(() =>
+            api.api.comp[":comp_id"].$get({ param: { comp_id: wantComp } })
+          ),
+          fetchWithRetry(() =>
+            api.api.comp[":comp_id"].task[":task_id"].$get({
+              param: { comp_id: wantComp, task_id: wantTask },
+            })
+          ),
         ]);
         if (cancelled) return;
-        const compName = compRes.ok
-          ? ((await compRes.json()) as { name?: string }).name ?? null
+        const comp = compRes.ok
+          ? ((await compRes.json()) as {
+              name?: string;
+              category?: string;
+              timezone?: string | null;
+              close_date?: string | null;
+            })
           : null;
         const task = taskRes.ok
           ? ((await taskRes.json()) as {
+              task_id?: string;
               name?: string;
+              task_date?: string;
               pilot_classes?: string[];
+              xctsk?: unknown;
+              submissions_closed?: boolean;
             })
           : null;
         if (cancelled) return;
+        const linked: LinkedTask | null =
+          comp && task?.task_date
+            ? {
+                comp: {
+                  // As the link has it: a hidden comp's id carries its key.
+                  comp_id: wantComp,
+                  name: comp.name ?? "",
+                  category: comp.category ?? "",
+                  timezone: comp.timezone ?? null,
+                  close_date: comp.close_date ?? null,
+                },
+                task: {
+                  task_id: wantTask,
+                  name: task.name ?? "",
+                  task_date: task.task_date,
+                  pilot_classes: task.pilot_classes ?? [],
+                  has_xctsk: task.xctsk != null,
+                },
+                closed: !!task.submissions_closed,
+              }
+            : null;
         setLinkedNames({
-          compName,
+          compName: comp?.name ?? null,
           taskName: task?.name ?? null,
           pilotClasses: task?.pilot_classes,
+          linked,
         });
       } catch {
-        // Non-fatal: the step falls back to saying nothing rather than
-        // blocking an upload that would otherwise work.
+        // Nothing known: the card falls back to what the open list says,
+        // rather than blocking an upload that would otherwise work.
+        if (!cancelled) setLinkedNames(nothing);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [named.compId, named.taskId, named.compName, named.taskName]);
+  }, [named.compId, named.taskId]);
   return linkedNames;
 }
 

@@ -224,6 +224,7 @@ export const E2E_SHARDS = {
     "submit-outbox.spec.ts", // 24.1s — a track that gets no answer is kept and sent later (chromium + mobile)
     "share-target.spec.ts", // 4.1s — a track shared to the installed app (#800) (chromium + mobile)
     "task-submit-link.spec.ts", // 3.8s (chromium + mobile)
+    "task-submit-link-old-task.spec.ts", // submitting from a task older than the open list (chromium + mobile)
     "task-qr-page.spec.ts", // 6.8s (chromium + mobile)
     "comp-tasks-list.spec.ts", // 6.7s — Back to the comp's task list at the same scroll (chromium + mobile)
     "legal-notice.spec.ts", // 12.7s

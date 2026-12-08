@@ -428,7 +428,10 @@ export function FileCard({
     !dayKnown && !!taskId && taskSource !== "default" && !taskOpened && about !== "task";
   const fixed = dayKnown && !dayChoices && !!taskId;
   const taskList = (dayKnown ? !!dayChoices : !answered) && !!comp && listed.length > 0;
-  const hasTask = !!comp || !!taskId;
+  // A note or a refusal about the task always has a place to be said: a card
+  // with neither a competition nor a task once drew no task part at all, and
+  // Submit's "no task open for that day" then went nowhere on screen.
+  const hasTask = !!comp || !!taskId || !!note || about === "task";
   // A refusal under one of this card's own fields marks the card as well.
   const whoRefused = asksWho && WHO_FIELDS.some((f) => fieldErrors[f]);
 

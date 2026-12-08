@@ -138,6 +138,7 @@ export const SUBMIT_STRINGS = {
   sameTaskTwice:
     "Two of your files are set for the same task, and only one track can stand for it. Remove one, or change its task.",
   stillReading: "We are still reading your file. Try again in a moment.",
+  stillFindingTask: "We are still looking up the task. Try again in a moment.",
 
   // ── The receipt ───────────────────────────────────────────────────────────
   alreadySubmitted: "Track already submitted",

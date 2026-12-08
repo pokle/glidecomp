@@ -78,6 +78,7 @@ import { keepSubmitShell } from "../../submit-shell";
 import {
   collidingRows,
   routeFiles,
+  withLinkedTask,
   stopsTheBatch,
   type FileRow,
   type LoggerPilot,
@@ -240,8 +241,8 @@ export function SubmitTrackForm({
     { compId: prefill?.compId, taskId: prefill?.taskId },
     (pick) => setBase((b) => (b.source === "default" ? { ...pick, source: "default" } : b))
   );
-  // Names looked up for a task the caller gave by id alone (a QR code, a
-  // poster).
+  // The task the caller gave by id alone (a QR code, a poster, the task
+  // page's Submit link): its names, and its date.
   const linkedNames = useLinkedNames(prefill ?? {});
 
   // ── The files
@@ -296,7 +297,13 @@ export function SubmitTrackForm({
   // anything remembered or proposed.
   const [identityTyped, setIdentityTyped] = useState(false);
 
-  const comps = openComps ?? [];
+  // The open competitions, with the task a link named among them: it may be
+  // older than the open list's two days, and a file flown on its day is still
+  // its track (withLinkedTask).
+  const comps = useMemo(
+    () => withLinkedTask(openComps ?? [], linkedNames?.linked ?? null),
+    [openComps, linkedNames]
+  );
   const preferCompId = last?.compId ?? null;
   const single = rows.length <= 1;
 
@@ -448,8 +455,8 @@ export function SubmitTrackForm({
   const plan = planFor(rows);
 
   const selectedComp = useMemo(
-    () => openComps?.find((c) => c.comp_id === compId) ?? null,
-    [openComps, compId]
+    () => comps.find((c) => c.comp_id === compId) ?? null,
+    [comps, compId]
   );
   // A competition a link named need not be among the open ones.
   const linkedComp = !!compId && compId === prefill?.compId;
@@ -647,6 +654,13 @@ export function SubmitTrackForm({
       if (sending.compId !== compId) return refusal(S.stillReading);
     }
     if (!sending.compId) return refusal(S.chooseCompetition, { field: COMPETITION_FIELD });
+    // A linked task not yet looked up, and a file with no task: the file's
+    // day is about to be read against that task, and until then the form
+    // would say it has none. A file that already has its task does not wait:
+    // with no connection the lookup only answers once its retries run out.
+    if (prefill?.taskId && linkedNames === null && sending.files.some((f) => !f.taskId)) {
+      return refusal(S.stillFindingTask);
+    }
     // A file with no task, or no pilot, says so on its own card.
     const unanswered: Record<string, FileRefusal> = {};
     for (const f of sending.files) {
