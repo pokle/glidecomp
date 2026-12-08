@@ -22,7 +22,7 @@
  * now": the draft stays, and coming back to the waypoints finds it. A reload
  * finds it too.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import type { WaypointFileRecord } from "@glidecomp/engine";
 import type { MapCamera } from "../../analysis/map-provider";
@@ -143,6 +143,8 @@ export function useWaypointsEditor(): WaypointsEditor {
   const [loading, setLoading] = useState(!initial);
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  // The competition (by bare id) whose comp and waypoints are in state.
+  const heldFor = useRef<string | null>(initial ? bareId : null);
 
   useEffect(() => {
     // Clear any previous verdict first. react-router keeps a page mounted
@@ -160,7 +162,14 @@ export function useWaypointsEditor(): WaypointsEditor {
     if (initial) return;
     let cancelled = false;
     void (async () => {
-      setLoading(true);
+      // What is on screen stays until the new answer lands, while it is still
+      // this competition's. The id in the path changes without the
+      // competition changing: an organiser who opens a hidden comp by its
+      // bare id is moved onto the keyed URL (lib/use-canonical-path.ts), and
+      // the page asks again under it. A sign-in asks again too. Going back to
+      // "loading" for either took the whole list off the screen for a moment,
+      // and a press that began on a row ended on whatever slid under it.
+      if (heldFor.current !== bareId) setLoading(true);
       try {
         // Both go through fetchWithRetry: a dropped comp GET used to leave
         // the page with no name, no waypoints and no admin controls (#481).
@@ -191,6 +200,7 @@ export function useWaypointsEditor(): WaypointsEditor {
         if (cancelled) return;
         setComp(c);
         setSaved(wp);
+        heldFor.current = bareId;
       } catch {
         // Every retry was dropped. Say so, rather than render an empty list
         // that looks like a comp with no waypoints.
@@ -203,7 +213,8 @@ export function useWaypointsEditor(): WaypointsEditor {
       cancelled = true;
     };
     // The user: a sign-in changes what the comp says about the viewer
-    // (is_admin).
+    // (is_admin). `bareId` is derived from `compId`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compId, user?.id, initial]);
 
   const isAdmin = useAdminView(!!comp?.is_admin);

@@ -20,6 +20,8 @@
  *   removes it or its whole layer; anyone else is sent back to the list;
  * - a signed-out reader of a public competition sees the same list, and no
  *   way to change it;
+ * - the lists stay on screen while a hidden competition's address gains its
+ *   share key;
  * - "Remove hazards" asks first, then takes them all away.
  *
  * The Google door itself (the server fetching a map by its id, and what it
@@ -128,6 +130,17 @@ const h1 = (page: Page, name: string | RegExp) => page.getByRole("heading", { le
 const hazardRows = (page: Page) =>
   page.getByRole("grid", { name: "Hazards and areas of interest" }).getByRole("row");
 const listUrl = /\/comp\/[^/]+\/waypoints$/;
+/**
+ * How long the page may take to answer after the waypoints page is opened or
+ * come back to. The page starts its map each time, and the map's start-up
+ * holds the page's main thread. With a GPU that is short. Under software
+ * WebGL, which is what CI and a container have, single tasks of 1.5 to 3.4 s
+ * were measured on a production build and up to 6.3 s on the dev server
+ * (December 2026); with WebGL off there were none over 0.3 s. The default 5 s
+ * was inside that, and the first check after each return failed about one
+ * run in three on the dev server.
+ */
+const MAP_STARTING = { timeout: 20_000 };
 const importUrl = /\/comp\/[^/]+\/waypoints\/hazards$/;
 
 /**
@@ -381,6 +394,47 @@ test("any reader hides a layer, or all of them, and the printed map leaves them 
   await anon.close();
 });
 
+test("the lists stay on screen while a hidden competition's address gains its share key", async ({
+  page,
+}, testInfo) => {
+  // An organiser who opens a hidden competition by its bare id is moved onto
+  // the keyed address, and the page asks again under it. The page used to go
+  // back to "Loading…" for that. The lists left the screen for about 150 ms,
+  // and a press that began on a row ended on whatever had slid under it: the
+  // next test's first click was lost that way about one run in four.
+  const compId = await compWithHazards(e2eCompName(`Hazards Key ${testInfo.project.name}`));
+  await signIn(page);
+  // Count each time a list leaves the document.
+  await page.addInitScript(() => {
+    const counter = window as unknown as { listsRemoved: number };
+    counter.listsRemoved = 0;
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.removedNodes) {
+          if (!(node instanceof Element)) continue;
+          if (node.matches('[role="grid"]') || node.querySelector('[role="grid"]')) counter.listsRemoved += 1;
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  // The second ask: the waypoints again, under the keyed id.
+  const keyed = new RegExp(`/api/comp/${compId}_[^/]+/waypoints$`);
+  const askedAgain = page.waitForResponse((res) => keyed.test(new URL(res.url()).pathname), {
+    timeout: 20_000,
+  });
+
+  await page.goto(`/comp/${compId}/waypoints`);
+  await expect(hazardRows(page)).toHaveCount(4, MAP_STARTING);
+  await expect(page).toHaveURL(new RegExp(`-${compId}_[^/]+/waypoints$`), MAP_STARTING);
+  await (await askedAgain).finished();
+
+  await expect(hazardRows(page)).toHaveCount(4);
+  expect(
+    await page.evaluate(() => (window as unknown as { listsRemoved: number }).listsRemoved),
+    "times a list left the screen"
+  ).toBe(0);
+});
+
 test("an organiser edits a hazard's words, removes one, then a whole layer", async ({ page }, testInfo) => {
   const compId = await compWithHazards(e2eCompName(`Hazards Edit ${testInfo.project.name}`));
   await signIn(page);
@@ -392,7 +446,7 @@ test("an organiser edits a hazard's words, removes one, then a whole layer", asy
     hazardRows(page).filter({ hasText: "Elliot powerline" }).getByRole("button", { name: "Show Elliot powerline on the map" })
   ).toBeVisible();
   await hazardRows(page).filter({ hasText: "Elliot powerline" }).getByText("Elliot powerline").click();
-  await expect(page).toHaveURL(/\/waypoints\/hazards\/f1$/);
+  await expect(page).toHaveURL(/\/waypoints\/hazards\/f1$/, MAP_STARTING);
   await expect(h1(page, "Elliot powerline")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expectNoSidewaysScroll(page);
@@ -404,7 +458,10 @@ test("an organiser edits a hazard's words, removes one, then a whole layer", asy
   await page.getByRole("textbox", { name: "Description" }).fill("Pylons up the front face. Stay well clear.");
   await save.click();
   await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
-  await expect(hazardRows(page).filter({ hasText: "Elliot 66 kV line" })).toContainText("Stay well clear.");
+  await expect(hazardRows(page).filter({ hasText: "Elliot 66 kV line" })).toContainText(
+    "Stay well clear.",
+    MAP_STARTING
+  );
 
   // One hazard. A layer of one has no layer button: the hazard is the layer.
   await hazardRows(page).filter({ hasText: "Courthouse Hotel" }).getByText("Courthouse Hotel").click();
@@ -415,7 +472,7 @@ test("an organiser edits a hazard's words, removes one, then a whole layer", asy
   await expect(dialog).toContainText("Remove Courthouse Hotel?");
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
-  await expect(hazardRows(page)).toHaveCount(3);
+  await expect(hazardRows(page)).toHaveCount(3, MAP_STARTING);
 
   // A whole layer.
   await hazardRows(page).filter({ hasText: "No landing: bull paddock" }).getByText("No landing: bull paddock").click();
@@ -423,7 +480,7 @@ test("an organiser edits a hazard's words, removes one, then a whole layer", asy
   await page.getByRole("button", { name: "Remove the layer “Hazards” (2 features)" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove layer", exact: true }).click();
   await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
-  await expect(hazardRows(page)).toHaveCount(1);
+  await expect(hazardRows(page)).toHaveCount(1, MAP_STARTING);
   await expect(hazardRows(page)).toContainText("Towong Shire");
 
   // Every change is in the public log, in a sentence.
