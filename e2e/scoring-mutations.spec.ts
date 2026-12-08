@@ -538,22 +538,17 @@ test.describe("a scoring input changes: audit entry + recomputed scores", () => 
     });
 
     // A segmented 24-hour time field (rac/date-picker.tsx, loaded after the
-    // page). Typed until it holds, because of a bug of its own: around the
-    // moment the time is first complete, focus jumps to the task date's
-    // calendar and a key typed then is lost (typing 15:30 quickly can give
-    // 15:03). The PATCH below is what proves which time was saved; this test
-    // is about what a stop does to the scores.
+    // page), typed in one go: keys typed at full speed all land (the
+    // regression check for that is in task-settings-pages.spec.ts). The PATCH
+    // below is what proves which time was saved; this test is about what a
+    // stop does to the scores.
     const hour = page.getByRole("spinbutton", { name: /^hour/i });
     const minute = page.getByRole("spinbutton", { name: /^minute/i });
     await expect(hour).toBeVisible({ timeout: 20_000 });
-    await expect(async () => {
-      await hour.click();
-      await page.keyboard.type(STOP_WALL_CLOCK.hour);
-      await minute.click();
-      await page.keyboard.type(STOP_WALL_CLOCK.minute);
-      await expect(hour).toHaveText(STOP_WALL_CLOCK.hour, { timeout: 1_000 });
-      await expect(minute).toHaveText(STOP_WALL_CLOCK.minute, { timeout: 1_000 });
-    }).toPass({ timeout: 20_000 });
+    await hour.click();
+    await page.keyboard.type(STOP_WALL_CLOCK.hour + STOP_WALL_CLOCK.minute);
+    await expect(hour).toHaveText(STOP_WALL_CLOCK.hour);
+    await expect(minute).toHaveText(STOP_WALL_CLOCK.minute);
 
     const [patch] = await Promise.all([
       page.waitForRequest(

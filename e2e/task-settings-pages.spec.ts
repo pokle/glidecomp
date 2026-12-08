@@ -221,6 +221,41 @@ test("the settings page is one flat form, and saving PATCHes only the task", asy
   await expect(page.getByRole("heading", { name: TASK_NAME })).toBeVisible();
 });
 
+test("a stop time typed at full speed keeps every key", async ({ page }) => {
+  // The stop time is the page's first change here, which is the case that
+  // broke: the moment the time was first complete, focus jumped from the
+  // minute to the task date's calendar (RAC hands a DatePicker's calendar
+  // `autoFocus`, meant for the dropdown), and the next key was lost — "1530"
+  // saved 15:03. Nothing is saved; leaving the page discards the edit.
+  await devLogin(page, ADMIN_USER);
+  // A task of its own, on a day well in the past: the calendar opens on that
+  // month, which is the case that lost the key (a task dated today did not).
+  const created = await page.request.post(`/api/comp/${compId}/task`, {
+    data: { name: "Stop Time Typing", task_date: "2020-12-12", pilot_classes: ["open"] },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const stopTaskId = ((await created.json()) as { task_id: string }).task_id;
+  await page.goto(`/comp/${compId}/task/${stopTaskId}/settings`);
+  await expect(page.getByRole("button", { name: "Delete task" })).toBeVisible({
+    timeout: 20_000,
+  });
+  const stop = page.getByRole("group", { name: /^Task stop/ });
+  const hour = stop.getByRole("spinbutton", { name: /^hour/i });
+  const minute = stop.getByRole("spinbutton", { name: /^minute/i });
+  await expect(hour).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Save" }).first()).toBeDisabled();
+
+  await hour.click();
+  await page.keyboard.type("1530");
+  await expect(hour).toHaveText("15");
+  await expect(minute).toHaveText("30");
+  // Focus stayed in the stop field, not on a day of the calendar.
+  await expect(page.getByRole("gridcell").locator(":focus")).toHaveCount(0);
+
+  const removed = await page.request.delete(`/api/comp/${compId}/task/${stopTaskId}`);
+  expect(removed.ok(), await removed.text()).toBe(true);
+});
+
 test("weather notes are their own page, which the task page links to", async ({
   page,
 }) => {

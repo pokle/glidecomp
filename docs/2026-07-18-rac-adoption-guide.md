@@ -826,6 +826,16 @@ What goes in the bar, and why, is in the [interaction guide](interaction-guide.m
       shift as it toggles). Give the item a `textValue` too: the visible label
       can be the short one while AT hears the whole sentence, and WCAG 2.5.3
       is satisfied as long as the visible words are inside it.
+29. **A DatePicker's calendar is given `autoFocus`, which a calendar in the
+    page must turn off.** `useDatePicker` hands its `Calendar` `autoFocus:
+    true` through `CalendarContext`, so the selected day takes focus as the
+    dropdown opens. A calendar rendered straight into the page inherits it
+    too, and its selected day can then take focus while someone types in
+    another field: on the task settings page, "1530" typed into the stop time
+    lost the "0" to the calendar and saved 15:03. `CalendarBody inPage` in
+    `rac/date-picker.impl.tsx` passes `autoFocus: false`, which wins over the
+    context. Covered by "a stop time typed at full speed keeps every key" in
+    `e2e/task-settings-pages.spec.ts`.
 
 ## Verification playbook (all part of "done" for RAC work)
 
