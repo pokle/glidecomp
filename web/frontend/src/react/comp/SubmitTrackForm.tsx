@@ -643,9 +643,6 @@ export function SubmitTrackForm({
       return shownOnCards(S.notATracklog);
     }
 
-    // A linked task not yet looked up: the file's day is about to be read
-    // against it, and until then the form would say it has no task.
-    if (prefill?.taskId && linkedNames === null) return refusal(S.stillFindingTask);
     // What is on screen is what is sent. Only a file with no task that is
     // still being read is waited for: its date may be about to choose one.
     let sending = planFor(fileRows.current());
@@ -657,6 +654,13 @@ export function SubmitTrackForm({
       if (sending.compId !== compId) return refusal(S.stillReading);
     }
     if (!sending.compId) return refusal(S.chooseCompetition, { field: COMPETITION_FIELD });
+    // A linked task not yet looked up, and a file with no task: the file's
+    // day is about to be read against that task, and until then the form
+    // would say it has none. A file that already has its task does not wait:
+    // with no connection the lookup only answers once its retries run out.
+    if (prefill?.taskId && linkedNames === null && sending.files.some((f) => !f.taskId)) {
+      return refusal(S.stillFindingTask);
+    }
     // A file with no task, or no pilot, says so on its own card.
     const unanswered: Record<string, FileRefusal> = {};
     for (const f of sending.files) {
