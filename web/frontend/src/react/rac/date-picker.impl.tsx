@@ -174,10 +174,24 @@ function ClearButton({ onClear }: { onClear: () => void }) {
  * The month grid itself. Rendered either inside the dropdown or straight into
  * the page — it reads its state from the DatePicker's CalendarContext either
  * way, so the overlay is presentation, not plumbing.
+ *
+ * One prop of that context is for the dropdown alone: `autoFocus`, which
+ * moves focus to the selected day as the dropdown opens. A calendar in the
+ * page is never "opened", so it turns that off (`inPage`). Left on, the
+ * selected day took focus while someone was typing elsewhere on the page:
+ * "1530" typed into the task settings' stop time moved focus to the day
+ * after the "3", lost the "0", and saved 15:03. Props given here win over the
+ * context's.
  */
-function CalendarBody({ scale = "compact" }: { scale?: CellScale }) {
+function CalendarBody({
+  scale = "compact",
+  inPage = false,
+}: {
+  scale?: CellScale;
+  inPage?: boolean;
+}) {
   return (
-    <Calendar className="w-fit">
+    <Calendar className="w-fit" {...(inPage ? { autoFocus: false } : {})}>
       <header className="flex items-center justify-between pb-2">
         <AriaButton slot="previous" className={navButton}>
           <ChevronLeft className="size-4" />
@@ -293,7 +307,7 @@ export function DatePicker({
         <FieldError className="mt-2 block" />
         {inline ? (
           <div className="mt-2 w-fit max-w-full overflow-x-auto rounded-lg border border-border p-3">
-            <CalendarBody scale="touch" />
+            <CalendarBody scale="touch" inPage />
           </div>
         ) : (
           <CalendarPopover />
