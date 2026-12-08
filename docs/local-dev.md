@@ -336,6 +336,22 @@ map that never moved sits at world zoom and reads in thousands of kilometres —
 and the attribution, which Mapbox writes only once the style is parsed. Assert
 one of those, never the canvas alone.
 
+**A map starting up holds the page's main thread.** Without a GPU, which is CI
+and any container, Chromium draws WebGL in software, and a page that starts a
+Mapbox map does nothing else until the map has started. On the waypoints page
+in December 2026, single tasks of 1.5 to 3.4 s were measured on a production
+build and up to 6.3 s on the dev server. With WebGL switched off in the page
+there were none over 0.3 s. A fetch the server answered in 30 ms does not
+resolve until the task ends, so a list can appear seconds after its data
+arrived.
+
+- The first check after opening or returning to a page with a map needs more
+  than the default 5 s. `MAP_STARTING` in `e2e/comp-hazards.spec.ts` is 20 s.
+- In a failure this shows as a call log with one or two polls in five seconds,
+  where Playwright would normally poll many times.
+- To see it, log `longtask` entries from a `PerformanceObserver` in an init
+  script. How long the same start-up takes with a GPU has not been measured.
+
 **Live tiles are not deterministic.** A full analysis page pulls 7–27 MB over
 100–350 requests, and the tile set is a function of the camera: one zoom-in
 click asked for 48 tiles nobody had seen before. So the APIs are split by what
