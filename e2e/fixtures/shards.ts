@@ -113,25 +113,28 @@ export const E2E_SHARDS = {
    */
 
   /**
-   * The analysis page's map: the map itself, the field's scores panel, Trusted
-   * Types on the pages that draw a map or a scene, and the lazy map.
+   * The analysis page's map: the map itself, the field's scores panel and the
+   * lazy map.
    */
   "analysis-map": [
     "analysis-map.spec.ts", // 109.4s
     "analysis-field-scores.spec.ts", // 68.1s
-    "trusted-types.spec.ts", // 42.7s
     "explain-affordance.spec.ts", // 3.5s
     "lazy-map-in-view.spec.ts", // 2.0s
   ],
 
   /**
    * The pages a reader reaches from a score: the analysis page's bar, the
-   * report card, and the task analysis pages that draw a map or a diagram.
+   * report card, the task analysis pages that draw a map or a diagram, and
+   * Trusted Types on the analysis page and the replay. trusted-types was in
+   * analysis-map until that shard's first run: a 5m44s test step on a slow
+   * runner, 1m31s after the next job finished.
    * task-analysis is `mode: "serial"` with a shared `beforeAll` page, so it
    * cannot be split further.
    */
   "analysis-pages": [
     "analysis-bar.spec.ts", // 140.1s (chromium + mobile) before four tests became one; expect ~100s
+    "trusted-types.spec.ts", // 42.7s
     "report-card.spec.ts", // 36.3s
     "task-thermal-map.spec.ts", // 15.9s (chromium + mobile)
     "task-analysis-open-distance.spec.ts", // 11.6s

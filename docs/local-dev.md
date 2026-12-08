@@ -190,8 +190,8 @@ and named by subject:
 
 | Shard | Roughly |
 |---|---|
-| `analysis-map` | the analysis page's map and its scores panel, Trusted Types |
-| `analysis-pages` | the analysis page's bar, the report card, the task analysis pages with a map or diagram |
+| `analysis-map` | the analysis page's map and its scores panel |
+| `analysis-pages` | the analysis page's bar, the report card, the task analysis pages with a map or diagram, Trusted Types |
 | `replay-and-charts` | the 3D replay, and the charts that explain a score |
 | `organiser-comp` | the comp's pages and settings, starting a comp, sharing, the results record |
 | `organiser-pilots` | the pilots list and pilot pages, the CIVL fill, scoring mutations, the kit form |

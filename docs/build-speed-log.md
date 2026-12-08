@@ -61,6 +61,13 @@ the three vitest suites took about 3m20s together on one runner
 - `web/scripts/ci-timings.ts` prints this report, and this routine runs it on
   the 15th of each month.
 
+**This PR's own run** (48033723711, one sample): 6m14s, against the 12.9
+minute median. Test took 35s (was 3m52s), the shared setup 7–9s (was 25–37s
+for the cache alone), and Deploy started at 2m48s. analysis-map was the long
+pole at 6m13s: every spec in it ran about 1.3× its median, so a slow runner,
+and it finished 1m31s after the next job. trusted-types (58s on that run) moved
+to analysis-pages, which had finished 1m51s earlier.
+
 **Raised with the owner:** the required status checks on `master` named
 `E2E Tests (maps-and-analysis)`, which no longer runs. They need
 `E2E Tests (analysis-map)`, `E2E Tests (analysis-pages)`,
