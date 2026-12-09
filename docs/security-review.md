@@ -76,6 +76,7 @@ disclosed and are being fixed first.
 | SEC-80 | A hidden competition's manual flights could be read through another competition's address | 2026-11-14 |
 | SEC-81 | Certain characters in a name could rearrange a server-rendered page | 2026-11-14 |
 | SEC-82 | Some track, status and pilot-analysis routes did not check every id in the address against the competition | 2026-11-28 |
+| SEC-84 | Dependency advisory, high (test and dev tooling) | 2026-12-03 |
 
 **Closed without a fix:** SEC-09 (`Math.random()` used where nothing depends on
 it being unpredictable), SEC-14 (a misleading code comment), SEC-19
