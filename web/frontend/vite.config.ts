@@ -410,7 +410,7 @@ export default defineConfig({
     //    silently fails over the tunnel.
     // Gated so normal localhost HMR (which needs the real port) is unaffected.
     ...(process.env.TUNNEL ? {
-      // .glidecomp.com covers named tunnels (e.g. clarke.glidecomp.com).
+      // .glidecomp.com covers named tunnels (e.g. clarke-dev.glidecomp.com).
       allowedHosts: ['.trycloudflare.com', '.glidecomp.com'] as string[],
       hmr: { clientPort: 443 },
     } : {}),

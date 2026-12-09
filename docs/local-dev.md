@@ -628,15 +628,19 @@ exactly as it does in prod. Adding the proxy fixes both at once.
 
 ## Testing on a phone (dev tunnel)
 
-`TUNNEL=1 bun run dev` + `cloudflared tunnel --url http://localhost:3000` exposes
-the local Vite server publicly with HMR intact.
+`TUNNEL=1 bun run dev` plus a named Cloudflare Tunnel serves the local Vite
+server at `https://<word>-dev.glidecomp.com` with HMR intact. The hostname is
+behind Cloudflare Access, and `cloudflared` checks the Access token on every
+request, so only the owner reaches it.
 
 The `TUNNEL` env var gates two settings in `web/frontend/vite.config.ts` —
-`allowedHosts: ['.trycloudflare.com']` and `hmr.clientPort: 443` — which are
-**deliberately not unconditional**, because `clientPort: 443` breaks HMR on plain
-localhost. Only Vite needs exposing; `/api/*` and Astro are proxied server-side.
+`allowedHosts: ['.trycloudflare.com', '.glidecomp.com']` and
+`hmr.clientPort: 443` — which are **deliberately not unconditional**, because
+`clientPort: 443` breaks HMR on plain localhost. Only Vite needs exposing;
+`/api/*` and Astro are proxied server-side.
 
-See `.claude/skills/dev-tunnel/SKILL.md`.
+The commands, the Access set-up and the checks to run before sharing the URL
+are in `.claude/skills/dev-tunnel/SKILL.md`.
 
 ## Branch preview deploys
 
