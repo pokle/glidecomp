@@ -231,6 +231,10 @@ The fill does two passes, in this order and for this reason:
 
 The lookup is re-run **between** the passes: rows that just gained an id are
 matched by it on the second, which is what makes their ranks fillable at all.
+The server runs both lookups over the stored roster and answers them in one
+request (`GET /api/comp/:id/pilot/civl-rankings`); the page applies them with
+the same two pure functions (`fillCivlIds`, `fillRankings`). It used to send
+the roster's names twice, in two requests one after the other.
 This was two buttons, and the ordering was the organiser's to know — pressing
 them the other way round simply did less.
 

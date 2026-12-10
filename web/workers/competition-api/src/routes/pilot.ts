@@ -865,6 +865,67 @@ export const pilotRoutes = new Hono<AuthedEnv>()
     }
   )
 
+  // ── GET /api/comp/:comp_id/pilot/civl-rankings ── Admin: the "Fill from
+  // CIVL" page's whole plan in one request, over the roster as stored.
+  //
+  // The fill puts CIVL IDs against names, then scores against IDs — and the
+  // scores are matched by ID only, so the rows that just gained an ID have to
+  // be asked about BY it. The page used to make that two POSTs in series,
+  // each sending names this worker already holds. Here both passes run on
+  // the stored roster: `first` is what the lists say about it as it is,
+  // `second` what they say once every name-only match has lent its ID (the
+  // same rule as the page's fillCivlIds: only a `name` match, only into an
+  // empty ID). Indices are into `comp_pilot_ids`. Nothing is written; the
+  // page's Fill does that through the roster save, which audits and bumps.
+  .get(
+    "/api/comp/:comp_id/pilot/civl-rankings",
+    requireAuth,
+    sqidsMiddleware,
+    requireCompAdmin,
+    async (c) => {
+      const compId = c.var.ids.comp_id!;
+      const alphabet = c.env.SQIDS_ALPHABET;
+      const [stored, lists] = await Promise.all([
+        c.env.DB.prepare(
+          `SELECT comp_pilot_id, registered_pilot_name AS name,
+                  registered_pilot_civl_id AS civl_id
+           FROM comp_pilot WHERE comp_id = ? ORDER BY comp_pilot_id`
+        )
+          .bind(compId)
+          .all<{ comp_pilot_id: number; name: string; civl_id: string | null }>(),
+        latestSnapshots(c.env.DB),
+      ]);
+      const roster = stored.results;
+      const none = { matches: {}, matched_count: 0, rankable_count: 0 };
+      const comp_pilot_ids = roster.map((p) => encodeId(alphabet, p.comp_pilot_id));
+      c.header("Cache-Control", "private, no-store");
+      if (roster.length === 0 || lists.size === 0) {
+        return c.json({ comp_pilot_ids, first: none, second: none });
+      }
+
+      const names = [...new Set(roster.map((p) => p.name.trim()).filter(Boolean))];
+      const ownIds = roster.flatMap((p) => (p.civl_id?.trim() ? [p.civl_id.trim()] : []));
+      const first = matchRoster(
+        roster,
+        await rankedCandidates(c.env.DB, { names, ids: [...new Set(ownIds)], lists })
+      );
+
+      const withIds = roster.map((p, i) => {
+        const match = first.matches[i];
+        return !p.civl_id?.trim() && match?.matched_by === "name"
+          ? { ...p, civl_id: match.civl_id }
+          : p;
+      });
+      const lentIds = withIds.flatMap((p) => (p.civl_id?.trim() ? [p.civl_id.trim()] : []));
+      const second = matchRoster(
+        withIds,
+        await rankedCandidates(c.env.DB, { names, ids: [...new Set(lentIds)], lists })
+      );
+
+      return c.json({ comp_pilot_ids, first, second });
+    }
+  )
+
   // ── POST /api/comp/:comp_id/pilot/civl-rankings ── Admin: what the CIVL
   // world ranking lists say about this roster.
   //
