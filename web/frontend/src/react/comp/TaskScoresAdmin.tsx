@@ -24,7 +24,7 @@ import { GridList, GridListItem } from "@/react/rac/grid-list";
 import { taskPilotPath } from "../lib/slug";
 import { useCompName } from "./comp-name-context";
 import { ScoreFreshness } from "./ScoreFreshness";
-import { PilotFacts, useTaskPilots, type ClassRows } from "./task-pilots";
+import { PilotFacts, useTaskPilots, type ClassRows, type PublishedScore } from "./task-pilots";
 
 export function TaskScoresAdmin({
   compId,
@@ -35,6 +35,7 @@ export function TaskScoresAdmin({
   submissionsClosed = false,
   refresh,
   onMutated,
+  published,
 }: {
   compId: string;
   taskId: string;
@@ -49,12 +50,16 @@ export function TaskScoresAdmin({
   refresh: number;
   /** Notify the parent a mutation happened, so the public scores refetch too. */
   onMutated?: () => void;
+  /** The score the page's public section holds, so this list does not fetch
+   * it a second time. */
+  published?: PublishedScore;
 }) {
   const { state, score, etag, greyed, classes } = useTaskPilots({
     compId,
     taskId,
     refresh,
     onMutated,
+    published,
   });
 
   if (state === "loading") {

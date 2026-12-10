@@ -66,11 +66,29 @@ export interface ClassRows {
   rows: RowPilot[];
 }
 
+/**
+ * The task's score as another part of the same page already holds it. The
+ * task page's public scores section fetches the score (or has it from the SSR
+ * seed), so the list beneath it reads that rather than asking again.
+ */
+export interface PublishedScore {
+  state: "loading" | "no-route" | "unavailable" | "ok";
+  score: TaskScoreData | null;
+  etag: string | null;
+}
+
+/** The lists besides the score that the pilot rows are built from. */
+export type AuxList = "roster" | "statuses" | "tracks" | "manual";
+const ALL_AUX: readonly AuxList[] = ["roster", "statuses", "tracks", "manual"];
+/** What a track, status or manual-flight action can change. */
+const MUTABLE_AUX: readonly AuxList[] = ["statuses", "tracks", "manual"];
+
 export function useTaskPilots({
   compId,
   taskId,
   refresh = 0,
   onMutated,
+  published,
 }: {
   compId: string;
   taskId: string;
@@ -78,16 +96,19 @@ export function useTaskPilots({
   refresh?: number;
   /** Told when a mutation happened, so the public scores refetch too. */
   onMutated?: () => void;
+  /** The score the page already holds. Given, this hook fetches no score of
+   * its own, and `refresh` refetches only the roster, statuses and evidence. */
+  published?: PublishedScore;
 }) {
   // Client-data gate (this grid is never server-rendered, but the roster /
   // status / track fetches still wait for mount like they always did).
   const [mounted, setMounted] = useState(false);
 
-  const [score, setScore] = useState<TaskScoreData | null>(null);
-  const [scoreState, setScoreState] = useState<"loading" | "no-route" | "unavailable" | "ok">(
+  const [ownScore, setScore] = useState<TaskScoreData | null>(null);
+  const [ownScoreState, setScoreState] = useState<"loading" | "no-route" | "unavailable" | "ok">(
     "loading"
   );
-  const [etag, setEtag] = useState<string | null>(null);
+  const [ownEtag, setEtag] = useState<string | null>(null);
 
   const [roster, setRoster] = useState<PilotListEntry[]>([]);
   const [statuses, setStatuses] = useState<Map<string, PilotStatusEntry>>(new Map());
@@ -123,44 +144,56 @@ export function useTaskPilots({
     }
   }, [compId, taskId]);
 
-  const fetchAux = useCallback(async () => {
-    try {
-      const [rosterRes, statusRes, trackRes, manualRes] = await Promise.all([
-        api.api.comp[":comp_id"].pilot.$get({ param: { comp_id: compId } }),
-        api.api.comp[":comp_id"].task[":task_id"]["pilot-status"].$get({
-          param: { comp_id: compId, task_id: taskId },
-        }),
-        api.api.comp[":comp_id"].task[":task_id"].igc.$get({
-          param: { comp_id: compId, task_id: taskId },
-        }),
-        api.api.comp[":comp_id"].task[":task_id"]["manual-flight"].$get({
-          param: { comp_id: compId, task_id: taskId },
-        }),
-      ]);
-      if (rosterRes.ok) {
-        setRoster((((await rosterRes.json()) as { pilots: PilotListEntry[] }).pilots) ?? []);
+  /** Fetch the lists `which` names, all four when it is omitted. */
+  const fetchAux = useCallback(
+    async (which: readonly AuxList[] = ALL_AUX) => {
+      const param = { comp_id: compId, task_id: taskId };
+      const task = api.api.comp[":comp_id"].task[":task_id"];
+      const want = new Set(which);
+      try {
+        await Promise.all([
+          want.has("roster") &&
+            api.api.comp[":comp_id"].pilot.$get({ param: { comp_id: compId } }).then(async (res) => {
+              if (res.ok) {
+                setRoster((((await res.json()) as { pilots: PilotListEntry[] }).pilots) ?? []);
+              }
+            }),
+          want.has("statuses") &&
+            task["pilot-status"].$get({ param }).then(async (res) => {
+              if (res.ok) {
+                const s = (await res.json()) as { statuses: PilotStatusEntry[] };
+                setStatuses(new Map(s.statuses.map((e) => [e.comp_pilot_id, e])));
+              }
+            }),
+          want.has("tracks") &&
+            task.igc.$get({ param }).then(async (res) => {
+              if (res.ok) {
+                setTracks((((await res.json()) as { tracks: TrackInfo[] }).tracks) ?? []);
+              }
+            }),
+          want.has("manual") &&
+            task["manual-flight"].$get({ param }).then(async (res) => {
+              if (res.ok) {
+                setManualFlights(
+                  (((await res.json()) as { manual_flights: ManualFlightEntry[] }).manual_flights) ??
+                    []
+                );
+              }
+            }),
+        ]);
+      } catch {
+        // Non-critical — the scored table still renders from `score`.
       }
-      if (statusRes.ok) {
-        const s = (await statusRes.json()) as { statuses: PilotStatusEntry[] };
-        setStatuses(new Map(s.statuses.map((e) => [e.comp_pilot_id, e])));
-      }
-      if (trackRes.ok) {
-        setTracks((((await trackRes.json()) as { tracks: TrackInfo[] }).tracks) ?? []);
-      }
-      if (manualRes.ok) {
-        setManualFlights(
-          (((await manualRes.json()) as { manual_flights: ManualFlightEntry[] }).manual_flights) ?? []
-        );
-      }
-    } catch {
-      // Non-critical — the scored table still renders from `score`.
-    }
-  }, [compId, taskId]);
+    },
+    [compId, taskId]
+  );
 
-  // Refetch on parent `refresh` (route edits).
+  // Refetch on parent `refresh` (route edits) — unless the page hands the
+  // score down, in which case whoever fetched it refetches it.
+  const usesPublished = published !== undefined;
   useEffect(() => {
-    void fetchScore();
-  }, [fetchScore, refresh]);
+    if (!usesPublished) void fetchScore();
+  }, [usesPublished, fetchScore, refresh]);
 
   // Roster / status / track / manual — client-only, after hydration.
   useEffect(() => {
@@ -168,17 +201,31 @@ export function useTaskPilots({
   }, [mounted, fetchAux, refresh]);
 
   /** After a mutation: mark scores stale locally (grey the columns), then
-   * reconcile outcomes (aux) and pick up the stale flag (score). No silent
-   * resettle — ScoreFreshness surfaces the Reload when the rescore lands. */
-  const afterMutation = useCallback(() => {
+   * refetch the lists the action changed and the score, for its stale flag
+   * and the ETag ScoreFreshness polls with. No silent resettle —
+   * ScoreFreshness surfaces the Reload when the rescore lands.
+   *
+   * `changed` names the lists the action wrote. None of the actions here
+   * changes the roster, so it is not refetched unless named. */
+  const afterMutation = useCallback((changed: readonly AuxList[] = MUTABLE_AUX) => {
     setLocalDirty(true);
-    void fetchAux();
-    void fetchScore();
+    void fetchAux(changed);
+    if (!usesPublished) void fetchScore();
     onMutated?.();
     // onMutated is a stable parent callback.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchAux, fetchScore]);
+  }, [fetchAux, fetchScore, usesPublished]);
 
+  // A fresh score from the page ends the optimistic staleness, as a fresh
+  // fetch of our own would.
+  const publishedFresh = published?.score != null && !published.score.stale;
+  useEffect(() => {
+    if (publishedFresh) setLocalDirty(false);
+  }, [publishedFresh, published?.score]);
+
+  const scoreState = published?.state ?? ownScoreState;
+  const score = published ? published.score : ownScore;
+  const etag = published ? published.etag : ownEtag;
 
   if (scoreState !== "ok" || !score) {
     return {
