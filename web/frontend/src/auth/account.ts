@@ -12,6 +12,9 @@ export interface AuthUser {
   email: string;
   image: string | null;
   username: string | null;
+  /** On the site's super-admin list. Sent by /api/auth/me and in the SSR
+   * user; absent from an answer cached before it was added. */
+  is_super_admin?: boolean;
 }
 
 /**

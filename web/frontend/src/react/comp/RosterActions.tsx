@@ -53,7 +53,7 @@ import {
   fillRankings,
   formatRankingMonth,
   listLabel,
-  lookupRankings,
+  lookupRankingsForFill,
 } from "./civl-rankings";
 import {
   COLUMNS,
@@ -473,15 +473,15 @@ interface FillPlan {
 
 /**
  * Work the whole fill out in memory: IDs by exact name first, then scores by
- * ID — asking the rankings again in between, because the scores are matched
- * by ID ONLY and the rows that just gained one have to be asked about by it.
+ * ID. The scores are matched by ID ONLY, so the rows that just gained one
+ * have to be asked about by it: the server runs both passes over the stored
+ * roster and answers both in one request (lookupRankingsForFill).
  * Nothing is written; the result is what Fill would send.
  */
 async function planCivlFill(compId: string, roster: CompPilot[]): Promise<FillPlan> {
   const rows = roster.map(pilotToRow);
-  const first = await lookupRankings(compId, rows);
+  const { first, second } = await lookupRankingsForFill(compId, roster);
   const ids = fillCivlIds(rows, first);
-  const second = await lookupRankings(compId, ids.rows);
   const ranks = fillRankings(ids.rows, second);
 
   const changes: FillChange[] = [];

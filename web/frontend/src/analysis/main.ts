@@ -15,6 +15,7 @@ import { SAMPLE_COMPS } from '@glidecomp/samples';
 import { getCurrentUserOnce, needsOnboarding } from '../auth/client';
 import { fetchTaskByCodeWithRaw } from './xctsk-fetch';
 import { isPublicCompLink } from './public-deep-link';
+import { settleLimited } from './settle-limited';
 import { createMapProvider, type MapProvider, type LoadedTrack, type OpenDistanceLine } from './map-provider';
 import { createAnalysisPanel, AnalysisPanel, FlightInfo, type FieldScoreView, type OpenDistancePilotStats } from './analysis-panel';
 import { bestPublishedDistance, fieldScoreMode, localStandings, pairPublishedField, publishedEntryFor, publishedStandings, tracksInStandingOrder, unrankedStandings, type FieldScoreMode, type FieldTrack, type PublishedField, type TrackStanding } from './field-scores';
@@ -124,6 +125,65 @@ let loadingCompTask = false;
  *  for the reader's own files, which are scored with the stock parameters. */
 let sampleScoring: { gapParameters: Partial<GAPParameters>; nominalDistancePct: number } | null = null;
 let waypointDatabase: WaypointRecord[] = [];
+
+/** How many of a whole field's tracklogs download at once (settle-limited.ts). */
+const TRACK_DOWNLOADS_AT_ONCE = 6;
+
+/**
+ * The competition deep link's requests, sent as this module loads.
+ *
+ * Everything the report card's link needs — the comp, the task, its track
+ * list and, with a pilotId, that pilot's tracklog — is named by the URL
+ * alone, and every one of those routes is public. Waiting for `/me` and the
+ * map first put five steps in series in front of the first byte. They now
+ * download while the page signs in and draws the map, and loadCompTask()
+ * takes them up. Null for any other URL.
+ */
+interface CompLinkPrefetch {
+  compId: string;
+  taskId: string;
+  pilotId: string | null;
+  comp: Promise<Response>;
+  task: Promise<Response>;
+  list: Promise<Response>;
+  /** The pilot's own track, by the id in the URL. */
+  own: Promise<Response> | null;
+}
+
+let compLinkPrefetch: CompLinkPrefetch | null = (() => {
+  if (!isPublicCompLink(window.location.search)) return null;
+  const params = new URLSearchParams(window.location.search);
+  const compId = params.get('compId')!;
+  const taskId = params.get('taskId')!;
+  const pilotId = params.get('pilotId');
+  const taskBase = `/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}`;
+  // A request nobody reads (the page redirects, or the pilot has no track)
+  // must not surface as an unhandled rejection; the reader gets the original
+  // promise and its error.
+  const quiet = (p: Promise<Response>): Promise<Response> => {
+    p.catch(() => {});
+    return p;
+  };
+  return {
+    compId,
+    taskId,
+    pilotId,
+    comp: quiet(fetch(`/api/comp/${encodeURIComponent(compId)}`)),
+    task: quiet(fetch(taskBase)),
+    list: quiet(fetch(`${taskBase}/igc`)),
+    own: pilotId
+      ? quiet(fetch(`${taskBase}/igc/${encodeURIComponent(pilotId)}/download`))
+      : null,
+  };
+})();
+
+/** The deep link's requests, if they were for this task. Taken once: a
+ *  later load of the same task asks again. */
+function takeCompLinkPrefetch(compId: string, taskId: string): CompLinkPrefetch | null {
+  const pre = compLinkPrefetch;
+  compLinkPrefetch = null;
+  return pre && pre.compId === compId && pre.taskId === taskId ? pre : null;
+}
 
 // Feature toggle state, keyed by URL parameter name
 const featureState: Record<string, boolean> = {};
@@ -278,12 +338,16 @@ async function init(): Promise<void> {
   }
   window.addEventListener('orientationchange', () => setTimeout(resyncMapSize, 300));
 
-  // Load waypoint database for enriching IGC tasks and task editor search
-  try {
-    waypointDatabase = await loadCorryongWaypoints();
-    console.log(`Loaded ${waypointDatabase.length} waypoints`);
-  } catch (err) {
-    console.warn('Failed to load waypoint database:', err);
+  // Load waypoint database for enriching IGC tasks and task editor search.
+  // Not for the competition deep link: its task comes with its own
+  // coordinates, and this bundled Corryong file sat in series in front of it.
+  if (!isPublicCompLink(window.location.search)) {
+    try {
+      waypointDatabase = await loadCorryongWaypoints();
+      console.log(`Loaded ${waypointDatabase.length} waypoints`);
+    } catch (err) {
+      console.warn('Failed to load waypoint database:', err);
+    }
   }
 
   // Initialize storage and menu
@@ -1823,10 +1887,11 @@ async function init(): Promise<void> {
     try {
       showStatus('Loading competition task...', 'info');
       const taskBase = `/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}`;
+      const pre = takeCompLinkPrefetch(compId, taskId);
       const [compRes, taskRes, listRes] = await Promise.all([
-        fetch(`/api/comp/${encodeURIComponent(compId)}`),
-        fetch(taskBase),
-        fetch(`${taskBase}/igc`),
+        pre?.comp ?? fetch(`/api/comp/${encodeURIComponent(compId)}`),
+        pre?.task ?? fetch(taskBase),
+        pre?.list ?? fetch(`${taskBase}/igc`),
       ]);
       // A 404 is the whole answer for a hidden `test` comp: all four routes
       // give a non-admin the same "Not found" they give for an id that never
@@ -1901,9 +1966,14 @@ async function init(): Promise<void> {
         wantedTracks.length > 1 ? fetchScoreBody(compId, taskId) : null;
 
       let loaded = 0;
-      const fetchResults = await Promise.allSettled(
-        wantedTracks.map(async (t) => {
-          const res = await fetch(`${taskBase}/igc/${encodeURIComponent(t.comp_pilot_id)}/download`);
+      const fetchResults = await settleLimited(
+        wantedTracks,
+        TRACK_DOWNLOADS_AT_ONCE,
+        async (t) => {
+          const res =
+            pre?.own && t.comp_pilot_id === pre.pilotId
+              ? await pre.own
+              : await fetch(`${taskBase}/igc/${encodeURIComponent(t.comp_pilot_id)}/download`);
           if (!res.ok) throw new Error(`HTTP ${res.status} for ${t.pilot_name}`);
           // gunzipResponse reads the bytes, not the header: it takes off any
           // gzip layer fetch() left in place (see gunzip.ts).
@@ -1911,7 +1981,7 @@ async function init(): Promise<void> {
           loaded++;
           showStatus(`Loading tracks: ${loaded}/${wantedTracks.length}`, 'info');
           return new File([content], `${t.comp_pilot_id}.igc`, { type: 'text/plain' });
-        })
+        }
       );
 
       const files: File[] = [];

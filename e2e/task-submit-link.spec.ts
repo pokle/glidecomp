@@ -17,6 +17,7 @@
  * the state-hygiene notes in e2e/fixtures/stack.ts).
  */
 import { test, expect, type APIRequestContext, type Page } from "./fixtures/test";
+import { gzipSync } from "node:zlib";
 import { E2E_ORGANISER, FRONTEND_URL, SUPER_ADMIN, e2eCompName } from "./fixtures/stack";
 
 const BASE_URL = FRONTEND_URL;
@@ -224,4 +225,59 @@ test("a hidden competition's share key survives the trip to /submit", async ({ p
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Linked Task", {
     timeout: 20_000,
   });
+});
+
+/**
+ * The line above the scores that tells a signed-in pilot whether their track
+ * for this task is in (GET …/my-track). It never appeared before 2026-12-10:
+ * it matched the reader against a roster field the public roster sends as
+ * null.
+ */
+test("the task page tells a signed-in pilot whether their track is in", async ({ page }) => {
+  const pilot = { name: "Mira Mytrack", email: "e2e-mytrack@test.local" };
+  const login = await page.request.post("/api/auth/dev-login", { data: pilot });
+  expect(login.ok(), `dev login: ${login.status()}`).toBeTruthy();
+  const token = login.headers()["set-cookie"]?.match(/better-auth\.session_token=([^;]+)/)?.[1];
+  if (token) {
+    await page.context().addCookies([
+      { name: "better-auth.session_token", value: token, domain: "localhost", path: "/" },
+    ]);
+  }
+  const line = page.getByRole("status").filter({ hasText: /Your track is in|No track from you yet/ });
+
+  // Not on the roster: no line, because there is nothing to say.
+  const asked = page.waitForResponse((r) => r.url().includes("/my-track"));
+  await page.goto(`${BASE_URL}/comp/${open.compId}/task/${open.taskId}`);
+  expect((await asked).status()).toBe(200);
+  await expect(line).toHaveCount(0);
+
+  // The pilot sends their own track for this task, flown today.
+  const day = today();
+  const ddmmyy = `${day.slice(8, 10)}${day.slice(5, 7)}${day.slice(2, 4)}`;
+  const fixes = ["010000", "010010", "010020", "010030"].map(
+    (t, i) => `B${t}0000000N0000${i}000EA0100001000`
+  );
+  const igc = gzipSync(["AXCT001Test", `HFDTE${ddmmyy}`, ...fixes, ""].join("\r\n"));
+  const upload = await page.request.post(
+    `/api/comp/${open.compId}/task/${open.taskId}/igc`,
+    { headers: { "x-comp-pilot": "new-pilot" }, data: igc }
+  );
+  expect(upload.ok(), await upload.text()).toBeTruthy();
+
+  await page.reload();
+  await expect(line).toHaveText(/^Your track is in\. Uploaded /, { timeout: 20_000 });
+
+  // Another task of the same competition: registered now, and no track yet.
+  const other = await admin.post(`/api/comp/${open.compId}/task`, {
+    data: { name: "Second Task", task_date: day, pilot_classes: ["open"] },
+  });
+  expect(other.ok(), await other.text()).toBeTruthy();
+  const { task_id: otherTask } = (await other.json()) as { task_id: string };
+  await page.goto(`${BASE_URL}/comp/${open.compId}/task/${otherTask}`);
+  await expect(line).toHaveText("No track from you yet. Submit your track", { timeout: 20_000 });
+  await expect(line.getByRole("link", { name: "Submit your track" })).toHaveAttribute(
+    "href",
+    `/submit?comp=${open.compId}&task=${otherTask}`
+  );
+  await admin.delete(`/api/comp/${open.compId}/task/${otherTask}`);
 });

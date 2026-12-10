@@ -323,8 +323,9 @@ export function Dashboard() {
                       {task.name}
                     </a>
                     <span className="text-sm text-muted-foreground">
-                      {task.task.turnpoints.length} turnpoint
-                      {task.task.turnpoints.length !== 1 ? "s" : ""} · {task.id}
+                      {task.turnpointCount === null
+                        ? task.id
+                        : `${task.turnpointCount} turnpoint${task.turnpointCount !== 1 ? "s" : ""} · ${task.id}`}
                     </span>
                     <span className="text-sm text-muted-foreground">
                       {relativeTime(task.lastAccessedAt)}

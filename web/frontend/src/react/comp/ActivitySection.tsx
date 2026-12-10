@@ -17,12 +17,17 @@ import { formatAuditTime, type AuditEntry, type AuditResponse } from "./types";
 // rides on a sentinel key that maps back to the empty subject_type filter.
 const ALL_KEY = "all";
 
+/** The collapsed digest's length. It asks for no more than it shows; the
+ * rest of the page follows from its cursor when the reader expands it. */
+const DIGEST_SIZE = 3;
+
 async function fetchAuditPage(
   compId: string,
   filter: ActivityFilter,
-  before: number | null
+  before: number | null,
+  limit?: number
 ): Promise<AuditResponse | null> {
-  const params = new URLSearchParams(activityQuery(filter, before));
+  const params = new URLSearchParams(activityQuery(filter, before, limit));
   const res = await fetch(`/api/comp/${encodeURIComponent(compId)}/audit?${params}`, {
     credentials: "include",
   });
@@ -56,7 +61,14 @@ export function ActivitySection({
     setLoaded(false);
     (async () => {
       try {
-        const data = await fetchAuditPage(compId, filter, null);
+        // Collapsed, only the digest is fetched. The filter tabs exist only
+        // once expanded, so a filter change always fetches a full page.
+        const data = await fetchAuditPage(
+          compId,
+          filter,
+          null,
+          expanded ? undefined : DIGEST_SIZE
+        );
         if (cancelled) return;
         if (data === null) {
           setError(true);
@@ -76,7 +88,15 @@ export function ActivitySection({
     return () => {
       cancelled = true;
     };
+    // `expanded` is read, not watched: expanding continues from the digest's
+    // cursor (expand() below) rather than fetching it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compId, filter]);
+
+  function expand() {
+    setExpanded(true);
+    if (hasMore) void loadMore();
+  }
 
   async function loadMore() {
     try {
@@ -95,7 +115,7 @@ export function ActivitySection({
   // Collapsed digest: the 3 most recent entries + the control to expand into
   // the full filterable log.
   if (!expanded) {
-    const digest = entries.slice(0, 3);
+    const digest = entries.slice(0, DIGEST_SIZE);
     return (
       <section>
         <h2 className="text-lg font-bold">Activity</h2>
@@ -125,7 +145,7 @@ export function ActivitySection({
             variant="outline"
             size="sm"
             className="mt-2"
-            onPress={() => setExpanded(true)}
+            onPress={expand}
           >
             Show all activity
           </Button>

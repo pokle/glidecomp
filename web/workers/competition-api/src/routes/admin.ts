@@ -24,13 +24,10 @@ type UserRow = {
   pilot_comp_count: number;
 };
 
+// Whether the caller is a super admin is `is_super_admin` on /api/auth/me
+// and on the SSR user (@glidecomp/worker-kit/super-admin); there is no
+// separate request for it.
 export const adminRoutes = new Hono<AuthedEnv>()
-  // ── GET /api/admin/whoami ── Cheap super-admin check (no DB query) for
-  // gating UI, e.g. whether the dashboard shows a link to /api/admin/users.
-  .get("/api/admin/whoami", requireAuth, async (c) => {
-    return c.json({ is_super_admin: isSuperAdmin(c.var.user) });
-  })
-
   // ── GET /api/admin/users ── List every registered user with cheap stats
   .get("/api/admin/users", requireAuth, async (c) => {
     if (!isSuperAdmin(c.var.user)) {

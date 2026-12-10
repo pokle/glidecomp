@@ -65,7 +65,7 @@ not measured from here.
 |---|---|---|---|
 | 1 | One visibility query plus a `db.batch()` for every read route ([§2.1](#21-sequential-queries)) | M | `GET /api/comp/:id` from 8 sequential queries to 2. Every page waits on this call. Done in #994. |
 | 2 | Serve the thermal shapes separately from the task analysis, and embed only what each page draws ([§4.1](#41-the-task-analysis)) | S–M | About 75% of the analysis download, on every analysis page except Thermals. Partly done in #995: `?class=` is not done. |
-| 3 | Stop the wasted requests ([§5](#5-wasted-requests)) | S each | 2 to 9 requests on the pages concerned, and one bug fixed |
+| 3 | Stop the wasted requests ([§5](#5-wasted-requests)) | S each | 2 to 9 requests on the pages concerned, and one bug fixed. Partly done in #996: the `ScoreFreshness` row is left. |
 | 4 | Load threebox only when a 3D view is turned on ([§6.2](#62-threebox-on-every-map)) | S | 241 KB gzipped (913 KB raw) on every page with a map. Done in #993. |
 | 5 | Make the tracklog download cacheable, gzip it once, and fetch it when it is needed ([§4.2](#42-the-report-card)) | S | 89 KB on every repeat visit to a report card. Partly done in #993: the tracklog is still fetched on load, because the report card's map is drawn on load at both widths and needs it. |
 | 6 | Edge-cache anonymous reads with `caches.default` ([§3.1](#31-nothing-is-cached-at-the-edge)) | M | Repeat anonymous views skip D1 and the SSR render |
@@ -430,25 +430,35 @@ waypoints removes the round trip on route save.
 
 ## 5. Wasted requests
 
+> **Status (2026-12-10):** 14 of the 15 rows done in #996. The task page
+> asks `GET …/my-track` for the reader's own registration and track, so
+> "Your track is in" shows for the first time. `is_super_admin` is on `/me`
+> and the SSR user, and `/api/admin/whoami` is gone, so the `/api/admin/*`
+> worker route is no longer needed on every page load; #996 proposes it
+> rather than adding it. Left: `ScoreFreshness`. Using the body it already
+> has needs each of its nine pages to take a fresh body in place of a
+> reload, two of them the task analysis pages being changed for item 2, and
+> doing some pages only would give the same notice two behaviours.
+
 Each of these is a small, local fix.
 
 | Where | What happens | Fix |
 |---|---|---|
-| Task page, any signed-in non-admin (`TaskScoresPublic.tsx:164-203`) | Fetches the full roster and the task's full track list to show "Your track for this task is in". It matches on `linked_email`, which the public roster sets to null (`routes/pilot.ts:190-200`, SEC-15), so it never matches and the line never appears. **Two requests wasted on every visit, and the feature is broken.** | A user-scoped answer: a small "my track" route, or a field in the SSR data |
-| Task page, organiser (`TaskDetail.tsx:563-586`) | `TaskScoresPublic` and `useTaskPilots` each fetch the score, roster and track list. About 11 requests, three of them twice. `useTaskPilots` also ignores the seeded score | One shared fetch, lifted to the page |
-| TaskPilot page (`task-pilots.tsx:102-177`) | 7 GETs on mount; every action then refetches 5 (roster, statuses, tracks, manual flights, score) | Refetch only what the action changed; `ScoreFreshness` already follows the re-score |
-| Task settings, Save (`TaskSettingsPage.tsx:64-69`) | Bumps `refresh` and calls `leave()`. The page refetches comp and task, then unmounts | Drop the `setRefresh` |
-| Waypoint, new waypoint, altitude review, cold load (`use-waypoints-editor.ts:218`) | The effect depends on `user?.id`. It fires while the session is unknown and again when `/me` answers: comp and waypoints twice | Wait for the session to be known, or refetch only when it changes from one user to another |
-| Every signed-in full page load (`lib/user.tsx:93`, `preferences-sync.ts:126`) | `GET /api/admin/whoami` and `GET /api/auth/preferences`, both chained after `/me`. `/api/admin/*` also has no worker route, so it goes through a Pages Function first | Put `is_super_admin` in `/me` and the SSR user; give preferences an ETag |
-| Comp page, Activity (`ActivitySection.tsx:54-79`) | Fetches 25 audit entries; the collapsed view shows 3 | `limit=3`, or fetch on expand |
-| Pilots page (`CompPilotsPage.tsx:46-58`) | Comp first, then the roster, although the roster needs only the URL's id | Fetch both at once |
-| Copy pilots (`CompPilotsCopyPage.tsx:93-99`) | Fetches the roster and never uses it; copy sources wait for it | Drop the roster fetch |
-| CIVL fill (`RosterActions.tsx:480-485`) | Two lookups in series, each sending names the server already holds | One server call over `comp_pilot` |
-| `/comp?q=` (`Competitions.tsx:85-105`) | Fetches the comp list that the search hides | Skip it while a query is showing |
+| Task page, any signed-in non-admin (`TaskScoresPublic.tsx:164-203`) | Fetches the full roster and the task's full track list to show "Your track for this task is in". It matches on `linked_email`, which the public roster sets to null (`routes/pilot.ts:190-200`, SEC-15), so it never matches and the line never appears. **Two requests wasted on every visit, and the feature is broken.** | A user-scoped answer: a small "my track" route, or a field in the SSR data. Done in #996. |
+| Task page, organiser (`TaskDetail.tsx:563-586`) | `TaskScoresPublic` and `useTaskPilots` each fetch the score, roster and track list. About 11 requests, three of them twice. `useTaskPilots` also ignores the seeded score | One shared fetch, lifted to the page. Done in #996. |
+| TaskPilot page (`task-pilots.tsx:102-177`) | 7 GETs on mount; every action then refetches 5 (roster, statuses, tracks, manual flights, score) | Refetch only what the action changed; `ScoreFreshness` already follows the re-score. Done in #996. |
+| Task settings, Save (`TaskSettingsPage.tsx:64-69`) | Bumps `refresh` and calls `leave()`. The page refetches comp and task, then unmounts | Drop the `setRefresh`. Done in #996. |
+| Waypoint, new waypoint, altitude review, cold load (`use-waypoints-editor.ts:218`) | The effect depends on `user?.id`. It fires while the session is unknown and again when `/me` answers: comp and waypoints twice | Wait for the session to be known, or refetch only when it changes from one user to another. Done in #996. |
+| Every signed-in full page load (`lib/user.tsx:93`, `preferences-sync.ts:126`) | `GET /api/admin/whoami` and `GET /api/auth/preferences`, both chained after `/me`. `/api/admin/*` also has no worker route, so it goes through a Pages Function first | Put `is_super_admin` in `/me` and the SSR user; give preferences an ETag. Done in #996. |
+| Comp page, Activity (`ActivitySection.tsx:54-79`) | Fetches 25 audit entries; the collapsed view shows 3 | `limit=3`, or fetch on expand. Done in #996. |
+| Pilots page (`CompPilotsPage.tsx:46-58`) | Comp first, then the roster, although the roster needs only the URL's id | Fetch both at once. Done in #996. |
+| Copy pilots (`CompPilotsCopyPage.tsx:93-99`) | Fetches the roster and never uses it; copy sources wait for it | Drop the roster fetch. Done in #996. |
+| CIVL fill (`RosterActions.tsx:480-485`) | Two lookups in series, each sending names the server already holds | One server call over `comp_pilot`. Done in #996. |
+| `/comp?q=` (`Competitions.tsx:85-105`) | Fetches the comp list that the search hides | Skip it while a query is showing. Done in #996. |
 | `ScoreFreshness` (`ScoreFreshness.tsx:61-73, 210`) | On the 200 that says the re-score landed, discards the body; "Reload" then reloads the whole page | Use the body it already has |
-| Vanilla `/analysis` deep link (`analysis/main.ts`) | 5 steps in series: `/me` → map `load` → the Corryong **sample** waypoints CSV → comp, task, track list → IGC. The comp, task and IGC depend only on the URL | Start them at module load; skip the sample CSV for comp links |
-| Whole-field `/analysis` | One IGC request per pilot, all at once, uncached | Cap concurrency; cache headers (§3.2); in time a batched bundle as 3dvis already is |
-| Dashboard (`Dashboard.tsx:326`) | `/api/user/tasks` sends no route (`user-files.ts:187-202`), so every saved task shows "0 turnpoints". The query still reads `xctsk_json` | Return a `turnpoint_count` |
+| Vanilla `/analysis` deep link (`analysis/main.ts`) | 5 steps in series: `/me` → map `load` → the Corryong **sample** waypoints CSV → comp, task, track list → IGC. The comp, task and IGC depend only on the URL | Start them at module load; skip the sample CSV for comp links. Done in #996. |
+| Whole-field `/analysis` | One IGC request per pilot, all at once, uncached | Cap concurrency; cache headers (§3.2); in time a batched bundle as 3dvis already is. Done in #996. |
+| Dashboard (`Dashboard.tsx:326`) | `/api/user/tasks` sends no route (`user-files.ts:187-202`), so every saved task shows "0 turnpoints". The query still reads `xctsk_json` | Return a `turnpoint_count`. Done in #996. |
 
 ---
 

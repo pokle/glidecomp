@@ -18,6 +18,7 @@ import {
   type AuthEnv,
 } from "./auth";
 import { bearerJwt } from "@glidecomp/worker-kit/access-token";
+import { isSuperAdminEmail } from "@glidecomp/worker-kit/super-admin";
 import {
   disconnectAssistant,
   listConnectedAssistants,
@@ -212,7 +213,11 @@ app.get("/api/auth/me", async (c) => {
   if (!session) {
     return c.json({ user: null });
   }
-  return c.json({ user: session.user });
+  // is_super_admin saves the client a second request on every signed-in
+  // page load: it used to ask competition-api's /api/admin/whoami.
+  return c.json({
+    user: { ...session.user, is_super_admin: isSuperAdminEmail(session.user.email) },
+  });
 });
 
 const MAX_NAME_LENGTH = 128;

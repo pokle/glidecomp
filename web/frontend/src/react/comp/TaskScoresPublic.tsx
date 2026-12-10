@@ -31,13 +31,10 @@ import { useCompName } from "./comp-name-context";
 import { HistoricalRulesNotice, RulesEditionBadge } from "./RulesEdition";
 import { SectionHeader } from "../components/SectionHeader";
 import { ScoreFreshness } from "./ScoreFreshness";
+import type { PublishedScore } from "./task-pilots";
 import { Card } from "@/react/rac/card";
-import type {
-  ClassScore,
-  PilotListEntry,
-  TaskScoreData,
-  TrackInfo,
-} from "./types";
+import type { ClassScore, TaskScoreData } from "./types";
+import { fetchWithRetry } from "./types";
 
 /**
  * Task-level stopped notice (FAI S7F §13.4): shown above the scores when the
@@ -88,6 +85,7 @@ export function TaskScoresPublic({
   refresh,
   onReplayAvailable,
   onScore,
+  onScoreState,
   initialScore,
   taskDate = null,
 }: {
@@ -105,6 +103,10 @@ export function TaskScoresPublic({
   onReplayAvailable: (available: boolean) => void;
   /** Fires with each score this fetches, for a page that draws from it too. */
   onScore?: (score: TaskScoreData) => void;
+  /** Fires with every outcome of a score fetch — loading, no route,
+   * unavailable, or the score and its ETag — for a section of the same page
+   * that reads the score rather than fetching it again (TaskScoresAdmin). */
+  onScoreState?: (published: PublishedScore) => void;
   /** SSR-seeded score so the podium is in the first paint. */
   initialScore?: TaskScoreData;
   /** The task's ISO date — drives the pre-2026-rules indicative notice. */
@@ -129,22 +131,27 @@ export function TaskScoresPublic({
       });
       if (res.status === 422) {
         setScoreState("no-route");
+        onScoreState?.({ state: "no-route", score: null, etag: null });
         return;
       }
       if (!res.ok) {
         setScoreState("unavailable");
+        onScoreState?.({ state: "unavailable", score: null, etag: null });
         return;
       }
       const data = (await res.json()) as unknown as TaskScoreData;
+      const newEtag = res.headers.get("ETag");
       setScore(data);
       onScore?.(data);
-      setEtag(res.headers.get("ETag"));
+      setEtag(newEtag);
       setScoreState("ok");
+      onScoreState?.({ state: "ok", score: data, etag: newEtag });
       onReplayAvailable(data.class_scores.some((c) => c.pilots.length > 0));
     } catch {
       setScoreState("unavailable");
+      onScoreState?.({ state: "unavailable", score: null, etag: null });
     }
-    // onReplayAvailable is a stable parent setter.
+    // onReplayAvailable and onScoreState are stable parent setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compId, taskId]);
 
@@ -160,40 +167,33 @@ export function TaskScoresPublic({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchScore, refresh]);
 
-  // "Your submission" line: match the signed-in user to a registered pilot by
-  // linked_email, then look for their active track. Client-only, non-critical.
+  // "Your submission" line: the server says whether the signed-in user is on
+  // this comp's roster and whether their track for this task is in. It answers
+  // only about the caller (routes/my-track.ts). Client-only. A failure after
+  // retries shows nothing: it is not "no track" (#481).
+  const userId = user?.id ?? null;
   useEffect(() => {
-    if (!mounted || !user) return;
+    if (!mounted || !userId) return;
     let cancelled = false;
     (async () => {
       try {
-        const [rosterRes, trackRes] = await Promise.all([
-          api.api.comp[":comp_id"].pilot.$get({ param: { comp_id: compId } }),
-          api.api.comp[":comp_id"].task[":task_id"].igc.$get({
+        const res = await fetchWithRetry(() =>
+          api.api.comp[":comp_id"].task[":task_id"]["my-track"].$get({
             param: { comp_id: compId, task_id: taskId },
-          }),
-        ]);
-        if (cancelled || !rosterRes.ok) return;
-        const roster = ((await rosterRes.json()) as { pilots: PilotListEntry[] })
-          .pilots;
-        const me = roster.find((p) => p.linked_email === user.email);
-        if (!me) {
-          if (!cancelled) setMySubmission({ registered: false });
-          return;
-        }
-        let myTrack: TrackInfo | undefined;
-        if (trackRes.ok) {
-          const tracks = ((await trackRes.json()) as { tracks: TrackInfo[] })
-            .tracks;
-          myTrack = tracks.find((t) => t.comp_pilot_id === me.comp_pilot_id && t.active);
-        }
-        if (!cancelled) {
-          setMySubmission({
-            registered: true,
-            hasTrack: myTrack != null,
-            uploadedAt: myTrack?.uploaded_at ?? null,
-          });
-        }
+          })
+        );
+        if (cancelled || !res.ok) return;
+        const body = await res.json();
+        if (cancelled) return;
+        setMySubmission(
+          body.registered
+            ? {
+                registered: true,
+                hasTrack: body.track != null,
+                uploadedAt: body.track?.uploaded_at ?? null,
+              }
+            : { registered: false }
+        );
       } catch {
         // Non-critical — the line just doesn't render.
       }
@@ -201,7 +201,7 @@ export function TaskScoresPublic({
     return () => {
       cancelled = true;
     };
-  }, [mounted, user, compId, taskId, refresh]);
+  }, [mounted, userId, compId, taskId, refresh]);
 
   const scoresHref = `/comp/${encodeURIComponent(compId)}/scores?task=${encodeURIComponent(taskId)}`;
 
@@ -216,15 +216,14 @@ export function TaskScoresPublic({
         <p className="mt-2 text-sm text-muted-foreground" role="status">
           {mySubmission.hasTrack ? (
             <>
-              Your track for this task is in
+              Your track is in.
               {mySubmission.uploadedAt
-                ? ` — uploaded ${formatInstant(new Date(mySubmission.uploadedAt), timezone ?? "UTC")}`
+                ? ` Uploaded ${formatInstant(new Date(mySubmission.uploadedAt), timezone ?? "UTC")}.`
                 : null}
-              .
             </>
           ) : (
             <>
-              You haven't submitted a track for this task yet.
+              No track from you yet.
               {submitHref ? (
                 <>
                   {" "}

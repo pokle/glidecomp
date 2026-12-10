@@ -25,6 +25,10 @@
       "types": "./src/access-token.ts",
       "default": "./src/access-token.ts"
     },
+    "./super-admin": {
+      "types": "./src/super-admin.ts",
+      "default": "./src/super-admin.ts"
+    },
     "./comp-transfer": {
       "types": "./src/comp-transfer.ts",
       "default": "./src/comp-transfer.ts"

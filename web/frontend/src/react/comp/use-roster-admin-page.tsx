@@ -33,13 +33,14 @@ import { useAdminView, useUser } from "../lib/user";
 import type { CompPilot } from "./csv";
 import { fetchWithRetry, type CompDetailData } from "./types";
 
-export type RosterAdminPage =
+export type RosterAdminPage<R extends CompPilot[] | null = CompPilot[]> =
   | { ready: false; element: ReactElement }
   | {
       ready: true;
       comp: CompDetailData;
-      /** The roster as the server has it now. */
-      roster: CompPilot[];
+      /** The roster as the server has it now; null for a page that asked
+       * not to fetch it (`withRoster: false`). */
+      roster: R;
       /** The comp's id as it goes in URLs (share key and all, for a hidden comp). */
       urlId: string;
       /** The pages above this one: the competition, then its roster. */
@@ -52,10 +53,23 @@ export type RosterAdminPage =
       leave: () => void;
     };
 
+export function useRosterAdminPage(options: {
+  current: string;
+  fullTitle?: string;
+  canonicalPath: (urlId: string, compName: string) => string;
+  withRoster?: true;
+}): RosterAdminPage;
+export function useRosterAdminPage(options: {
+  current: string;
+  fullTitle?: string;
+  canonicalPath: (urlId: string, compName: string) => string;
+  withRoster: false;
+}): RosterAdminPage<null>;
 export function useRosterAdminPage({
   current,
   fullTitle,
   canonicalPath,
+  withRoster = true,
 }: {
   /** The page's title, for the bar of the states shown before it is ready. */
   current: string;
@@ -63,7 +77,10 @@ export function useRosterAdminPage({
   fullTitle?: string;
   /** The page's own URL, once the comp's name is known. */
   canonicalPath: (urlId: string, compName: string) => string;
-}): RosterAdminPage {
+  /** False for a page that does not show the roster (the copy page, whose
+   * server works against both rosters itself): it is not fetched. */
+  withRoster?: boolean;
+}): RosterAdminPage<CompPilot[] | null> {
   const { compId: compParam } = useParams<{ compId: string }>();
   const compId = idFromSegment(compParam ?? "");
   const { loading, user } = useUser();
@@ -79,7 +96,7 @@ export function useRosterAdminPage({
   const [roster, setRoster] = useState<CompPilot[] | null>(null);
   const [rosterError, setRosterError] = useState(false);
   useEffect(() => {
-    if (!compId) return;
+    if (!compId || !withRoster) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -100,7 +117,7 @@ export function useRosterAdminPage({
     return () => {
       cancelled = true;
     };
-  }, [compId]);
+  }, [compId, withRoster]);
 
   const urlId = comp ? compUrlId(comp, compId) : compId;
   useCanonicalPath(comp && fresh ? canonicalPath(urlId, comp.name) : null);
@@ -118,14 +135,14 @@ export function useRosterAdminPage({
       {body}
     </Page>
   );
-  if (!comp || loading || (roster === null && !rosterError)) {
+  if (!comp || loading || (withRoster && roster === null && !rosterError)) {
     return { ready: false, element: waiting(<Loading>Loading pilots…</Loading>) };
   }
   // Visitors find every pilot in the score tables.
   if (!isAdmin || !user) {
     return { ready: false, element: <OrganisersOnly to={compScoresPath(urlId, comp.name)} /> };
   }
-  if (rosterError || !roster) {
+  if (withRoster && (rosterError || !roster)) {
     return {
       ready: false,
       element: waiting(<p className="text-muted-foreground">Could not load pilots</p>),

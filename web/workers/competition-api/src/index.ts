@@ -21,6 +21,7 @@ import { igcRoutes } from "./routes/igc";
 import { igcAnonRoutes } from "./routes/igc-anon";
 import { openCompsRoutes } from "./routes/open-comps";
 import { registrationRoutes } from "./routes/registration";
+import { myTrackRoutes } from "./routes/my-track";
 import { loggerRoutes } from "./routes/logger";
 import { scanLoggerIds } from "./track-logger";
 import { pilotRoutes } from "./routes/pilot";
@@ -163,6 +164,7 @@ const routes = app
   // /api/comp/:comp_id/logger/resolve would otherwise be shadowed by comp's
   // own :comp_id routes.
   .route("/", registrationRoutes)
+  .route("/", myTrackRoutes)
   .route("/", loggerRoutes)
   .route("/", compRoutes)
   .route("/", compExportRoutes)

@@ -290,6 +290,7 @@ yet are scheduled and reported as `pending` rather than computed inline.
 | Method | Path | |
 |---|---|---|
 | `GET` | `/api/comp/:comp_id/task/:task_id/igc` | Every track submitted for the task |
+| `GET` | `/api/comp/:comp_id/task/:task_id/my-track` | Whether **you** are on the roster, and when your active track for the task was uploaded. Signed in; about the caller only |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc` | Upload **your own** track (gzipped IGC) |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Upload on behalf of a pilot — **admin**, or open upload |
 | `GET` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/download` | Download the stored track as raw IGC |
@@ -330,6 +331,7 @@ Returns one entry per submitted track (`comp_pilot_id`, `pilot_name`,
 | `GET` | `/api/comp/:comp_id/pilot` | The comp roster |
 | `POST` | `/api/comp/:comp_id/pilot` | Register one pilot — **admin** |
 | `POST` | `/api/comp/:comp_id/pilot/bulk` | Register many at once — **admin** |
+| `GET` | `/api/comp/:comp_id/pilot/civl-rankings` | What the CIVL world ranking lists say about the stored roster: IDs by name, then scores by ID with those IDs filled in. Reads only — **admin** |
 | `POST` | `/api/comp/:comp_id/pilot/civl-rankings` | Attach CIVL world ranking points to the roster — **admin** |
 | `GET` | `/api/comp/:comp_id/pilot/copy-sources` | Your other comps that have pilots, to copy a roster from — **admin** |
 | `GET` | `/api/comp/:comp_id/pilot/copy` | What copying another comp's roster in would do (`?from=` its id); writes nothing — **admin** of both |
@@ -625,7 +627,6 @@ stack.
 
 | Method | Path | |
 |---|---|---|
-| `GET` | `/api/admin/whoami` | Whether the caller is a super-admin |
 | `GET` | `/api/admin/users` | The user list |
 | `GET` | `/api/admin/cache/stats` | Cache occupancy |
 | `DELETE` | `/api/admin/cache` | Drop cached scores and analyses |

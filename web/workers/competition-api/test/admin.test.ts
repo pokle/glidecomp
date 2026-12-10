@@ -20,27 +20,6 @@ beforeEach(async () => {
   ]);
 });
 
-describe("GET /api/admin/whoami", () => {
-  test("requires authentication", async () => {
-    const res = await request("GET", "/api/admin/whoami");
-    expect(res.status).toBe(401);
-  });
-
-  test("reports false for a plain authenticated user", async () => {
-    const res = await request("GET", "/api/admin/whoami", { user: "user-1" });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ is_super_admin: false });
-  });
-
-  test("reports true for the super admin", async () => {
-    const res = await request("GET", "/api/admin/whoami", {
-      user: "user-super",
-    });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ is_super_admin: true });
-  });
-});
-
 describe("GET /api/admin/users", () => {
   test("requires authentication", async () => {
     const res = await request("GET", "/api/admin/users");

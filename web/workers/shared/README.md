@@ -6,7 +6,7 @@ Not a dumping ground for shared utilities — a worker's own helpers belong in
 that worker. What lands here is narrower: a rule where two workers **silently
 diverging would be a bug**, and where nothing would fail to tell you.
 
-Today that is four things, the first two previously copied byte-for-byte
+Today that is five things, the first two previously copied byte-for-byte
 between `auth-api` and `competition-api`:
 
 - **`cors`** — the allowed-origin allowlist. It is a security boundary with
@@ -29,5 +29,10 @@ between `auth-api` and `competition-api`:
   table one side sends and the other does not expect is a copy that silently
   lacks it. See `docs/comp-transfer.md`.
 
-The bar for adding a fifth: would a divergence be a bug, and would anything
+- **`super-admin`** — who the site's super admins are. competition-api's
+  admin checks, auth-api's `/me` and the SSR user must give one answer; a
+  copy edited in one place and not another is a super admin with powers the
+  interface does not show, or the reverse.
+
+The bar for adding a sixth: would a divergence be a bug, and would anything
 catch it? If not, keep it in the worker that owns it.

@@ -212,3 +212,37 @@ export async function lookupRankings(
   if (!res.ok) throw new Error(`Ranking lookup failed (${res.status})`);
   return (await res.json()) as RankingLookup;
 }
+
+/**
+ * The fill's two lookups in one request, over the roster as the server holds
+ * it: `first` for the IDs by name, `second` for the scores by ID once those
+ * IDs are in. Their indices are re-keyed onto `roster`, by comp_pilot_id, so
+ * fillCivlIds and fillRankings apply them exactly as they would two lookups
+ * sent from the page. A pilot the server does not hold (added since the page
+ * loaded its roster) is simply unmatched.
+ */
+export async function lookupRankingsForFill(
+  compId: string,
+  roster: ReadonlyArray<{ comp_pilot_id: string }>
+): Promise<{ first: RankingLookup; second: RankingLookup }> {
+  const res = await api.api.comp[":comp_id"].pilot["civl-rankings"].$get({
+    param: { comp_id: compId },
+  });
+  if (!res.ok) throw new Error(`Ranking lookup failed (${res.status})`);
+  const body = (await res.json()) as unknown as {
+    comp_pilot_ids: string[];
+    first: RankingLookup;
+    second: RankingLookup;
+  };
+  const indexById = new Map(roster.map((p, i) => [p.comp_pilot_id, i]));
+  const rekey = (lookup: RankingLookup): RankingLookup => {
+    const matches: Record<number, RowMatch> = {};
+    for (const [serverIndex, match] of Object.entries(lookup.matches)) {
+      const id = body.comp_pilot_ids[Number(serverIndex)];
+      const here = id === undefined ? undefined : indexById.get(id);
+      if (here !== undefined) matches[here] = match;
+    }
+    return { ...lookup, matches };
+  };
+  return { first: rekey(body.first), second: rekey(body.second) };
+}

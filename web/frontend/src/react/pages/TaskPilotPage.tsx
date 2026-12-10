@@ -39,7 +39,7 @@ import {
   tooLargeReason,
   type TrackQualityWire,
 } from "../comp/submit-track";
-import { PilotFacts, useTaskPilots, type RowPilot } from "../comp/task-pilots";
+import { PilotFacts, useTaskPilots, type AuxList, type RowPilot } from "../comp/task-pilots";
 import {
   compressIgc,
   isPastCloseDate,
@@ -209,7 +209,8 @@ function PilotActions({
   /** A manual flight needs a route to measure against. */
   hasRoute: boolean;
   statuses: Map<string, PilotStatusEntry>;
-  onMutated: () => void;
+  /** Names the lists the action changed, so only those are fetched again. */
+  onMutated: (changed?: readonly AuxList[]) => void;
 }) {
   // Every action on the page shares one: one press at a time, and a refusal
   // shown beside the controls — where the organiser just pressed — not in a
@@ -278,7 +279,7 @@ function PilotActions({
             json: { status_key: next as "absent" | "dnf", note: null },
           })
     );
-    if (res) onMutated();
+    if (res) onMutated(["statuses"]);
   }
 
   async function restoreTrack() {
@@ -328,7 +329,7 @@ function PilotActions({
     );
     if (!res) return;
     setJustWithheld(!scoreIt);
-    onMutated();
+    onMutated(["tracks"]);
   }
 
   const penalty = row.activeTrack

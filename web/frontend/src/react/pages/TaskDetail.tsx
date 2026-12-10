@@ -57,6 +57,7 @@ import { useTaskWeather } from "../weather/use-task-weather";
 import { taskWindFromWeather, type TaskWind } from "../comp/task-wind";
 import { ShareTaskDialog } from "../comp/TaskExportButtons";
 import { TaskScoresPublic } from "../comp/TaskScoresPublic";
+import type { PublishedScore } from "../comp/task-pilots";
 import { CompNameProvider } from "../comp/comp-name-context";
 import { TaskScoresAdmin } from "../comp/TaskScoresAdmin";
 import { TurnpointsTable } from "../comp/TurnpointsTable";
@@ -243,6 +244,13 @@ export function TaskDetail() {
   // same flights the table lists.
   const [publishedScore, setPublishedScore] = useState<TaskScoreData | null>(
     initial?.score ?? null
+  );
+  // The same score with its fetch state, for the organiser's list below the
+  // public scores, so it does not fetch the score a second time.
+  const [scoreForAdmin, setScoreForAdmin] = useState<PublishedScore>(() =>
+    initial?.score
+      ? { state: "ok", score: initial.score, etag: null }
+      : { state: "loading", score: null, etag: null }
   );
   // Built by the layout module, which the results record shares, so the
   // paper copy draws the same landmarks and flights as this page.
@@ -563,6 +571,7 @@ export function TaskDetail() {
           refresh={scoresRefresh + resultsRefresh}
           onReplayAvailable={setReplayAvailable}
           onScore={setPublishedScore}
+          onScoreState={setScoreForAdmin}
           initialScore={initial && refresh === 0 ? (initial.score ?? undefined) : undefined}
           taskDate={task.task_date}
         />
@@ -582,6 +591,7 @@ export function TaskDetail() {
           submissionsClosed={task.submissions_closed}
           refresh={scoresRefresh}
           onMutated={() => setResultsRefresh((n) => n + 1)}
+          published={scoreForAdmin}
         />
         </CompNameProvider>
       ) : null}

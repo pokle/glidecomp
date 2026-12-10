@@ -39,6 +39,7 @@
  * session.
  */
 import { decodeProtectedHeader, importJWK, jwtVerify, type JWK } from "jose";
+import { isSuperAdminEmail } from "./super-admin";
 
 /**
  * The prefix on every cookie auth-api's Better Auth sets. auth-api passes this
@@ -91,6 +92,9 @@ export interface SessionUser {
   email: string;
   image: string | null;
   username: string | null;
+  /** On the super-admin list (super-admin.ts). Derived from the address, so
+   * the cookie and `/me` paths agree without either storing it. */
+  is_super_admin: boolean;
 }
 
 /**
@@ -115,6 +119,7 @@ export function toSessionUser(user: {
     email: user.email,
     image: typeof user.image === "string" ? user.image : null,
     username: typeof user.username === "string" ? user.username : null,
+    is_super_admin: isSuperAdminEmail(user.email),
   };
 }
 
