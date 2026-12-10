@@ -185,10 +185,24 @@ type TaskRow = {
   last_accessed_at: string;
 };
 
+/**
+ * How many turnpoints a stored task has, for the dashboard's list, which gets
+ * no route. Read through the engine's parser, because a task is stored in
+ * whichever form it was uploaded. Null when it cannot be read.
+ */
+function turnpointCount(xctskJson: string): number | null {
+  try {
+    return parseXCTask(xctskJson).turnpoints.length;
+  } catch {
+    return null;
+  }
+}
+
 function serializeTaskMeta(row: TaskRow, includeBody: boolean) {
   const out: Record<string, unknown> = {
     task_code: row.task_code,
     display_name: row.display_name,
+    turnpoint_count: turnpointCount(row.xctsk_json),
     stored_at: row.stored_at,
     last_accessed_at: row.last_accessed_at,
   };

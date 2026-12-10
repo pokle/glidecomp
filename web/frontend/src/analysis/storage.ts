@@ -48,8 +48,12 @@ export interface StoredTask {
   id: string;
   /** Display name for command menu / dashboard cards. */
   name: string;
-  /** The parsed XCTask object. */
+  /** The parsed XCTask object. Empty of turnpoints in a list, which carries
+   * no route: read `turnpointCount` there. */
   task: XCTask;
+  /** The route's turnpoint count, from the server; null if it could not
+   * read the stored task. */
+  turnpointCount: number | null;
   /** Original JSON source. */
   rawJson: string;
   /** ISO timestamp. */
@@ -109,6 +113,7 @@ interface ApiTask {
   task_code: string;
   display_name: string;
   xctsk?: unknown;
+  turnpoint_count?: number | null;
   stored_at: string;
   last_accessed_at: string;
 }
@@ -158,6 +163,7 @@ function apiTaskToStored(t: ApiTask): StoredTask {
     name: t.display_name,
     task,
     rawJson,
+    turnpointCount: t.turnpoint_count ?? (xctsk ? task.turnpoints.length : null),
     storedAt: parseIso(t.stored_at),
     lastAccessedAt: parseIso(t.last_accessed_at),
   };

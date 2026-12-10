@@ -335,6 +335,23 @@ describe("POST /api/user/tasks", () => {
   });
 });
 
+describe("GET /api/user/tasks", () => {
+  test("each task says how many turnpoints it has, without its route", async () => {
+    await request("POST", "/api/user/tasks", {
+      body: { task_code: "gamma", xctsk: SAMPLE_XCTSK },
+      user: "user-1",
+    });
+    const res = await request("GET", "/api/user/tasks", { user: "user-1" });
+    expect(res.status).toBe(200);
+    const { tasks } = (await res.json()) as {
+      tasks: { task_code: string; turnpoint_count: number | null; xctsk?: unknown }[];
+    };
+    const gamma = tasks.find((t) => t.task_code === "gamma")!;
+    expect(gamma.turnpoint_count).toBe(SAMPLE_XCTSK.turnpoints.length);
+    expect(gamma.xctsk).toBeUndefined();
+  });
+});
+
 describe("GET /api/user/tasks/:task_code", () => {
   test("returns task JSON", async () => {
     await request("POST", "/api/user/tasks", {
