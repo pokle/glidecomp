@@ -1905,9 +1905,8 @@ async function init(): Promise<void> {
         wantedTracks.map(async (t) => {
           const res = await fetch(`${taskBase}/igc/${encodeURIComponent(t.comp_pilot_id)}/download`);
           if (!res.ok) throw new Error(`HTTP ${res.status} for ${t.pilot_name}`);
-          // The download endpoint returns a gzipped body with Content-Encoding:
-          // gzip; gunzipResponse decompresses defensively when the browser/proxy
-          // leaves the header in place (mirrors the stored-track flow).
+          // gunzipResponse reads the bytes, not the header: it takes off any
+          // gzip layer fetch() left in place (see gunzip.ts).
           const content = await gunzipResponse(res);
           loaded++;
           showStatus(`Loading tracks: ${loaded}/${wantedTracks.length}`, 'info');

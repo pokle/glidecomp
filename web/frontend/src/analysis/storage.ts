@@ -17,6 +17,10 @@
 import type { XCTask, IGCFile } from '@glidecomp/engine';
 import { parseXCTask } from '@glidecomp/engine';
 import { getCurrentUserOnce } from '../auth/client';
+import { gunzipResponse } from './gunzip';
+
+// Tracklog responses are read through gunzip.ts; re-exported for existing callers.
+export { gunzipResponse };
 
 export class AuthRequiredError extends Error {
   constructor() {
@@ -164,19 +168,6 @@ async function gzipString(text: string): Promise<Blob> {
     new CompressionStream('gzip')
   );
   return new Response(stream).blob();
-}
-
-export async function gunzipResponse(res: Response): Promise<string> {
-  // The /api/user endpoints return gzipped bodies with Content-Encoding: gzip;
-  // most browsers auto-decompress when fetch sees that header. But some
-  // dev-server proxies strip it, so we decompress defensively if the header
-  // is still present after fetch resolves.
-  const ce = res.headers.get('Content-Encoding');
-  if (ce && ce.toLowerCase().includes('gzip')) {
-    const stream = res.body!.pipeThrough(new DecompressionStream('gzip'));
-    return new Response(stream).text();
-  }
-  return res.text();
 }
 
 async function readError(res: Response): Promise<string> {

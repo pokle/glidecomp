@@ -43,13 +43,14 @@ async function gzipText(text: string): Promise<Uint8Array> {
  * does, so we always check Content-Encoding and pipe through a
  * DecompressionStream when needed.
  */
+/** The body as text. The route sends the stored gzip bytes with
+ * `Content-Encoding: gzip` and fetch() decodes them, so the body is plain;
+ * a body that still starts with the gzip magic means a second layer. */
 async function readBodyText(res: Response): Promise<string> {
-  const ce = res.headers.get("Content-Encoding");
-  if (ce && ce.toLowerCase().includes("gzip") && res.body) {
-    const stream = res.body.pipeThrough(new DecompressionStream("gzip"));
-    return new Response(stream).text();
-  }
-  return res.text();
+  expect(res.headers.get("Content-Encoding")).toBe("gzip");
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  expect([bytes[0], bytes[1]]).not.toEqual([0x1f, 0x8b]);
+  return new TextDecoder().decode(bytes);
 }
 
 async function uploadTrack(

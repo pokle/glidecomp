@@ -12,7 +12,8 @@ import {
 } from "../validators";
 import { audit } from "../audit";
 import { describePenalty, describePenaltyChange } from "../penalty-audit";
-import { bumpAndRevalidateScores } from "../score-store";
+import { bumpAndRevalidateScores, storedBodyCacheControl } from "../score-store";
+import { getStoredObject, hasBody, storedObjectResponse } from "../stored-file";
 import {
   ID_FIELDS as ROSTER_ID_KINDS,
   PILOT_IDENTIFIER_LABELS,
@@ -684,22 +685,28 @@ export const igcRoutes = new Hono<AuthedEnv>()
         return c.json({ error: "Track not found" }, 404);
       }
 
-      const object = await c.env.R2.get(track.igc_filename);
+      const object = await getStoredObject(c.env.R2, track.igc_filename, c.req.raw);
       if (!object) {
         return c.json({ error: "File not found in storage" }, 404);
       }
 
-      // Return the file — R2 transparently decompresses gzip if the client
-      // sends Accept-Encoding: gzip, or we can return it raw.
-      return new Response(object.body, {
-        headers: {
-          "Content-Type": "application/octet-stream",
-          "Content-Disposition": `attachment; filename="${compPilotId}.igc"`,
-          ...(object.httpMetadata?.contentEncoding
-            ? { "Content-Encoding": object.httpMetadata.contentEncoding }
-            : {}),
-        },
-      });
+      // The tag is the stored object's, not its key's: a re-upload writes
+      // the same key with new bytes. Cache-Control follows the score
+      // responses (storedBodyCacheControl): an anonymous reader may keep the
+      // file and revalidate on every use, so a repeat visit is a 304; a
+      // signed-in reader keeps nothing. A hidden comp's track is never
+      // public, whoever asks; a share-link request is forced to
+      // `private, no-store` by sqidsMiddleware as well.
+      const headers = {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": `attachment; filename="${compPilotId}.igc"`,
+        ETag: object.httpEtag,
+        "Cache-Control": comp.hidden
+          ? "private, no-store"
+          : storedBodyCacheControl(!!c.var.user),
+      };
+      if (!hasBody(object)) return new Response(null, { status: 304, headers });
+      return storedObjectResponse(object, { headers });
     }
   )
 

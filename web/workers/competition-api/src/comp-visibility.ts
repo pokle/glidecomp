@@ -58,7 +58,7 @@ export async function visibleComp(
     var: { user: Pick<AuthUser, "id" | "email"> | null; ids: { comp_key?: string } };
   },
   compId: number
-): Promise<{ name: string } | null> {
+): Promise<{ name: string; hidden: boolean } | null> {
   const comp = await c.env.DB.prepare(
     "SELECT test, share_key, name FROM comp WHERE comp_id = ?"
   )
@@ -68,7 +68,7 @@ export async function visibleComp(
   if (await hiddenFromViewer(c.env.DB, compId, comp, c.var.user, c.var.ids.comp_key)) {
     return null;
   }
-  return { name: comp.name };
+  return { name: comp.name, hidden: !!comp.test };
 }
 
 /**
