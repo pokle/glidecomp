@@ -9,7 +9,8 @@
  * (`?thermal=`), whether the satellite backdrop is on (`?map=0` turns it off),
  * and the report's own view state (`?class=`, `?pilot=`) — and the report
  * itself comes through use-task-report.ts and TaskAnalysisFrame, like every
- * other page of the task analysis.
+ * other page of the task analysis. The thermal shapes, which the report
+ * leaves out, come through use-task-thermals.ts.
  *
  * NOT server-rendered: functions/comp/[[path]].ts serves it a noindex shell,
  * as it does the pilot-similarity tool beside it. The page exists to show the
@@ -33,6 +34,9 @@ import { useSearchParams } from "react-router-dom";
 import { Card } from "@/react/rac/card";
 import { TaskAnalysisFrame } from "../analysis/TaskAnalysisFrame";
 import { useTaskAnalysis } from "../analysis/use-task-report";
+import { useTaskThermals } from "../analysis/use-task-thermals";
+import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
+import { Loading } from "@/react/rac/progress";
 import { findTaskAnalysisSection } from "../analysis/sections";
 import {
   NoThermalsNote,
@@ -45,7 +49,7 @@ import { useCanonicalPath } from "../lib/use-canonical-path";
 
 export function TaskThermalMap() {
   const bundle = useTaskAnalysis();
-  const { compId, taskId, comp, task, report, weather } = bundle;
+  const { compId, taskId, comp, task, weather } = bundle;
   const [searchParams] = useSearchParams();
   // The id every link carries: a hidden comp's share key rides along.
   const urlId = compUrlId(comp, compId);
@@ -55,7 +59,10 @@ export function TaskThermalMap() {
     comp && task ? taskThermalMapPath(urlId, comp.name, taskId, task.name) : null
   );
 
-  const shapes = report?.thermals?.shapes ?? [];
+  // The shapes come from their own route (use-task-thermals.ts). This page
+  // is not server-rendered, so they are always fetched here.
+  const thermals = useTaskThermals(bundle);
+  const shapes = thermals.thermals?.shapes ?? [];
   const selected =
     shapes.length > 0 ? shownThermal(searchParams.get("thermal"), shapes) : null;
 
@@ -86,10 +93,17 @@ export function TaskThermalMap() {
       }}
       fill
     >
-      {({ report }) =>
-        report.thermals && report.thermals.shapes.length > 0 ? (
+      {() =>
+        thermals.status === "loading" ? (
+          <Loading className="text-sm">Loading the thermals…</Loading>
+        ) : thermals.status === "error" ? (
+          <Alert>
+            <AlertTitle>The thermals did not load</AlertTitle>
+            <AlertDescription>Reload the page to try again.</AlertDescription>
+          </Alert>
+        ) : thermals.thermals && shapes.length > 0 ? (
           <ThermalMapView
-            thermals={report.thermals}
+            thermals={thermals.thermals}
             weather={weather.data?.weather ?? null}
           />
         ) : (

@@ -49,6 +49,7 @@ import {
   type StoredTaskAnalysis,
   type TaskAnalysisRow,
 } from "../task-analysis-store";
+import { mainReport, thermalsReport } from "../task-analysis-slices";
 
 /*
  * Who may read task analysis: anyone, for a normal comp; a hidden `test` comp
@@ -101,6 +102,123 @@ function redirectSupersededPath(c: Context): Response {
   return c.redirect(url.pathname + url.search, 308);
 }
 
+/**
+ * Serve one part of a task's stored analysis: the main report or its thermal
+ * shapes (task-analysis-slices.ts). Both parts read the same row through the
+ * same gate and carry the same headers, so they can never disagree about
+ * which report is current, who may read it, or whether it is pending.
+ *
+ * The ETag is the row's, plus `:thermals` for the shapes. A browser keys its
+ * cache by URL, so the suffix is not needed for that; it keeps the two bodies'
+ * validators apart for anything that compares them by value.
+ */
+async function serveTaskAnalysis(
+  c: Context<AuthedEnv>,
+  part: "main" | "thermals"
+): Promise<Response> {
+  const compId = c.var.ids.comp_id!;
+  const taskId = c.var.ids.task_id!;
+
+  // One D1 round trip: the comp's visibility gate, the task, and its
+  // stored analysis row go in one batch.
+  const read = await readVisibleComp(
+    c,
+    compId,
+    "name",
+    c.env.DB.prepare(
+      `SELECT task_id, (xctsk IS NOT NULL) AS has_xctsk
+       FROM task WHERE task_id = ? AND comp_id = ?`
+    ).bind(taskId, compId),
+    taskAnalysisRowStatement(c.env.DB, taskId)
+  );
+  if (!read) return c.json({ error: "Not found" }, 404);
+  const [taskRows, analysisRows] = read.rows;
+
+  const task = firstRow<{ task_id: number; has_xctsk: number }>(taskRows);
+  if (!task) return c.json({ error: "Task not found" }, 404);
+  if (!task.has_xctsk) {
+    return c.json(
+      { error: "Task has no route defined — nothing to analyse" },
+      422
+    );
+  }
+
+  const row = firstRow<TaskAnalysisRow>(analysisRows);
+  const stale = row ? isFieldRowStale(row) : true;
+
+  if (row && fieldRowHasResult(row)) {
+    if (stale) scheduleTaskAnalysisRevalidation(c, [taskId]);
+    // `fa:` prefix because scores and task analysis share the same
+    // state_key (identical inputs) — without it a browser could match a
+    // score ETag against this body. analysis_version folded in because a
+    // metrics bump recomputes the body from UNCHANGED scoring inputs —
+    // state_key alone would 304-revalidate the outdated report. The
+    // staleness label rides on the ETag so a stale body can never
+    // revalidate a fresh one.
+    // bodyIdentity adds the write's computed_at: state_key misses inputs
+    // the report depends on (gap_params among them).
+    const etagKey = `fa:${row.analysis_version}:${bodyIdentity(row.state_key, row.computed_at)}${part === "thermals" ? ":thermals" : ""}${stale ? ":stale" : ""}`;
+    const headers = {
+      ETag: toEtag(etagKey),
+      "X-Cache": stale ? "HIT-STALE" : "HIT",
+      "Cache-Control": cacheControl(c),
+    };
+    if (ifNoneMatchMatches(c.req.header("If-None-Match"), etagKey)) {
+      return c.body(null, 304, headers);
+    }
+    const body = await decodeTaskAnalysisRow(row);
+    if (body) {
+      const sliced = part === "main" ? mainReport(body) : thermalsReport(body);
+      return c.json(
+        { ...sliced, stale, pending: false, error: null },
+        200,
+        headers
+      );
+    }
+    // Corrupt blob on a row that claims a result. Self-heal by marking
+    // it stale — without the bump, the cold branch below would schedule
+    // a revalidation that bails as already-fresh, and the task would
+    // read "pending" forever.
+    await bumpTaskAnalysisInputs(c.env.DB, [taskId]);
+  }
+
+  // A row that computed successfully but produced nothing analysable
+  // (no tracks, too many tracks) carries the reason. It is
+  // not pending — recomputing would reach the same refusal.
+  if (row && row.error && !stale) {
+    return c.json(
+      {
+        task_id: encodeId(c.env.SQIDS_ALPHABET, taskId),
+        comp_id: encodeId(c.env.SQIDS_ALPHABET, compId),
+        classes: [],
+        computed_at: row.computed_at,
+        stale: false,
+        pending: false,
+        error: row.error,
+      },
+      200,
+      { "Cache-Control": cacheControl(c) }
+    );
+  }
+
+  // Cold. Unlike scores, do NOT compute on the request path — schedule it
+  // and let the client poll.
+  scheduleTaskAnalysisRevalidation(c, [taskId]);
+  return c.json(
+    {
+      task_id: encodeId(c.env.SQIDS_ALPHABET, taskId),
+      comp_id: encodeId(c.env.SQIDS_ALPHABET, compId),
+      classes: [],
+      computed_at: null,
+      stale: true,
+      pending: true,
+      error: null,
+    },
+    200,
+    { "X-Cache": "MISS", "Cache-Control": cacheControl(c) }
+  );
+}
+
 export const analysisRoutes = new Hono<AuthedEnv>()
 
   // ── Superseded `/field-analysis` paths → `/analysis` ──
@@ -109,112 +227,22 @@ export const analysisRoutes = new Hono<AuthedEnv>()
   .all("/api/comp/:comp_id/task/:task_id/field-analysis/refresh", redirectSupersededPath)
 
   // ── GET /api/comp/:comp_id/task/:task_id/analysis ── (public)
+  // The report without its thermal shapes (task-analysis-slices.ts).
   .get(
     "/api/comp/:comp_id/task/:task_id/analysis",
     optionalAuth,
     sqidsMiddleware,
-    async (c) => {
-      const compId = c.var.ids.comp_id!;
-      const taskId = c.var.ids.task_id!;
+    (c) => serveTaskAnalysis(c, "main")
+  )
 
-      // One D1 round trip: the comp's visibility gate, the task, and its
-      // stored analysis row go in one batch.
-      const read = await readVisibleComp(
-        c,
-        compId,
-        "name",
-        c.env.DB.prepare(
-          `SELECT task_id, (xctsk IS NOT NULL) AS has_xctsk
-           FROM task WHERE task_id = ? AND comp_id = ?`
-        ).bind(taskId, compId),
-        taskAnalysisRowStatement(c.env.DB, taskId)
-      );
-      if (!read) return c.json({ error: "Not found" }, 404);
-      const [taskRows, analysisRows] = read.rows;
-
-      const task = firstRow<{ task_id: number; has_xctsk: number }>(taskRows);
-      if (!task) return c.json({ error: "Task not found" }, 404);
-      if (!task.has_xctsk) {
-        return c.json(
-          { error: "Task has no route defined — nothing to analyse" },
-          422
-        );
-      }
-
-      const row = firstRow<TaskAnalysisRow>(analysisRows);
-      const stale = row ? isFieldRowStale(row) : true;
-
-      if (row && fieldRowHasResult(row)) {
-        if (stale) scheduleTaskAnalysisRevalidation(c, [taskId]);
-        // `fa:` prefix because scores and task analysis share the same
-        // state_key (identical inputs) — without it a browser could match a
-        // score ETag against this body. analysis_version folded in because a
-        // metrics bump recomputes the body from UNCHANGED scoring inputs —
-        // state_key alone would 304-revalidate the outdated report. The
-        // staleness label rides on the ETag so a stale body can never
-        // revalidate a fresh one.
-        // bodyIdentity adds the write's computed_at: state_key misses inputs
-        // the report depends on (gap_params among them).
-        const etagKey = `fa:${row.analysis_version}:${bodyIdentity(row.state_key, row.computed_at)}${stale ? ":stale" : ""}`;
-        const headers = {
-          ETag: toEtag(etagKey),
-          "X-Cache": stale ? "HIT-STALE" : "HIT",
-          "Cache-Control": cacheControl(c),
-        };
-        if (ifNoneMatchMatches(c.req.header("If-None-Match"), etagKey)) {
-          return c.body(null, 304, headers);
-        }
-        const body = await decodeTaskAnalysisRow(row);
-        if (body) {
-          return c.json(
-            { ...body, stale, pending: false, error: null },
-            200,
-            headers
-          );
-        }
-        // Corrupt blob on a row that claims a result. Self-heal by marking
-        // it stale — without the bump, the cold branch below would schedule
-        // a revalidation that bails as already-fresh, and the task would
-        // read "pending" forever.
-        await bumpTaskAnalysisInputs(c.env.DB, [taskId]);
-      }
-
-      // A row that computed successfully but produced nothing analysable
-      // (no tracks, too many tracks) carries the reason. It is
-      // not pending — recomputing would reach the same refusal.
-      if (row && row.error && !stale) {
-        return c.json(
-          {
-            task_id: encodeId(c.env.SQIDS_ALPHABET, taskId),
-            comp_id: encodeId(c.env.SQIDS_ALPHABET, compId),
-            classes: [],
-            computed_at: row.computed_at,
-            stale: false,
-            pending: false,
-            error: row.error,
-          },
-          200,
-          { "Cache-Control": cacheControl(c) }
-        );
-      }
-
-      // Cold. Unlike scores, do NOT compute on the request path — schedule it
-      // and let the client poll.
-      scheduleTaskAnalysisRevalidation(c, [taskId]);
-      return c.json(
-        {
-          task_id: encodeId(c.env.SQIDS_ALPHABET, taskId),
-          comp_id: encodeId(c.env.SQIDS_ALPHABET, compId),
-          classes: [],
-          computed_at: null,
-          stale: true,
-          pending: true,
-          error: null,
-        },
-        200,
-        { "X-Cache": "MISS", "Cache-Control": cacheControl(c) }
-      );
-    }
+  // ── GET /api/comp/:comp_id/task/:task_id/analysis/thermals ── (public)
+  // The thermal shapes alone: the Thermals section, the thermal map and the
+  // 3D replay. Same row, same gate, same headers as the main report.
+  .get(
+    "/api/comp/:comp_id/task/:task_id/analysis/thermals",
+    optionalAuth,
+    sqidsMiddleware,
+    (c) => serveTaskAnalysis(c, "thermals")
   )
 
   // ── GET /api/comp/:comp_id/analysis ── Comp aggregate (public)

@@ -34,6 +34,9 @@ import { PILOT_PARAM } from "../analysis/PilotPicker";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { TaskAnalysisFrame, reportViewState } from "../analysis/TaskAnalysisFrame";
 import { useTaskAnalysis } from "../analysis/use-task-report";
+import { useTaskThermals } from "../analysis/use-task-thermals";
+import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
+import { Loading } from "@/react/rac/progress";
 import { findTaskAnalysisSection } from "../analysis/sections";
 import { SeparationRanking, rankMetrics } from "../analysis/SeparationRanking";
 import { HowToReadFootnote, OneDayCaveatNote } from "../analysis/ReadingNotes";
@@ -268,8 +271,22 @@ function ThermalsSection({
   report: FrameCtx["report"];
 }) {
   const { comp, task, compId, taskId, weather, weatherPending } = bundle;
+  // The shapes come from their own route (use-task-thermals.ts); the server
+  // render is seeded with them, so this is `ready` on the first render.
+  const shapes = useTaskThermals(bundle);
 
-  if (!bundle.hasThermalsSection || !report.thermals) {
+  if (shapes.status === "loading") {
+    return <Loading className="text-sm">Loading the thermals…</Loading>;
+  }
+  if (shapes.status === "error") {
+    return (
+      <Alert>
+        <AlertTitle>The thermals did not load</AlertTitle>
+        <AlertDescription>Reload the page to try again.</AlertDescription>
+      </Alert>
+    );
+  }
+  if (!bundle.hasThermalsSection || !shapes.thermals || shapes.thermals.shapes.length === 0) {
     return (
       <Card>
         <NoThermalsNote />
@@ -285,7 +302,7 @@ function ThermalsSection({
         The day's thermals
       </h2>
       <ThermalsPanel
-        thermals={report.thermals}
+        thermals={shapes.thermals}
         compTimezone={comp?.timezone ?? null}
         weather={weather.data?.weather ?? null}
         weatherPending={weatherPending}
