@@ -64,7 +64,12 @@ function safeParse(json: string | null): TaskLike | null {
 export function speedSectionTypeWarnings(
   xctskJson: string | null
 ): { missing_sss: boolean; missing_ess: boolean } {
-  const task = safeParse(xctskJson);
+  return speedSectionWarningsOf(safeParse(xctskJson));
+}
+
+function speedSectionWarningsOf(
+  task: TaskLike | null
+): { missing_sss: boolean; missing_ess: boolean } {
   const tps = task?.turnpoints ?? [];
   if (tps.length < 2) return { missing_sss: false, missing_ess: false };
   return {
@@ -106,10 +111,7 @@ export interface TaskRouteSummary {
  * Returns null for a task with no route set (or an unparseable one), which is
  * how the UI decides there is nothing to draw.
  */
-export function taskRouteSummary(
-  xctskJson: string | null
-): TaskRouteSummary | null {
-  const task = safeParse(xctskJson);
+function routeSummaryOf(task: TaskLike | null): TaskRouteSummary | null {
   const tps = task?.turnpoints ?? [];
   if (tps.length === 0) return null;
 
@@ -188,14 +190,35 @@ export function turnpointNames(xctskJson: string | null): TurnpointName[] {
 }
 
 /**
- * True when the task declares a LINE goal. The engine scores a LINE goal
- * against the goal line (perpendicular to the final leg, with its control
- * semicircle — S7F §6.2.3.1), so this is purely informational: the task list
- * shows a "Goal line" badge so organizers can confirm the goal type at a
- * glance. It is no longer a warning (issue #330 is done).
+ * Everything the comp's task list says about one task's route, from one parse
+ * of its xctsk: the speed-section warnings and the line-goal badge (GAP race
+ * tasks only — open-distance tasks have no speed section or goal) and the
+ * route summary the list draws.
+ *
+ * `line_goal` is true when the task declares a LINE goal. The engine scores a
+ * LINE goal against the goal line (perpendicular to the final leg, with its
+ * control semicircle — S7F §6.2.3.1), so this is purely informational: the
+ * task list shows a "Goal line" badge so organisers can confirm the goal type
+ * at a glance. It is no longer a warning (issue #330 is done).
  */
-export function hasLineGoal(xctskJson: string | null): boolean {
-  return safeParse(xctskJson)?.goal?.type === "LINE";
+export function taskListRouteFacts(
+  xctskJson: string | null,
+  isGap: boolean
+): {
+  missing_sss: boolean;
+  missing_ess: boolean;
+  line_goal: boolean;
+  route: TaskRouteSummary | null;
+} {
+  const task = safeParse(xctskJson);
+  const speedSection = isGap
+    ? speedSectionWarningsOf(task)
+    : { missing_sss: false, missing_ess: false };
+  return {
+    ...speedSection,
+    line_goal: isGap && task?.goal?.type === "LINE",
+    route: routeSummaryOf(task),
+  };
 }
 
 /**

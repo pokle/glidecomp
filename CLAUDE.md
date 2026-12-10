@@ -291,6 +291,12 @@ These are the standing imperatives. Each links to the reference that explains it
     looking at a draft: registration, uploads and statuses stay admin-only
     (SEC-37/38). Discovery is unchanged — list, search, lookup, sitemap and
     MCP never name a hidden comp to a non-admin, key or no key.
+  - **A read route reaches the gate through `readVisibleComp()`**, which
+    reads the comp, the caller's admin flag and the route's other reads in
+    ONE D1 batch. Each query is a round trip to the D1 primary in Oceania
+    (about 0.25 s from the US), so a read that awaits its queries one at a
+    time is slow for every reader abroad. `test/d1-round-trips.test.ts`
+    holds the main read routes to one round trip each.
   - **The key goes wherever the id goes**, so build a comp URL from
     `compUrlId(comp, compId)` (`lib/slug.ts`) and let it ride; never strip it
     off a `compId` you are about to put in a link or a fetch.
@@ -692,10 +698,10 @@ These are the standing imperatives. Each links to the reference that explains it
     departures from scores: revalidation is **lazy** (triggered by a read — it's
     expensive and few people read it) and the cold path **never computes
     synchronously** (returns `pending`, schedules, UI polls).
-  - Visibility is `canViewAnalysis()` in `routes/analysis.ts` — one rule for
-    both, delegating to `hiddenFromViewer()` like every read route: anyone may
-    read a normal comp's analysis; a hidden `test` comp 404s for anyone who is
-    neither an admin nor holding its share link.
+  - Visibility is `hiddenFromViewer()` through `readVisibleComp()`, as on
+    every read route: anyone may read a normal comp's analysis; a hidden
+    `test` comp 404s for anyone who is neither an admin nor holding its share
+    link.
 - **Weather** ([docs/weather.md](docs/weather.md)) — provider-neutral interface
   over outside meteorological sources, so a call site names no provider. A
   prediction can never be read as a record; every chart prints its source, and

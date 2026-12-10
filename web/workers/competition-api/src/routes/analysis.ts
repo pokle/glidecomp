@@ -4,7 +4,7 @@
  * of which of them actually separate the leaderboard.
  *
  * PUBLIC, same visibility rule as scores: readable by anyone for a normal
- * comp, admin-only for a hidden `test` comp. See canViewAnalysis() below.
+ * comp, hidden with the comp for a `test` one. See the visibility note below.
  * (The pages are still served a noindex client shell rather than SSR'd — SSR
  * is deferred because the cold path can't produce a report synchronously; see
  * the compute note below and functions/comp/[[path]].ts.)
@@ -22,7 +22,7 @@ import { aggregateComp, type CompTaskResult } from "@glidecomp/engine";
 import type { AuthedEnv } from "../env";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth, requireAuth, requireCompAdmin } from "../middleware/auth";
-import { hiddenFromViewer, visibleComp } from "../comp-visibility";
+import { allRows, firstRow, readVisibleComp } from "../comp-visibility";
 import { audit } from "../audit";
 import { decodeId, encodeId } from "../sqids";
 import { buildCompStandings } from "../comp-standings";
@@ -31,8 +31,9 @@ import {
   bodyIdentity,
   ifNoneMatchMatches,
   storedBodyCacheControl,
-  readTaskScoreRowsForComp,
   rowHasResult,
+  taskScoreRowsByTask,
+  taskScoreRowsForCompStatement,
   toEtag,
   type StoredTaskScore,
 } from "../score-store";
@@ -41,21 +42,23 @@ import {
   decodeTaskAnalysisRow,
   fieldRowHasResult,
   isFieldRowStale,
-  readTaskAnalysisRow,
-  readTaskAnalysisRowsForComp,
   scheduleTaskAnalysisRevalidation,
+  taskAnalysisRowStatement,
+  taskAnalysisRowsByTask,
+  taskAnalysisRowsForCompStatement,
   type StoredTaskAnalysis,
   type TaskAnalysisRow,
 } from "../task-analysis-store";
 
-/**
- * Who may read task analysis. Public for a normal comp; a hidden `test` comp
+/*
+ * Who may read task analysis: anyone, for a normal comp; a hidden `test` comp
  * opens for its admins (competition admins + super-admins) and for whoever
- * holds its share link — `hiddenFromViewer()`, the rule every read route
- * shares, so this cannot drift from the score route.
+ * holds its share link. That is `hiddenFromViewer()`, applied by
+ * `readVisibleComp()` as on every read route, so this cannot drift from the
+ * score route.
  *
  * The GET routes use `optionalAuth` (not `requireAuth`) so an anonymous
- * request to a test comp 404s here rather than 401ing in middleware — the
+ * request to a test comp 404s rather than 401ing in middleware — the
  * endpoint's existence shouldn't be a signal.
  *
  * Still deferred (not "done" by making this public): SSR + a ROUTES entry in
@@ -64,19 +67,6 @@ import {
  * file header) — SSR would render an empty shell for any un-warmed report, so
  * it needs a pre-warming strategy first.
  */
-async function canViewAnalysis(
-  c: Context<AuthedEnv>,
-  compId: number,
-  comp: { test: number; share_key: string | null }
-): Promise<boolean> {
-  return !(await hiddenFromViewer(
-    c.env.DB,
-    compId,
-    comp,
-    c.var.user,
-    c.var.ids.comp_key
-  ));
-}
 
 /** Cache-Control for this route's stale-first bodies (see score-store). */
 function cacheControl(c: Context<AuthedEnv>): string {
@@ -127,23 +117,31 @@ export const analysisRoutes = new Hono<AuthedEnv>()
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
 
-      const comp = await visibleComp(c, compId);
-      if (!comp) return c.json({ error: "Not found" }, 404);
+      // One D1 round trip: the comp's visibility gate, the task, and its
+      // stored analysis row go in one batch.
+      const read = await readVisibleComp(
+        c,
+        compId,
+        "name",
+        c.env.DB.prepare(
+          `SELECT task_id, (xctsk IS NOT NULL) AS has_xctsk
+           FROM task WHERE task_id = ? AND comp_id = ?`
+        ).bind(taskId, compId),
+        taskAnalysisRowStatement(c.env.DB, taskId)
+      );
+      if (!read) return c.json({ error: "Not found" }, 404);
+      const [taskRows, analysisRows] = read.rows;
 
-      const task = await c.env.DB.prepare(
-        "SELECT task_id, xctsk FROM task WHERE task_id = ? AND comp_id = ?"
-      )
-        .bind(taskId, compId)
-        .first<{ task_id: number; xctsk: string | null }>();
+      const task = firstRow<{ task_id: number; has_xctsk: number }>(taskRows);
       if (!task) return c.json({ error: "Task not found" }, 404);
-      if (!task.xctsk) {
+      if (!task.has_xctsk) {
         return c.json(
           { error: "Task has no route defined — nothing to analyse" },
           422
         );
       }
 
-      const row = await readTaskAnalysisRow(c.env.DB, taskId);
+      const row = firstRow<TaskAnalysisRow>(analysisRows);
       const stale = row ? isFieldRowStale(row) : true;
 
       if (row && fieldRowHasResult(row)) {
@@ -233,34 +231,37 @@ export const analysisRoutes = new Hono<AuthedEnv>()
       const compId = c.var.ids.comp_id!;
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      const comp = await c.env.DB.prepare(
-        `SELECT comp_id, name, test, share_key, category, scoring_format, series_scoring, ftv_factor
-         FROM comp WHERE comp_id = ?`
-      )
-        .bind(compId)
-        .first<{
-          comp_id: number;
-          name: string;
-          test: number;
-          share_key: string | null;
-          category: string | null;
-          scoring_format: string;
-          series_scoring: string;
-          ftv_factor: number | null;
-        }>();
-      if (!comp) return c.json({ error: "Not found" }, 404);
-      if (!(await canViewAnalysis(c, compId, comp)))
-        return c.json({ error: "Not found" }, 404);
+      // One D1 round trip: the comp's visibility gate and every read below go
+      // in one batch.
+      const db = c.env.DB;
+      const read = await readVisibleComp<{
+        comp_id: number;
+        name: string;
+        category: string | null;
+        scoring_format: string;
+        series_scoring: string;
+        ftv_factor: number | null;
+      }>(
+        c,
+        compId,
+        "comp_id, name, category, scoring_format, series_scoring, ftv_factor",
+        db.prepare(
+          `SELECT task_id, name, task_date FROM task
+           WHERE comp_id = ? AND xctsk IS NOT NULL
+           ORDER BY task_date, task_id`
+        ).bind(compId),
+        taskAnalysisRowsForCompStatement(db, compId),
+        // For the official comp ranking, below
+        taskScoreRowsForCompStatement(db, compId)
+      );
+      if (!read) return c.json({ error: "Not found" }, 404);
+      const { comp } = read;
+      const [taskRows, analysisResult, scoreResult] = read.rows;
 
-      const tasks = await c.env.DB.prepare(
-        `SELECT task_id, name, task_date FROM task
-         WHERE comp_id = ? AND xctsk IS NOT NULL
-         ORDER BY task_date, task_id`
-      )
-        .bind(compId)
-        .all<{ task_id: number; name: string; task_date: string }>();
-
-      const rows = await readTaskAnalysisRowsForComp(c.env.DB, compId);
+      const tasks = {
+        results: allRows<{ task_id: number; name: string; task_date: string }>(taskRows),
+      };
+      const rows = taskAnalysisRowsByTask(analysisResult);
 
       // Pass 1 — classify WITHOUT decoding. Everything the ETag and the
       // scheduling decisions need (state_key, analysis_version, staleness)
@@ -317,7 +318,7 @@ export const analysisRoutes = new Hono<AuthedEnv>()
       // task scores only — never computed here; if any task has no stored
       // score yet, the aggregate falls back to its own analysed totals and
       // says so through `rankBasis`.
-      const scoreRows = await readTaskScoreRowsForComp(c.env.DB, compId);
+      const scoreRows = taskScoreRowsByTask(scoreResult);
       const scoredTasks = tasks.results.flatMap((t) => {
         const r = scoreRows.get(t.task_id);
         return r && rowHasResult(r) ? [{ task: t, row: r }] : [];

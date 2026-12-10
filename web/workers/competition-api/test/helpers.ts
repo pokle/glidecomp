@@ -240,3 +240,56 @@ export async function gzipIgc(text: string): Promise<Uint8Array> {
 export function replacementIgcPayload(n = 1): Promise<Uint8Array> {
   return gzipIgc(`AXCT001Test\r\nHFDTE010126\r\nLGLIDECOMP TEST REPLACEMENT ${n}\r\n`);
 }
+
+/**
+ * Run `fn` and count the D1 round trips made meanwhile: one per statement run
+ * on its own (`first`, `all`, `run`, `raw`) and one per `batch()` or `exec()`,
+ * however many statements it carries. In production each is a round trip to
+ * the D1 primary, which is the cost a read route's latency is made of.
+ *
+ * Patches the binding's prototypes, which the worker under test shares with
+ * this test (SELF runs in the same isolate), and restores them afterwards.
+ * Work the request leaves running after its response (`waitUntil`) is
+ * counted if it queries before `fn` resolves, so count requests that schedule
+ * none.
+ */
+export async function countD1RoundTrips<T>(
+  fn: () => Promise<T>
+): Promise<{ result: T; roundTrips: number; log: string[] }> {
+  const db = env.DB as unknown as Record<string, unknown>;
+  const dbProto = Object.getPrototypeOf(db) as Record<string, unknown>;
+  const stmtProto = Object.getPrototypeOf(env.DB.prepare("SELECT 1")) as Record<
+    string,
+    unknown
+  >;
+  const log: string[] = [];
+  const restore: Array<() => void> = [];
+  const wrap = (
+    proto: Record<string, unknown>,
+    method: string,
+    describe: (self: unknown, args: unknown[]) => string
+  ) => {
+    const original = proto[method] as (...args: unknown[]) => unknown;
+    proto[method] = function (this: unknown, ...args: unknown[]) {
+      log.push(describe(this, args));
+      return original.apply(this, args);
+    };
+    restore.push(() => {
+      proto[method] = original;
+    });
+  };
+  const sql = (self: unknown) =>
+    String((self as { statement?: string }).statement ?? "").replace(/\s+/g, " ").slice(0, 60);
+  for (const m of ["first", "all", "run", "raw"]) wrap(stmtProto, m, (self) => `${m}: ${sql(self)}`);
+  wrap(dbProto, "batch", (_self, args) => {
+    const statements = args[0] as unknown[];
+    return `batch(${statements.length}): ${statements.map(sql).join(" | ")}`;
+  });
+  wrap(dbProto, "exec", () => "exec");
+  try {
+    const result = await fn();
+    return { result, roundTrips: log.length, log };
+  } finally {
+    for (const r of restore) r();
+  }
+}

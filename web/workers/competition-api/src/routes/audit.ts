@@ -4,7 +4,7 @@ import type { PublicEnv } from "../env";
 import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth } from "../middleware/auth";
-import { visibleComp } from "../comp-visibility";
+import { allRows, readVisibleComp } from "../comp-visibility";
 import { validated } from "../validators";
 
 const auditQuerySchema = z.object({
@@ -27,10 +27,6 @@ export const auditRoutes = new Hono<PublicEnv>()
       const { limit, before, subject_type } = c.req.valid("query");
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      // Test comps require admin access
-      const comp = await visibleComp(c, compId);
-      if (!comp) return c.json({ error: "Not found" }, 404);
-
       const effectiveLimit = limit ?? DEFAULT_LIMIT;
 
       // Build the query. We over-fetch by 1 to determine has_more.
@@ -46,16 +42,24 @@ export const auditRoutes = new Hono<PublicEnv>()
       }
       bindings.push(effectiveLimit + 1);
 
-      const rows = await c.env.DB.prepare(
-        `SELECT audit_id, timestamp, actor_user_id, actor_name,
-                subject_type, subject_id, subject_name, description
-         FROM audit_log
-         WHERE ${clauses.join(" AND ")}
-         ORDER BY audit_id DESC
-         LIMIT ?`
-      )
-        .bind(...bindings)
-        .all<{
+      // One D1 round trip: the gate (a hidden comp's log is for those who can
+      // see the comp) and the page of entries in one batch.
+      const read = await readVisibleComp(
+        c,
+        compId,
+        "name",
+        c.env.DB.prepare(
+          `SELECT audit_id, timestamp, actor_user_id, actor_name,
+                  subject_type, subject_id, subject_name, description
+           FROM audit_log
+           WHERE ${clauses.join(" AND ")}
+           ORDER BY audit_id DESC
+           LIMIT ?`
+        ).bind(...bindings)
+      );
+      if (!read) return c.json({ error: "Not found" }, 404);
+      const rows = {
+        results: allRows<{
           audit_id: number;
           timestamp: string;
           actor_user_id: string | null;
@@ -64,7 +68,8 @@ export const auditRoutes = new Hono<PublicEnv>()
           subject_id: number | null;
           subject_name: string | null;
           description: string;
-        }>();
+        }>(read.rows[0]),
+      };
 
       const all = rows.results;
       const hasMore = all.length > effectiveLimit;

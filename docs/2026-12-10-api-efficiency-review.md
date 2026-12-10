@@ -63,7 +63,7 @@ not measured from here.
 
 | # | Change | Effort | What it saves |
 |---|---|---|---|
-| 1 | One visibility query plus a `db.batch()` for every read route ([§2.1](#21-sequential-queries)) | M | `GET /api/comp/:id` from 8 sequential queries to 2. Every page waits on this call |
+| 1 | One visibility query plus a `db.batch()` for every read route ([§2.1](#21-sequential-queries)) | M | `GET /api/comp/:id` from 8 sequential queries to 2. Every page waits on this call. Done in #994. |
 | 2 | Serve the thermal shapes separately from the task analysis, and embed only what each page draws ([§4.1](#41-the-task-analysis)) | S–M | About 75% of the analysis download, on every analysis page except Thermals |
 | 3 | Stop the wasted requests ([§5](#5-wasted-requests)) | S each | 2 to 9 requests on the pages concerned, and one bug fixed |
 | 4 | Load threebox only when a 3D view is turned on ([§6.2](#62-threebox-on-every-map)) | S | 241 KB gzipped (913 KB raw) on every page with a map. Done in #993. |
@@ -156,6 +156,17 @@ react-aria's localised strings for about 30 languages account for roughly
 ## 2. Server time
 
 ### 2.1 Sequential queries
+
+> **Status (2026-12-10):** done in #994. Each read route now sends the comp
+> row, the caller's admin flag and its other reads in one `db.batch()`
+> (`readVisibleComp()` in `src/comp-visibility.ts`), so the comp GET went
+> from 7–8 round trips to 1, the task GET from 4 to 1, the task score from 3
+> to 1, `/scores` from 4 to 1, the pilot analysis from 6 to 1 (2 for a
+> stopped task), the task and comp analysis from 3 and 4 to 1, and the
+> roster, waypoints, area features, audit and 3dvis check from 2–3 to 1. The
+> tracklog download routes were left out on purpose, and the 3dvis cache-key
+> reads after its check are unchanged. The production latency gain is
+> unconfirmed until after deploy.
 
 Every read route awaits its queries one at a time. None uses `db.batch()` for
 reads.

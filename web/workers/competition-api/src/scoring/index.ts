@@ -25,7 +25,6 @@ export {
   hardFindingTitles,
   mergeStoredGapParamsJson,
   partitionByQuality,
-  resolveTaskGeometry,
   resolveTaskScoringConfig,
 } from "./config";
 export { rankByTotalScore } from "./class-score";

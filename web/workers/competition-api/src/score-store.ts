@@ -68,30 +68,37 @@ export function rowHasResult(row: TaskScoreRow): boolean {
   return row.computed_rev >= 0 && row.response_json !== "";
 }
 
+/** The statement {@link readTaskScoreRow} runs, for a caller batching it with
+ * other reads; the row is the result's first, or none. */
+export function taskScoreRowStatement(db: D1Database, taskId: number): D1PreparedStatement {
+  return db.prepare(`SELECT * FROM task_scores WHERE task_id = ?`).bind(taskId);
+}
+
 export async function readTaskScoreRow(
   db: D1Database,
   taskId: number
 ): Promise<TaskScoreRow | null> {
-  return db
-    .prepare(`SELECT * FROM task_scores WHERE task_id = ?`)
-    .bind(taskId)
-    .first<TaskScoreRow>();
+  return taskScoreRowStatement(db, taskId).first<TaskScoreRow>();
 }
 
-/** All rows for a comp's scoreable (route-bearing) tasks, keyed by task_id. */
-export async function readTaskScoreRowsForComp(
+/** All rows for a comp's scoreable (route-bearing) tasks, as a statement
+ * to batch with other reads; {@link taskScoreRowsByTask} reads its result. */
+export function taskScoreRowsForCompStatement(
   db: D1Database,
   compId: number
-): Promise<Map<number, TaskScoreRow>> {
-  const rows = await db
+): D1PreparedStatement {
+  return db
     .prepare(
       `SELECT ts.* FROM task_scores ts
        JOIN task t ON t.task_id = ts.task_id
        WHERE t.comp_id = ? AND t.xctsk IS NOT NULL`
     )
-    .bind(compId)
-    .all<TaskScoreRow>();
-  return new Map(rows.results.map((r) => [r.task_id, r]));
+    .bind(compId);
+}
+
+/** A comp's task_scores rows, keyed by task_id. */
+export function taskScoreRowsByTask(result: D1Result): Map<number, TaskScoreRow> {
+  return new Map((result.results as TaskScoreRow[]).map((r) => [r.task_id, r]));
 }
 
 // ---------------------------------------------------------------------------
