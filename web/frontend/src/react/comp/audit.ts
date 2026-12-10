@@ -21,8 +21,12 @@ export const ACTIVITY_FILTERS: { value: ActivityFilter; label: string }[] = [
 export const ACTIVITY_PAGE_SIZE = 25;
 
 /** The query string for one page, older than `before` when paging on. */
-export function activityQuery(filter: ActivityFilter, before: number | null): Record<string, string> {
-  const query: Record<string, string> = { limit: String(ACTIVITY_PAGE_SIZE) };
+export function activityQuery(
+  filter: ActivityFilter,
+  before: number | null,
+  limit: number = ACTIVITY_PAGE_SIZE
+): Record<string, string> {
+  const query: Record<string, string> = { limit: String(limit) };
   if (filter) query.subject_type = filter;
   if (before !== null) query.before = String(before);
   return query;

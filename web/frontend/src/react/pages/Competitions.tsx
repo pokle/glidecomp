@@ -21,7 +21,7 @@
  * results are fetched client-side, and the list below is hidden while they
  * show, so there is nothing for the server to render either way.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ChevronRightIcon, GlobeIcon } from "lucide-react";
 import { Link as AriaLink, useFilter } from "react-aria-components";
@@ -84,8 +84,16 @@ export function Competitions() {
 
   useEffect(() => {
     document.title = "GlideComp - Competitions";
+  }, []);
+
+  // The list, fetched once, and not while a search is showing: the search
+  // replaces the list entirely, so a page opened on `/comp?q=…` asks for it
+  // only if the reader clears the query back below the search's minimum.
+  const listRequested = useRef(false);
+  useEffect(() => {
     // Already seeded from SSR — skip the redundant initial fetch.
-    if (initial) return;
+    if (initial || searching || listRequested.current) return;
+    listRequested.current = true;
     (async () => {
       try {
         const res = await api.api.comp.$get();
@@ -102,7 +110,7 @@ export function Competitions() {
     // Seeding is a first-render concern; re-running on `initial` identity is
     // unnecessary (it never changes for a given mount).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [searching]);
 
   // The API returns test comps to their admins; when a superadmin previews a
   // lower role, hide them like the API would for that role.

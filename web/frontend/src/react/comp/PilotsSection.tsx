@@ -90,11 +90,49 @@ function sortPilots(pilots: CompPilot[], by: SortBy): CompPilot[] {
 }
 
 
+/**
+ * The competition's roster, fetched as soon as the page knows the id. The
+ * page calls this beside its fetch of the comp, so the two go out together
+ * rather than one after the other.
+ */
+export function useRoster(compId: string) {
+  const [pilots, setPilots] = useState<CompPilot[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+
+  const loadPilots = useCallback(async () => {
+    try {
+      // Through fetchWithRetry: a dropped request is not an empty roster
+      // (issue #481), and an empty roster is exactly what it would look like.
+      const res = await fetchWithRetry(() =>
+        api.api.comp[":comp_id"].pilot.$get({ param: { comp_id: compId } })
+      );
+      if (!res.ok) {
+        setLoadError(true);
+        return;
+      }
+      const data = (await res.json()) as unknown as { pilots: CompPilot[] };
+      setPilots(data.pilots);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+  }, [compId]);
+
+  useEffect(() => {
+    if (compId) void loadPilots();
+  }, [compId, loadPilots]);
+
+  return { pilots, setPilots, loadError };
+}
+
 export function PilotsSection({
   compId,
   comp,
+  roster,
 }: {
   compId: string;
+  /** From `useRoster`, called by the page. */
+  roster: ReturnType<typeof useRoster>;
   /** The competition: its name and classes, whether a pilot can join it by
    *  submitting a track, and what the title's menu needs (lib/crumbs.ts). */
   comp: {
@@ -107,8 +145,7 @@ export function PilotsSection({
   const compName = comp.name;
   const compClasses = comp.pilot_classes;
   const openRegistration = comp.open_registration;
-  const [pilots, setPilots] = useState<CompPilot[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const { pilots, setPilots, loadError } = roster;
   // The ⋯ menu's "Add test pilots": its refusal shows first on the page,
   // under the bar the menu hangs off, never as a toast (rac/form.tsx,
   // `useAction`).
@@ -133,28 +170,6 @@ export function PilotsSection({
   const navigate = useNavigate();
 
 
-  const loadPilots = useCallback(async () => {
-    try {
-      // Through fetchWithRetry: a dropped request is not an empty roster
-      // (issue #481), and an empty roster is exactly what it would look like.
-      const res = await fetchWithRetry(() =>
-        api.api.comp[":comp_id"].pilot.$get({ param: { comp_id: compId } })
-      );
-      if (!res.ok) {
-        setLoadError(true);
-        return;
-      }
-      const data = (await res.json()) as unknown as { pilots: CompPilot[] };
-      setPilots(data.pilots);
-      setLoadError(false);
-    } catch {
-      setLoadError(true);
-    }
-  }, [compId]);
-
-  useEffect(() => {
-    void loadPilots();
-  }, [loadPilots]);
 
   /** The whole roster changed (a bulk write answered with all of it). */
   const replaceRoster = (roster: CompPilot[]) => setPilots(roster);

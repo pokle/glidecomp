@@ -17,7 +17,7 @@ import { underComp } from "../lib/crumbs";
 import { compUrlId, idFromSegment, compPath, compScoresPath } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { useSeededResource } from "../lib/use-seeded-resource";
-import { PilotsSection } from "../comp/PilotsSection";
+import { PilotsSection, useRoster } from "../comp/PilotsSection";
 import type { CompDetailData } from "../comp/types";
 
 export function CompPilotsPage() {
@@ -30,6 +30,8 @@ export function CompPilotsPage() {
     load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
     title: (c) => `GlideComp - ${c.name} pilots`,
   });
+  // Beside the comp, not after it: the roster needs only the id in the URL.
+  const roster = useRoster(compId);
   // Settle the address bar on the canonical `${slug}-${id}/pilots` once loaded
   // (for THIS id, not the one the page was on before).
   useCanonicalPath(
@@ -55,5 +57,5 @@ export function CompPilotsPage() {
   // the score tables instead.
   if (!isAdmin) return <OrganisersOnly to={compScoresPath(compUrlId(comp, compId), comp.name)} />;
 
-  return <PilotsSection compId={compId} comp={comp} />;
+  return <PilotsSection compId={compId} comp={comp} roster={roster} />;
 }

@@ -46,7 +46,7 @@ import { useSeededResource } from "../lib/use-seeded-resource";
 const TITLE = "Copy pilots";
 const FULL_TITLE = "Copy pilots from another competition";
 
-type ReadyPage = Extract<RosterAdminPage, { ready: true }>;
+type ReadyPage = Extract<RosterAdminPage<null>, { ready: true }>;
 
 interface CopySource {
   comp_id: string;
@@ -80,6 +80,9 @@ export function CompPilotsCopyPage() {
     current: TITLE,
     fullTitle: FULL_TITLE,
     canonicalPath: (urlId, name) => compPilotsCopyPath(urlId, name),
+    // Neither step shows this roster: the server compares both rosters when
+    // it works out the copy. Fetching it only held up the copy sources.
+    withRoster: false,
   });
   const [params] = useSearchParams();
   const from = params.get("from");
