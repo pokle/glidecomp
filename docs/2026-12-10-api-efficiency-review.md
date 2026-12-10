@@ -66,8 +66,8 @@ not measured from here.
 | 1 | One visibility query plus a `db.batch()` for every read route ([§2.1](#21-sequential-queries)) | M | `GET /api/comp/:id` from 8 sequential queries to 2. Every page waits on this call |
 | 2 | Serve the thermal shapes separately from the task analysis, and embed only what each page draws ([§4.1](#41-the-task-analysis)) | S–M | About 75% of the analysis download, on every analysis page except Thermals |
 | 3 | Stop the wasted requests ([§5](#5-wasted-requests)) | S each | 2 to 9 requests on the pages concerned, and one bug fixed |
-| 4 | Load threebox only when a 3D view is turned on ([§6.2](#62-threebox-on-every-map)) | S | 241 KB gzipped (913 KB raw) on every page with a map |
-| 5 | Make the tracklog download cacheable, gzip it once, and fetch it when it is needed ([§4.2](#42-the-report-card)) | S | 89 KB on every repeat visit to a report card |
+| 4 | Load threebox only when a 3D view is turned on ([§6.2](#62-threebox-on-every-map)) | S | 241 KB gzipped (913 KB raw) on every page with a map. Done in #993. |
+| 5 | Make the tracklog download cacheable, gzip it once, and fetch it when it is needed ([§4.2](#42-the-report-card)) | S | 89 KB on every repeat visit to a report card. Partly done in #993: the tracklog is still fetched on load, because the report card's map is drawn on load at both widths and needs it. |
 | 6 | Edge-cache anonymous reads with `caches.default` ([§3.1](#31-nothing-is-cached-at-the-edge)) | M | Repeat anonymous views skip D1 and the SSR render |
 | 7 | A shared client cache, seeded from the SSR data and from save responses ([§3.3](#33-no-cache-between-pages)) | M–L | Most of the re-downloads on client navigation and on organiser pages |
 | 8 | Make a 304 cheap: compare the ETag before reading the blob ([§2.3](#23-a-304-costs-as-much-as-a-200)) | S | Every score and analysis poll |
@@ -272,6 +272,14 @@ The rules it has to keep are already in CLAUDE.md:
   and the `/analysis` link from the report card downloads it once more. Send
   R2's `httpEtag` and `public, max-age=0, must-revalidate` (`private` for a
   signed-in reader), and answer `If-None-Match` before reading the R2 body.
+
+  > **Status (2026-12-10):** done in #993. The download carries the R2
+  > object's ETag and answers a matching `If-None-Match` with 304 without
+  > reading the body; anonymous readers get `public, max-age=0,
+  > must-revalidate`, signed-in readers and hidden comps `private, no-store`.
+  > On a local production build a repeat report-card visit fetched the
+  > tracklog in 351 bytes (a 304) instead of 107,764.
+
 - **`GET /api/comp/:id`, the task GET, the pilot analysis, waypoints, area
   features and the audit log** have no `ETag`. Waypoints and area features
   already return `updated_at`, which would serve as one.
@@ -360,6 +368,15 @@ After hydration the report card always fetches:
   the outer layer turns 90,164 bytes into 89,163. The client un-gzips the
   inner layer itself (`analysis/storage.ts:169-180`). Send the stored bytes
   with `encodeBody: "manual"` and decode once.
+
+  > **Status (2026-12-10):** partly done in #993. The tracklog is sent with
+  > one gzip layer (107,365 bytes that gunzipped twice became 109,563 that
+  > gunzip once, measured locally), the page removes up to two layers by
+  > looking at the bytes, and the response is cacheable (§3.2). It is still
+  > fetched on load, not when the map comes into view: on the production
+  > build the map is drawn on page load at 1280 and 390 px, so the map needs
+  > the tracklog straight away.
+
 - **The whole comp's `/scores`** (`TaskInCompScores.tsx:80`), every pilot ×
   every task, to show one pilot's standing in one paragraph. A
   `comp_standing` field for the pilot on the pilot analysis, or a
@@ -448,6 +465,12 @@ Every SPA page loads the 1,384 KB entry chunk and modulepreloads the 264 KB
 card, the task route map and the waypoints map draw nothing with it, yet each
 loads it: 732 KB raw, about 240 KB gzipped, which bundles its own copy of
 three.js. Import it when a 3D layer is first turned on.
+
+> **Status (2026-12-10):** done in #993. threebox is imported the first time
+> a map draws in 3D; the `mapbox-provider` chunk went from 912.8 KB raw
+> (244.5 KB gzipped) to 66.6 KB (20.2 KB), and threebox is its own 846.4 KB
+> (225.1 KB) chunk that the report card, route and waypoints maps no longer
+> request.
 
 The report card's map also always adds the terrain DEM and sky
 (`mapbox-provider.ts:1507-1516`). Whether a flat map would do there is a
