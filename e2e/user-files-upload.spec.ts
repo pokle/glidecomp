@@ -261,10 +261,12 @@ test("public-link viewer can read a track uploaded by another user", async ({
     `/api/u/${owner.username}/track/${trackId}`
   );
   expect(anonRes.status()).toBe(200);
-  const body = await anonRes.body();
-  // The endpoint returns the gzipped IGC; expect the gzip magic header.
-  expect(body[0]).toBe(0x1f);
-  expect(body[1]).toBe(0x8b);
+  // The file is stored gzipped and sent with one gzip layer, which the HTTP
+  // client removes, so the body is the IGC itself. Until 2026-12 the worker
+  // gzipped it a second time and the body here still started with 1F 8B.
+  expect(anonRes.headers()["content-encoding"]).toBe("gzip");
+  const body = await anonRes.text();
+  expect(body.startsWith("A")).toBe(true);
 
   // Display name and filename are echoed in custom headers so the analysis
   // page doesn't need an extra metadata round-trip.

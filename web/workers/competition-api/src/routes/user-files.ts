@@ -21,6 +21,7 @@ import type { PublicEnv } from "../env";
 import { sha256Hex } from "../lib/sha256";
 import { requireAuth, optionalAuth } from "../middleware/auth";
 import { xctskSchema, validated } from "../validators";
+import { storedObjectResponse } from "../stored-file";
 import {
   validateAndDecompressIgc,
   IgcValidationException,
@@ -403,14 +404,11 @@ export const userFilesRoutes = new Hono<PublicEnv>()
       .bind(new Date().toISOString(), user.id, trackId)
       .run();
 
-    return new Response(obj.body, {
+    return storedObjectResponse(obj, {
       headers: {
         "Content-Type": "application/octet-stream",
         "Content-Disposition": contentDispositionFor(row.filename),
         "X-Filename": asciiHeaderSafe(row.filename),
-        ...(obj.httpMetadata?.contentEncoding
-          ? { "Content-Encoding": obj.httpMetadata.contentEncoding }
-          : {}),
       },
     });
   })
@@ -701,15 +699,12 @@ export const userFilesRoutes = new Hono<PublicEnv>()
     const obj = await c.env.R2.get(row.r2_key);
     if (!obj) return c.json({ error: "Not found" }, 404);
 
-    return new Response(obj.body, {
+    return storedObjectResponse(obj, {
       headers: {
         "Content-Type": "application/octet-stream",
         "Content-Disposition": contentDispositionFor(row.filename),
         "X-Display-Name": asciiHeaderSafe(row.display_name),
         "X-Filename": asciiHeaderSafe(row.filename),
-        ...(obj.httpMetadata?.contentEncoding
-          ? { "Content-Encoding": obj.httpMetadata.contentEncoding }
-          : {}),
       },
     });
   })

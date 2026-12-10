@@ -124,15 +124,16 @@ export async function readVisibleComp<C extends object = Record<string, unknown>
 }
 
 /**
- * `readVisibleComp` for a route that needs only the comp's name and the
- * caller's admin flag: null when the caller may not see the comp.
+ * `readVisibleComp` for a route that needs only the comp's name, the
+ * caller's admin flag and whether the comp is hidden: null when the caller
+ * may not see the comp.
  */
 export async function visibleComp(
   c: ReadContext,
   compId: number
-): Promise<{ name: string; is_admin: boolean } | null> {
+): Promise<{ name: string; is_admin: boolean; hidden: boolean } | null> {
   const read = await readVisibleComp<{ name: string }>(c, compId, "name");
-  return read && { name: read.comp.name, is_admin: read.comp.is_admin };
+  return read && { name: read.comp.name, is_admin: read.comp.is_admin, hidden: !!read.comp.test };
 }
 
 /** The first row of one statement's result in a batch, or null. */

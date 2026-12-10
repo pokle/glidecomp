@@ -3,11 +3,13 @@
  *
  * MapBox GL JS implementation of the MapProvider interface.
  * Handles rendering of flight tracks, task turnpoints, and events.
- * Supports 3D track rendering via Threebox.
+ * Supports 3D track rendering via Threebox, which is loaded on demand: it is
+ * about 730 KB (its own copy of three.js), and only the analysis page's 3D
+ * views draw with it, so a map that never draws in 3D never downloads it.
  */
 
 import * as mapboxgl from 'mapbox-gl';
-import { Threebox } from 'threebox-plugin';
+import type { Threebox } from 'threebox-plugin';
 import { taskMapFeatures, trackLineFeatures } from './map-geometry';
 import { areaFeatureAnchor, getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, calculateBearing, ellipsoidDistance, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult, type AreaFeatureCollection } from '@glidecomp/engine';
 import type { TrackStanding } from './field-scores';
@@ -335,8 +337,13 @@ export function createMapBoxProvider(
       let trackScrubMarker: mapboxgl.Marker | null = null;
       let trackScrubRaf: number | null = null;
 
-      // 3D rendering state
+      // 3D rendering state. `tb` stays null until something is first drawn in
+      // 3D: `whenThreeboxReady()` then imports threebox-plugin, creates the
+      // instance and adds its custom layer.
       let tb: Threebox | null = null;
+      let ThreeboxCtor: typeof Threebox | null = null;
+      let threeboxLoad: Promise<typeof Threebox> | null = null;
+      let mapDestroyed = false;
       let is3DMode = false;
       let threeDObjects: unknown[] = [];
 
@@ -1534,31 +1541,13 @@ export function createMapBoxProvider(
         // and may trigger a WebGL context loss/restore cycle.
         // IMPORTANT: Do NOT call tb.dispose() — it crashes on a lost WebGL context
         // and corrupts the shared GL state, breaking the entire map.
-        // On initial load, tb is still null; it's created in the 'load' handler.
+        // Until something has been drawn in 3D, tb is null and there is nothing
+        // to recreate; whenThreeboxReady() creates it on first use.
         if (tb) {
           // Abandon old instance (GC will clean it up) and clear stale references
           tb = null;
           threeDObjects = [];
-
-          const gl = map.getCanvas().getContext('webgl2') || map.getCanvas().getContext('webgl');
-          tb = new Threebox(map, gl, { defaultLights: true });
-
-          map.addLayer({
-            id: 'threebox-layer',
-            type: 'custom',
-            renderingMode: '3d',
-            onAdd: function () {
-              // Layer added
-            },
-            render: function () {
-              if (!tb) return;
-              try {
-                tb.update();
-              } catch {
-                // Ignore errors during WebGL context loss transitions
-              }
-            },
-          });
+          if (ThreeboxCtor) createThreebox(ThreeboxCtor);
         }
 
         if (!isInitialLoad) {
@@ -1580,36 +1569,6 @@ export function createMapBoxProvider(
 
       map.on('load', () => {
         isInitialLoad = false;
-
-        // Initialize Threebox for 3D rendering.
-        // Mapbox GL JS v3 uses WebGL2; pass the matching context so Threebox
-        // shares it rather than relying on Three.js fallback behaviour.
-        const gl = map.getCanvas().getContext('webgl2') || map.getCanvas().getContext('webgl');
-        tb = new Threebox(
-          map,
-          gl,
-          {
-            defaultLights: true,
-          }
-        );
-
-        // Add custom layer for Threebox rendering
-        map.addLayer({
-          id: 'threebox-layer',
-          type: 'custom',
-          renderingMode: '3d',
-          onAdd: function () {
-            // Layer added
-          },
-          render: function () {
-            if (!tb) return;
-            try {
-              tb.update();
-            } catch {
-              // Ignore errors during WebGL context loss transitions
-            }
-          },
-        });
 
         // Track click and hover handlers
         const trackLayers = ['track-line', 'track-line-outline'];
@@ -1807,6 +1766,62 @@ export function createMapBoxProvider(
       });
 
       /**
+       * Create the Threebox instance and the custom layer it renders through.
+       * Mapbox GL JS v3 uses WebGL2; pass the matching context so Threebox
+       * shares it rather than relying on Three.js fallback behaviour.
+       */
+      function createThreebox(Ctor: typeof Threebox): void {
+        const gl = map.getCanvas().getContext('webgl2') || map.getCanvas().getContext('webgl');
+        tb = new Ctor(map, gl, { defaultLights: true });
+
+        map.addLayer({
+          id: 'threebox-layer',
+          type: 'custom',
+          renderingMode: '3d',
+          onAdd: function () {
+            // Layer added
+          },
+          render: function () {
+            if (!tb) return;
+            try {
+              tb.update();
+            } catch {
+              // Ignore errors during WebGL context loss transitions
+            }
+          },
+        });
+      }
+
+      /**
+       * Run `draw` once Threebox exists. The first call imports threebox-plugin
+       * and, once the map has loaded, creates the instance; `draw` runs after
+       * that, so it must re-check the state it draws (the reader may have left
+       * 3D mode or loaded another track while the chunk downloaded).
+       */
+      function whenThreeboxReady(draw: () => void): void {
+        if (!threeboxLoad) {
+          threeboxLoad = import('./threebox').then((m) => {
+            ThreeboxCtor = m.Threebox;
+            return m.Threebox;
+          });
+          // Let a failed download (offline, or a stale deploy) be tried again.
+          threeboxLoad.catch(() => { threeboxLoad = null; });
+        }
+        threeboxLoad.then(
+          (Ctor) => {
+            const run = () => {
+              if (mapDestroyed) return;
+              if (!tb) createThreebox(Ctor);
+              draw();
+            };
+            if (isInitialLoad) map.once('load', run);
+            else run();
+          },
+          (err: unknown) => console.error('Could not load the 3D renderer', err),
+        );
+      }
+
+      /**
        * Clear all 3D objects from the scene
        */
       function clear3DTrack(): void {
@@ -1821,7 +1836,13 @@ export function createMapBoxProvider(
        * Render the track as 3D tubes using Threebox
        */
       function render3DTrack(fixes: IGCFix[]): void {
-        if (!tb || fixes.length < 2) return;
+        if (fixes.length < 2) return;
+        if (!tb) {
+          whenThreeboxReady(() => {
+            if (is3DMode && isTrackVisible && fixes === currentFixes) render3DTrack(fixes);
+          });
+          return;
+        }
 
         clear3DTrack();
 
@@ -1901,7 +1922,13 @@ export function createMapBoxProvider(
        * Update the glider marker at the given fix index
        */
       function updateGliderMarker(fixIndex: number): void {
-        if (!tb || currentFixes.length === 0) return;
+        if (currentFixes.length === 0) return;
+        if (!tb) {
+          whenThreeboxReady(() => {
+            if (is3DMode && currentFixes.length > 0) updateGliderMarker(currentFixIndex);
+          });
+          return;
+        }
 
         // Remove old marker
         if (gliderMarker) {
@@ -2325,7 +2352,12 @@ export function createMapBoxProvider(
       }
 
       function renderMulti3DTracks(tracks: LoadedTrack[]): void {
-        if (!tb) return;
+        if (!tb) {
+          whenThreeboxReady(() => {
+            if (is3DMode && isMultiTrackMode && tracks === multiTrackData) renderMulti3DTracks(tracks);
+          });
+          return;
+        }
         clearMulti3DTracks();
 
         // Render each track as a SINGLE polyline. Threebox's line() builds one
@@ -3161,6 +3193,7 @@ export function createMapBoxProvider(
         },
 
         destroy() {
+          mapDestroyed = true;
           annotationLayer?.destroy();
           for (const marker of eventMarkers) {
             marker.remove();
@@ -3430,7 +3463,7 @@ export function createMapBoxProvider(
           }
 
           // In 3D mode, render all tracks
-          if (is3DMode && tb) {
+          if (is3DMode) {
             clearMulti3DTracks();
             renderMulti3DTracks(tracks);
             removeAltitudeScrubber();
