@@ -1,24 +1,19 @@
 import type { AuthUser } from "./env";
+import { SUPER_ADMIN_EMAILS, isSuperAdminEmail } from "@glidecomp/worker-kit/super-admin";
 
 /**
- * Hardcoded super-admin allowlist. Every listed account is treated as an
- * admin of *every* competition — the per-comp `comp_admin` table is not
- * consulted for them.
- *
- * This is intentionally a small compiled-in list rather than a DB table or
- * env var: super-admin is a privileged, rarely-changing capability and
- * keeping it in source keeps it reviewable in git history. Emails are matched
- * case-insensitively (see `isSuperAdmin`).
+ * The super-admin list lives in @glidecomp/worker-kit, because auth-api's
+ * `/me` and the SSR user must agree with this worker about who is on it.
+ * Every listed account is treated as an admin of *every* competition — the
+ * per-comp `comp_admin` table is not consulted for them.
  */
-export const SUPER_ADMIN_EMAILS: readonly string[] = ["tushar.pokle@gmail.com"];
+export { SUPER_ADMIN_EMAILS };
 
-/** True if the user is on the hardcoded super-admin allowlist. */
+/** True if the user is on the super-admin list. */
 export function isSuperAdmin(
   user: Pick<AuthUser, "email"> | null | undefined
 ): boolean {
-  const email = user?.email?.trim().toLowerCase();
-  if (!email) return false;
-  return SUPER_ADMIN_EMAILS.includes(email);
+  return isSuperAdminEmail(user?.email);
 }
 
 /**

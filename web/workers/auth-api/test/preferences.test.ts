@@ -48,6 +48,69 @@ describe("GET /api/auth/preferences", () => {
   });
 });
 
+describe("GET /api/auth/preferences revalidation", () => {
+  test("answers 304 with no body while nothing has changed", async () => {
+    const cookie = await loginAs("etag-a@test.com", "Etag A");
+    await request("PUT", "/api/auth/preferences", { cookie, body: { prefs: SAMPLE_PREFS } });
+
+    const first = await request("GET", "/api/auth/preferences", { cookie });
+    const etag = first.headers.get("ETag");
+    expect(etag).toBeTruthy();
+    expect(first.headers.get("Cache-Control")).toBe("private, no-cache");
+
+    const again = await request("GET", "/api/auth/preferences", {
+      cookie,
+      headers: { "If-None-Match": etag! },
+    });
+    expect(again.status).toBe(304);
+    expect(await again.text()).toBe("");
+  });
+
+  test("a write changes the ETag, so the next read gets the new body", async () => {
+    const cookie = await loginAs("etag-b@test.com", "Etag B");
+    const first = await request("GET", "/api/auth/preferences", { cookie });
+    const etag = first.headers.get("ETag")!;
+
+    await request("PUT", "/api/auth/preferences", { cookie, body: { prefs: SAMPLE_PREFS } });
+
+    const after = await request("GET", "/api/auth/preferences", {
+      cookie,
+      headers: { "If-None-Match": etag },
+    });
+    expect(after.status).toBe(200);
+    expect(((await after.json()) as { prefs: unknown }).prefs).toEqual(SAMPLE_PREFS);
+  });
+
+  test("another account never matches this one's copy", async () => {
+    // Neither has stored anything, so both are "none" — the account is what
+    // keeps a browser shared by two people from serving one the other's.
+    const a = await loginAs("etag-c@test.com", "Etag C");
+    const b = await loginAs("etag-d@test.com", "Etag D");
+    const etagA = (await request("GET", "/api/auth/preferences", { cookie: a })).headers.get("ETag")!;
+    const res = await request("GET", "/api/auth/preferences", {
+      cookie: b,
+      headers: { "If-None-Match": etagA },
+    });
+    expect(res.status).toBe(200);
+  });
+});
+
+describe("GET /api/auth/me", () => {
+  test("says whether the account is a super admin", async () => {
+    const plain = await loginAs("someone@test.com", "Someone");
+    const me = (await (await request("GET", "/api/auth/me", { cookie: plain })).json()) as {
+      user: { is_super_admin: boolean };
+    };
+    expect(me.user.is_super_admin).toBe(false);
+
+    const superAdmin = await loginAs("Tushar.Pokle@gmail.com", "Super");
+    const su = (await (await request("GET", "/api/auth/me", { cookie: superAdmin })).json()) as {
+      user: { is_super_admin: boolean };
+    };
+    expect(su.user.is_super_admin).toBe(true);
+  });
+});
+
 // ── PUT /api/auth/preferences — auth + validation ───────────────────────────
 
 describe("PUT /api/auth/preferences validation", () => {
