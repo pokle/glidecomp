@@ -3,8 +3,8 @@ import type { AuthedEnv } from "../env";
 import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
-import { isCompAdmin, isSuperAdmin } from "../super-admin";
-import { hiddenFromViewer } from "../comp-visibility";
+import { isSuperAdmin } from "../super-admin";
+import { allRows, firstRow, readVisibleComp } from "../comp-visibility";
 import { ensureShareKey, newShareKey } from "../share-key";
 import { createCompSchema, updateCompSchema, validated } from "../validators";
 import {
@@ -17,7 +17,7 @@ import {
 import type { z } from "zod";
 import { audit, auditAll, describeChange, excerpt } from "../audit";
 import { bumpAndRevalidateScores, taskIdsForComp } from "../score-store";
-import { speedSectionTypeWarnings, hasLineGoal, taskRouteSummary } from "../xctsk-summary";
+import { taskListRouteFacts } from "../xctsk-summary";
 import {
   defaultsFor,
   resolveCompGapParams,
@@ -710,34 +710,62 @@ export const compRoutes = new Hono<AuthedEnv>()
     sqidsMiddleware,
     async (c) => {
       const compId = c.var.ids.comp_id!;
-      const user = c.var.user;
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      const comp = await c.env.DB.prepare(
-        `SELECT comp_id, name, category, creation_date, close_date, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, timezone, open_igc_upload, open_registration, organiser_notes, settings_reviewed
-         FROM comp WHERE comp_id = ?`
-      )
-        .bind(compId)
-        .first<Record<string, unknown>>();
-
-      if (!comp) {
-        return c.json({ error: "Competition not found" }, 404);
-      }
+      // One D1 round trip (two for a hidden comp minted a share key below):
+      // the comp row with the caller's admin flag, and every read below, go
+      // in one batch. Each query is a round trip to the D1 primary, and every
+      // comp page waits on this route.
+      const db = c.env.DB;
+      const read = await readVisibleComp<Record<string, unknown>>(
+        c,
+        compId,
+        `comp_id, name, category, creation_date, close_date, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, timezone, open_igc_upload, open_registration, organiser_notes, settings_reviewed`,
+        // Real organisers only (`comp_admin` rows). A site super admin can
+        // administer without a row — that is `is_admin` below, not this list.
+        // The public "Organised by" credit and the Access settings editor both
+        // read `admins`, so injecting the super admin here used to name them
+        // as an organiser of competitions they do not run.
+        db.prepare(
+          `SELECT u.email, u.name FROM comp_admin ca
+           JOIN "user" u ON ca.user_id = u.id
+           WHERE ca.comp_id = ?`
+        ).bind(compId),
+        // Tasks summary (xctsk is fetched only to derive the route facts
+        // below; it is not echoed back in the response)
+        db.prepare(
+          `SELECT t.task_id, t.name, t.task_date, t.creation_date,
+                  (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk
+           FROM task t WHERE t.comp_id = ?
+           ORDER BY t.task_date ASC, t.creation_date ASC`
+        ).bind(compId),
+        // Every task's classes, in primary-key order
+        db.prepare(
+          `SELECT tc.task_id, tc.pilot_class FROM task_class tc
+           JOIN task t ON t.task_id = tc.task_id
+           WHERE t.comp_id = ?
+           ORDER BY tc.task_id, tc.pilot_class`
+        ).bind(compId),
+        db.prepare("SELECT COUNT(*) as cnt FROM comp_pilot WHERE comp_id = ?").bind(compId),
+        // Waypoint count (setup-guide signal + nav count) — the set is one
+        // JSON array per comp, so its length is the count. Absent row → 0.
+        db.prepare(
+          "SELECT json_array_length(waypoints) AS n FROM comp_waypoints WHERE comp_id = ?"
+        ).bind(compId),
+        // And the hazards and areas of interest drawn beside them, for the
+        // copy page, which brings both or neither.
+        db.prepare(
+          "SELECT json_array_length(features, '$.features') AS n FROM comp_area_features WHERE comp_id = ?"
+        ).bind(compId)
+      );
 
       // A hidden comp opens for its admins and for whoever holds its link.
-      if (
-        await hiddenFromViewer(
-          c.env.DB,
-          compId,
-          comp as { test: number; share_key: string | null },
-          user,
-          c.var.ids.comp_key
-        )
-      ) {
+      if (!read) {
         return c.json({ error: "Competition not found" }, 404);
       }
-
-      const isAdmin = await isCompAdmin(c.env.DB, compId, user);
+      const { is_admin: isAdmin, ...comp } = read.comp;
+      const [adminRows, taskRows, classRows, pilotRows, waypointRows, areaFeatureRows] =
+        read.rows;
 
       // A hidden comp's admin is about to be told its key; a comp from before
       // the column (or from the seeder or the importer) gets one now, minted in
@@ -746,67 +774,18 @@ export const compRoutes = new Hono<AuthedEnv>()
         comp.share_key = await ensureShareKey(c.env.DB, compId, null);
       }
 
-      // Real organisers only (`comp_admin` rows). A site super admin can
-      // administer without a row — that is `is_admin` below, not this list.
-      // The public "Organised by" credit and the Access settings editor both
-      // read `admins`, so injecting the super admin here used to name them as
-      // an organiser of competitions they do not run.
-      const admins = await c.env.DB.prepare(
-        `SELECT u.email, u.name FROM comp_admin ca
-         JOIN "user" u ON ca.user_id = u.id
-         WHERE ca.comp_id = ?`
-      )
-        .bind(compId)
-        .all<{ email: string; name: string }>();
+      const admins = allRows<{ email: string; name: string }>(adminRows);
+      const tasks = { results: allRows<Record<string, unknown>>(taskRows) };
 
-      // Get tasks summary (xctsk is fetched only to derive the speed-section
-      // warnings below; it is not echoed back in the response)
-      const tasks = await c.env.DB.prepare(
-        `SELECT t.task_id, t.name, t.task_date, t.creation_date,
-                (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk
-         FROM task t WHERE t.comp_id = ?
-         ORDER BY t.task_date ASC, t.creation_date ASC`
-      )
-        .bind(compId)
-        .all<Record<string, unknown>>();
-
-      // Get task classes for each task
-      const taskIds = tasks.results.map((t) => t.task_id as number);
-      let taskClasses: Record<number, string[]> = {};
-      if (taskIds.length > 0) {
-        const placeholders = taskIds.map(() => "?").join(",");
-        const tc = await c.env.DB.prepare(
-          `SELECT task_id, pilot_class FROM task_class WHERE task_id IN (${placeholders})`
-        )
-          .bind(...taskIds)
-          .all<{ task_id: number; pilot_class: string }>();
-        for (const row of tc.results) {
-          if (!taskClasses[row.task_id]) taskClasses[row.task_id] = [];
-          taskClasses[row.task_id].push(row.pilot_class);
-        }
+      const taskClasses: Record<number, string[]> = {};
+      for (const row of allRows<{ task_id: number; pilot_class: string }>(classRows)) {
+        if (!taskClasses[row.task_id]) taskClasses[row.task_id] = [];
+        taskClasses[row.task_id].push(row.pilot_class);
       }
 
-      // Get pilot count
-      const pilotCount = await c.env.DB.prepare(
-        "SELECT COUNT(*) as cnt FROM comp_pilot WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ cnt: number }>();
-
-      // Waypoint count (setup-guide signal + nav count) — the set is one JSON
-      // array per comp, so its length is the count. Absent row → 0.
-      const waypointCount = await c.env.DB.prepare(
-        "SELECT json_array_length(waypoints) AS n FROM comp_waypoints WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ n: number }>();
-      // And the hazards and areas of interest drawn beside them, for the
-      // copy page, which brings both or neither.
-      const areaFeatureCount = await c.env.DB.prepare(
-        "SELECT json_array_length(features, '$.features') AS n FROM comp_area_features WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ n: number }>();
+      const pilotCount = firstRow<{ cnt: number }>(pilotRows);
+      const waypointCount = firstRow<{ n: number }>(waypointRows);
+      const areaFeatureCount = firstRow<{ n: number }>(areaFeatureRows);
 
       // Compute class coverage warnings
       const pilotClasses = JSON.parse(comp.pilot_classes as string) as string[];
@@ -820,16 +799,14 @@ export const compRoutes = new Hono<AuthedEnv>()
         ...serializeComp(alphabet, comp),
         // Past the gate above, anyone reading a hidden comp is entitled.
         share_key: shareKeyFor(comp, true),
-        admins: admins.results,
+        admins,
         is_admin: isAdmin,
         tasks: tasks.results.map((t) => {
           // Task-definition warnings only apply to GAP race tasks —
           // open-distance tasks are a single TAKEOFF with no speed section
-          // or goal.
+          // or goal. The route is parsed once for all four facts.
           const isGap = ((comp.scoring_format as string) ?? "gap") === "gap";
-          const speedSection = isGap
-            ? speedSectionTypeWarnings(t.xctsk as string | null)
-            : { missing_sss: false, missing_ess: false };
+          const route = taskListRouteFacts(t.xctsk as string | null, isGap);
           return {
             task_id: encodeId(alphabet, t.task_id as number),
             name: t.name,
@@ -837,12 +814,12 @@ export const compRoutes = new Hono<AuthedEnv>()
             creation_date: t.creation_date,
             has_xctsk: !!(t.has_xctsk as number),
             pilot_classes: taskClasses[t.task_id as number] ?? [],
-            missing_sss: speedSection.missing_sss,
-            missing_ess: speedSection.missing_ess,
-            line_goal: isGap && hasLineGoal(t.xctsk as string | null),
+            missing_sss: route.missing_sss,
+            missing_ess: route.missing_ess,
+            line_goal: route.line_goal,
             // Enough geometry for the task list's compact route diagrams —
             // a trim of the stored xctsk, not the whole thing.
-            route: taskRouteSummary(t.xctsk as string | null),
+            route: route.route,
           };
         }),
         pilot_count: pilotCount?.cnt ?? 0,

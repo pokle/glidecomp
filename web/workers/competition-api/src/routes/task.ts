@@ -3,7 +3,7 @@ import type { AuthUser, AuthedEnv } from "../env";
 import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
-import { visibleComp } from "../comp-visibility";
+import { allRows, firstRow, readVisibleComp } from "../comp-visibility";
 import { createTaskSchema, updateTaskSchema, validated } from "../validators";
 import { audit, auditAll, describeChange, excerpt } from "../audit";
 import {
@@ -296,35 +296,30 @@ export const taskRoutes = new Hono<AuthedEnv>()
       const taskId = c.var.ids.task_id!;
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      // Check comp exists and handle test visibility
-      const comp = await visibleComp(c, compId);
-      if (!comp) return c.json({ error: "Not found" }, 404);
+      // One D1 round trip: the comp's visibility gate and the task's reads
+      // go in one batch.
+      const db = c.env.DB;
+      const read = await readVisibleComp(
+        c,
+        compId,
+        "name",
+        db.prepare(
+          `SELECT task_id, comp_id, name, task_date, creation_date, xctsk,
+                  stop_announcement_time, weather_notes, submissions_closed
+           FROM task WHERE task_id = ? AND comp_id = ?`
+        ).bind(taskId, compId),
+        db.prepare("SELECT pilot_class FROM task_class WHERE task_id = ?").bind(taskId),
+        db.prepare("SELECT COUNT(*) as cnt FROM task_track WHERE task_id = ?").bind(taskId)
+      );
+      if (!read) return c.json({ error: "Not found" }, 404);
+      const [taskRows, classRows, trackCountRows] = read.rows;
 
-      const task = await c.env.DB.prepare(
-        `SELECT task_id, comp_id, name, task_date, creation_date, xctsk,
-                stop_announcement_time, weather_notes, submissions_closed
-         FROM task WHERE task_id = ? AND comp_id = ?`
-      )
-        .bind(taskId, compId)
-        .first<Record<string, unknown>>();
-
+      const task = firstRow<Record<string, unknown>>(taskRows);
       if (!task) {
         return c.json({ error: "Task not found" }, 404);
       }
-
-      // Get task classes
-      const tc = await c.env.DB.prepare(
-        "SELECT pilot_class FROM task_class WHERE task_id = ?"
-      )
-        .bind(taskId)
-        .all<{ pilot_class: string }>();
-
-      // Get track count
-      const trackCount = await c.env.DB.prepare(
-        "SELECT COUNT(*) as cnt FROM task_track WHERE task_id = ?"
-      )
-        .bind(taskId)
-        .first<{ cnt: number }>();
+      const tc = { results: allRows<{ pilot_class: string }>(classRows) };
+      const trackCount = firstRow<{ cnt: number }>(trackCountRows);
 
       return c.json({
         task_id: encodeId(alphabet, task.task_id as number),

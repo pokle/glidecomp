@@ -19,10 +19,10 @@ import {
   type TurnpointSequenceResultJSON,
 } from "@glidecomp/engine";
 import { encodeId } from "./sqids";
-import { resolveTaskGeometry } from "./scoring";
+import { geometryFromRow, scoringTaskRowFrom, scoringTaskRowStatement } from "./scoring/config";
 import { gapGeomHash, pilotDetailGeomHash } from "./scoring/geom-hash";
 import { fetchIgcFile, saveTrackAnalyses } from "./scoring/track-store";
-import type { CachedFlightAnalysis, TaskScoringGeometry } from "./scoring/types";
+import type { CachedFlightAnalysis, ScoringTaskRow, TaskScoringGeometry } from "./scoring/types";
 
 /**
  * Feeds the score-details page's explanation without the browser having to
@@ -132,39 +132,106 @@ async function resolvePilotStopWindow(
   return idx >= 0 ? ends[idx] : null;
 }
 
+/** A pilot's active track, with its stored "pilot-detail" analysis if any. */
+interface PilotTrackRow {
+  task_track_id: number;
+  igc_filename: string;
+  uploaded_at: string;
+  cached_geom_hash: string | null;
+  cached_uploaded_at: string | null;
+  cached_payload_json: string | null;
+}
+
+/** A pilot's active manual flight. */
+interface ManualFlightRow {
+  last_reached_tp_index: number;
+  landing_lat: number;
+  landing_lon: number;
+}
+
+/**
+ * The reads {@link computePilotAnalysis} starts from, as statements, so the
+ * route can send them in the same D1 batch as its visibility gate: the task's
+ * scoring row, the pilot's active track (with its stored analysis, compared
+ * in code below), and the pilot's active manual flight. Read the results with
+ * {@link pilotAnalysisInputs}.
+ */
+export function pilotAnalysisReads(
+  db: D1Database,
+  taskId: number,
+  compPilotId: number
+): D1PreparedStatement[] {
+  return [
+    scoringTaskRowStatement(db, taskId),
+    db
+      .prepare(
+        `SELECT tt.task_track_id, tt.igc_filename, tt.uploaded_at,
+                ta.geom_hash AS cached_geom_hash,
+                ta.uploaded_at AS cached_uploaded_at,
+                ta.payload_json AS cached_payload_json
+         FROM task_track tt
+         LEFT JOIN track_analysis ta
+           ON ta.task_track_id = tt.task_track_id AND ta.variant = 'pilot-detail'
+         WHERE tt.task_id = ? AND tt.comp_pilot_id = ? AND tt.active = 1`
+      )
+      .bind(taskId, compPilotId),
+    db
+      .prepare(
+        `SELECT last_reached_tp_index, landing_lat, landing_lon
+         FROM task_manual_flight
+         WHERE task_id = ? AND comp_pilot_id = ? AND active = 1`
+      )
+      .bind(taskId, compPilotId),
+  ];
+}
+
+/** What {@link computePilotAnalysis} needs, from {@link pilotAnalysisReads}'s results. */
+export interface PilotAnalysisInputs {
+  geometry: TaskScoringGeometry | null;
+  track: PilotTrackRow | null;
+  manual: ManualFlightRow | null;
+}
+
+export function pilotAnalysisInputs(results: D1Result[]): PilotAnalysisInputs {
+  const [taskRow, track, manual] = results.map((r) => r.results[0] ?? null);
+  const scoringRow = scoringTaskRowFrom(
+    taskRow as (ScoringTaskRow & { task_gap_params: string | null }) | null
+  );
+  return {
+    geometry: scoringRow ? geometryFromRow(scoringRow) : null,
+    track: track as PilotTrackRow | null,
+    manual: manual as ManualFlightRow | null,
+  };
+}
+
 /**
  * Compute one pilot's scoring-transparency analysis for a task.
  *
- * Runs off {@link resolveTaskGeometry} — the SAME resolution the scorer uses,
- * rather than a second hand-rolled one — so the narrative can never be built
- * on different parameters than the published score. Stored per track in
- * track_analysis (variant "pilot-detail"): any xctsk / scoring-format /
- * distance-origin change rolls the geometry hash, and a re-upload mismatches
- * on uploaded_at. Returns null when the task or the pilot's track doesn't
- * exist.
+ * Runs off the task geometry `geometryFromRow` resolves — the SAME resolution
+ * the scorer uses, rather than a second hand-rolled one — so the narrative can
+ * never be built on different parameters than the published score. Stored per
+ * track in track_analysis (variant "pilot-detail"): any xctsk /
+ * scoring-format / distance-origin change rolls the geometry hash, and a
+ * re-upload mismatches on uploaded_at. Returns null when the task or the
+ * pilot's track doesn't exist.
+ *
+ * `inputs` come from {@link pilotAnalysisReads}. Past them, a stopped task
+ * costs one more D1 read, and a miss on the stored analysis an R2 read, a
+ * compute and a write.
  */
 export async function computePilotAnalysis(
-  taskId: number,
+  inputs: PilotAnalysisInputs,
   compPilotId: number,
   db: D1Database,
   r2: R2Bucket,
   alphabet: string
 ): Promise<PilotAnalysisResponse | null> {
-  const geometry = await resolveTaskGeometry(taskId, db);
+  const { geometry, track } = inputs;
   if (!geometry) return null;
   const { xcTask, scoringTask, scoringFormat } = geometry;
 
-  const track = await db
-    .prepare(
-      `SELECT task_track_id, igc_filename, uploaded_at
-       FROM task_track
-       WHERE task_id = ? AND comp_pilot_id = ? AND active = 1`
-    )
-    .bind(taskId, compPilotId)
-    .first<{ task_track_id: number; igc_filename: string; uploaded_at: string }>();
-
   if (!track) {
-    return manualFlightAnalysis(db, geometry, compPilotId, alphabet);
+    return manualFlightAnalysis(inputs.manual, geometry, compPilotId, alphabet);
   }
 
   // Stopped tasks (S7F §13.4): mirror the scorer's stop context so the
@@ -184,17 +251,11 @@ export async function computePilotAnalysis(
 
   const geomHash = await pilotDetailGeomHash(geometry, appliedWindowEnd);
 
-  const hit = await db
-    .prepare(
-      `SELECT geom_hash, uploaded_at, payload_json FROM track_analysis
-       WHERE task_track_id = ? AND variant = 'pilot-detail'`
-    )
-    .bind(track.task_track_id)
-    .first<{ geom_hash: string; uploaded_at: string; payload_json: string }>();
-
   let payload: PilotAnalysisPayload | null =
-    hit && hit.geom_hash === geomHash && hit.uploaded_at === track.uploaded_at
-      ? (JSON.parse(hit.payload_json) as PilotAnalysisPayload)
+    track.cached_payload_json !== null &&
+    track.cached_geom_hash === geomHash &&
+    track.cached_uploaded_at === track.uploaded_at
+      ? (JSON.parse(track.cached_payload_json) as PilotAnalysisPayload)
       : null;
 
   if (!payload) {
@@ -287,23 +348,11 @@ export async function computePilotAnalysis(
  * uncached. Null when there is no manual flight either.
  */
 async function manualFlightAnalysis(
-  db: D1Database,
+  manual: ManualFlightRow | null,
   geometry: TaskScoringGeometry,
   compPilotId: number,
   alphabet: string
 ): Promise<PilotAnalysisResponse | null> {
-  const manual = await db
-    .prepare(
-      `SELECT last_reached_tp_index, landing_lat, landing_lon
-       FROM task_manual_flight
-       WHERE task_id = ? AND comp_pilot_id = ? AND active = 1`
-    )
-    .bind(geometry.taskRow.task_id, compPilotId)
-    .first<{
-      last_reached_tp_index: number;
-      landing_lat: number;
-      landing_lon: number;
-    }>();
   if (!manual) return null;
 
   const landing = { lat: manual.landing_lat, lon: manual.landing_lon };

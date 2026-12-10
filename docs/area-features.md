@@ -249,7 +249,7 @@ file for the points. No instrument reads lines from a file.
 - **The set is not a scoring input.** It takes no
   `bumpAndRevalidateScores()`, as team names do not.
 - **A hidden competition's set is hidden.** Each read route goes through
-  `loadVisibleComp()`, and so through `hiddenFromViewer()`.
+  `readVisibleComp()`, and so through `hiddenFromViewer()`.
 - **The set is not in the search index**, and an assistant cannot read or
   change it: no route here is in `MCP_ROUTES`.
 - **The set goes where the waypoints go.** A copy of a competition takes it

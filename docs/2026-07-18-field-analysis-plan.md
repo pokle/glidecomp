@@ -475,8 +475,9 @@ entry in `functions/comp/[[path]].ts`).
 > anonymous cold path moved with it; SSR did **not** — the pages are still a
 > noindex client shell (`NOINDEX_SHELL_ROUTES`), because a cold report returns
 > `pending` and computes in the background, leaving nothing to render on a
-> first visit. Read `canViewAnalysis()` for the current rule; this
-> section is the 2026-07-19 snapshot.
+> first visit. `canViewAnalysis()` has since gone: the analysis routes gate
+> through `readVisibleComp()` like every read route. This section is the
+> 2026-07-19 snapshot.
 
 **Storage: stale-first, like scores.** `task_analysis` (migration 0019)
 materializes one gzipped report per task, following the `task_scores` contract:

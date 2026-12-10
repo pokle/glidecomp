@@ -3,8 +3,7 @@ import type { AuthedEnv } from "../env";
 import { encodeId, decodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
-import { isCompAdmin } from "../super-admin";
-import { visibleComp } from "../comp-visibility";
+import { allRows, readVisibleComp } from "../comp-visibility";
 import {
   updateCompPilotSchema,
   createCompPilotSchema,
@@ -426,29 +425,36 @@ export const pilotRoutes = new Hono<AuthedEnv>()
     sqidsMiddleware,
     async (c) => {
       const compId = c.var.ids.comp_id!;
-      const user = c.var.user;
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      const comp = await visibleComp(c, compId);
-      if (!comp) return c.json({ error: "Not found" }, 404);
+      // One D1 round trip: the gate, the caller's admin flag and the roster
+      // in one batch.
+      const read = await readVisibleComp(
+        c,
+        compId,
+        "name",
+        c.env.DB.prepare(
+          `SELECT ${COMP_PILOT_COLUMNS.join(", ")}, ${TRACK_COUNT_COLUMN}, u.email AS linked_email, u.username AS linked_username
+           FROM comp_pilot cp
+           LEFT JOIN pilot p ON cp.pilot_id = p.pilot_id
+           LEFT JOIN "user" u ON p.user_id = u.id
+           WHERE cp.comp_id = ?
+           ORDER BY cp.registered_pilot_name COLLATE NOCASE ASC`
+        ).bind(compId)
+      );
+      if (!read) return c.json({ error: "Not found" }, 404);
+      const pilots = {
+        results: allRows<
+          CompPilotRow & { linked_email: string | null; linked_username: string | null }
+        >(read.rows[0]),
+      };
 
       // SEC-15: PII (admin-entered email, linked Better Auth email,
       // driver_contact phone) must only be returned to a comp admin — on a
       // hidden comp too, where a share-link visitor reads the same redacted
       // roster as the public does on a published one. Names/IDs/classes stay
       // visible; the PII fields go via `serializeCompPilotPublic`.
-      const isAdmin = await isCompAdmin(c.env.DB, compId, user);
-
-      const pilots = await c.env.DB.prepare(
-        `SELECT ${COMP_PILOT_COLUMNS.join(", ")}, ${TRACK_COUNT_COLUMN}, u.email AS linked_email, u.username AS linked_username
-         FROM comp_pilot cp
-         LEFT JOIN pilot p ON cp.pilot_id = p.pilot_id
-         LEFT JOIN "user" u ON p.user_id = u.id
-         WHERE cp.comp_id = ?
-         ORDER BY cp.registered_pilot_name COLLATE NOCASE ASC`
-      )
-        .bind(compId)
-        .all<CompPilotRow & { linked_email: string | null; linked_username: string | null }>();
+      const isAdmin = read.comp.is_admin;
 
       const serialize = isAdmin ? serializeCompPilot : serializeCompPilotPublic;
       return c.json({

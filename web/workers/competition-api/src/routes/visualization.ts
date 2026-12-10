@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import type { AuthedEnv, Env } from "../env";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth } from "../middleware/auth";
-import { visibleComp } from "../comp-visibility";
+import { firstRow, readVisibleComp } from "../comp-visibility";
 import { SAMPLE_COMP_NAME } from "../sample";
 import { encodeId } from "../sqids";
 import { buildTask3dvisBundle, compute3dvisCacheKey, NoTracksToPack } from "../visualization";
@@ -145,11 +145,18 @@ async function visibleTask(
 ): Promise<{ taskId: number; xctsk: string } | Response> {
   const compId = c.var.ids.comp_id!;
   const taskId = c.var.ids.task_id!;
-  const comp = await visibleComp(c, compId);
-  if (!comp) return c.json({ error: "Not found" }, 404);
-  const task = await c.env.DB.prepare("SELECT task_id, xctsk FROM task WHERE task_id = ? AND comp_id = ?")
-    .bind(taskId, compId)
-    .first<{ task_id: number; xctsk: string | null }>();
+  // One D1 round trip: the gate and the task in one batch.
+  const read = await readVisibleComp(
+    c,
+    compId,
+    "name",
+    c.env.DB.prepare("SELECT task_id, xctsk FROM task WHERE task_id = ? AND comp_id = ?").bind(
+      taskId,
+      compId
+    )
+  );
+  if (!read) return c.json({ error: "Not found" }, 404);
+  const task = firstRow<{ task_id: number; xctsk: string | null }>(read.rows[0]);
   if (!task) return c.json({ error: "Task not found" }, 404);
   if (!task.xctsk) return c.json({ error: "Task has no xctsk defined" }, 422);
   return { taskId, xctsk: task.xctsk };

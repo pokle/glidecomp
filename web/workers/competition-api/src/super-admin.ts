@@ -40,5 +40,20 @@ export async function isCompAdmin(
     .prepare("SELECT 1 FROM comp_admin WHERE comp_id = ? AND user_id = ?")
     .bind(compId, user.id)
     .first();
-  return !!row;
+  return compAdminFrom(user, !!row);
+}
+
+/**
+ * The same answer as {@link isCompAdmin}, given whether the user holds a
+ * `comp_admin` row for the comp — for a caller that read that row in the
+ * same query as the comp itself (`readVisibleComp` in comp-visibility.ts).
+ * The super-admin bypass is applied here, so it applies the same way on both
+ * paths.
+ */
+export function compAdminFrom(
+  user: Pick<AuthUser, "id" | "email"> | null | undefined,
+  hasAdminRow: boolean
+): boolean {
+  if (!user) return false;
+  return isSuperAdmin(user) || hasAdminRow;
 }
