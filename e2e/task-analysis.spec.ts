@@ -122,14 +122,15 @@ test.beforeAll(async ({ browser, playwright }) => {
   // Prefer a task whose thermal census starts at id 0 (see `thermalsPath`).
   // The seed warms every task's report, so this only reads them.
   for (const t of tasks) {
-    const res = await api.get(`/api/comp/${compId}/task/${t.task_id}/analysis`);
+    // The shapes are on their own route, beside the report.
+    const res = await api.get(`/api/comp/${compId}/task/${t.task_id}/analysis/thermals`);
     if (!res.ok()) continue;
     const body = (await res.json()) as {
       pending?: boolean;
-      classes?: Array<{ report?: { thermals?: { shapes?: Array<{ id: number }> } } }>;
+      classes?: Array<{ thermals?: { shapes?: Array<{ id: number }> } | null }>;
     };
     if (body.pending) continue;
-    const shapes = body.classes?.[0]?.report?.thermals?.shapes ?? [];
+    const shapes = body.classes?.[0]?.thermals?.shapes ?? [];
     if (shapes.some((s) => s.id === 0)) {
       thermalsPath = `/comp/${compId}/task/${t.task_id}/analysis`;
       break;

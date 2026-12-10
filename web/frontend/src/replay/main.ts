@@ -81,6 +81,11 @@ function taskRefFromUrl(): { comp: string; task: string } | null {
  * was. Multi-class tasks answer with one report per class; the largest class
  * carries the field the bundle mostly shows.
  *
+ * The shapes have their own route, `…/analysis/thermals`, so the replay no
+ * longer downloads the rest of the report (about three quarters of it was
+ * the shapes anyway). Where that route answers 404, the Worker predates it,
+ * and the shapes are read from the report itself as before.
+ *
  * The store is stale-first and never computes on the request path: a cold
  * task answers `pending` while a background compute runs, so retry a few
  * times before giving up. Null = nothing to draw (sample mode, no report,
@@ -88,24 +93,35 @@ function taskRefFromUrl(): { comp: string; task: string } | null {
  * hidden and the replay is exactly what it was before this feature.
  */
 async function fetchThermalShapes(): Promise<ThermalShapeSummary[] | null> {
-  const q = new URLSearchParams(location.search);
-  const comp = q.get('comp');
-  const task = q.get('task');
-  if (!comp || !task) return null;
-  const url = `/api/comp/${encodeURIComponent(comp)}/task/${encodeURIComponent(task)}/analysis`;
+  const ref = taskRefFromUrl();
+  if (!ref) return null;
+  const base = `/api/comp/${encodeURIComponent(ref.comp)}/task/${encodeURIComponent(ref.task)}/analysis`;
+  let url = `${base}/thermals`;
   for (let attempt = 0; attempt < 6; attempt++) {
     try {
       const res = await fetch(url, { credentials: 'include' });
+      if (res.status === 404 && url !== base) {
+        url = base; // a Worker from before the thermals route
+        continue;
+      }
       if (!res.ok) return null;
       const data = (await res.json()) as {
         pending: boolean;
-        classes: { report: { pilots: unknown[]; thermals?: { shapes: ThermalShapeSummary[] } } }[];
+        classes: Array<
+          // `…/analysis/thermals`
+          | { pilot_count: number; thermals: { shapes: ThermalShapeSummary[] } | null }
+          // `…/analysis`, from a Worker before the split
+          | { report: { pilots: unknown[]; thermals?: { shapes: ThermalShapeSummary[] } } }
+        >;
       };
       if (!data.pending) {
-        const biggest = [...data.classes].sort(
-          (a, b) => b.report.pilots.length - a.report.pilots.length,
-        )[0];
-        return biggest?.report.thermals?.shapes ?? null;
+        const classes = data.classes.map((c) =>
+          'report' in c
+            ? { pilots: c.report.pilots.length, shapes: c.report.thermals?.shapes }
+            : { pilots: c.pilot_count, shapes: c.thermals?.shapes },
+        );
+        const biggest = classes.sort((a, b) => b.pilots - a.pilots)[0];
+        return biggest?.shapes ?? null;
       }
     } catch {
       return null; // network trouble: the overlay is optional, never retry-storm

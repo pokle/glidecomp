@@ -27,6 +27,7 @@ import { useTaskWeather } from "../weather/use-task-weather";
 import { metricsByFamily } from "./MetricFamilySection";
 import {
   clusterPilotStyles,
+  thermalShapeCount,
   type MetricReport,
   type TaskAnalysisData,
 } from "./types";
@@ -286,7 +287,9 @@ export function useTaskAnalysis(): TaskReportBundle {
     weatherNotes.trim().length > 0 ||
     weatherPending ||
     weather.data?.weather != null;
-  const hasThermalsSection = (report?.thermals?.shapes.length ?? 0) > 0;
+  // From the report as served, not the display copy: the shapes are on
+  // their own route, and `shapeCount` says how many (use-task-thermals.ts).
+  const hasThermalsSection = thermalShapeCount(active?.report.thermals) > 0;
   const hasBenchmarkSection = report?.benchmark !== undefined;
 
   async function refresh() {

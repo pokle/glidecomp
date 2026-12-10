@@ -819,6 +819,48 @@ test.describe("SSR — comp & task analysis (public)", () => {
     }
   });
 
+  /**
+   * The thermal shapes are most of a stored report and are served from their
+   * own route. Only the Thermals section draws them server-side, so only its
+   * HTML carries them; every other page of the report leaves them out.
+   */
+  test("only the Thermals section embeds the thermal shapes", async ({ request }) => {
+    const { compId, taskId } = await discover(request);
+    await warmTaskAnalysis(request, compId, taskId);
+
+    type Seed = {
+      data: {
+        analysis: {
+          pending: boolean;
+          classes: Array<{ report: { thermals?: { shapes: unknown[]; shapeCount?: number } } }>;
+        };
+        thermals?: { classes: Array<{ thermals: { shapes: unknown[] } | null }> } | null;
+      };
+    };
+    const seed = async (path: string): Promise<{ html: string; seed: Seed }> => {
+      const html = await (await request.get(path)).text();
+      const json = html.match(/<script type="application\/json" id="__SSR_DATA__">([\s\S]*?)<\/script>/);
+      expect(json, path).not.toBeNull();
+      return { html, seed: JSON.parse(json![1]) as Seed };
+    };
+    const base = `/comp/${compId}/task/${taskId}/analysis`;
+
+    for (const path of [base, `${base}/strategies`, `${base}/weather`]) {
+      const { seed: s } = await seed(path);
+      expect(s.data.thermals, path).toBeUndefined();
+      for (const cls of s.data.analysis.classes) {
+        expect(cls.report.thermals?.shapes ?? [], path).toEqual([]);
+      }
+    }
+
+    const { html, seed: s } = await seed(`${base}/thermals`);
+    test.skip(s.data.analysis.pending, "the report never warmed");
+    const count = s.data.analysis.classes[0]?.report.thermals?.shapeCount ?? 0;
+    expect(s.data.thermals?.classes[0]?.thermals?.shapes ?? []).toHaveLength(count);
+    // Drawn on the server, not only after hydration.
+    if (count > 0) expect(html).toContain('aria-label="Reconstructed thermals"');
+  });
+
   test("an unknown section of the task report is a 404 noindex shell", async ({
     request,
   }) => {

@@ -76,16 +76,17 @@ test.beforeAll(async ({ playwright }) => {
   // A task analysis never computes on the read path: poll each report warm,
   // and take the first whose field shared a thermal.
   for (const t of tasks) {
-    const url = `/api/comp/${compId}/task/${t.task_id}/analysis`;
+    // The shapes are on their own route, beside the report.
+    const url = `/api/comp/${compId}/task/${t.task_id}/analysis/thermals`;
     for (let i = 0; i < 60; i++) {
       const res = await api.get(url);
       if (res.ok()) {
         const body = (await res.json()) as {
           pending?: boolean;
-          classes?: Array<{ report?: { thermals?: { shapes?: unknown[] } } }>;
+          classes?: Array<{ thermals?: { shapes?: unknown[] } | null }>;
         };
         if (!body.pending) {
-          if ((body.classes?.[0]?.report?.thermals?.shapes?.length ?? 0) > 0) {
+          if ((body.classes?.[0]?.thermals?.shapes?.length ?? 0) > 0) {
             sectionPath = `/comp/${compId}/task/${t.task_id}/analysis/thermals`;
           }
           break;

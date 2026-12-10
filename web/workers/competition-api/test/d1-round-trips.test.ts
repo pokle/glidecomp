@@ -160,6 +160,13 @@ describe("task routes", () => {
     expect(r.roundTrips).toBe(1);
   });
 
+  test("GET task analysis thermals: an unrouted task is refused in one round trip", async () => {
+    const { compId, unrouted } = await populatedComp();
+    const r = await trips(`/api/comp/${compId}/task/${unrouted}/analysis/thermals`);
+    expect(r.status).toBe(422);
+    expect(r.roundTrips).toBe(1);
+  });
+
   test("3dvis and diagram-tracks gate in one round trip", async () => {
     const { compId, unrouted } = await populatedComp();
     for (const kind of ["3dvis", "diagram-tracks"]) {
