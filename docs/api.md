@@ -192,7 +192,8 @@ start, goal), or `null` if none is set yet.
 | `GET` | `/api/comp/:comp_id/task/:task_id/pilot/:comp_pilot_id/analysis` | One pilot's **report card**: every scoring decision, explained |
 | `POST` | `/api/comp/:comp_id/rescore` | Force a full recompute — **admin**, and expensive |
 | `GET` | `/api/comp/:comp_id/analysis` | **Comp analysis** — behaviours across every task |
-| `GET` | `/api/comp/:comp_id/task/:task_id/analysis` | **Task analysis** — behaviours within one task's field |
+| `GET` | `/api/comp/:comp_id/task/:task_id/analysis` | **Task analysis** — behaviours within one task's field, without the thermal shapes |
+| `GET` | `/api/comp/:comp_id/task/:task_id/analysis/thermals` | The task analysis's thermal shapes, for each class |
 | `POST` | `/api/comp/:comp_id/task/:task_id/analysis/refresh` | Recompute one task analysis — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/3dvis` | Packed 3D track data for the replay viewer |
 | `GET` | `/api/comp/:comp_id/task/:task_id/diagram-tracks` | Every pilot's track, thinned to a thousandth of the field's reach (at most 250 m), for an open-distance task's diagram and mcp-api's `get_task_tracks` |
@@ -202,6 +203,12 @@ Scores are **stale-first**: a read never computes, it serves the last result
 with a `stale` flag and schedules a recompute. Poll with the `ETag` rather than
 blocking. You never need `/rescore` for an ordinary edit — every mutation marks
 what it affects stale by itself.
+
+The task analysis's thermal shapes are most of its size, so they have their
+own route. Both routes read the same stored report and answer with the same
+`stale` and `pending` flags. Until 2026-12 the shapes were part of the task
+analysis body, under `report.thermals.shapes`; that array is now empty, and
+`report.thermals.shapeCount` says how many the thermals route holds.
 
 Both analyses were served under `/field-analysis` until the two were named
 apart. The old paths still answer, with a `308` to the new one — the method,

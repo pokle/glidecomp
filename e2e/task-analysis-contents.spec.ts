@@ -86,7 +86,8 @@ async function analysisOf(
   type Body = {
     pending: boolean;
     error: string | null;
-    classes: Array<{ report: { thermals?: { shapes: unknown[] } } }>;
+    // The report counts its thermal shapes; the shapes are on their own route.
+    classes: Array<{ report: { thermals?: { shapeCount?: number; shapes: unknown[] } } }>;
   };
   let body: Body | undefined;
   await expect
@@ -103,7 +104,7 @@ async function analysisOf(
     .toBe("ready");
   return {
     path: `/comp/${compId}/task/${taskId}/analysis`,
-    thermals: (body!.classes[0].report.thermals?.shapes.length ?? 0) > 0,
+    thermals: (body!.classes[0].report.thermals?.shapeCount ?? 0) > 0,
   };
 }
 

@@ -64,7 +64,7 @@ not measured from here.
 | # | Change | Effort | What it saves |
 |---|---|---|---|
 | 1 | One visibility query plus a `db.batch()` for every read route ([§2.1](#21-sequential-queries)) | M | `GET /api/comp/:id` from 8 sequential queries to 2. Every page waits on this call. Done in #994. |
-| 2 | Serve the thermal shapes separately from the task analysis, and embed only what each page draws ([§4.1](#41-the-task-analysis)) | S–M | About 75% of the analysis download, on every analysis page except Thermals |
+| 2 | Serve the thermal shapes separately from the task analysis, and embed only what each page draws ([§4.1](#41-the-task-analysis)) | S–M | About 75% of the analysis download, on every analysis page except Thermals. Partly done in #995: `?class=` is not done. |
 | 3 | Stop the wasted requests ([§5](#5-wasted-requests)) | S each | 2 to 9 requests on the pages concerned, and one bug fixed. Partly done in #996: the `ScoreFreshness` row is left. |
 | 4 | Load threebox only when a 3D view is turned on ([§6.2](#62-threebox-on-every-map)) | S | 241 KB gzipped (913 KB raw) on every page with a map. Done in #993. |
 | 5 | Make the tracklog download cacheable, gzip it once, and fetch it when it is needed ([§4.2](#42-the-report-card)) | S | 89 KB on every repeat visit to a report card. Partly done in #993: the tracklog is still fetched on load, because the report card's map is drawn on load at both widths and needs it. |
@@ -367,6 +367,13 @@ layout route with an `<Outlet>`, so every `/analysis/*` page shares one copy.
 - **On every 200 the server gunzips, parses and re-serialises** the stored
   report (`task-analysis-store.ts:153-171`). Once the slices exist, store each
   as the exact wire body and send it with `Content-Encoding: gzip`.
+
+> **Status (2026-12-10):** partly done in #995. The thermal shapes are
+> served from `…/analysis/thermals` and embedded only in the Thermals
+> section's HTML; on the bundled Corryong Cup 2026 Task 1 the main route went
+> from 479 KB (99.6 KB gzipped) to 109 KB (24.9 KB), and the contents page's
+> HTML from 516 KB to 146 KB. Not done: `?class=`, `TaskDebrief`, and storing
+> each slice as the exact wire body.
 
 ### 4.2 The report card
 

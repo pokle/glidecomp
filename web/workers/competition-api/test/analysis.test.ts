@@ -16,6 +16,7 @@ import { encodeId } from "../src/sqids";
 import {
   computeAndStoreTaskAnalysis,
   readTaskAnalysisRow,
+  decodeTaskAnalysisRow,
   revalidateTaskAnalysis,
   FIELD_REVALIDATION_LEASE_MS,
   fieldRowHasResult,
@@ -91,8 +92,6 @@ interface ServedAnalysis {
         correlation: { rho: number; n: number } | null;
       }>;
     };
-    pilot_key_by_track_file: Record<string, string>;
-    totals: Array<{ trackFile: string; totalScore: number }>;
     excluded: Array<{ pilot_name: string; reason: string }>;
   }>;
 }
@@ -188,6 +187,14 @@ async function seedTask(
     trackKeys,
     pilotIdNums,
   };
+}
+
+/** The stored report itself, with the fields only the server reads
+ * (`totals`, `pilot_key_by_track_file`) that no route serves. */
+async function storedClasses(taskId: number) {
+  const body = await decodeTaskAnalysisRow(await getRow(taskId));
+  expect(body).not.toBeNull();
+  return body!.classes;
 }
 
 async function getRow(taskId: number): Promise<TaskAnalysisRow> {
@@ -306,7 +313,9 @@ describe("task analysis read path", () => {
       new Set(["day", "climbing", "gliding", "decision", "gaggle", "racecraft"])
     );
     // Cross-task pairing keys are exact comp_pilot ids, not filename guesses.
-    for (const key of Object.values(cls.pilot_key_by_track_file)) {
+    // Only the comp aggregate reads them, from the stored report.
+    const [storedCls] = await storedClasses(t.taskIdNum);
+    for (const key of Object.values(storedCls.pilot_key_by_track_file)) {
       expect(key).toMatch(/^cp:\d+$/);
     }
   });
@@ -329,8 +338,9 @@ describe("task analysis read path", () => {
     // `fa.classes` (task analysis) and `scores.class_scores` (task score) are
     // different endpoints — only the score one was renamed.
     const cls = fa.classes[0];
+    const [storedCls] = await storedClasses(t.taskIdNum);
     const totalByTrackFile = new Map(
-      cls.totals.map((x) => [x.trackFile, x.totalScore])
+      storedCls.totals.map((x) => [x.trackFile, x.totalScore])
     );
     for (const official of scores.class_scores[0].pilots) {
       // Pair by comp_pilot_id → trackFile, never by array index.
@@ -488,8 +498,9 @@ describe("task analysis read path", () => {
       }>;
     };
     expect(scores.scoring_format).toBe("open_distance");
+    const [storedCls] = await storedClasses(t.taskIdNum);
     const totalByTrackFile = new Map(
-      cls.totals.map((x) => [x.trackFile, x.totalScore])
+      storedCls.totals.map((x) => [x.trackFile, x.totalScore])
     );
     let paired = 0;
     for (const official of scores.class_scores[0].pilots) {
@@ -610,6 +621,137 @@ describe("task analysis cache headers", () => {
 
     const res = await request("GET", t.path);
     expect(res.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
+  });
+});
+
+/**
+ * The thermal shapes are three quarters of a stored report, and only the
+ * Thermals section, the thermal map and the 3D replay draw them, so they are
+ * served from their own route (task-analysis-slices.ts). Both routes read the
+ * same row through the same gate and carry the same headers.
+ */
+describe("the thermal shapes route", () => {
+  interface ServedThermals {
+    computed_at: string;
+    stale: boolean;
+    pending: boolean;
+    error: string | null;
+    classes: Array<{
+      pilot_class: string;
+      pilot_count: number;
+      thermals: { shapes: Array<{ id: number }>; totalShapeCount: number } | null;
+    }>;
+  }
+  const thermalsPath = (t: SeededTask, compId = t.compId) =>
+    `/api/comp/${compId}/task/${t.taskId}/analysis/thermals`;
+
+  test("the main report carries no shapes, and the thermals route carries them all", async () => {
+    const t = await seedTask();
+    await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
+    const [stored] = await storedClasses(t.taskIdNum);
+    const storedThermals = stored.report.thermals!;
+    expect(storedThermals).toBeDefined();
+
+    const main = (await (await adminGet(t.path)).json()) as {
+      classes: Array<Record<string, unknown> & {
+        report: { thermals?: { shapes: unknown[]; shapeCount: number; totalShapeCount: number } };
+      }>;
+    };
+    const mainCls = main.classes[0];
+    // Read only by the server's comp aggregate, from the stored report.
+    expect(mainCls).not.toHaveProperty("totals");
+    expect(mainCls).not.toHaveProperty("pilot_key_by_track_file");
+    // An empty array, not an absent one: a client deployed before this
+    // change reads `thermals.shapes.length` without a guard.
+    expect(mainCls.report.thermals!.shapes).toEqual([]);
+    expect(mainCls.report.thermals!.shapeCount).toBe(storedThermals.shapes.length);
+    expect(mainCls.report.thermals!.totalShapeCount).toBe(storedThermals.totalShapeCount);
+
+    const res = await adminGet(thermalsPath(t));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Cache")).toBe("HIT");
+    const data = (await res.json()) as ServedThermals;
+    expect(data.pending).toBe(false);
+    expect(data.stale).toBe(false);
+    expect(data.error).toBeNull();
+    expect(data.classes).toHaveLength(1);
+    expect(data.classes[0].pilot_class).toBe("open");
+    expect(data.classes[0].pilot_count).toBe(stored.report.pilots.length);
+    expect(data.classes[0].thermals).toEqual(storedThermals);
+    // Nothing else of the report rides along.
+    expect(data.classes[0]).not.toHaveProperty("report");
+  });
+
+  test("a cold task is pending on this route too, and schedules the compute", async () => {
+    const t = await seedTask();
+    const res = await request("GET", thermalsPath(t));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Cache")).toBe("MISS");
+    const data = (await res.json()) as ServedThermals;
+    expect(data.pending).toBe(true);
+    expect(data.classes).toEqual([]);
+  });
+
+  test("its ETag is its own, a repeat GET with it is a 304, and a stale body's differs", async () => {
+    const t = await seedTask();
+    await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
+    const mainEtag = (await adminGet(t.path)).headers.get("ETag")!;
+    const first = await adminGet(thermalsPath(t));
+    const etag = first.headers.get("ETag")!;
+    expect(etag).toMatch(/^"fa:.*:thermals"$/);
+    expect(etag).not.toBe(mainEtag);
+    expect((await conditionalAdminGet(thermalsPath(t), etag)).status).toBe(304);
+
+    await env.DB.prepare(
+      `UPDATE task_analysis SET inputs_rev = inputs_rev + 1 WHERE task_id = ?`
+    )
+      .bind(t.taskIdNum)
+      .run();
+    const staleRes = await adminGet(thermalsPath(t));
+    expect(staleRes.headers.get("X-Cache")).toBe("HIT-STALE");
+    expect(staleRes.headers.get("ETag")).toContain(":stale");
+    expect((await conditionalAdminGet(thermalsPath(t), etag)).status).toBe(200);
+    expect(((await staleRes.json()) as ServedThermals).stale).toBe(true);
+  });
+
+  test("the same Cache-Control as the main report", async () => {
+    const t = await seedTask();
+    await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
+    expect((await request("GET", thermalsPath(t))).headers.get("Cache-Control")).toBe(
+      "public, max-age=0, must-revalidate"
+    );
+    expect((await adminGet(thermalsPath(t))).headers.get("Cache-Control")).toBe(
+      "private, no-store"
+    );
+  });
+
+  test("a hidden comp's shapes are for its admins and its share link only", async () => {
+    const t = await seedTask();
+    await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
+    const shareKey = "k3y9share2ab";
+    await env.DB.prepare(`UPDATE comp SET test = 1, share_key = ? WHERE comp_id = ?`)
+      .bind(shareKey, t.compIdNum)
+      .run();
+
+    expect((await request("GET", thermalsPath(t))).status).toBe(404);
+    expect((await request("GET", thermalsPath(t), { user: "user-3" })).status).toBe(404);
+    expect((await adminGet(thermalsPath(t))).status).toBe(200);
+    const keyed = await request("GET", thermalsPath(t, `${t.compId}_${shareKey}`));
+    expect(keyed.status).toBe(200);
+    // A keyed response is never shared-cached (sqidsMiddleware).
+    expect(keyed.headers.get("Cache-Control")).toMatch(/^private/);
+    // A wrong key opens nothing.
+    expect(
+      (await request("GET", thermalsPath(t, `${t.compId}_aaaaaaaaaaaa`))).status
+    ).toBe(404);
+  });
+
+  test("a task with no route is 422, as on the main report", async () => {
+    const t = await seedTask({ nTracks: 0 });
+    await env.DB.prepare(`UPDATE task SET xctsk = NULL WHERE task_id = ?`)
+      .bind(t.taskIdNum)
+      .run();
+    expect((await request("GET", thermalsPath(t))).status).toBe(422);
   });
 });
 
@@ -784,10 +926,10 @@ describe("task analysis invalidation is shared with scores", () => {
       | { kind: "at" | "near" | "off"; turnpoint: string }
       | { kind: "between"; from: string; to: string };
     const places = async (path: string): Promise<Place[]> => {
-      const data = (await (await adminGet(path)).json()) as {
-        classes: Array<{ report: { thermals?: { shapes: Array<{ place?: Place }> } } }>;
+      const data = (await (await adminGet(`${path}/thermals`)).json()) as {
+        classes: Array<{ thermals: { shapes: Array<{ place?: Place }> } | null }>;
       };
-      return (data.classes[0].report.thermals?.shapes ?? []).flatMap((s) =>
+      return (data.classes[0].thermals?.shapes ?? []).flatMap((s) =>
         s.place ? [s.place] : []
       );
     };
