@@ -9,7 +9,6 @@
  * flat where the competition's is an index — flat enough that it has no
  * sub-pages at all, which is why there is no `:group` param here.
  */
-import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { OrganisersOnly } from "@/react/components/OrganisersOnly";
@@ -29,9 +28,6 @@ export function TaskSettingsPage() {
   const compId = idFromSegment(compParam ?? "");
   const taskId = idFromSegment(taskParam ?? "");
   const leave = useLeave();
-  // Bumped after a save so the page re-reads the stored values rather than
-  // showing what it loaded before the edit.
-  const [refresh, setRefresh] = useState(0);
 
   // The address bar settles on the canonical slugged path once both names
   // are known — the comp's name is half of it — for THIS URL's ids.
@@ -40,7 +36,6 @@ export function TaskSettingsPage() {
     taskId,
     title: (t) => `GlideComp - ${t.name} settings`,
     path: taskSettingsPath,
-    refresh,
   });
 
   if (notFound) return <NotFound title="Task not found" />;
@@ -62,7 +57,6 @@ export function TaskSettingsPage() {
       comp={comp}
       task={task}
       onSaved={() => {
-        setRefresh((r) => r + 1);
         // Back to the task, which is what the admin was looking at: a real
         // Back, so the saved form is not left behind it (lib/leave.ts).
         leave(taskPath(compId, comp.name, taskId, task.name));

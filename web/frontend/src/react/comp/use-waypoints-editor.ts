@@ -146,6 +146,22 @@ export function useWaypointsEditor(): WaypointsEditor {
   // The competition (by bare id) whose comp and waypoints are in state.
   const heldFor = useRef<string | null>(initial ? bareId : null);
 
+  // Ask again when the signed-in user changes (a sign-in changes what the comp
+  // says about the viewer: is_admin) — but not when the session first becomes
+  // known on a cold load. The first request carried the session cookie, so
+  // its answer was already this user's; asking again on `/me` fetched the comp
+  // and its waypoints twice.
+  const [sessionChanged, setSessionChanged] = useState(0);
+  const knownUser = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (userLoading) return;
+    const id = user?.id ?? null;
+    if (knownUser.current !== undefined && knownUser.current !== id) {
+      setSessionChanged((n) => n + 1);
+    }
+    knownUser.current = id;
+  }, [userLoading, user?.id]);
+
   useEffect(() => {
     // Clear any previous verdict first. react-router keeps a page mounted
     // when only the id in the path changes, so a "not found" left over from
@@ -212,10 +228,10 @@ export function useWaypointsEditor(): WaypointsEditor {
     return () => {
       cancelled = true;
     };
-    // The user: a sign-in changes what the comp says about the viewer
-    // (is_admin). `bareId` is derived from `compId`.
+    // `sessionChanged`: a different user (see above). `bareId` is derived
+    // from `compId`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compId, user?.id, initial]);
+  }, [compId, sessionChanged, initial]);
 
   const isAdmin = useAdminView(!!comp?.is_admin);
 
