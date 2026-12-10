@@ -4,11 +4,15 @@ import { SCORING_ENGINE_VERSION } from "@glidecomp/engine";
 import type { AuthedEnv } from "../env";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth, requireAuth, requireCompAdmin } from "../middleware/auth";
-import { hiddenFromViewer, visibleComp } from "../comp-visibility";
+import { allRows, firstRow, readVisibleComp } from "../comp-visibility";
 import { audit } from "../audit";
 import { encodeId } from "../sqids";
 import { mapWithConcurrency } from "../lib/concurrency";
-import { computePilotAnalysis } from "../pilot-analysis";
+import {
+  computePilotAnalysis,
+  pilotAnalysisInputs,
+  pilotAnalysisReads,
+} from "../pilot-analysis";
 import { buildCompStandings } from "../comp-standings";
 import {
   shortHash,
@@ -22,14 +26,16 @@ import {
   ifNoneMatchMatches,
   isRowStale,
   storedBodyCacheControl,
-  readTaskScoreRow,
-  readTaskScoreRowsForComp,
+  taskScoreRowStatement,
+  taskScoreRowsByTask,
+  taskScoreRowsForCompStatement,
   rowHasResult,
   scheduleTaskRevalidation,
   taskIdsForComp,
   toEtag,
   bodyIdentity,
   type StoredTaskScore,
+  type TaskScoreRow,
 } from "../score-store";
 
 /** How many rowless (cold) tasks to score in parallel for the comp-level
@@ -175,24 +181,33 @@ export const scoreRoutes = new Hono<AuthedEnv>()
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
 
-      // Check comp exists and handle test visibility
-      const comp = await visibleComp(c, compId);
-      if (!comp) return c.json({ error: "Not found" }, 404);
+      // One D1 round trip: the comp's visibility gate, the task, and its
+      // stored score row go in one batch. A score poll answered 304 costs
+      // exactly this.
+      const read = await readVisibleComp(
+        c,
+        compId,
+        "name",
+        // Verify task exists, belongs to comp, and has an xctsk. Only the
+        // route's existence matters here, not the route.
+        c.env.DB.prepare(
+          `SELECT task_id, (xctsk IS NOT NULL) AS has_xctsk, official_results
+           FROM task WHERE task_id = ? AND comp_id = ?`
+        ).bind(taskId, compId),
+        taskScoreRowStatement(c.env.DB, taskId)
+      );
+      if (!read) return c.json({ error: "Not found" }, 404);
+      const [taskRows, scoreRows] = read.rows;
 
-      // Verify task exists, belongs to comp, and has an xctsk
-      const task = await c.env.DB.prepare(
-        "SELECT task_id, xctsk, official_results FROM task WHERE task_id = ? AND comp_id = ?"
-      )
-        .bind(taskId, compId)
-        .first<{
-          task_id: number;
-          xctsk: string | null;
-          official_results: string | null;
-        }>();
+      const task = firstRow<{
+        task_id: number;
+        has_xctsk: number;
+        official_results: string | null;
+      }>(taskRows);
 
       if (!task) return c.json({ error: "Task not found" }, 404);
 
-      if (!task.xctsk) {
+      if (!task.has_xctsk) {
         return c.json(
           { error: "Task has no xctsk defined — cannot score without a task definition" },
           422
@@ -210,7 +225,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         ? `:official:${await shortHash(task.official_results)}`
         : "";
 
-      const row = await readTaskScoreRow(c.env.DB, taskId);
+      const row = firstRow<TaskScoreRow>(scoreRows);
 
       if (row && rowHasResult(row)) {
         const stale = isRowStale(row);
@@ -262,62 +277,57 @@ export const scoreRoutes = new Hono<AuthedEnv>()
     sqidsMiddleware,
     async (c) => {
       const compId = c.var.ids.comp_id!;
-      const user = c.var.user;
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      // Check comp exists and handle test visibility
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test, share_key, pilot_classes, scoring_format, series_scoring, ftv_factor, category FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{
-          comp_id: number;
-          test: number;
-          share_key: string | null;
-          pilot_classes: string;
-          scoring_format: string;
-          series_scoring: string;
-          ftv_factor: number | null;
-          category: string | null;
-        }>();
+      // One D1 round trip: the comp's visibility gate and every read below go
+      // in one batch. A scores poll answered 304 costs exactly this.
+      const db = c.env.DB;
+      const read = await readVisibleComp<{
+        comp_id: number;
+        pilot_classes: string;
+        scoring_format: string;
+        series_scoring: string;
+        ftv_factor: number | null;
+        category: string | null;
+      }>(
+        c,
+        compId,
+        "comp_id, pilot_classes, scoring_format, series_scoring, ftv_factor, category",
+        // All tasks with xctsk for this comp
+        db.prepare(
+          `SELECT task_id, name, task_date FROM task
+           WHERE comp_id = ? AND xctsk IS NOT NULL
+           ORDER BY task_date, task_id`
+        ).bind(compId),
+        // Team assignments are embedded in the response (for the Teams view).
+        // Read fresh every time and folded into the comp ETag — a team edit
+        // needs no cache handling at all.
+        db.prepare(
+          `SELECT comp_pilot_id, team_name FROM comp_pilot
+           WHERE comp_id = ? ORDER BY comp_pilot_id`
+        ).bind(compId),
+        // Every task's materialized scores. Stale rows are served as-is
+        // (revalidation is scheduled below); only rowless tasks compute
+        // synchronously.
+        taskScoreRowsForCompStatement(db, compId)
+      );
+      if (!read) return c.json({ error: "Not found" }, 404);
+      const { comp } = read;
+      const [taskRows, teamResult, scoreResult] = read.rows;
 
-      if (!comp) return c.json({ error: "Not found" }, 404);
-
-      if (
-        await hiddenFromViewer(c.env.DB, compId, comp, user, c.var.ids.comp_key)
-      ) {
-        return c.json({ error: "Not found" }, 404);
-      }
-
-      // Load all tasks with xctsk for this comp
-      const tasks = await c.env.DB.prepare(
-        `SELECT task_id, name, task_date FROM task
-         WHERE comp_id = ? AND xctsk IS NOT NULL
-         ORDER BY task_date, task_id`
-      )
-        .bind(compId)
-        .all<{ task_id: number; name: string; task_date: string }>();
-
-      // Team assignments are embedded in the response (for the Teams view).
-      // Read fresh every time and folded into the comp ETag — a team edit
-      // needs no cache handling at all.
-      const teamRows = await c.env.DB.prepare(
-        `SELECT comp_pilot_id, team_name FROM comp_pilot
-         WHERE comp_id = ? ORDER BY comp_pilot_id`
-      )
-        .bind(compId)
-        .all<{ comp_pilot_id: number; team_name: string | null }>();
+      const tasks = {
+        results: allRows<{ task_id: number; name: string; task_date: string }>(taskRows),
+      };
+      const teamRows = {
+        results: allRows<{ comp_pilot_id: number; team_name: string | null }>(teamResult),
+      };
       const teamByPilot = new Map(
         teamRows.results.map((r) => [
           encodeId(alphabet, r.comp_pilot_id),
           r.team_name,
         ])
       );
-
-      // One query for every task's materialized scores. Stale rows are
-      // served as-is (revalidation is scheduled below); only rowless tasks
-      // compute synchronously.
-      const scoreRows = await readTaskScoreRowsForComp(c.env.DB, compId);
+      const scoreRows = taskScoreRowsByTask(scoreResult);
 
       const staleTaskIds: number[] = [];
       let anyCold = false;
@@ -438,33 +448,37 @@ export const scoreRoutes = new Hono<AuthedEnv>()
       const taskId = c.var.ids.task_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
 
-      // Check comp exists and handle test visibility
-      const comp = await visibleComp(c, compId);
-      if (!comp) return c.json({ error: "Not found" }, 404);
+      // One D1 round trip: the comp's visibility gate, the task and pilot
+      // checks, and every read the analysis starts from go in one batch. A
+      // stopped task adds one more read.
+      const db = c.env.DB;
+      const read = await readVisibleComp(
+        c,
+        compId,
+        "name",
+        // Verify task belongs to comp
+        db.prepare("SELECT task_id FROM task WHERE task_id = ? AND comp_id = ?").bind(
+          taskId,
+          compId
+        ),
+        db.prepare(
+          "SELECT comp_pilot_id FROM comp_pilot WHERE comp_pilot_id = ? AND comp_id = ?"
+        ).bind(compPilotId, compId),
+        ...pilotAnalysisReads(db, taskId, compPilotId)
+      );
+      if (!read) return c.json({ error: "Not found" }, 404);
+      const [taskRows, pilotRows, ...analysisRows] = read.rows;
 
-      // Verify task belongs to comp
-      const task = await c.env.DB.prepare(
-        "SELECT task_id FROM task WHERE task_id = ? AND comp_id = ?"
-      )
-        .bind(taskId, compId)
-        .first();
-
-      if (!task) {
+      if (!firstRow(taskRows)) {
         return c.json({ error: "Task not found" }, 404);
       }
-
-      const pilot = await c.env.DB.prepare(
-        "SELECT comp_pilot_id FROM comp_pilot WHERE comp_pilot_id = ? AND comp_id = ?"
-      )
-        .bind(compPilotId, compId)
-        .first();
-      if (!pilot) {
+      if (!firstRow(pilotRows)) {
         return c.json({ error: "Pilot not found" }, 404);
       }
 
       try {
         const result = await computePilotAnalysis(
-          taskId,
+          pilotAnalysisInputs(analysisRows),
           compPilotId,
           c.env.DB,
           c.env.R2,

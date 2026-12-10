@@ -4,8 +4,10 @@
  *
  * Two entry points over one implementation:
  *
- * - {@link resolveTaskGeometry} — the parameters alone, from one D1 row. What
- *   the per-pilot transparency endpoint needs, and all it should pay for.
+ * - {@link geometryFromRow} — the parameters alone, from the one D1 row
+ *   {@link scoringTaskRowStatement} reads. What the per-pilot transparency
+ *   endpoint needs, and all it should pay for; it batches that read with its
+ *   visibility gate (pilot-analysis.ts).
  * - {@link resolveTaskScoringConfig} — the geometry plus the roster, the
  *   tracks, the scored classes, the DNF counts and the stored quality
  *   verdicts. What the scorer and the task analysis need.
@@ -63,14 +65,11 @@ export function mergeStoredGapParamsJson(
   return JSON.stringify({ ...JSON.parse(compJson), ...JSON.parse(taskJson) });
 }
 
-/** Load the task + comp row every scoring path starts from, with the task's
- * GAP overrides already merged over the comp's. Null when the task doesn't
- * exist or carries no route to score against. */
-async function loadScoringTaskRow(
-  taskId: number,
-  db: D1Database
-): Promise<ScoringTaskRow | null> {
-  const taskRow = await db
+/** The statement that reads the task + comp row every scoring path starts
+ * from. {@link scoringTaskRowFrom} finishes the row. Separate so a route can
+ * batch it with its other reads. */
+export function scoringTaskRowStatement(db: D1Database, taskId: number): D1PreparedStatement {
+  return db
     .prepare(
       `SELECT t.task_id, t.comp_id, t.task_date, t.xctsk, t.stop_announcement_time,
               t.gap_params AS task_gap_params,
@@ -79,19 +78,36 @@ async function loadScoringTaskRow(
        JOIN comp c ON t.comp_id = c.comp_id
        WHERE t.task_id = ?`
     )
-    .bind(taskId)
-    .first<ScoringTaskRow & { task_gap_params: string | null }>();
+    .bind(taskId);
+}
 
-  if (!taskRow || !taskRow.xctsk) return null;
-  taskRow.gap_params = mergeStoredGapParamsJson(
-    taskRow.gap_params,
-    taskRow.task_gap_params
+/** The row {@link scoringTaskRowStatement} read, with the task's GAP
+ * overrides merged over the comp's. Null when the task doesn't exist or
+ * carries no route to score against. */
+export function scoringTaskRowFrom(
+  row: (ScoringTaskRow & { task_gap_params: string | null }) | null
+): ScoringTaskRow | null {
+  if (!row || !row.xctsk) return null;
+  row.gap_params = mergeStoredGapParamsJson(row.gap_params, row.task_gap_params);
+  return row;
+}
+
+/** Load the task + comp row every scoring path starts from, with the task's
+ * GAP overrides already merged over the comp's. Null when the task doesn't
+ * exist or carries no route to score against. */
+async function loadScoringTaskRow(
+  taskId: number,
+  db: D1Database
+): Promise<ScoringTaskRow | null> {
+  return scoringTaskRowFrom(
+    await scoringTaskRowStatement(db, taskId).first<
+      ScoringTaskRow & { task_gap_params: string | null }
+    >()
   );
-  return taskRow;
 }
 
 /** Derive every scoring parameter from a task+comp row. Pure — no I/O. */
-function geometryFromRow(taskRow: ScoringTaskRow): TaskScoringGeometry {
+export function geometryFromRow(taskRow: ScoringTaskRow): TaskScoringGeometry {
   const scoringFormat: "gap" | "open_distance" =
     taskRow.scoring_format === "open_distance" ? "open_distance" : "gap";
 
@@ -165,21 +181,6 @@ function geometryFromRow(taskRow: ScoringTaskRow): TaskScoringGeometry {
     stopCtx,
     stopBase,
   };
-}
-
-/**
- * Resolve just the parameters a task is scored with — one D1 query.
- *
- * Returns null when the task doesn't exist or has no route: both mean "there
- * is nothing to score", and the callers that reach here (the per-pilot
- * transparency endpoint) answer 404 either way.
- */
-export async function resolveTaskGeometry(
-  taskId: number,
-  db: D1Database
-): Promise<TaskScoringGeometry | null> {
-  const taskRow = await loadScoringTaskRow(taskId, db);
-  return taskRow ? geometryFromRow(taskRow) : null;
 }
 
 /** Resolve a task's scoring parameters, roster and tracks. Throws when the

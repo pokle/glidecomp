@@ -18,7 +18,8 @@ import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
 import { validated } from "../validators";
 import { audit } from "../audit";
-import { loadVisibleComp, slugify } from "./waypoints";
+import { slugify } from "./waypoints";
+import { firstRow, readVisibleComp } from "../comp-visibility";
 
 // Text from a file somebody drew: stored as written, encoded by every sink.
 // Control characters are refused (they break a KML and an audit line alike);
@@ -163,14 +164,19 @@ export const areaFeaturesRoutes = new Hono<AuthedEnv>()
   // ── GET — the set (public, minus hidden test comps) ──
   .get("/api/comp/:comp_id/area-features", optionalAuth, sqidsMiddleware, async (c) => {
     const compId = c.var.ids.comp_id!;
-    const comp = await loadVisibleComp(c, compId);
-    if (comp instanceof Response) return comp;
-
-    const row = await c.env.DB.prepare(
-      "SELECT features, source, updated_at FROM comp_area_features WHERE comp_id = ?"
-    )
-      .bind(compId)
-      .first<{ features: string; source: string | null; updated_at: string }>();
+    // One D1 round trip: the gate and the set in one batch.
+    const read = await readVisibleComp(
+      c,
+      compId,
+      "name",
+      c.env.DB.prepare(
+        "SELECT features, source, updated_at FROM comp_area_features WHERE comp_id = ?"
+      ).bind(compId)
+    );
+    if (!read) return c.json({ error: "Not found" }, 404);
+    const row = firstRow<{ features: string; source: string | null; updated_at: string }>(
+      read.rows[0]
+    );
 
     return c.json({
       features: row ? (JSON.parse(row.features) as AreaFeatureCollection) : EMPTY_AREA_FEATURES,
@@ -232,12 +238,15 @@ export const areaFeaturesRoutes = new Hono<AuthedEnv>()
     const format = getAreaFeatureExportFormat(c.req.param("format"));
     if (!format) return c.json({ error: "Unknown format" }, 404);
 
-    const comp = await loadVisibleComp(c, compId);
-    if (comp instanceof Response) return comp;
-
-    const row = await c.env.DB.prepare("SELECT features FROM comp_area_features WHERE comp_id = ?")
-      .bind(compId)
-      .first<{ features: string }>();
+    const read = await readVisibleComp<{ name: string }>(
+      c,
+      compId,
+      "name",
+      c.env.DB.prepare("SELECT features FROM comp_area_features WHERE comp_id = ?").bind(compId)
+    );
+    if (!read) return c.json({ error: "Not found" }, 404);
+    const { comp } = read;
+    const row = firstRow<{ features: string }>(read.rows[0]);
     const collection = row ? (JSON.parse(row.features) as AreaFeatureCollection) : EMPTY_AREA_FEATURES;
     return c.body(format.serialize(collection, `${comp.name}: hazards and areas of interest`), 200, {
       "Content-Type": format.mimeType,
