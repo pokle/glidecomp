@@ -19,16 +19,15 @@ Only each competition's **most recent year** is bundled. The rest of Corryong
 2021 lives in the archive (below).
 
 Each comp is one folder per task (`<slug>-<class>-t<N>`) plus a `<slug>/` meta
-folder holding a `comp.json` manifest, the region `waypoints.wpt`/`.json`, and —
-since the AirScore-formula capture — `gap_params`, the parameters AirScore
-actually scored the comp with, mapped by
+folder holding a `comp.json` manifest, the region `waypoints.wpt`/`.json`, and
+`gap_params`: the parameters AirScore actually scored the comp with, mapped by
 `web/scripts/lib/airscore-formula-map.ts`, with per-task overrides on the task
 entries.
 
-Corryong Cup 2026 is worth understanding because it is the awkward shape:
-AirScore scores the event as **two** comps — open and floater — flying different
-tasks per day. Here they become one comp with two pilot classes, so a pilot who
-flew both (e.g. CIVL 46402) gets one `comp_pilot` row per class.
+Corryong Cup 2026 is the awkward shape. AirScore scores the event as **two**
+comps, open and floater, flying different tasks per day. Here they become one
+comp with two pilot classes, so a pilot who flew both (e.g. CIVL 46402) gets
+one `comp_pilot` row per class.
 
 ## History back-catalogue
 
@@ -47,7 +46,7 @@ totals against the published AirScore results.
 ## Re-downloading from source
 
 `bun web/scripts/download-airscore-comp.ts <slug>` (e.g. `corryong-cup-2026`).
-Idempotent and politely rate-limited (`REQUEST_DELAY_MS`, default 3500 ms). It
+Idempotent and rate-limited (`REQUEST_DELAY_MS`, default 3500 ms). It
 rebuilds every task folder and the waypoints from xc.highcloud.net, with a curl
 fallback for environments where Bun's fetch can't tunnel the egress proxy.
 
@@ -59,10 +58,10 @@ fallback for environments where Bun's fetch can't tunnel the egress proxy.
 
 ## Seeding into D1 + R2
 
-`bun run seed` — idempotent; `--remote` for production. Seeds every bundled
-non-history comp, reading each `comp.json` and loading all tasks, classes,
-pilots and tracks (one Miniflare boot is shared across all of them), writing the
-comp-level and per-task `gap_params`.
+`bun run seed` is idempotent; `--remote` seeds production. It seeds every
+bundled non-history comp, reading each `comp.json` and loading all tasks,
+classes, pilots and tracks (one Miniflare boot is shared across all of them),
+and writes the comp-level and per-task `gap_params`.
 
 Pass one or more slugs to seed just those: `bun run seed big-chip kosci-loop`.
 
@@ -71,21 +70,24 @@ Pass one or more slugs to seed just those: `bun run seed big-chip kosci-loop`.
 A manifest lists the tasks the source published, and AirScore publishes a day it
 called off the same as one it scored: a route, zero results, zero day quality.
 Such a folder holds a `task.xctsk` and no IGC at all (Dalby Big Air 2022 T6, both
-classes — the last day of that comp). There is nothing to seed for it, so the
+classes, the last day of that comp). There is nothing to seed for it, so the
 task is named on stdout and left out rather than aborting the comp:
 
 ```
   open/Task 6 (2022-04-09): no tracklogs — not flown, skipped
 ```
 
-Skipped, not silently dropped: an empty folder is far more likely to be a task
-whose download failed than a real cancellation, and the line is how you tell.
+It is named rather than silently dropped because an empty folder is more
+likely to be a failed download than a real cancellation, and the line is how
+you tell.
 
 ### Manifest fields
 
 | Field | Meaning |
 |---|---|
 | `comp_name` | the D1 comp name; defaults to the fixed Corryong `SAMPLE_COMP_NAME` |
+| `classes` | the pilot classes; the first is the comp's default class |
+| `tasks` | one entry per task folder: `pilot_class`, `name`, `date`, `dir`, and any per-task `gap_params` |
 | `category` | |
 | `scoring_format` | `gap` \| `open_distance`; default `gap` |
 | `landmarks` | waypoints the comp holds beyond its tasks' turnpoints (`code`, `name`, `latitude`, `longitude`). An open-distance comp's task page draws them round the launch |
@@ -99,13 +101,13 @@ flights at the published distance, so the seeded field matches the field
 AirScore scored.
 
 Such a row is **matched onto the pilot's own registration by name within the
-class** before a new one is minted (`buildTrackedNameIndex`). This matters
-because the two sources identify a pilot differently — an IGC filename carries
-the federation id, a published result row carries only a name. Keying them apart
-split anyone who flew one day and had an unusable tracklog on another (a
-header-only "Failed security check" file) into **two** `comp_pilot` rows: twice
-in the scores with a share of their tasks each, and twice in the S7F §9.1
-launch-validity buckets. It was 15 of Corryong 2026's 80 registrations.
+class** before a new one is minted (`buildTrackedNameIndex`). The two sources
+identify a pilot differently: an IGC filename carries the federation id, a
+published result row only a name. Keyed apart, anyone who flew one day and had
+an unusable tracklog on another (a header-only "Failed security check" file)
+became **two** `comp_pilot` rows, twice in the scores with a share of their
+tasks each and twice in the S7F §10.1 launch-validity buckets: 15 of Corryong
+2026's 80 registrations.
 
 Two edges:
 
@@ -120,36 +122,34 @@ Two edges:
 ### A reseed preserves every id that appears in a URL
 
 `web/scripts/lib/seed-identity.ts`. `/comp/:comp/task/:task/pilot/:pilot` is a
-shareable, indexable link, and rebuilding a comp by deleting and reinserting its
-rows handed out fresh auto-increment ids and 404'd every saved link.
+shareable, indexable link, and deleting and reinserting a comp's rows would hand
+out fresh auto-increment ids and 404 every saved link.
 
-The comp row was always matched by name and reused. Tasks and pilots now match
-the same way one level down — a task by its seeded name (`<name> (<Class>)`), a
-pilot registration by the same (class, federation-id-or-name) key that already
-collapses a pilot's tasks onto one `comp_pilot` row. Matched rows are UPDATEd in
-place, unmatched ones deleted, so the comp still ends up holding exactly what the
-source describes.
+The comp row is matched by name and reused, and tasks and pilots the same way
+one level down: a task by its seeded name (`<name> (<Class>)`), a pilot
+registration by the (class, federation-id-or-name) key that collapses a pilot's
+tasks onto one `comp_pilot` row. Matched rows are UPDATEd in place, unmatched
+ones deleted, so the comp ends up holding exactly what the source describes.
 
-Consequences worth knowing:
+Consequences:
 
 - A pilot who linked their account to a seeded registration keeps that link.
-- A task's cached weather survives — it is keyed by route + date, not by a
+- A task's cached weather survives: it is keyed by route + date, not by a
   revision, so an unchanged task keeps its answer.
-- The two organizer-owned task fields the source can't describe
-  (`stop_announcement_time`, `weather_notes`) are reset, exactly as the old
-  delete-and-reinsert did.
+- The two organiser-owned task fields the source can't describe
+  (`stop_announcement_time`, `weather_notes`) are reset.
 - The wipe still clears that comp's materialized derived caches (`task_scores`,
-  `task_analysis`, `track_analysis`). The tracks behind them are all
-  rebuilt, so every blob is stale even where the ids it names still resolve — and
-  a reused task is never deleted, so the FK cascade would not fire for it at all.
+  `task_analysis`, `track_analysis`). The tracks behind them are all rebuilt,
+  so every blob is stale even where the ids it names still resolve, and a
+  reused task is never deleted, so the FK cascade would not fire for it.
 
 ### Edge purge on `--remote`
 
 Best-effort purge of that comp's public URLs from Cloudflare's edge: comp hub /
 scores / waypoints HTML, the comp-level scores API, and each task page, task
-score API and pilot score page. Those URLs are stable across reseeds too. They
-are sent with `max-age=0, must-revalidate`, so the purge is a precaution for
-anything that caches them anyway. Browsers revalidate them on every load.
+score API and pilot score page. Those URLs are stable across reseeds. They are
+sent with `max-age=0, must-revalidate`, so browsers revalidate them on every
+load and the purge is a precaution for anything that caches them anyway.
 
 Chunked at 30 URLs per call (the API's limit). A no-op unless both
 `CLOUDFLARE_API_TOKEN` (with Cache Purge permission) and `CLOUDFLARE_ZONE_ID` are
@@ -182,9 +182,8 @@ bun run seed big-chip
 bun run score-task -- --open-distance web/samples/comps/big-chip-t1/task.xctsk web/samples/comps/big-chip-t1/
 ```
 
-Seeds as comp **"Big Chip"**, hidden — it's a fabricated fixture, so it is absent
-from the public comp list and 404s for anonymous visitors. Sign in as an admin to
-view it.
+Seeds as comp **"Big Chip"**, hidden (`hidden` in the manifest): absent from the
+public comp list and 404 for anonymous visitors. Sign in as an admin to view it.
 
 ## Synthetic fixture: Kosciuszko Loop (exit turnpoints, issue #347)
 
