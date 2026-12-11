@@ -7,7 +7,7 @@ Extracted from `web/frontend/src/analysis/mapbox-provider.ts` and `map-provider-
 - **Panel toggle** — custom control (top-right, topmost), bar-chart SVG icon plus the text label "Analysis" (label hidden on mobile via `.mapctl-label`), 36px high, fires `onPanelToggleClick` callback
 - **Navigation control** — zoom +/-, compass, pitch visualizer (top-right, below panel toggle)
 - **Fullscreen control** — toggle button (top-right)
-- **Geolocate control** — "fly to where I am" button (top-right, below the navigation control), on EVERY map including `appControls: false` embeds, because the editors are what need it: a brand-new competition has no waypoints, so the map opens on the whole globe. One-shot (`trackUserLocation: false`), high accuracy, and `fitBoundsOptions.maxZoom` 11 — the Mapbox default of 15 lands on the user's street, which is no use for laying out a task. Browser geolocation only: no Mapbox request, no billing, and the button self-disables ("Location not available") without a secure context or permission. The site's `Permissions-Policy` header must allow geolocation to our own origin (`geolocation=(self)`, `PERMISSIONS_POLICY` in `web/frontend/src/security-headers.ts`): under `geolocation=()` Chrome, Edge and Chrome on Android answer "denied" without asking the reader, and the button is disabled on every map
+- **Geolocate control** — "fly to where I am" button (top-right, below the navigation control), on EVERY map including `appControls: false` embeds: the editors need it, because a brand-new competition has no waypoints and its map opens on the whole globe. One-shot (`trackUserLocation: false`), high accuracy, `fitBoundsOptions.maxZoom` 11 (the Mapbox default of 15 lands on the user's street, too close to lay out a task). Browser geolocation only: no Mapbox request, no billing; the button disables itself ("Location not available") without a secure context or permission. The site's `Permissions-Policy` header must allow geolocation to our own origin (`geolocation=(self)`, `PERMISSIONS_POLICY` in `web/frontend/src/security-headers.ts`): under `geolocation=()` Chrome, Edge and Chrome on Android answer "denied" without asking, and the button is disabled on every map
 - **Scale bar** — max width 200px
 - **Compass overlay** (`createCompass()`) — a large 160×160 `/compass.svg` image anchored bottom-right, transformed to match the map view (`rotateZ(-bearing)` plus `rotateX(pitch × 0.8)` under a 300px perspective) and draggable anywhere inside the map container (clamped to it). Analysis-page chrome only: embedded maps (score details) get `appControls: false` and rely on `NavigationControl`'s small built-in compass. Re-created after a style reload.
 - **Menu button** — custom control (top-left, topmost), hamburger-icon SVG plus the visible text label "Menu" and a `<kbd>` hint (both hidden on mobile via `.mapctl-label`). The hint is platform-aware: `⌘K` on Mac/iOS, `Ctrl+K` everywhere else. The `title`/`aria-label` is always "Menu (⌘K)". Fires `onMenuButtonClick` callback
@@ -21,24 +21,24 @@ Extracted from `web/frontend/src/analysis/mapbox-provider.ts` and `map-provider-
 
 ## Flight Track
 
-Track is rendered as individual per-segment LineString features (one per consecutive fix pair), each carrying a `normalizedAlt` property (0–1) based on the average altitude of the segment relative to the flight's min/max altitude. This enables per-segment altitude-driven styling.
+The track is one LineString feature per consecutive fix pair, each carrying `normalizedAlt` (0–1): the segment's average altitude relative to the flight's min/max, which drives the per-segment styling.
 
 - **Track line** (always altitude-colored)
-  - Data-driven color via per-feature `normalizedAlt` property with `interpolate` expression
+  - Data-driven color from `normalizedAlt` with an `interpolate` expression
   - Colour ramp (normalizedAlt 0→1): earthy brown `#8B5A2B` → green `#43A047` → cyan `#039BE5` → sky blue `#29B6F6` → light sky `#4FC3F7`
   - Black outline behind: `#000000`, opacity 0.6
   - Both lines zoom- and altitude-adaptive width (width_mul 0.7):
     - Inner line: zoom 3 → 2–6 px, zoom 8 → 3–9 px, zoom 12 → 3–9 px (low–high altitude)
     - Outline: zoom 3 → 4–12 px, zoom 8 → 6–18 px, zoom 12 → 5–16 px (low–high altitude)
-  - Higher altitude segments render wider, creating a depth/perspective effect in top-down view
+  - Higher segments render wider, which gives depth in a top-down view
   - Line join/cap: round, opacity 0.95
-  - Note: `calculateAltitudeGradient()` exists in shared utils for line-progress gradient but is unused by MapBox; the per-feature approach is used instead
+  - `calculateAltitudeGradient()` (shared utils, a line-progress gradient) is not used by MapBox
 
 - **3D mode** (Threebox)
   - 2D track layers hidden; track rendered as connected 3D line segments with per-segment altitude color (same ramp as altitude mode)
   - Segment width: 3, opacity: 0.9
   - Vertical drop-lines every 1km of track distance: from track altitude to ground, color `#888888`, width 1, opacity 0.3, depth-tested (toggleable via `SHOW_DROP_LINES` constant)
-  - Camera preset buttons (Side/Top/Behind/Front) created when entering 3D with a track loaded, or when a track is loaded while already in 3D; removed on `clearTrack()` — see "3D Drone Follow Camera" section below for details
+  - Camera preset buttons (Side/Top/Behind/Front) created when entering 3D with a track loaded, or when a track is loaded while already in 3D; removed on `clearTrack()` (see [3D Drone Follow Camera](#3d-drone-follow-camera))
 
 - **Interactions**
   - Click/tap on track → fires `onTrackClick` callback with nearest fix index
@@ -154,12 +154,12 @@ Loaded from a competition waypoint file (`.wpt` / `.cup` / `.csv`) so the route 
 
 - **Marker dots** (`waypoints` layer): circle radius 5, fill slate `#64748b` opacity 0.9, 1.5px white stroke — deliberately secondary to the type-coloured turnpoint dots (radius 6) so a loaded database reads as "available to pick", not "part of the route".
 - **Marker labels** (`waypoint-labels` layer): the waypoint **code** (`text-field: ['get', 'code']` — the short form, so a dense database stays readable; the long name is hover/table material), text size 11, offset `[0, 1.1]`, top anchor, colour `#475569`, white halo 1.5px. Shown only at **zoom ≥ 10** so a whole regional database doesn't clutter when zoomed out.
-- **Picking (select mode = `view`)**: a map tap picks the **nearest** loaded waypoint within a **44 px** tolerance (a finger width — no exact aim at the small marker, which is what made picking impossible on touch) and fires `onWaypointClick(waypoint)`. A tap with no waypoint inside the tolerance does nothing (you can't accidentally drop a point). The nearest is computed by projecting each waypoint to screen space.
-- **Placing a new point (`add-waypoint` mode)**: a tap reports its ground coordinates via `onMapClick(lat, lon, details?)` — the editor opens a dialog to name it, set an altitude, and adjust the coordinates before adding. Crosshair cursor. `details` (`MapPickDetails`) carries best-effort pre-fill context: Mapbox supplies `elevation` (metres AMSL from the terrain DEM, queried `{ exaggerated: false }`; omitted — never 0 — when the DEM tile isn't loaded) and `placeName` (nearest named `Point`-geometry label rendered within **56 px** of the tap; on classic styles these are the streets-v8 source layers `natural_label` / `poi_label` / `place_label` / `airport_label`, on Mapbox-Standard-based styles they're featureset results with no source — app-added layers, which always carry a source id, are excluded; best-effort by design — only labels the current style renders at the current zoom).
-- **Snap to peak (`add-waypoint` mode)**: when the nearest label in that same 56 px search is a **peak** (`natural-point`/`landform` — classic `natural_label` points with `class: 'landform'`, or Standard featuresets with `group: 'natural-point'`; towns/POIs contribute names but never snap), `details.peak` carries `{ name, lat, lon, distanceM, elevation?, withinTapPx }` — the summit's own Point geometry, the ground distance tap→summit (engine `andoyerDistance`), the surveyed `elevation_m` where the style has it else the terrain DEM re-read *at the summit*, and whether the label sat within the **44 px** auto-snap tolerance (`PEAK_AUTO_SNAP_RADIUS_PX`, the same finger width as picking). The dialog **auto-snaps** — adopts the summit coordinates + elevation, revertible via a "Use tapped point" link — only when *both* guards pass: `withinTapPx` **and** ground distance ≤ **300 m** (`AUTO_SNAP_MAX_DISTANCE_M`, route-editor's `peakSnapMode`); each covers the other's blind spot (the metre cap stops multi-km snaps 44 px allows when zoomed out; the pixel guard stops snapping a deliberate 200 m-off tap when zoomed in). A peak that clears the 56 px search but fails the auto rule becomes an opt-in **offer** ("Snap to <peak> summit (650 m away)") under the Coordinates field instead. The coordinates field stays a plain editable input — the snap only sets its initial value; typing, or a later table edit, always wins, and nothing commits until Add.
-- **Locate from the table**: each waypoint row in the editor has a map-pin button that flies the map to that waypoint's coordinates via `panTo(lat, lon, minZoom)` — it centres the point and zooms in to at least `minZoom` (13) so it's legible, but never zooms further out than the current level. Repeat clicks on the same row re-centre (a bumped key), and it's a no-op while the row's coordinates are invalid.
-- **Fit on load**: `fitToWaypoints()` fits the view to the whole set (40 px padding, `maxZoom` 12 so a single point doesn't zoom to the max). The editor calls it whenever a file is loaded, so all the waypoints come into view.
-- **Place search** (`RouteMap`'s `placeSearch` prop, `comp/PlaceSearchField.tsx`): a RAC ComboBox in a row **above** the map — not floating over it, because both top corners already carry controls and a popover in normal flow can't be clipped by the container's `overflow-hidden`. On the waypoints page and in the route editor the row is **below** the map (`searchBelow`), because that map's top right corner carries the floating window's size buttons and its top edge the window's grabber (`components/FloatingWindow.tsx`); it is not shown on the small window, nor in the map's place in the page on a phone, both of which are pictures of the map and take no input. Typing a town or region and picking a result flies the view there: `fitToBounds(bounds)` when the geocoder gave the feature an extent (40 px padding, `maxZoom` 12), else `panTo(lat, lon, 10)`. It answers the case the two fits above can't — a competition with no waypoints yet, whose map therefore opens on the whole globe. Off by default and passed only on editing surfaces (the route editor; the waypoints page for admins), because each search is a billed Geocoding request; see `react/lib/geocode.ts` for the API choice, the 300 ms debounce, and the temporary-tier rule that keeps a result on the camera and out of any record.
+- **Picking (select mode = `view`)**: a map tap picks the **nearest** loaded waypoint, measured in screen space, within **44 px** (a finger width: requiring an exact aim at the small marker made picking impossible on touch) and fires `onWaypointClick(waypoint)`. A tap with no waypoint within 44 px does nothing, so it cannot drop a point by accident.
+- **Placing a new point (`add-waypoint` mode)**: crosshair cursor. A tap reports its ground coordinates via `onMapClick(lat, lon, details?)`, and the editor opens a dialog to name the point, set an altitude and adjust the coordinates before adding. `details` (`MapPickDetails`) is best-effort pre-fill: `elevation` (metres AMSL from the terrain DEM, queried `{ exaggerated: false }`; omitted, never 0, when the DEM tile isn't loaded) and `placeName` (the nearest named `Point`-geometry label rendered within **56 px** of the tap). On classic styles those labels are the streets-v8 source layers `natural_label` / `poi_label` / `place_label` / `airport_label`; on Mapbox-Standard-based styles they are featureset results with no source. App-added layers, which always carry a source id, are excluded. Only labels the current style renders at the current zoom can answer.
+- **Snap to peak (`add-waypoint` mode)**: when the nearest label in that same 56 px search is a **peak** (`natural-point`/`landform`: classic `natural_label` points with `class: 'landform'`, or Standard featuresets with `group: 'natural-point'`; towns and POIs give names but never snap), `details.peak` carries `{ name, lat, lon, distanceM, elevation?, withinTapPx }`: the summit's own Point geometry, the ground distance tap→summit (engine `andoyerDistance`), the surveyed `elevation_m` where the style has it else the terrain DEM re-read *at the summit*, and whether the label sat within the **44 px** auto-snap tolerance (`PEAK_AUTO_SNAP_RADIUS_PX`, the picking finger width). The dialog **auto-snaps** (adopts the summit coordinates and elevation, revertible via a "Use tapped point" link) only when *both* guards pass: `withinTapPx` **and** ground distance ≤ **300 m** (`AUTO_SNAP_MAX_DISTANCE_M`, route-editor's `peakSnapMode`). The metre cap stops the multi-km snaps 44 px allows when zoomed out; the pixel guard stops snapping a deliberate 200 m-off tap when zoomed in. A peak inside the 56 px search that fails the auto rule becomes an opt-in **offer** ("Snap to <peak> summit (650 m away)") under the Coordinates field. The coordinates field stays a plain editable input: the snap only sets its initial value, typing or a later table edit always wins, and nothing commits until Add.
+- **Locate from the table**: each waypoint row in the editor has a map-pin button that calls `panTo(lat, lon, minZoom)`: it centres the point and zooms in to at least `minZoom` (13), never further out than the current level. A repeat click on the same row re-centres (a bumped key); it is a no-op while the row's coordinates are invalid.
+- **Fit on load**: `fitToWaypoints()` fits the view to the whole set (40 px padding, `maxZoom` 12 so a single point doesn't zoom to the max). The editor calls it whenever a file is loaded.
+- **Place search** (`RouteMap`'s `placeSearch` prop, `comp/PlaceSearchField.tsx`): a RAC ComboBox in a row **above** the map, not floating over it, because both top corners already carry controls and a popover in normal flow can't be clipped by the container's `overflow-hidden`. On the waypoints page and in the route editor the row is **below** the map (`searchBelow`), because there the map's top right corner carries the floating window's size buttons and its top edge the window's grabber (`components/FloatingWindow.tsx`). It is not shown on the small window, nor in the map's place in the page on a phone: both are pictures of the map and take no input. Picking a town or region flies the view there: `fitToBounds(bounds)` when the geocoder gave the feature an extent (40 px padding, `maxZoom` 12), else `panTo(lat, lon, 10)`. It serves a competition with no waypoints yet, whose map opens on the whole globe. Off by default and passed only on editing surfaces (the route editor; the waypoints page for admins), because each search is a billed Geocoding request; see `react/lib/geocode.ts` for the API choice, the 300 ms debounce, and the temporary-tier rule that keeps a result on the camera and out of any record.
 
 ## Hazards and Areas of Interest
 
@@ -263,12 +263,12 @@ A landed-out pilot's routed remaining distance, drawn on the report card's map (
 - **Throb animation**: `@keyframes throb` — pulsing box-shadow, 0.5s ease-in-out, repeats 4 times
 
 - **Glide event extras** (glide_start / glide_end)
-  - Chevron markers along segment, one per **display distance unit** — the spacing is `getSegmentLengthMeters(config.getUnits().distance)`, so 1000 m under `km`, 1609.344 m under `mi`, 1852 m under `nmi`. It is not a fixed 1 km
+  - Chevron markers along segment, one per **display distance unit** (not a fixed 1 km): the spacing is `getSegmentLengthMeters(config.getUnits().distance)`, so 1000 m under `km`, 1609.344 m under `mi`, 1852 m under `nmi`
     - SVG 20x12: single `<path>` chevron, stroke `#3b82f6`, stroke-width 3, rounded caps/joins, rotated to bearing
   - Speed labels between chevrons
     - Font: `'Atkinson Hyperlegible Next', sans-serif`, 20px, weight 600
-    - Colour `#333` — the **label** is dark grey, not blue. Only the chevrons are `#3b82f6`. (The speed overlay's fastest label is the one exception; see "Speed Overlay" below)
-    - White glow outline: `GLIDE_LABEL_TEXT_SHADOW` in `map-provider-shared.ts` — four *stacked blurred* shadows, not a 4-direction 1px offset outline: three at `0 0 4px rgba(255,255,255,0.9)` plus one at `0 0 6px rgba(255,255,255,0.9)`
+    - Colour `#333` (dark grey; only the chevrons are `#3b82f6`). The speed overlay's fastest label is the one exception ([Speed Overlay](#speed-overlay-track-metrics))
+    - White glow outline: `GLIDE_LABEL_TEXT_SHADOW` in `map-provider-shared.ts`, four *stacked blurred* shadows (not a 4-direction 1px offset outline): three at `0 0 4px rgba(255,255,255,0.9)` plus one at `0 0 6px rgba(255,255,255,0.9)`
     - Content: speed (formatted), glide ratio (`↘N:1`), altitude change, required glide ratio to next turnpoint (`↘N:1 to NAME`)
     - Line-height: 1.3, centered, no-wrap
     - Zoom-dependent visibility (`GLIDE_LABEL_*_MIN_ZOOM` in `map-provider-shared.ts`):
@@ -277,7 +277,7 @@ A landed-out pilot's routed remaining distance, drawn on the report card's map (
       - Zoom 11–13 (`GLIDE_LABEL_SPEED_MIN_ZOOM`): every label, speed + altitude change only
       - Zoom 13+ (`GLIDE_LABEL_DETAILS_MIN_ZOOM`): speed + glide ratio + altitude change + required GR (if applicable)
   - Glide legend `?` button appears (bottom of map container)
-  - **Screen-space collision detection** — labels are projected to screen coordinates and hidden if they overlap higher-priority labels:
+  - **Screen-space collision detection** — a label that overlaps a higher-priority label on screen is hidden:
     - Priority: fastest glide first, then by original index (earlier in flight = higher priority)
     - Label bounding boxes are zoom-dependent, on the same `GLIDE_LABEL_DETAILS_MIN_ZOOM` threshold as the text: 160×30px compact (zoom <13), 180×65px detail (zoom ≥13), with 10px horizontal / 6px vertical padding
     - Paired chevron markers are also hidden when their label is hidden
@@ -299,13 +299,12 @@ Displayed when user clicks on a non-glide track point. Combines a map marker wit
     2. **1 km avg** — speed + altitude change (e.g., `45km/h  −120m`), optional required glide ratio line (`↘28:1 to TP3`)
     3. **Last Thermal** — max altitude + time from most recent climbing circles, wind arrow + speed if wind data available
 
-  The averaging window is a **fixed 1000 m** whatever the display units — unlike
-  the glide chevrons, whose spacing follows the distance unit. Only the group's
-  heading converts: it reads `${formatRadius(1000).withUnit} avg`, so the same
-  1000 m window is titled "1km avg", "0.6mi avg" or "0.5NM avg".
-
 - **Data computation** (`buildTrackPointHUDData`)
-  - Uses `calculatePointMetrics()` with a 1000 m averaging window
+  - Uses `calculatePointMetrics()` with a **fixed 1000 m** averaging window
+    whatever the display units, unlike the glide chevrons, whose spacing
+    follows the distance unit. Only the group's heading converts: it reads
+    `${formatRadius(1000).withUnit} avg`, so the same window is titled
+    "1km avg", "0.6mi avg" or "0.5NM avg"
   - **Terrain elevation querying**: `map.queryTerrainElevation()` for target turnpoint altitude, falling back to waypoint `altSmoothed`
   - Resolves next turnpoint via `buildNextTurnpointContext()` using cached turnpoint sequence and optimized path
   - **Last thermal data** (`findLastThermalData`): finds up to 3 most recent climbing circles before the fix, averages wind (circular mean for direction), tracks max altitude
@@ -319,28 +318,28 @@ Displayed when user clicks on a non-glide track point. Combines a map marker wit
 
 Three places show a point as `lat, lon` with a **Copy** button beside it and, under it, links that open the point in **Google Maps** and **Apple Maps**: the analysis page's track-point HUD (Point group), its event markers' popups, and the point popup below. All three are one row, `createCoordinateCopyRow()` in `analysis/coordinate-copy.ts`, styled in `react/globals.css` so the analysis page and the app's own pages share it.
 
-- **Format**: decimal degrees, latitude first, six places (`-36.185667, 147.974867`). It is the route editor's own `formatCoords()`, reused, so a copied point pastes straight into a waypoint's Coordinates field, and into Google Maps or Apple Maps.
-- **Copy** writes to the clipboard (`navigator.clipboard`, with a selection + `execCommand('copy')` fallback). The button reads "Copied" for 1.5 s. A polite live region announces the result. If both ways fail, the coordinates are left selected so the reader can copy them by hand. The text itself is always selectable, also inside the HUD, which otherwise turns selection off for its drag.
+- **Format**: decimal degrees, latitude first, six places (`-36.185667, 147.974867`): the route editor's own `formatCoords()`, so a copied point pastes straight into a waypoint's Coordinates field, Google Maps or Apple Maps.
+- **Copy** writes to the clipboard (`navigator.clipboard`, with a selection + `execCommand('copy')` fallback). The button reads "Copied" for 1.5 s, and a polite live region announces the result. If both ways fail, the coordinates are left selected to copy by hand. The text is always selectable, also inside the HUD, which otherwise turns selection off for its drag.
 - **The maps links** open in a new tab (`target="_blank"`, `rel="noopener noreferrer"`), so the map here keeps its place, and their accessible names say so: "Open in Google Maps (new tab)". Google Maps gets the documented Maps URLs search, `https://www.google.com/maps/search/?api=1&query=<lat>,<lon>`; Apple Maps gets `https://maps.apple.com/?ll=<lat>,<lon>&q=<lat>,<lon>`. On a phone each opens its own app where it is installed. Both are always offered: guessing the reader's platform would hide the one they wanted.
 - A tap on Copy or a link stops there: it never reaches the map as a tap.
 
 ### Point popup (long press / right-click)
 
-**On every map in the app, and in the 3D replay.** `attachPointCoordinates()` in `analysis/point-coordinates.ts` adds it. The shared provider attaches it to every map it draws (the analysis page, the route and waypoints maps, the report card's map), unless a caller passes `pointCoordinates: false`. The thermal rose's backdrop (`ThermalRoseMap.tsx`), which is raw mapbox-gl, attaches it too. A map that takes no input takes none of this either: the waypoints map in its place on a phone, or floating small, is `inert`.
+**On every map in the app, and in the 3D replay.** `attachPointCoordinates()` in `analysis/point-coordinates.ts` adds it. The shared provider attaches it to every map it draws (the analysis page, the route and waypoints maps, the report card's map), unless a caller passes `pointCoordinates: false`. The thermal rose's backdrop (`ThermalRoseMap.tsx`), which is raw mapbox-gl, attaches it too. A map that takes no input takes none of this: the waypoints map in its place on a phone, or floating small, is `inert`.
 
 - **Touch**: one finger held for **500 ms** (`LONG_PRESS_MS`) without travelling more than **10 px** (`LONG_PRESS_SLOP_PX`). Travel past that, a second finger or an early lift cancels it (`LongPressTracker`). The point is the ground the finger first landed on.
-  - **A press survives a small pan.** A real finger wobbles a few pixels, and Mapbox starts panning after 3, so the press is measured by the finger's own travel and never cancelled by the camera moving. An earlier version cancelled on `movestart`, which made a press fail whenever the finger drifted more than 3 px.
+  - **A press survives a small pan.** A real finger wobbles a few pixels and Mapbox starts panning after 3, so the press is measured by the finger's own travel and never cancelled by the camera moving (cancelling on `movestart` failed every press that drifted more than 3 px).
   - The finger is followed through the DOM's `touchstart`/`touchmove`/`touchend` on the canvas container (passive listeners), not Mapbox's touch events, which stop once its pan has started.
-  - The e2e fixture (`e2e/fixtures/long-press.ts`) presses like an iPhone: it dispatches the touch events in the page with a wobble, and sends no `contextmenu`. Chrome's own emulated touch is perfectly still within its slop and turns a long touch into a `contextmenu`, and those two differences hid the bug.
+  - The e2e fixture (`e2e/fixtures/long-press.ts`) presses like an iPhone: it dispatches the touch events in the page with a wobble, and sends no `contextmenu`. Chrome's own emulated touch is perfectly still within its slop and turns a long touch into a `contextmenu`, which hid the bug.
 - **Mouse**: a right-click. A right-drag rotates the map and also ends in a `contextmenu`, so the popup opens only if the pointer moved 4 px or less since the right button went down. The browser's own context menu is suppressed on the map.
 - **On the provider's maps, only in `view` interaction mode, and only while annotation drawing is off**, so it never competes with placing a waypoint or drawing a stroke.
 - **Content**: `Ground <altitude>` (bold) when the map has terrain and the DEM tile is loaded, read with `queryTerrainElevation(…, { exaggerated: false })`. Otherwise the line is left out, never shown as 0. Below it, the coordinates row, then, for an organiser, the Add waypoint links (below). Popup offset 6 px, `maxWidth: 'none'` so the row stays on one line. Opening a new one closes the last one.
-- **Add waypoint, for an organiser** (`analysis/map-add-waypoint.ts`). Under the coordinates, a rule apart, the popup offers to add the point to a competition's waypoints. It asks `GET /api/comp?admin=1` the first time a popup opens on the page (not on load: most readers never open one), keeps a good answer for two minutes, and never keeps a failed one. What it offers:
+- **Add waypoint, for an organiser** (`analysis/map-add-waypoint.ts`). Under the coordinates, a rule apart, the popup offers to add the point to a competition's waypoints. It asks `GET /api/comp?admin=1` the first time a popup opens on the page (not on load: most readers never open one), keeps a good answer for two minutes, and never keeps a failed one. It offers:
   - On a map in a competition the reader manages (the report card, the route and waypoints maps, the thermal maps, a comp task on the analysis page, a task's 3D replay): **Add waypoint to *<that comp>***, and **Add to another competition** when they manage more than one.
   - On any other map (a personal track, the samples, a comp they do not manage): **Add waypoint to *<it>*** when they manage exactly one, else **Add waypoint to a competition**, which opens `/add-waypoint`, a page listing the comps they manage, most recent first, with a search field when there is more than one.
   - Nothing for a reader who manages none or is signed out. The links appear when the answer arrives, and the popup places itself again so they are not cut off.
   - Every link ends on the comp's Add waypoint page, `/comp/:id/waypoints/new?at=…&pick=…`, pre-filled exactly as Add from map pre-fills it: the ground elevation, the nearest place name and a peak close by (`analysis/map-labels.ts`, the same lookup). A hidden comp's link carries its share key. Nothing is saved from the popup.
-  - Outside the comp's waypoints editor the link also says `from=map`, and **Add** then goes on to the waypoints list in place of the Add waypoint page, where Save is. Cancel still goes back to the map. Inside the editor, Add goes back the way it came, as before.
+  - Outside the comp's waypoints editor the link also says `from=map`, and **Add** then goes on to the waypoints list, where Save is, in place of the Add waypoint page. Cancel still goes back to the map. Inside the editor, Add goes back the way it came.
   - Inside the app the links are followed by the router (`react/lib/use-map-add-waypoint.ts` passes it, with the comp in the URL), so Cancel comes back to the map as it was left. On the analysis page and the 3D replay a link is a link.
 - **The lift is not a tap.** When the long-pressing finger lifts, browsers may send a `click`, which Mapbox reads as a tap: it would close the popup just opened, pick a track fix, or open the waypoint under the finger. A click on the map surface within **600 ms of the lift** is swallowed, in the capture phase on the map container. The map surface is anything inside the canvas container, so Threebox's `labelCanvas` over the canvas counts. The window opens at the lift, not when the press fired, because a finger can stay down for as long as it likes. Android also sends its own `contextmenu` during the hold: whichever of the two comes first opens the popup, and the other is ignored.
 - `-webkit-touch-callout` and text selection are off on `.mapboxgl-canvas` (`react/globals.css`), so iOS answers the long press with the popup and not with its own callout.
@@ -349,12 +348,11 @@ Three places show a point as `lat, lon` with a **Copy** button beside it and, un
 
 ## Speed Overlay (Track Metrics)
 
-When enabled via the "Show Track Metrics" command palette option, displays glide chevrons and speed labels for **all** glide segments simultaneously (unlike event highlight which shows one glide at a time).
+The "Show Track Metrics" command palette option shows glide chevrons and speed labels for **all** glide segments at once (event highlight shows one glide at a time).
 
 - **Fastest segment** — highlighted with a red overlay line (`speed-fastest-segment` layer, `#ef4444`, width 6, opacity 0.9)
-- **All glide labels** — same chevron and speed label styling as event highlight glide extras, with screen-space collision detection to prevent overlap
-- **The fastest label is the odd one out.** For that one marker the chevron stroke AND the label colour are both `FASTEST_COLOR` `#ef4444`, its speed text gains a `" (fastest)"` suffix, and its marker element is given `z-index: 1` so it wins the stacking order against neighbouring labels. Every other marker uses `NORMAL_COLOR` `#3b82f6` for the chevron and `#333` for the label text — the same pair as the event-highlight glide labels
-- The fastest label also carries `data-fastest="true"`, which exempts it from the zoom 10–11 sparse-hiding rule and gives it top priority in the collision sort
+- **All glide labels** — the event highlight's chevron and speed label styling and screen-space collision detection
+- **The fastest marker is the odd one out**: chevron stroke AND label colour both `FASTEST_COLOR` `#ef4444`, a `" (fastest)"` suffix on its speed text, `z-index: 1` so it stacks above neighbouring labels, and `data-fastest="true"`, which exempts it from the zoom 10–11 sparse-hiding rule and gives it top priority in the collision sort. Every other marker uses `NORMAL_COLOR` `#3b82f6` for the chevron and `#333` for the label text, as the event-highlight glide labels do
 
 ## Visibility Toggles
 
@@ -397,7 +395,7 @@ When enabled via the "Show Track Metrics" command palette option, displays glide
 
 ## 3D Drone Follow Camera
 
-Activated when 3D track mode is enabled. Provides a cinematic perspective that follows the flight.
+Active in 3D track mode; the camera follows the flight.
 
 - **Camera behaviour** — fixed-altitude 3D perspective (75° pitch) tracking the glider position, with momentum-based smooth animation (lerped each frame)
 - **Camera presets** — four dynamic angles that track flight direction:
@@ -419,10 +417,9 @@ Activated when 3D track mode is enabled. Provides a cinematic perspective that f
 ## 3D Multi-Track Scrubber (competition view)
 
 `createMultiTrackScrubber()` replaces the single-track altitude scrubber when
-`setMultiTrack()` runs **while 3D mode is already on** (`is3DMode && tb`) — it is
-the field-wide equivalent of the drone-follow scrubber, and answers "who was where
-at the same point in their own race". Entering 3D later does not build it; the
-tracks must be (re-)set in 3D.
+`setMultiTrack()` runs **while 3D mode is already on** (`is3DMode && tb`). It is
+the field-wide drone-follow scrubber: who was where at the same point in their
+own race. Entering 3D later does not build it; the tracks must be (re-)set in 3D.
 
 - **Overlay** — full-width strip pinned to the bottom of the map container, height
   **15%**, background `rgba(0,0,0,0.65)`, `z-index: 10`, crosshair cursor,
@@ -433,37 +430,37 @@ tracks must be (re-)set in 3D.
   `preserveAspectRatio="none"`) carries one `<path>` per loaded track: the pilot's
   whole altitude profile, stroke-width 1.5 with `vector-effect: non-scaling-stroke`,
   opacity 0.85, coloured by position in the *visible* set via `getRankColor()` (the
-  same ramp as the 2D multi-track lines). Altitudes are normalised against the
-  **global** min/max across all tracks, so the profiles are directly comparable
+  2D multi-track ramp). Altitudes are normalised against the **global** min/max
+  across all tracks, so the profiles are directly comparable
 - **Aligned by the start, not by the clock** — each track's x origin is that pilot's
   **SSS crossing time** (`turnpointResult.sssReaching`, matched to the track by
-  pilot name), falling back to the pilot's first fix when there is no SSS crossing.
-  The x extent is the longest of those elapsed durations, so a pilot who started
-  late is not pushed off to the right — everyone's race begins at x = 0
-- **Position indicator** — a 2px full-height bar, `#ff8c00` (the same orange as the
-  leader's rank colour), `pointer-events: none`
+  pilot name), else the pilot's first fix. The x extent is the longest of those
+  elapsed durations, so everyone's race begins at x = 0 and a late starter is not
+  pushed off to the right
+- **Position indicator** — a 2px full-height bar, `#ff8c00` (the leader's rank
+  colour), `pointer-events: none`
 - **Scrubbing** — `pointerdown` on the chart area captures the pointer and scrubs;
   `pointermove` while held keeps scrubbing; `pointerup` releases. The x position is
   clamped to 0–1 of the chart width and read as a fraction of the maximum duration
 - **Top-3 rank labels** — a `pointer-events: none` container (`#multi-scrubber-labels`,
-  80px tall, sitting immediately above the strip, `z-index: 11`) redrawn on every
+  80px tall, immediately above the strip, `z-index: 11`) redrawn on every
   scrub. For each of the first three `PilotScore` entries it finds that pilot's fix
   nearest to `startTime + fraction × maxDuration` and places `"1. Name"` at the fix's
   **projected screen x**, centred, 11px, white, with a `0 1px 3px rgba(0,0,0,0.8)`
   text-shadow
 - **Per-pilot 3D position markers** — for those same top three, a short Threebox
-  vertical line is added at the fix (from the fix altitude to +50 m, both scaled by
+  vertical line at the fix (from the fix altitude to +50 m, both scaled by
   `TERRAIN_EXAGGERATION`), width 8, opacity 1, coloured by rank via `getRankColor()`.
   They are pushed onto `multiTrack3DObjects` beside the track polylines, so they go
-  away with `clearMulti3DTracks()` — on the next `renderMulti3DTracks()` or
+  away with `clearMulti3DTracks()`, on the next `renderMulti3DTracks()` or
   `clearMultiTrack()`. (The label container is emptied on every scrub; the 3D markers
   are not, despite the code comment saying they are)
 
 ## Annotation Overlay
 
-Freehand drawing overlay for scrawling on the map. Strokes are geo-anchored (persist through pan/zoom/pitch/bearing) and stored server-side in D1. Rendered as native Mapbox GeoJSON line layers so they sit flat on the map surface (including terrain).
+Freehand drawing on the map. Strokes are geo-anchored (they persist through pan/zoom/pitch/bearing) and stored server-side in D1.
 
-- **Rendering** — native Mapbox `line` layers over GeoJSON sources (no canvas overlay)
+- **Rendering** — native Mapbox `line` layers over GeoJSON sources (no canvas overlay), so strokes sit flat on the map surface, terrain included
   - `annotation-strokes` source/layer: committed strokes with round caps/joins
   - `annotation-live` source/layer: in-progress stroke preview (lower opacity)
   - Sources/layers re-added on `style.load` to survive style changes
@@ -472,7 +469,7 @@ Freehand drawing overlay for scrawling on the map. Strokes are geo-anchored (per
 - **Drawing model**
   - Draw phase: freehand input captured in screen coordinates, converted to geo on each move for live preview
   - Commit phase: screen points simplified via Ramer-Douglas-Peucker (2px tolerance), then converted to `[lng, lat]` via `map.unproject()`
-  - Render phase: Mapbox renders GeoJSON line layers natively — strokes follow terrain
+  - Render phase: Mapbox renders the GeoJSON line layers; strokes follow terrain
 
 - **Line style** — `line-width: 3`, `line-color: #e03131` (red), `line-opacity: 0.85`, round caps and joins
 
