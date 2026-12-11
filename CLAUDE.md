@@ -182,7 +182,7 @@ These two are part of "done" for every mutating route handler.
   Add no print styling to the scores pages.
 - **A zero altitude is never "missing".** 0 is a known altitude; absent is
   `undefined`. Only OziExplorer `.wpt` states feet. Never read a Terrain-RGB
-  pixel through a canvas; use `analysis/elevation.ts`. See
+  pixel through a canvas; use `analysis/terrain-elevation.ts`. See
   [docs/waypoint-altitudes.md](docs/waypoint-altitudes.md).
 
 ### Engine

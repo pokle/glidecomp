@@ -3,11 +3,11 @@
 *Written 1 August 2026, with the implementation it describes.*
 
 The competitions page used to filter the list it had already loaded: comp names
-only, client-side, with a comment admitting that server-side search was "a later
-problem (~1,000+ comps)". This is that problem, plus the one nothing could
-answer at any layer: **find the tasks that fly through these turnpoints.**
+only, client-side, with a comment calling server-side search "a later problem
+(~1,000+ comps)". This is that problem, plus one nothing could answer at any
+layer: **find the tasks that fly through these turnpoints.**
 
-The query that drove the design is `elliot KANGCK` — two turnpoint codes, no
+The query that drove the design is `elliot KANGCK`: two turnpoint codes, no
 competition, no task, no pilot. The answer is the tasks that fly through both,
 under the competitions they belong to.
 
@@ -23,8 +23,8 @@ competition
 
 **Only what matched is listed. A level nobody asked about collapses to a count
 and a link.** A turnpoint query returns the tasks and says "47 pilots"; a
-pilot's name returns them under each task they flew. This is the rule that keeps
-the response bounded without an arbitrary truncation, and it is why searching a
+pilot's name returns them under each task they flew. This keeps the response
+bounded without an arbitrary truncation, and it is why searching a
 competition's name does *not* unpack its entire roster.
 
 A matched pilot with no flight yet has no per-task page to link to, so they
@@ -35,8 +35,8 @@ competition that matched on its own name comes first (a competition matches only
 when *every* word of the query is in its own name or metadata, the strongest
 signal here), then the most recent. bm25 decides which tasks and pilots come
 back and how they read inside a competition, but not the order of the
-competitions themselves. Both halves of that rule were forced by the archive —
-see "At archive scale" below.
+competitions themselves. The archive forced both halves of that rule (see "At
+archive scale").
 
 ## Infrastructure
 
@@ -103,14 +103,12 @@ Two things are deliberately **not** indexed:
 
 ## Freshness: triggers, not call sites
 
-This is the one place the design departs from how `audit()` and
-`bumpAndRevalidateScores()` work, and the departure is deliberate.
-
-Those two describe things **only the handler knows**: who did what, and which
-tasks a change touched. A search document derives from a handful of columns of
-three tables and nothing else — a derivation the database can watch itself. So
-triggers push a key onto `search_dirty`, and `src/search-index.ts` drains that
-queue:
+This deliberately departs from how `audit()` and `bumpAndRevalidateScores()`
+work. Those two describe things **only the handler knows**: who did what, and
+which tasks a change touched. A search document derives from a handful of
+columns of three tables and nothing else, which the database can watch itself.
+So triggers push a key onto `search_dirty`, and `src/search-index.ts` drains
+that queue:
 
 - **after every mutation**, awaited, in one middleware in `src/index.ts` — so a
   competition created by a request is findable by the request after it;
@@ -128,12 +126,10 @@ queue:
   whole database again. Without that distinction each repeat re-adds more than
   it can drain and `remaining` never reaches zero.
 
-One middleware instead of twenty-eight call sites, and a route handler added
-next year is indexed without anyone remembering to. It also means the paths that
-*don't* go through a handler — `bun run seed` writes straight to D1 — are
-indexed anyway.
-
-Two details worth knowing:
+One middleware instead of twenty-eight call sites, so a route handler added
+next year is indexed without anyone remembering to, and so are writes that
+*don't* go through a handler (`bun run seed` writes straight to D1). Two
+details:
 
 - **`search_dirty.marked` is a counter, not a flag.** The drain deletes a key
   only if its count is still what it read, so a write that lands mid-rebuild
@@ -171,8 +167,7 @@ Three things only a database this size showed, all now fixed:
    Hence recency, not score, orders competitions.
 
 `elliot kangck` now answers with 13 tasks across five Corryong Cups from 2017 to
-2025, newest first, each with its field size — which is the question the feature
-was built for and one nothing in the app could answer before.
+2025, newest first, each with its field size.
 
 One archive data gap, unrelated to search: `dalby-big-air-2022-open-t6` has a
 task and published results but no tracklogs, and `seed` throws on it
@@ -181,8 +176,8 @@ Everything else seeds.
 
 ## Caps and abuse
 
-Public and unauthenticated, like the lookup endpoint next door, so every
-dimension is capped: term length and count (`src/search-terms.ts`, shared with
+Public and unauthenticated, like the lookup endpoint, so every dimension is
+capped: term length and count (`src/search-terms.ts`, shared with
 `/api/comp/lookup` so the two tokenise identically), 60 documents considered per
 kind, 8 competitions, 24 matched tasks and 24 pilots in a response, 5 task rows
 per competition and 3 tasks per matched pilot. That last pair matters because of
