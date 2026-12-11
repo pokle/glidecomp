@@ -2,21 +2,21 @@
 
 How GlideComp gets the FAI/CIVL world pilot rankings, and what it does with them.
 
-**Scope: acquisition and storage, plus one reader — the pilot roster.** The
-`pilot_ranking` table is still standalone (no foreign keys, nothing joins it),
-but an organiser can now copy a ranking onto each of their pilots from the
-roster editor. See [The roster's copy](#the-rosters-copy) below.
+**Scope: acquisition and storage, plus one reader, the pilot roster.** The
+`pilot_ranking` table is standalone (no foreign keys, nothing joins it); an
+organiser copies a ranking onto each of their pilots from the roster editor.
+See [The roster's copy](#the-rosters-copy) below.
 
-Launch order itself (task 1 in reverse world-ranking order, subsequent tasks in
-reverse of the previous task's scores) is still a separate, later piece of work;
-see `docs/competition-spec.md` Iteration 10 and the prior implementation in
-[pokle/taskmaster](https://github.com/pokle/taskmaster). This gives that work,
-and the organiser doing it by hand today, the numbers to run on.
+Launch order itself (task 1 in reverse world-ranking order, later tasks in
+reverse of the previous task's scores) is separate, later work; see
+`docs/competition-spec.md` Iteration 10 and the prior implementation in
+[pokle/taskmaster](https://github.com/pokle/taskmaster). Until then the
+organiser sets it by hand from these numbers.
 
-**This is not competition data**, so — like `task_weather` — the import takes
-neither an `audit()` call nor a `bumpScoreInputs()` bump. A world ranking cannot
-change a task score. It is the standing exception, alongside weather, to the two
-"part of done" rules in CLAUDE.md.
+**This is not competition data**, so, like `task_weather`, the import takes
+neither an `audit()` call nor a `bumpScoreInputs()` bump: a world ranking
+cannot change a task score. It is the standing exception, alongside weather,
+to the two "part of done" rules in CLAUDE.md.
 
 | | |
 |---|---|
@@ -30,9 +30,9 @@ change a task score. It is the standing exception, alongside weather, to the two
 
 ## The download protocol
 
-The "Excel download" button on a list's pilots page is an async export job,
-which is why watching it in devtools shows two requests to the same URL. The
-importer reproduces the whole flow.
+The "Excel download" button on a list's pilots page is an async export job
+(devtools shows two requests to the same URL). The importer reproduces the
+whole flow.
 
 **1. `GET /ranking/<slug>/pilots`** — one page load that yields four things:
 
@@ -43,8 +43,8 @@ importer reproduces the whole flow.
 | Current period id | `<input id="search-ranking_id" value="1914">` |
 | **Every published period** | an inline `const data = [{"id":1914,"name":"Jul","fullname":"Jul 2026","date":"2026-07-01","year":2026}, …]` |
 
-That last array is the freshness signal — 233 entries for PG XC, going back to
-March 2007. Its newest element is the newest published month.
+That last array is the freshness signal (233 entries for PG XC, back to
+March 2007): its newest element is the newest published month.
 
 **2. `POST /ranking/export-new?rankingId=<id>&type=export_pilots_ranking&format=xlsx&async=1`**
 
@@ -64,7 +64,7 @@ Other statuses are `processing`, `failed`, `cancelled`.
 **4. `GET /ranking/download-file?hash=…`** — the `.xlsx`. Needs the session
 cookie; no CSRF.
 
-Two things worth knowing before changing any of this:
+Before changing any of this:
 
 - **`format=csv` is ignored.** The job accepts the parameter and returns
   `Content-Type: …spreadsheetml.sheet` regardless. There is no CSV escape
@@ -94,32 +94,31 @@ for the row starting `Rank` rather than hardcoding row 5. The trailing `count`
 footer is the exporter's own row total and is **asserted**, so a truncated
 download fails loudly instead of importing a partial ranking.
 
-Ranks tie heavily — 344 of the 747 rows in the Jul 2026 HG Class 1 list share a
-rank with someone, and the tail is a long run of rank 695 at 0.1 points. That is
-why `points` is stored: rank alone cannot order the list.
+Ranks tie heavily: 344 of the 747 rows in the Jul 2026 HG Class 1 list share
+a rank with someone, and the tail is a long run of rank 695 at 0.1 points. So
+`points` is stored: rank alone cannot order the list.
 
-Two real exports are committed under `web/samples/civl-rankings/` and are what
-`civl-ranking-sheet.test.ts` and `xlsx-reader.test.ts` run against. They are the
+Two real exports under `web/samples/civl-rankings/` are what
+`civl-ranking-sheet.test.ts` and `xlsx-reader.test.ts` run against, and the
 only guard against civlcomps.org silently changing the workbook's shape.
 
 ## Polling without hammering
 
-The workflow runs daily because the publication day moves. The cost of a quiet
-day is kept at zero by deciding in three widening steps
+The workflow runs daily because the publication day moves. A quiet day costs
+nothing, because the run decides in three widening steps
 (`web/scripts/lib/ranking-schedule.ts`, unit-tested):
 
 1. **One D1 read** gives the stored `ranking_date` per list. A list already
    holding a date on or after the 1st of the current month is skipped with **no
-   HTTP request at all**. This is the steady state — roughly 30 days a month,
-   and the whole run finishes in about two seconds.
+   HTTP request at all**. This is the steady state, roughly 30 days a month,
+   and the whole run takes about two seconds.
 2. Otherwise **one page load** (step 1 of the protocol above). If the newest
-   published period isn't newer than what's stored, stop; look again tomorrow.
-3. Only then run the **export**, which is what actually costs them work.
+   published period isn't newer than what's stored, stop until tomorrow.
+3. Only then run the **export**, which is what costs CIVL work.
 
-Step 2 asks "is there anything newer?", never "is this month's list out yet?".
-CIVL publishing late, or skipping a month entirely, both fall out correctly;
-the "must equal the current month" phrasing gets the skipped month wrong and
-polls forever.
+Step 2 asks "is there anything newer?", never "is this month's list out yet?",
+so CIVL publishing late or skipping a month both work; "must equal the current
+month" would poll forever after a skipped month.
 
 Between outbound requests the importer sleeps `REQUEST_DELAY_MS` (default
 3500 ms, the same knob `download-airscore-comp.ts` uses), and lists are
@@ -147,20 +146,20 @@ complete set. `INSERT OR REPLACE` (against the unique index on
 
 Rows are batched 200 per statement, 10 statements per temp SQL file, and values
 are inlined via the shared `q()` escaper rather than parameterised — the same
-approach `seed-sample-comp.ts` uses. Both scripts now share one wrangler runner
+approach `seed-sample-comp.ts` uses. Both scripts share one wrangler runner
 and one retry policy in `web/scripts/lib/wrangler-d1.ts`.
 
 ### Credentials
 
-The workflow needs only the two repository secrets that already exist:
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. `deploy.yml` already runs
-`wrangler d1 migrations apply taskscore-auth --remote` with them against this
-same database, which is what establishes the token carries account-level **D1
-Edit**; `d1 execute --remote` needs nothing more. No worker-with-a-shared-secret
-is required.
+The workflow needs only the repository secrets `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID`. `deploy.yml` runs
+`wrangler d1 migrations apply taskscore-auth --remote` with them against the
+same database, so the token carries account-level **D1 Edit**, which is all
+`d1 execute --remote` needs. No worker with a shared secret is involved.
 
-The workflow does **not** apply migrations — `deploy.yml` owns that on master,
-so `0025` must have landed there before the first scheduled run can write.
+The workflow does **not** apply migrations: `deploy.yml` owns that on master,
+so a migration the importer needs must land there before a scheduled run can
+write.
 
 ## Inspecting the result
 
@@ -168,9 +167,8 @@ so `0025` must have landed there before the first scheduled run can write.
 for one list). It is a verification hatch, not a product surface: linked from
 nowhere, `X-Robots-Tag: noindex`, and public because every row is a verbatim
 copy of a list anyone can download from civlcomps.org. Rows are fetched in pages
-and streamed, and the response carries a deliberately short (60 s) edge cache —
-long enough to absorb a burst, short enough that "did the import land?" is
-answered by the current table.
+and streamed, with a short (60 s) edge cache: long enough to absorb a burst,
+short enough that "did the import land?" reads the current table.
 
 Served by `functions/civl-rankings.csv.ts` → `routes/civl-rankings.ts` over the
 service binding. Under `bun run dev` the Pages Function doesn't run, so
@@ -179,11 +177,11 @@ dev-router; the one public URL works in both.
 
 ## The roster's copy
 
-A competition wants the rankings **as they stood when the roster was built** —
-a launch order that reshuffles itself when CIVL publishes next month is not a
-launch order. So nothing reads `pilot_ranking` at page-render time. The number
-is COPIED onto `comp_pilot` once, by an organiser pressing a button, and stays
-put:
+A competition wants the rankings **as they stood when the roster was
+built**: a launch order that reshuffles itself when CIVL publishes next month
+is not a launch order. So nothing reads `pilot_ranking` at page-render time.
+The number is COPIED onto `comp_pilot` once, by an organiser pressing a
+button, and stays put:
 
 | Column | |
 |---|---|
@@ -191,9 +189,8 @@ put:
 | `civl_ranking_slug` | which list it came from, NULL when set by hand |
 | `civl_ranking_date` | that list's snapshot month, NULL when set by hand |
 
-Both source columns being NULL is what the roster renders as "set by
-organiser" — an override (a pilot the list has missed, or has wrong) must not
-be indistinguishable from an import.
+Both source columns NULL renders as "set by organiser": an override (a pilot
+the list has missed, or has wrong) must be distinguishable from an import.
 
 **A copied roster leaves the points behind.** Copying pilots from another
 competition (or copying a whole competition) copies each registration but not
@@ -210,17 +207,16 @@ from, by the (list, month, pilot) it recorded.
 **Filling the roster in** happens on the pilots page (`/comp/:id/pilots`,
 `src/react/comp/RosterActions.tsx` + `civl-rankings.ts`).
 
-**"Fill from CIVL…"**, in the page's ⋯ menu with the other roster-wide
+**"Fill from CIVL…"** is in the page's ⋯ menu with the other roster-wide
 actions. It opens a page of its own (`/comp/:id/pilots/civl-fill`,
-`pages/CompCivlFillPage.tsx`; a full-screen sheet until #810) that works the whole fill out in
-memory first and lists what it will set — each pilot's new CIVL ID and points,
-and the list and month the points come from — with the button that sets them.
-Nothing is written until Fill is pressed, and then only the rows that change
-(one bulk save with an empty `remove` list). It used to fill an editable grid
-that waited for the editor's Save; the grid is gone, so the preview is where a
-fill the organiser disagrees with is turned down.
+`pages/CompCivlFillPage.tsx`) that works the whole fill out in memory first
+and lists what it will set (each pilot's new CIVL ID and points, and the list
+and month the points come from) with the button that sets them. Nothing is
+written until Fill is pressed, and then only the rows that change (one bulk
+save with an empty `remove` list). The preview is where an organiser turns
+down a fill they disagree with.
 
-The fill does two passes, in this order and for this reason:
+The fill does two passes, in this order:
 
 1. **Ids** — into an EMPTY id cell whose name exactly one ranked pilot
    answers to. This is the one place a name decides anything.
@@ -230,28 +226,26 @@ The fill does two passes, in this order and for this reason:
    `pilot-resolver.ts` and `pilot-linker.ts` refuse to link accounts on).
 
 The lookup is re-run **between** the passes: rows that just gained an id are
-matched by it on the second, which is what makes their ranks fillable at all.
+matched by it on the second, which is what makes their ranks fillable at all
+(as two separate buttons, pressing them the other way round simply did less).
 The server runs both lookups over the stored roster and answers them in one
 request (`GET /api/comp/:id/pilot/civl-rankings`); the page applies them with
-the same two pure functions (`fillCivlIds`, `fillRankings`). It used to send
-the roster's names twice, in two requests one after the other.
-This was two buttons, and the ordering was the organiser's to know — pressing
-them the other way round simply did less.
+two pure functions (`fillCivlIds`, `fillRankings`).
 
 **Neither pass overwrites.** The page promises "Add CIVL IDs and WPRS points
-when missing", and a number already on the roster is somebody's answer — typed
+when missing", and a number already on the roster is somebody's answer: typed
 for a pilot the lists have wrong or have missed, or filled from an earlier
-import. The cost is the refresh path: when CIVL publishes a new month, filling
-again adds nothing to a roster that is already scored, and **clearing a score
-is how an organiser asks for the newer one**. The outcome line says so, because
-"0 filled in" otherwise reads as a failure — a matched row that was left alone
-is counted separately (`already_set`) from one no list has heard of.
+import. So when CIVL publishes a new month, filling again adds nothing to a
+roster that is already scored, and **clearing a score is how an organiser asks
+for the newer one**. The outcome line says so, because "0 filled in" otherwise
+reads as a failure: a matched row left alone is counted separately
+(`already_set`) from one no list has heard of.
 
 Every ambiguity is refused rather than resolved: two DIFFERENT ranked humans
 sharing a name, two roster rows claiming one ranked pilot, or a ranked pilot
-whose id another row already holds. One pilot appearing in several lists is
-not an ambiguity — see below. Names match on case and whitespace only — accents
-are **not** folded, because SQLite's `NOCASE` is ASCII-only and the fold would
+whose id another row already holds. One pilot in several lists is not an
+ambiguity (see below). Names match on case and whitespace only; accents are
+**not** folded, because SQLite's `NOCASE` is ASCII-only and the fold would
 claim matches the query could never fetch. Rules and reasoning:
 `web/workers/competition-api/src/civl-ranking-match.ts`.
 
@@ -267,14 +261,14 @@ already there to be matched.
 
 Writes go through the ordinary bulk save, so they are `audit()`ed like any
 other roster change. They take **no** `bumpAndRevalidateScores()` call: a world
-ranking is not a scoring input and cannot change a task score.
+ranking is not a scoring input.
 
 ### One number per pilot: WPRS points choose the list
 
-CIVL publishes ten lists and **no overall ranking** — every row of every list
+CIVL publishes ten lists and **no overall ranking**: every row of every list
 is `region=World, selection=Overall`, where "Overall" is CIVL's own selection
-filter rather than an aggregate. A pilot in more than one list therefore has no
-single published number, and the roster needs one.
+filter, not an aggregate. A pilot in more than one list has no single
+published number, and the roster needs one.
 
 The rule: take the list where the pilot scores the most **WPRS points** (the
 World Pilot Ranking Scheme score CIVL computes from their results, and sorts
@@ -286,9 +280,9 @@ to the slug so a re-run answers the same. `bestPerPilot()` in
 is also what stops one pilot in four lists reading as four rivals for a name.
 
 **Points and not the lowest rank**, because a rank is only a position within
-one pool and the pools differ enormously — HG Class 2 holds six pilots, PG XC
-holds 6,875 — so the smaller the list, the flatter the rank it hands out. In
-the August 2026 snapshot:
+one pool and the pools differ enormously (HG Class 2 holds six pilots, PG XC
+6,875), so the smaller the list, the flatter the rank it hands out. In the
+August 2026 snapshot:
 
 | | |
 |---|---|
@@ -304,16 +298,16 @@ ranks cannot.
 
 The roster holds the **points**, not the rank from that list: the rank would
 carry the pool back in with it. Two pilots taken from different lists can then
-be compared — sorting the roster's column ascending is the task-1 launch order
-(reverse ranking order, fewest points first), which is the whole reason the
-number is there.
+be compared: sorting the roster's column ascending is the task-1 launch order
+(reverse ranking order, fewest points first), which is why the number is
+there.
 
 ### Rankings on a development database
 
 `bun run fresh-dev` wipes D1, and the import runs against **production** on a
-GitHub Actions cron — so a fresh local database has no rankings at all and the
-roster editor correctly offers nothing to fill from. `bun run
-seed-civl-rankings` (which `fresh-dev` now calls) fixes that with two things:
+GitHub Actions cron, so a fresh local database has no rankings and the roster
+editor offers nothing to fill from. `bun run seed-civl-rankings` (which
+`fresh-dev` calls) loads two things:
 
 1. **A real snapshot** —
    `web/samples/civl-rankings/civl-rankings-2026-08.csv`, all ten lists as
@@ -321,8 +315,8 @@ seed-civl-rankings` (which `fresh-dev` now calls) fixes that with two things:
    `/civl-rankings.csv` dump. Rows keep their `civl_ranking_id` and
    `fetched_at`, so a locally-filled roster carries exactly the provenance
    production would have given it. 37 of the seeded Corryong Cup's 64 pilots
-   are genuinely in HG Class 1, which is what makes the local roster a real
-   test of the feature rather than a mock of it.
+   are genuinely in HG Class 1, so the local roster is a real test of the
+   feature.
 2. **A synthetic list** of invented pilots (`sample-world-ranking` — never one
    of the ten, and named "Sample World Ranking" wherever it appears) that
    `e2e/civl-rankings.spec.ts` matches against. The e2e cannot key on the real
