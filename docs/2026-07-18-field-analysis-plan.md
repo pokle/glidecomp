@@ -1,26 +1,25 @@
 # Comp analysis and task analysis — behavioural metrics in the engine + scoring CLI
 
-> **Naming.** This plan was written as "field analysis", one name for two
-> different things. They are now named apart: the **task analysis** is one
-> task's field read against itself, and the **comp analysis** is the same
-> question aggregated across a competition's tasks. The filename keeps its
-> original date; the text below uses the current names.
+> **Naming.** This plan was written as "field analysis". The **task
+> analysis** is one task's field read against itself; the **comp analysis**
+> is the same question aggregated across a competition's tasks. The text
+> below uses those names; the filename keeps the old one.
 
 ## Context
 
-GlideComp has scores and ranks but doesn't yet explain *how* better pilots fly. This feature computes per-pilot behavioural metrics (climbing, gliding, decision-making, gaggle flying, race craft, day profile/wind) across all pilots' tracks in a task, compares each pilot against the field, and ranks the metrics by Spearman correlation against GAP rank — so we learn which behaviours actually separate the leaderboard and which metrics deserve refinement later. Engine + CLI only: the report prints after the existing scores table in `score-task`, per task, and (new whole-comp mode) aggregated for an entire comp. Simple first implementations — "good, not perfect" — the correlation eval is the prioritisation tool.
+GlideComp had scores and ranks but did not explain *how* better pilots fly. This feature computes per-pilot behavioural metrics (climbing, gliding, decision-making, gaggle flying, race craft, day profile/wind) over every pilot's track in a task, compares each pilot with the field, and ranks the metrics by Spearman correlation against GAP rank, to learn which behaviours separate the leaderboard and which metrics deserve refinement. Scope of this plan: engine + CLI only. The report prints after the scores table in `score-task`, per task, and aggregated over a whole comp. First implementations are simple ("good, not perfect"); the correlation eval is the prioritisation tool.
 
-Execution model: implemented by parallel agents. Stage 0 is a serial foundation that freezes shared types/files; Stage 1 is six parallel metric-family packages with disjoint file ownership; Stage 2 is serial integration.
+Built by parallel agents: Stage 0 a serial foundation that froze the shared types and files, Stage 1 six parallel metric-family packages with disjoint file ownership, Stage 2 serial integration.
 
 Key facts from exploration (verified 2026-07-18):
-- `scoreTask` (`web/engine/src/gap-scoring.ts`) retains per-pilot `turnpointResult: TurnpointSequenceResult` — every turnpoint crossing time/fixIndex (`sequence: TurnpointReaching[]`, `sssReaching`, `essReaching`), `legs`, `flownDistance`, `speedSectionTime`, `startGate`. Race-craft metrics need no re-derivation. Pair pilots by `trackFile`, never array index (project rule).
-- Detectors exist per track: `detectFlightEvents`, `detectThermals`/`detectGlides` (glides = gaps between thermals; the union does NOT cover the flight — unclassified time exists), `detectCircles` (per-circle wind two ways: `windFromGroundSpeed`, `windFromCenterDrift`; no flight-level aggregation exists).
-- `detectGaggles(frames, params, opts)` (`web/engine/src/cluster-detector.ts`) does cross-pilot clustering but the CALLER must supply time-gridded ENU `Frame[]` (`{t, states: [{pilot, x=east, y=alt, z=−north}]}`); supports `opts.startCylinder` exclusion. **No resampler exists anywhere in the engine — it's a Stage 0 foundation.**
-- Geo via `web/engine/src/geo.ts` only (`andoyerDistance`, `calculateBearing`, `calculateTrackDistance`, `destinationPoint`, `localEastNorth`) — never inline geo math (project rule).
+- `scoreTask` (`web/engine/src/gap-scoring.ts`) retains per-pilot `turnpointResult: TurnpointSequenceResult`: every turnpoint crossing time/fixIndex (`sequence: TurnpointReaching[]`, `sssReaching`, `essReaching`), `legs`, `flownDistance`, `speedSectionTime`, `startGate`. Race-craft metrics need no re-derivation. Pair pilots by `trackFile`, never array index (project rule).
+- Detectors per track: `detectFlightEvents`, `detectThermals`/`detectGlides` (glides = gaps between thermals; the union does NOT cover the flight, so unclassified time exists), `detectCircles` (per-circle wind two ways, `windFromGroundSpeed` and `windFromCenterDrift`; no flight-level aggregation).
+- `detectGaggles(frames, params, opts)` (`web/engine/src/cluster-detector.ts`) clusters across pilots, but the CALLER must supply time-gridded ENU `Frame[]` (`{t, states: [{pilot, x=east, y=alt, z=−north}]}`); supports `opts.startCylinder` exclusion. **The engine had no resampler, so it is a Stage 0 foundation.**
+- Geo via `web/engine/src/geo.ts` only (`andoyerDistance`, `calculateBearing`, `calculateTrackDistance`, `destinationPoint`, `localEastNorth`); never inline geo math (project rule).
 - `stoppedGlideRatio(scoring)` and `resolveGoalAltitude(task)` are in `web/engine/src/gap-stopped.ts` (relative import; not in the index barrel).
-- CLI: `web/engine/cli/score-task.ts` (single task; GAP table printing ends ~line 555; manual argv parsing, unknown flags error; `--json` mode). Whole-comp enumeration pattern: `web/scripts/seed-sample-comp.ts` (`CompManifest`, `readTask`, `idFromFilename` at ~lines 283–464 — coupled to D1 seeding, so mirror a lean helper, don't refactor).
+- CLI: `web/engine/cli/score-task.ts` (single task; GAP table printing ends ~line 555; manual argv parsing, unknown flags error; `--json` mode). Whole-comp enumeration pattern: `web/scripts/seed-sample-comp.ts` (`CompManifest`, `readTask`, `idFromFilename` at ~lines 283–464), which is coupled to D1/Miniflare seeding, so the CLI mirrors a lean helper rather than refactoring it.
 - Tests: `bun:test` in `web/engine/tests/`, helpers `tests/test-helpers.ts` (`createFix`, `BASE_TIME`). `kosci-loop` (synthetic, deterministic, PG, 44 pilots, 3 tasks) is the integration fixture; `corryong-cup-2026` (real, HG, 2 classes × 3 tasks) is the manual verification target.
-- Project rule: every analysis decision must be explainable — each metric carries a printed explanation string.
+- Project rule: every analysis decision must be explainable, so each metric carries a printed explanation string.
 
 ## Module architecture
 
@@ -178,7 +177,7 @@ Floor = p10 of all field thermal ENTRY altitudes; ceiling = p90 of EXIT altitude
 
 Conventions: **post-SSS** = at/after `sssMs` (never started → null unless stated). **Speed section** = `[sssMs, essMs ?? landing]`. The scalar `value` feeds the eval; richer breakdowns go in `fieldSummary`/`extraTables`. Every metric's `explanation` states its method.
 
-> **Naming revision, 2026-07-26 (issue #454).** The user-facing `label` of every metric was rewritten to say what it *means* rather than how it is computed, leading with the family's own vocabulary and carrying no parenthesised explainer; each `explanation` now opens with the insight in pilots' words before the method. Two metrics changed shape because no name could rescue their units — `decision.climbs_per_100km` → **`decision.km_between_climbs`** (km, higher — "how far do you get between stops?" is the question the old form made you invert; zero climbs is now null, not the best-possible 0) and `glide.track_efficiency` → **`glide.extra_distance`** (pct excess over the optimised line, not a bare ratio). Both transforms are monotone, so |ρ| and n are unchanged; the km one flips sign with its direction. The ids and labels below are the pre-revision ones — read `metrics/*.ts` for current names.
+> **Naming revision, 2026-07-26 (issue #454).** Every metric's user-facing `label` says what it *means*, not how it is computed, in the family's own vocabulary and with no parenthesised explainer; each `explanation` opens with the insight in pilots' words, then the method. Two metrics changed shape because no name could rescue their units: `decision.climbs_per_100km` → **`decision.km_between_climbs`** (km, higher; "how far do you get between stops?" is the question the old form made you invert; zero climbs is now null, not the best-possible 0) and `glide.track_efficiency` → **`glide.extra_distance`** (pct excess over the optimised line, not a bare ratio). Both transforms are monotone, so |ρ| and n are unchanged; the km one flips sign with its direction. Apart from those two, the ids and labels below are the pre-revision ones; read `metrics/*.ts` for current names.
 
 ### P1 climbing — `metrics/climbing.ts`
 
@@ -199,7 +198,7 @@ Conventions: **post-SSS** = at/after `sssMs` (never started → null unless stat
 
 ### P3 decision-making — `metrics/decision.ts`
 
-12. **`decision.altitude_floor`** (pct, neutral; was `higher`) — Lowest fix between each consecutive PAIR of post-SSS thermals, keeping gaps that descended ≥ 100 m from the previous climb's exit; value = median as band % (null if < 2 such descents). Was 30 s-smoothed local minima with ≥ 100 m prominence until v19: the name said "between climbs" while the sweep read the altitude trace alone, and over the archive the two agree (Spearman 0.87) and separate identically (median |ρ| 0.43 vs 0.40) — so the pair walk is the same finding with the exclusions (first run-out, final glide, sled) made structural. Direction dropped to neutral because only 69% of archived tasks take the assumed sign.
+12. **`decision.altitude_floor`** (pct, neutral; was `higher`) — Lowest fix between each consecutive PAIR of post-SSS thermals, keeping gaps that descended ≥ 100 m from the previous climb's exit; value = median as band % (null if < 2 such descents). Until v19 it was 30 s-smoothed local minima with ≥ 100 m prominence: the name said "between climbs" while that sweep read the altitude trace alone. Over the archive the two agree (Spearman 0.87) and separate identically (median |ρ| 0.43 vs 0.40), so the pair walk is the same finding with the exclusions (first run-out, final glide, sled) made structural. Direction is neutral because only 69% of archived tasks take the assumed sign.
 13. **`decision.low_saves`** (count, neutral) — Post-SSS thermal with `entryAltitude` < floor + 0.15·span AND gain ≥ 300 m. Value = count (0 is valid for started pilots); `note` = deepest save.
 14. **`decision.km_between_climbs`** (km, higher; was `decision.climbs_per_100km`, count/100 km, lower) — Post-SSS thermal count ÷ (flownDistance/100 km); null if < 20 km. `note`: pilot's mean shared-climb percentile, so the report shows "few stops AND strong climbs".
 15. **`decision.search_fraction`** (pct, lower) — 100·search/(climb+glide+search) within the speed section. `fieldSummary`: field median/p25/p75 for all three phase shares.
@@ -227,7 +226,7 @@ Conventions: **post-SSS** = at/after `sssMs` (never started → null unless stat
 ## Eval (metric separation ranking) — `evaluate.ts` (Stage 0)
 
 - Spearman = Pearson over `rankWithTies` ranks; NaN for n < 3 / constant series.
-- Per metric: pilots with `value !== null` and a GAP rank; correlate value vs rank (rank 1 = best → a 'higher' metric should show **negative** ρ). Report signed ρ, |ρ|, n, direction, verdict ('strong' |ρ| ≥ 0.5, 'moderate' ≥ 0.3, 'weak' < 0.3, 'n too small' n < 5 — still shown, flagged; it was n < 8 until analysis v33, see [The noise floor and the smallest field](#the-noise-floor-and-the-smallest-field-2026-12-analysis-v33)).
+- Per metric: pilots with `value !== null` and a GAP rank; correlate value vs rank (rank 1 = best → a 'higher' metric should show **negative** ρ). Report signed ρ, |ρ|, n, direction, verdict ('strong' |ρ| ≥ 0.5, 'moderate' ≥ 0.3, 'weak' < 0.3, 'n too small' n < 5 — still shown, flagged; it was n < 8 until analysis v34, see [The noise floor and the smallest field](#the-noise-floor-and-the-smallest-field-2026-12-analysis-v34)).
 - 'neutral' metrics ranked purely by |ρ|; the sign tells the user which way the behaviour pays.
 - Cross-task (`aggregate.ts`): per metric, n-weighted mean |ρ| across tasks with per-task signed ρ listed; comp-level ρ on per-pilot metric means (matched by `pilotKeyFor`) vs comp rank (Σ totalScore desc). Classes never mix (open and floater are separate fields).
 - Types: `MetricCorrelation {metricId, rho, absRho, n, verdict}`, `TaskAnalysisReport {basis, families, correlations}`, `CompAnalysisReport`.
@@ -238,7 +237,7 @@ Flags:
 - `--analysis` — single-task mode: after the score table (~line 555), `buildFieldContext` → `evaluateField` → `renderTaskAnalysis`, print. With `--json`, attach the `TaskAnalysisReport` model as a `taskAnalysis` key instead of text.
 - `--comp <slug-or-dir>` — whole-comp mode (implies `--analysis`; positionals become optional). `<slug>` → `web/samples/comps/<slug>/comp.json`; a path containing `comp.json` used directly. Wing from manifest `category` (hg→HG, pg→PG), `--wing` overrides. `scoring_format: 'open_distance'` comps (big-chip): score via `scoreOpenDistance`, rank by distance. Since analysis v33 an open-distance task has its own task window and a report of its own shape — see [Open-distance tasks](#open-distance-tasks-2026-12-analysis-v33) below.
 
-New CLI-local helper `web/engine/cli/comp-manifest.ts` (mirror, don't refactor, the seed script's read path — `web/scripts/seed-sample-comp.ts` ~lines 283–464 — which is coupled to D1/Miniflare):
+New CLI-local helper `web/engine/cli/comp-manifest.ts`, a lean mirror of the seed script's read path (see key facts above):
 
 ```ts
 export function loadCompManifest(slugOrDir: string): { manifest: CompManifest; compsRoot: string };
@@ -250,56 +249,26 @@ export function pilotKeyFor(trackFile: string, pilotName: string): string;
 
 Comp flow: per class, per task (chronological): score exactly as single-task mode (auto nominal-distance 70% as today) → score table → per-task task-analysis report; retain per-task reports; then per class print the comp aggregate (`aggregateComp`). `--json` emits `{ tasks: [...], comp: {...} }`.
 
-Report layout (`report.ts`, ~100 col, reuses the CLI's `padLeft`/`padRight` style):
+Report layout (`report.ts`, ~100 col, the CLI's `padLeft`/`padRight` style): a basis line (scored pilots, grid step, shared thermals and how many are multi-pilot, working band, share of flight time the phases cover); the metric-separation ranking (Spearman ρ vs GAP rank: signed ρ, |ρ|, n, direction, verdict, sorted by |ρ| with a sign footnote); then one section per family, day profile first. A family section prints its explanations once, then ONE per-pilot table in rank order with a column per metric, then `fieldSummary` lines and `extraTables` (race craft: start table, leg waterfall vs winner, horserace). `report.ts` is generic over the registry: a metric added to a family array appears in the report with no report-code change.
 
-```
-=== Task Analysis ===========================================================
-Basis: 42 scored pilots · grid 10 s · 118 shared thermals (73 multi-pilot) ·
-working band 850–2350 m · phases cover 100.0% of flight time
---- Day profile & wind ---   (wind table, climb-by-hour table, launch-timing line)
---- Climbing ---             (explanations once, then ONE per-pilot table in rank
---- Gliding ---               order with one column per family metric, then
---- Decision-making ---       fieldSummary lines and extraTables)
---- Gaggle ---
---- Race craft ---           (start table · leg waterfall vs winner · horserace)
---- Metric separation ranking (Spearman ρ vs GAP rank) ---
-  Metric               ρ     |ρ|   n   direction  verdict     (sorted |ρ| desc,
-  race.time_behind  -0.97   0.97  38   lower      sanity≈rank  sign footnote)
-```
-
-`report.ts` is generic over the registry — a Stage 1 agent adding a metric to their family array appears in the report with zero report-code changes.
-
-**Presentation principle (user, 2026-07-19): lead with the metric-separation results.** The separation ranking is the reader's guide — it tells a pilot which strategies actually mattered on that task/day (task-by-task inspection shows e.g. "T2 was a selectivity day, T3 a low-saves day") — so it prints FIRST, right after the basis line, before the family sections; the comp report likewise leads with the cross-task separation table. Any future surface presenting these metrics (task page UI, debrief) should follow the same order: separation ranking first, then the per-family detail.
+**Presentation principle (user, 2026-07-19): lead with the metric-separation results.** The separation ranking tells a pilot which strategies mattered on that task (task-by-task inspection shows e.g. "T2 was a selectivity day, T3 a low-saves day"), so it prints FIRST, right after the basis line; the comp report likewise leads with the cross-task separation table. Any surface presenting these metrics (task page UI, debrief) follows the same order: separation ranking first, then the per-family detail.
 
 ## Testing
 
 Stage 0: `web/engine/tests/field-resample.test.ts` (interpolation, >60 s gaps → nulls, ENU z = −north matches cluster-detector), `field-shared-thermals.test.ts` (concurrent 300 m apart clusters; 2 km / 10 min apart don't; singletons kept), `field-phase-partition.test.ts` (exact coverage, no overlaps, fast-straight → glide, slow-meander → search), `field-stats.test.ts` (Spearman hand-computed incl. ties/constant/n=2), `task-analysis.test.ts` (integration skeleton over `web/samples/comps/kosci-loop-t1/`: parse → `scoreTask` (PG) → `buildFieldContext` → `evaluateField` → `renderTaskAnalysis`; passes with stub families), plus `web/engine/tests/field-test-helpers.ts` (`makeTestField(...)` factory — FROZEN after Stage 0).
 
-Stage 1: one test file per package (below), synthetic contexts via `makeTestField`.
-
-Stage 2 manual verification:
-```
-bun run score-task -- web/samples/comps/corryong-cup-2026-open-t1/*.xctsk \
-  web/samples/comps/corryong-cup-2026-open-t1/ --wing HG --analysis
-bun run score-task -- --comp corryong-cup-2026
-bun run score-task -- --comp kosci-loop
-```
-Eyeball: horserace matches the airscore-parity task's known results; wind plausible; `race.time_behind` |ρ| ≈ 1; runtime < ~30 s for the 6-task comp (`web/engine/cli/bench-analysis.ts` exists if profiling is needed).
+Stage 1: one test file per package (below), synthetic contexts via `makeTestField`. Stage 2 manual verification: see [Verification](#verification).
 
 ## Todo list / staging DAG (for parallel agents)
 
 ### Stage 0 — serial, ONE agent (foundation; types.ts, registry.ts, test helpers FROZEN after) — DONE
-- [x] Merge `origin/master` into this branch
-- [x] Commit this plan as `docs/2026-07-18-field-analysis-plan.md`
-- [x] `analysis/`: `types.ts` (full contract above), `stats.ts`, `resample.ts`, `shared-thermals.ts`, `phase-partition.ts`, `working-band.ts`, `context.ts`, `evaluate.ts`, `report.ts`, `aggregate.ts`, `index.ts`; one export line in `web/engine/src/index.ts`
-- [x] Six `metrics/*.ts` stubs each exporting a typed empty array (`export const CLIMBING_METRICS: MetricComputer[] = []` etc.); `registry.ts` concatenating them into `ALL_METRICS`
-- [x] CLI: `--analysis`, `--comp`, `cli/comp-manifest.ts`; stub metrics yield a valid (nearly empty) report end-to-end
-- [x] Foundation tests + integration skeleton + `tests/field-test-helpers.ts`; `bun run test` green
+
+Built: the `analysis/` foundation files listed above and one export line in `web/engine/src/index.ts`; six `metrics/*.ts` stubs each exporting a typed empty array (`export const CLIMBING_METRICS: MetricComputer[] = []` etc.), concatenated by `registry.ts` into `ALL_METRICS`; the CLI's `--analysis`, `--comp` and `cli/comp-manifest.ts`, with the stubs yielding a valid, nearly empty report end to end; the foundation tests, the integration skeleton and `tests/field-test-helpers.ts`.
 
 **Stage 0 as-built notes for Stage 1 agents:**
-- The contract deltas vs the spec above: no `PilotAnalysisContext.events` (see NOTE), `MetricComputer.shortLabel?` added, `WorkingBand.usedFallback: boolean` added, and `resample.ts` also exports `stepFor(grid, tMs)` (clamped grid-step lookup).
-- `tests/field-test-helpers.ts` (FROZEN) exports `makeTestField(specs, opts?)` — runs the REAL foundation pass over hand-built fixes with a faked score — plus `makeTestTask`, `makeEmptyTurnpointResult`, `straightFixes`, `circlingFixes`, `TEST_ORIGIN`, `DEG_LAT_PER_M`, `DEG_LON_PER_M`.
-- `tests/task-analysis.test.ts` has the metric authoring template: the `test.flown_distance` case shows a full MetricComputer, evaluation, correlation assertion, and render check. Copy its shape.
+- Contract deltas vs the spec above: no `PilotAnalysisContext.events` (see NOTE), `MetricComputer.shortLabel?` added, `WorkingBand.usedFallback: boolean` added, and `resample.ts` also exports `stepFor(grid, tMs)` (clamped grid-step lookup).
+- `tests/field-test-helpers.ts` (FROZEN) exports `makeTestField(specs, opts?)`, which runs the REAL foundation pass over hand-built fixes with a faked score, plus `makeTestTask`, `makeEmptyTurnpointResult`, `straightFixes`, `circlingFixes`, `TEST_ORIGIN`, `DEG_LAT_PER_M`, `DEG_LON_PER_M`.
+- `tests/task-analysis.test.ts` holds the metric authoring template: the `test.flown_distance` case shows a full MetricComputer, evaluation, correlation assertion and render check.
 - `evaluateField` re-aligns `perPilot` by trackFile (order-tolerant), turns a thrown `compute()` into `MetricReport.error`, and skips correlation below 3 non-null values. Family sections render in `FAMILY_ORDER` (day first).
 - Correlation sanity from the stub run: kosci-loop-t1 `test.flown_distance` shows ρ ≈ −0.9 vs rank.
 
@@ -314,14 +283,12 @@ Eyeball: horserace matches the airscore-parity task's known results; wind plausi
 | P5 racecraft | `metrics/racecraft.ts`, `tests/field-metrics-racecraft.test.ts` | 19–23 | turnpointResult, grid, legs, `../gap-stopped` helpers |
 | P6 day | `metrics/day-profile.ts`, `tests/field-metrics-day.test.ts` | 24–26 | circles wind, ThermalUses, track vario |
 
-Cross-package needs (shared thermals for P1+P4, grid for P4+P5, working band for P1+P3, phases for P2+P3) are all Stage 0 outputs — no Stage 1 package imports another Stage 1 file.
+Cross-package needs (shared thermals for P1+P4, grid for P4+P5, working band for P1+P3, phases for P2+P3) are all Stage 0 outputs; no Stage 1 package imports another Stage 1 file. All six packages: DONE, each with its tests green in isolation.
 
-- [x] P1 · [x] P2 · [x] P3 · [x] P4 · [x] P5 · [x] P6 (each: implement + tests green in isolation)
-
-**Synthetic-comp caveat (user, 2026-07-19): kosci-loop and big-chip are fully artificial fixtures** — kosci exists to test out-and-return/exit-turnpoint scoring, big-chip open-distance scoring. Their correlation values exercise the *machinery* (coverage, sanity ordering) and must never be read as behavioural findings. Only real comps (Corryong, and future imports) inform which metrics matter.
+**Synthetic-comp caveat (user, 2026-07-19): kosci-loop and big-chip are fully artificial fixtures.** Kosci exists to test out-and-return/exit-turnpoint scoring, big-chip open-distance scoring. Their correlation values exercise the *machinery* (coverage, sanity ordering) and must never be read as behavioural findings. Only real comps (Corryong, and future imports) inform which metrics matter.
 
 **Stage 1 as-built notes (deviations & findings, from the package agents):**
-- ~~`glide.track_efficiency` reads a constant per-leg offset above 1 (~1.25–1.56 on the synthetic task): reachings sit on cylinder crossing points while `optimizedMeters` uses optimizer tag points.~~ **Retracted 2026-07-26 (v16).** Measured directly: a pilot flown down `calculateOptimizedTaskLine` scores exactly 0% (now a regression test). The offset above is a property of the synthetic test fixture — whose reachings are pinned at arbitrary east offsets rather than at the optimizer's tag points — not of the measurement, and no crossing-to-tag correction is needed. The real inflation was `search`-phase meander being counted at full path length; `glide.extra_distance` now counts full path only inside glides.
+- `glide.track_efficiency` appeared to read a constant per-leg offset above 1 (~1.25–1.56 on the synthetic task), blamed on reachings sitting on cylinder crossing points while `optimizedMeters` uses optimizer tag points. **Retracted 2026-07-26 (v16).** Measured directly, a pilot flown down `calculateOptimizedTaskLine` scores exactly 0% (now a regression test). The offset belonged to the synthetic fixture, whose reachings are pinned at arbitrary east offsets rather than at the optimizer's tag points, and no crossing-to-tag correction is needed. The real inflation was `search`-phase meander counted at full path length; `glide.extra_distance` now counts full path only inside glides.
 - `race.leg_time_lost`'s scalar is censored: pilots who bomb early complete few legs and so "lose" little time (Corryong T1 ρ ≈ 0). The waterfall table is right; the scalar needs a per-leg normalisation or completed-legs weighting to be a fair separator.
 - `race.start_delay` stays signed (early starters negative). `glide.stf_proxy` returns null when next-climb rates are too uniform to split.
 - `gaggle.marker_usage` has an O(uses²)-per-thermal scan — fine at ≲1k uses.
@@ -329,10 +296,10 @@ Cross-package needs (shared thermals for P1+P4, grid for P4+P5, working band for
 - First real-data separation ranking (Corryong open, comp-level ρ vs comp rank): glide.speed −0.76, gaggle.affinity −0.74, race.time_behind 0.77 (sanity), race.ess_margin 0.60, climb.selectivity −0.56, decision.search_fraction 0.54, race.start_delay 0.52, decision.climbs_per_100km 0.52, glide.ld_vs_field −0.51; weak on real data: climb.time_to_core, glide.stf_proxy, climb.circle_smoothness, day.launch_timing.
 
 ### Stage 2 — serial, ONE agent — DONE
-- [x] Tighten kosci-loop-t1 integration assertions — **with these exemptions the fixture forces** (found in Stage 1): `decision.climbs_per_100km` is all-null there (flights max ~19.6 km, below its 20 km gate); `climb.selectivity`, `climb.circle_smoothness`, `race.final_glide_init` and `day.wind` samples are all-null/empty (the triangle-wave tracks yield zero detected circles field-wide and no qualifying final glides); `glide.stf_proxy` is sparse (uniform synthetic climb rates); and `race.time_behind`'s sanity check uses the goal-subset (Spearman over the 4 `madeGoal` pilots > 0.9 — it is 1.0 there), NOT whole-field |ρ|. As-built gates: 12 broad metrics ≥ 80% of started pilots, 4 leg/marker-scoped metrics ≥ 55%, ESS-scoped ≥ 5 of the 7 ESS reachers; day tables present.
-- [x] Report leads with the metric-separation ranking (task report right after the basis line; comp report leads with the cross-task separation table) per the presentation principle above — asserted in the integration test.
-- [x] Run corryong single-task + `--comp corryong-cup-2026` + `--comp kosci-loop` + `--comp big-chip` (open-distance path degraded to nulls on SSS-scoped metrics at the time; it is analysed properly since v33, see [Open-distance tasks](#open-distance-tasks-2026-12-analysis-v33)). Whole-comp runtime ~1 s.
-- [x] Usage note in `score-task.ts` header comment; `bun run test` + `bun run typecheck:all` green (891 tests)
+- kosci-loop-t1 integration assertions tightened, **with the exemptions the fixture forces**: `decision.climbs_per_100km` is all-null there (flights max ~19.6 km, below its 20 km gate); `climb.selectivity`, `climb.circle_smoothness`, `race.final_glide_init` and `day.wind` samples are all-null/empty (the triangle-wave tracks yield zero detected circles field-wide and no qualifying final glides); `glide.stf_proxy` is sparse (uniform synthetic climb rates); and `race.time_behind`'s sanity check uses the goal subset (Spearman over the 4 `madeGoal` pilots > 0.9; it is 1.0 there), NOT whole-field |ρ|. As-built gates: 12 broad metrics ≥ 80% of started pilots, 4 leg/marker-scoped metrics ≥ 55%, ESS-scoped ≥ 5 of the 7 ESS reachers; day tables present.
+- The integration test asserts the presentation principle: the task report leads with the separation ranking right after the basis line, the comp report with the cross-task separation table.
+- Ran corryong single-task, `--comp corryong-cup-2026`, `--comp kosci-loop` and `--comp big-chip` (the open-distance path degraded to nulls on SSS-scoped metrics then; analysed properly since v33, see [Open-distance tasks](#open-distance-tasks-2026-12-analysis-v33)). Whole-comp runtime ~1 s.
+- Usage note in the `score-task.ts` header comment; `bun run test` + `bun run typecheck:all` green (891 tests).
 
 ## Deferred — for later (all wanted, in time; recorded so nothing gets lost)
 
@@ -349,38 +316,36 @@ Cross-package needs (shared thermals for P1+P4, grid for P4+P5, working band for
 | Horserace as a visual animation | CLI is text; the table ships now (#21) | UI surface (would make a great task-page feature) |
 
 *Cross-year note (2026-10-22, #602):* the cross-comp rows above span years,
-and GlideComp rescores every year under the current S7F edition. What that
-buys is one constant measuring instrument across years — not scores
-comparable across years: pilots flew to their own edition's incentives. When
-these surfaces are built, describe them that way, and prefer the
-formula-independent metrics (climb, glide, gaggle) for trajectories; a
-trajectory of GAP points or GAP rank must carry the edition caveat.
+and GlideComp rescores every year under the current S7F edition. That gives
+one constant measuring instrument across years, not scores comparable across
+years: pilots flew to their own edition's incentives. Describe these surfaces
+that way when they are built, and prefer the formula-independent metrics
+(climb, glide, gaggle) for trajectories; a trajectory of GAP points or GAP
+rank must carry the edition caveat.
 
 *Naming note:* that deferred row originally read "pilot report card". It is a
-**cross-comp pilot profile** — a pilot's behavioural history across every comp
-they've flown. It is not the per-task GAP explainer at
-`/comp/:id/task/:id/pilot/:id`, which has since shipped and is what "report
-card" now means in this codebase (see
+**cross-comp pilot profile**, a pilot's behavioural history across every comp
+they've flown. "Report card" now means the per-task GAP explainer at
+`/comp/:id/task/:id/pilot/:id` (see
 [docs/2026-07-28-report-card-improvements.md](2026-07-28-report-card-improvements.md)).
 
 ## Verification
 
-1. `bun run test` — all foundation + metric-family unit tests and the kosci-loop-t1 integration test pass; `bun run typecheck:all` clean.
-2. `bun run score-task -- web/samples/comps/corryong-cup-2026-open-t1/*.xctsk web/samples/comps/corryong-cup-2026-open-t1/ --wing HG --analysis` — scores table unchanged, task-analysis report printed after it, all family sections populated, correlation table sorted by |ρ| with `race.time_behind` near the top (sanity |ρ| ≈ 1).
-3. `bun run score-task -- --comp corryong-cup-2026` — six tasks across two classes each print scores + analysis, then two per-class comp aggregates; classes never mixed; runtime < ~30 s.
+1. `bun run test`: all foundation + metric-family unit tests and the kosci-loop-t1 integration test pass; `bun run typecheck:all` clean.
+2. `bun run score-task -- web/samples/comps/corryong-cup-2026-open-t1/*.xctsk web/samples/comps/corryong-cup-2026-open-t1/ --wing HG --analysis`: scores table unchanged, task-analysis report printed after it, all family sections populated, correlation table sorted by |ρ| with `race.time_behind` near the top (sanity |ρ| ≈ 1). Horserace matches the airscore-parity task's known results; wind plausible.
+3. `bun run score-task -- --comp corryong-cup-2026` (and `--comp kosci-loop`): six tasks across two classes each print scores + analysis, then two per-class comp aggregates; classes never mixed; runtime < ~30 s (`web/engine/cli/bench-analysis.ts` for profiling).
 4. `--json` modes emit well-formed JSON including `taskAnalysis`.
-5. Existing behaviour untouched: `score-task` without new flags byte-identical output; `airscore-parity.test.ts` still green.
+5. Existing behaviour untouched: `score-task` without new flags gives byte-identical output; `airscore-parity.test.ts` still green.
 
 ---
 
 ## UI surface — SHIPPED (2026-07-19)
 
-The plan above was explicitly "engine + CLI only", with a forward note that any
-future surface should follow the same presentation order. That surface now
-exists, and it does.
+The plan above was "engine + CLI only", with a note that any later surface
+should follow the same presentation order. The surface below does.
 
-**Where it lives.** Two pages, linked from the comp page's section nav and the
-task page's button row (admin-only when this shipped; public since — see the
+**Where it lives.** Linked from the comp page's section nav and the task
+page's button row (admin-only when this shipped; public since, see the
 rollout note below):
 
 | Route | Page | Content |
@@ -390,94 +355,88 @@ rollout note below):
 | `/comp/:compId/task/:taskId/analysis/:section` | `pages/TaskAnalysisSection.tsx` | One section: `strategies`, `metrics`, `weather`, `thermals`, `furthest` (open distance only), `style`, `method` |
 
 The per-task page is a child of the **task**, in the URL and in the
-breadcrumbs alike — Competitions › comp › task › Task analysis — because
-that is the path a reader actually walks. It was nested under the comp
-report instead from July to August 2026, on the reasoning that a chapter
-belongs with its report; in use the trail dropped the task and felt
-disconnected from the page the reader had just left.
-`/comp/:compId/analysis/task/:taskId` 301s (see [ssr.md](ssr.md)).
+breadcrumbs (Competitions › comp › task › Task analysis), because that is the
+path a reader walks. From July to August 2026 it was nested under the comp
+report; the trail then dropped the task and felt disconnected from the page
+the reader had just left. `/comp/:compId/analysis/task/:taskId` 301s (see
+[ssr.md](ssr.md)). The comp analysis is reachable from a "Comp analysis"
+sibling button in the task analysis's header row.
 
-The whole-comp report, which collects every chapter, is reachable from a
-"Comp analysis" sibling button in the chapter's header row.
+**The per-task report is a page per section** (August 2026). It was one
+scroll (basis, debrief, weather, thermals, ranking, heatmap, clusters, every
+per-family table and footnote) with a table of contents and an overview block
+added to make it usable; a page that needs a map is too big. The task-analysis
+URL is now a contents list, a box per section carrying its name and one line
+of this-task fact and no explanation, and each section is its own page.
 
-**The per-task report is a page per section** (August 2026). It was one scroll
-— basis, debrief, weather, thermals, ranking, heatmap, clusters, every
-per-family table and every footnote — with a table of contents and an overview
-block bolted on to make it survivable. Both of those were symptoms: a page that
-needs a map is too big. The chapter URL is now a contents list — a box per
-section, carrying its name and one line of this-task fact and no explanation —
-and each section is its own page showing that one thing.
+The basis box's four tiles (pilots, airtime, thermals, working band) sat
+together with nothing to say which section each belonged to. Each is now the
+fact line on the box of the section it describes (`analysis/basis-facts.ts`),
+so the working band reads beside the thermals it is the band OF. What belongs
+to no section stays above the boxes: how hard the day was, the airtime split,
+and the count of pilots the scores hold that the analysis could not measure.
 
-The basis box went the same way. Its four tiles — pilots, airtime, thermals,
-working band — sat together with nothing to say which section each reading
-belonged to; each is now the fact line on the box for the section it describes
-(`analysis/basis-facts.ts`), so the working band reads beside the
-thermals it is the band OF. What was left over belongs to no section and stays
-above the boxes: how hard the day was, the airtime split, and the count of
-pilots the scores hold that the analysis could not measure.
-
-The day's difficulty leads that box — "12 of 32 made goal (38%)" (#683,
-`TaskAnalysisBasis.goalCount`). It is context rather than one more reading:
-the archive sweep behind #681 found that several behaviours only separate the
-field on one kind of day, and that gliding wide of the course line reverses
-sign between an easy day and a hard one. `glide.extra_distance`'s own
-explanation now closes by telling the reader to read it "against how many
-pilots made goal", and before this line the page did not state that number.
+The day's difficulty leads that box: "12 of 32 made goal (38%)" (#683,
+`TaskAnalysisBasis.goalCount`). It is context, not one more reading: the
+archive sweep behind #681 found that several behaviours separate the field
+only on one kind of day, and that gliding wide of the course line reverses
+sign between an easy day and a hard one. `glide.extra_distance`'s explanation
+closes by telling the reader to read it "against how many pilots made goal",
+a number the page did not state before.
 
 It is counted over the ANALYSED field, out of the same `pilotCount` every
 correlation rests on, so a reader can check it against the tables underneath.
-That parts company by a few points with the sweep that produced the goal-rate
-bands, which divides by the scored field (`audit-metric-conditions.ts`): over
-the bundled comps the goal count is identical under both definitions and only
-the denominator moves, worst at corryong-2021-open-t1 (52% here, 47% there).
-The backend never sees the difference — `task-analysis.ts` filters
-`pilotScores` down to the analysed set before building the field context — so
-it can only show up in a CLI sweep. Whether to band it in words ("a hard day")
-is still open, and worth putting to organisers before a label judges their
-task setting. The percentile heatmap
-went with the split: a wall of every pilot against every behaviour is the same
-"read the whole report at once" the split exists to undo, and the per-family
-tables state the readings exactly. `analysis/sections.ts` is the single list all of it reads —
-the summary's boxes, the section page's `:section` param, and the SSR
-Function's route pattern.
+The sweep that produced the goal-rate bands (`audit-metric-conditions.ts`)
+divides by the scored field instead: over the bundled comps the goal count is
+identical under both definitions and only the denominator moves, worst at
+corryong-2021-open-t1 (52% here, 47% there). The backend never sees the
+difference (`task-analysis.ts` filters `pilotScores` down to the analysed set
+before building the field context), so it can only show up in a CLI sweep.
+Whether to band it in words ("a hard day") is still open, and worth putting
+to organisers before a label judges their task setting.
+
+The percentile heatmap went with the split: a wall of every pilot against
+every behaviour is the "read the whole report at once" the split exists to
+undo, and the per-family tables state the readings exactly.
+`analysis/sections.ts` is the single list the summary's boxes, the section
+page's `:section` param and the SSR Function's route pattern all read.
 
 **The boxes sit in three named groups** (December 2026, owner's decision;
 `TASK_ANALYSIS_GROUPS` in `analysis/sections.ts`). *Behaviours* holds
-"Winning strategies" and "How each pilot flew", the page of every pilot's
-reading on every behaviour that was named "Metric details" until then (its
-slug is still `metrics`). *The day* holds "Weather" and "Thermals". *Pilots
-compared* holds "Against the furthest flight" (open distance only), "Similar
-pilots" and "Flying style". "How this was measured" is last, under no
-heading. Each group is a region named by a real heading one level under the
-page's title, and the bar's title menu lists the pages in the same order
+"Winning strategies" and "How each pilot flew" (named "Metric details" until
+then; its slug is still `metrics`). *The day* holds "Weather" and "Thermals".
+*Pilots compared* holds "Against the furthest flight" (open distance only),
+"Similar pilots" and "Flying style". "How this was measured" is last, under
+no heading. Each group is a region named by a real heading one level under
+the page's title, and the bar's title menu lists the pages in the same order
 without the headings.
 
 One report behind all of these pages: `analysis/use-task-report.ts` does the
 fetching, the class selection, the unit conversion and the pending poll, and
-`analysis/TaskAnalysisFrame.tsx` wears the trail, the heading, the
-freshness line and the controls. A section page is its body and nothing else.
+`analysis/TaskAnalysisFrame.tsx` wears the trail, the heading, the freshness
+line and the controls. A section page is its body and nothing else.
 
 Presentation components are in `web/frontend/src/react/analysis/`. They
 re-export the engine's `formatMetricValue` / `FAMILY_ORDER` / `FAMILY_LABELS`
-rather than reimplementing them, so the pages and the CLI text report can never
+rather than reimplementing them, so the pages and the CLI text report cannot
 disagree about a number.
 
-**Rollout was admin + super-admin only** at first, deliberately — these metrics
-are exploratory and easy to misread. The gate is one function,
+**Rollout was admin + super-admin only** at first, because these metrics are
+exploratory and easy to misread. The gate was one function,
 `canViewAnalysis()` in `web/workers/competition-api/src/routes/analysis.ts`,
-which carried a "WHEN WE GO PUBLIC" note listing the four things that change
-(the gate, Cache-Control, a pleasant anonymous cold path, and SSR + a `ROUTES`
-entry in `functions/comp/[[path]].ts`).
+with a "WHEN WE GO PUBLIC" note listing the four things to change (the gate,
+Cache-Control, a pleasant anonymous cold path, and SSR + a `ROUTES` entry in
+`functions/comp/[[path]].ts`).
 
-> **Update — these pages are PUBLIC.** The gate now mirrors the score route:
-> anyone may read a normal comp's report, and only a hidden `test` comp is
-> still admin-gated. Non-viewers get **404**, not 403. Cache-Control and the
-> anonymous cold path moved with it; SSR did **not** — the pages are still a
-> noindex client shell (`NOINDEX_SHELL_ROUTES`), because a cold report returns
-> `pending` and computes in the background, leaving nothing to render on a
-> first visit. `canViewAnalysis()` has since gone: the analysis routes gate
-> through `readVisibleComp()` like every read route. This section is the
-> 2026-07-19 snapshot.
+> **Update — these pages are PUBLIC.** Anyone may read a normal comp's
+> report; only a hidden `test` comp is still admin-gated, and non-viewers get
+> **404**, not 403. Cache-Control and the anonymous cold path moved with it;
+> SSR did **not**: the pages are still a noindex client shell
+> (`NOINDEX_SHELL_ROUTES`), because a cold report returns `pending` and
+> computes in the background, leaving nothing to render on a first visit.
+> `canViewAnalysis()` has since gone: the analysis routes gate through
+> `readVisibleComp()` like every read route. This section is the 2026-07-19
+> snapshot.
 
 **Storage: stale-first, like scores.** `task_analysis` (migration 0019)
 materializes one gzipped report per task, following the `task_scores` contract:
@@ -485,25 +444,24 @@ reads never compute, mutations mark it stale, a lease-locked guarded CAS is the
 only writer. Two differences, both because this compute is expensive and read
 by few people:
 
-1. **Revalidation is lazy** — triggered by a read of a stale row, not by the
+1. **Revalidation is lazy**: triggered by a read of a stale row, not by the
    mutation. Recomputing on all 28 score-affecting mutations would multiply CPU
    and R2 traffic for a report nobody asked for.
 2. **The cold path never computes synchronously.** It returns `pending: true`,
    schedules the work, and the UI polls (reusing `ScoreFreshness`'s
    If-None-Match poller). Because nothing else creates a row,
-   `revalidateTaskAnalysis` seeds a placeholder before taking its lease — the
+   `revalidateTaskAnalysis` seeds a placeholder before taking its lease: the
    lock is an `UPDATE`, which would otherwise no-op forever on a task that has
-   never been mutated. *(That bug shipped past the unit tests, which pre-seeded
-   rows, and was caught by driving the real app. There are now two regression
-   tests for it.)*
+   never been mutated. *(That bug passed the unit tests, which pre-seeded rows,
+   and was caught by driving the real app; two regression tests now cover
+   it.)*
 
 **Invalidation is shared.** `bumpScoreInputs()` bumps BOTH tables in one batch,
 so the 28 mutation call sites never learn this table exists. A test in
 `test/analysis.test.ts` uploads an IGC through the real route and asserts
-`task_analysis.inputs_rev` moved — that is what stops someone re-splitting
-the bump later.
+`task_analysis.inputs_rev` moved, which stops someone re-splitting the bump.
 
-**Two integration constraints worth remembering:**
+**Two integration constraints:**
 
 - **It re-scores.** `buildFieldContext` reads `PilotScore.turnpointResult`,
   which `scoreFlights` (the path `computeTaskScore` takes) deliberately strips.
@@ -516,7 +474,7 @@ the bump later.
   recognises, so official rank/total are overlaid by `trackFile` before
   `buildFieldContext`. Excluded pilots are listed on the page.
 
-**Sizing.** 32 pilots × 26 metrics ≈ 202 KB JSON, **19.9 KB gzipped** —
+**Sizing.** 32 pilots × 26 metrics ≈ 202 KB JSON, **19.9 KB gzipped**,
 extrapolating to ~90 KB at 150 pilots, comfortably a D1 BLOB. Memory, not CPU,
 is the ceiling (the whole field's fixes are live at once), hence
 `MAX_TASK_ANALYSIS_TRACKS = 80` in `scoring.ts`: an explicit, explainable
@@ -524,7 +482,7 @@ refusal instead of a silent isolate kill.
 
 **Verified** by `.claude/skills/run-glidecomp/drive-task-analysis.mjs`, which
 drives the real app end to end. The rendered separation ranking for Corryong T1
-(Open) matches the CLI exactly across all 14 visible metrics —
+(Open) matches the CLI exactly across all 14 visible metrics:
 `race.time_behind` 0.96, `glide.speed` −0.79, `gaggle.departure_winrate` −0.54,
 `glide.track_efficiency` 0.53, `race.start_delay` 0.50, …
 
