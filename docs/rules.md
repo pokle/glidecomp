@@ -15,58 +15,46 @@ The writing rules (Australian English, never respelling code) are in
   `web/engine/src/score-explanation*.ts` and surface on the **report card**
   (`/comp/:id/task/:id/pilot/:id`, `src/react/pages/PilotScoreDetail.tsx`). See
   the report-card rules below.
-- **A pilot's registration is never guessed.** If a competition holds any
-  UNCLAIMED `comp_pilot` row, a signed-in upload asks which one the pilot is
-  (`ensureCompPilot` in `routes/igc.ts` → `409 identity_ambiguous`; the form
-  settles it beforehand via `POST /api/comp/:comp_id/registration/resolve`).
-  Guessing used to mean a silent SECOND roster row whenever the organiser
-  mistyped an email — the pilot registered twice, one entry empty, and the
-  pilot count feeding launch validity (S7F §10.1) counting a phantom.
+- **A pilot's registration is never guessed**
+  ([docs/track-submission.md](track-submission.md) has the flow and the
+  reasons). If a competition holds any UNCLAIMED `comp_pilot` row, a
+  signed-in upload asks which one the pilot is (`ensureCompPilot` in
+  `routes/igc.ts` → `409 identity_ambiguous`; the form settles it beforehand
+  via `POST /api/comp/:comp_id/registration/resolve`). Guessing used to make a
+  silent second roster row whenever the organiser mistyped an email, and the
+  phantom counted in launch validity (S7F §10.1).
   - **Names may propose, never dispose.** `nameAffinity()` orders the picker so
     the pilot's own entry is first. Nothing branches on it, and the decision to
     ask involves no names at all. `pilot-linker.ts` and `pilot-resolver.ts`
     still refuse to auto-link on a name, and must keep refusing.
-  - **A logger may propose, never dispose** either. A track's A record names
-    the instrument that wrote it (`igcLoggerId()` in
-    `web/engine/src/logger-id.ts`, stored as `task_track.logger_id`), and the
-    form uses "the pilot this logger last flew for" to save typing. It names
-    the pilot and waits: nothing is filed under anyone unless a person saw the
-    name and pressed Submit. There is no table of loggers to keep right —
-    the answer is a query over the newest active tracks
-    (`findLoggerPilots()`), so a track filed under a different pilot IS the
-    correction.
+  - **A logger may propose, never dispose** either. The form names "the pilot
+    this logger last flew for" (`igcLoggerId()`, `task_track.logger_id`,
+    `findLoggerPilots()`) and waits: nothing is filed under anyone until a
+    person has seen the name and pressed Submit. There is no table of loggers;
+    a track filed under a different pilot IS the correction.
   - **Every submission emails the registered pilot** (`track-notice-email.ts`),
-    and the submit form promises that upfront — "when we have their
-    address", because a pilot with no email and no account cannot be told
-    (#802). A route that skipped it would make the copy a lie. The one
-    exception is a file that is already this pilot's track for this task: it
-    answers `duplicate: true` and writes nothing — no audit line, no score
-    bump, no email — so a re-send on a weak connection is safe. See
-    [docs/track-submission.md](track-submission.md).
+    as the submit form promises ("when we have their address", #802). A route
+    that skipped it would make the copy a lie. The one exception is a file
+    already on file as this pilot's track for this task: it answers
+    `duplicate: true` and writes nothing (no audit line, no score bump, no
+    email), so a re-send on a weak connection is safe.
   - **Only a submission that got NO ANSWER is kept to send later**
     (`src/outbox.ts`): a dropped request, a timeout or a 5xx. A 4xx is the
-    server's answer and is shown, never queued, and a kept track the server
-    later refuses waits for the pilot rather than being sent again. The page
-    says "saved, not sent" for as long as that is true. The service worker
-    keeps `/submit`, the open-competitions list and the page's hashed build
-    files so the form opens with no connection, and nothing else. A kept
-    answer is marked (`X-GlideComp-Kept`), and the form says how old its task
-    list is and guesses no task from it.
+    server's answer and is shown, never queued. The page says "saved, not
+    sent" for as long as that is true. The service worker keeps `/submit`,
+    the open-competitions list and the page's hashed build files, and nothing
+    else; a kept answer is marked `X-GlideComp-Kept`, and the form says how
+    old its task list is and guesses no task from it.
 - **A track is filed on the day it was flown, and nobody is exempt**
-  ([docs/track-submission.md](track-submission.md#a-track-is-filed-on-the-day-it-was-flown)).
-  The server refuses a tracklog that did not take off on its task's day in
-  the competition's zone, a file whose header names no day, and a file that
-  is already another task's track. Big K 2026 had a Day 1 flight on file
-  against Day 4, because a wrong-day file was stored and only then withheld.
-  - **One rule, `trackPlacementRefusal()` in `competition-api/src/track-day.ts`,
-    and every door asks it**: the upload pipeline and the move route.
-    `test/track-day-doors.test.ts` fails when another file writes a track's
-    task, so a new route adds itself there on purpose and asks the rule.
-  - **No bypass.** Organisers pass a closed task and a task whose day has not
-    come. They do not pass this, and there is no override flag to add.
-  - **The day is the engine's**, `judgeTrackDay()` in `track-quality.ts`, the
-    function the scorer uses. Never write a second date comparison: the
-    upload and the scorer must not be able to disagree.
+  ([docs/track-submission.md](track-submission.md#a-track-is-filed-on-the-day-it-was-flown)
+  has the refusals, every door, and why). One rule,
+  `trackPlacementRefusal()` in `competition-api/src/track-day.ts`, is asked by
+  every route that writes a track's task; `test/track-day-doors.test.ts`
+  fails when another file writes one, so a new route adds itself there on
+  purpose. There is no bypass and no override flag to add: organisers pass a
+  closed task and a task whose day has not come, never this. The day is the
+  engine's `judgeTrackDay()`, the function the scorer uses. Never write a
+  second date comparison: the upload and the scorer must not disagree.
 - **A team is one name, spelt the roster's way.** Teams are scored by their
   exact name (`aggregateTeams()` in `src/scores-views.ts`, and the results
   record), so "Alpha Gliders" and "alpha  gliders" published two teams with
@@ -331,36 +319,19 @@ The writing rules (Australian English, never respelling code) are in
     A4).
 - **Use Tailwind utilities** — avoid custom CSS where Tailwind has an equivalent.
 - **A zero altitude is never "missing", in any UI**
-  ([docs/waypoint-altitudes.md](waypoint-altitudes.md)). An altitude is
-  either KNOWN — any number, 0 included — or ABSENT, which is why
-  `WaypointFileRecord.altitude` is optional: a waypoint on a beach is at 0 m
-  and a file with no elevation column knows nothing. Collapsing the two meant
-  a sea-level waypoint could never be left alone: the fill-blanks action of the
-  day kept offering to fill it, and filling it wrote 0 again. Parsers leave an
-  absent one undefined, exporters use their format's own way of saying nothing
-  (OziExplorer's `-777`, a blank `elev`, an omitted `<ele>`), an empty field is
-  the only "missing" signal, and a 0 that is WRONG is a wrong altitude for
-  `Check altitudes` to report — never something to overwrite unasked.
-  - **Only OziExplorer's `.wpt` states elevation in FEET** (field 14, `-777` =
-    unknown); every other format we read says metres. Reading it as metres
-    inflated every imported altitude by 3.28 — the bundled HG Worlds set
-    publishes the same points in four formats and proves it. The cross-format
-    altitude agreement test in `web/engine/tests/waypoint-files.test.ts` is
-    what keeps a new format honest.
-  - **`Check altitudes` is the only altitude action on the waypoints page**,
-    it reports nothing until it is pressed, and it changes nothing on its
-    own. What its review shows, its thresholds (under 50 m is not a finding;
-    past 300 m, doubt the coordinates first) and why its list holds still
-    are in [docs/waypoint-altitudes.md](waypoint-altitudes.md).
-  - **Never read a Terrain-RGB pixel through a canvas.** The tiles are RGBA and
-    Mapbox marks no-data — the sea past a coastline included — with partial
-    alpha; a canvas stores premultiplied bytes, so the 24-bit elevation those
-    three bytes carry does not survive the round trip, and the red byte is
-    6553.6 m a step. A coastal waypoint read 13273 m that way.
-    `analysis/elevation.ts` inflates and unfilters the PNG itself (exact by
-    construction, and unit-testable), rejects anything outside -500..9000 m,
-    and takes the 3x3 median of the plausible pixels. Any test fixture standing
-    in for a terrain tile must be RGBA, or it cannot catch this.
+  ([docs/waypoint-altitudes.md](waypoint-altitudes.md) owns every altitude
+  rule and its reason). An altitude is KNOWN, any number including 0, or
+  ABSENT (`WaypointFileRecord.altitude` undefined); an empty field is the only
+  "missing" signal, and a wrong 0 is for `Check altitudes` to report, never
+  something to overwrite unasked.
+  - Only OziExplorer's `.wpt` states elevation in feet (`-777` = unknown).
+    `web/engine/tests/waypoint-files.test.ts` checks every format agrees.
+  - `Check altitudes` is the only altitude action on the waypoints page. It
+    reports nothing until pressed and changes nothing on its own.
+  - Never read a Terrain-RGB pixel through a canvas: premultiplied alpha
+    corrupts it (a coastal waypoint read 13273 m).
+    `analysis/terrain-elevation.ts` decodes the PNG itself. A test fixture
+    standing in for a terrain tile must be RGBA, or it cannot catch this.
 - **Content pages: the rule is SEO, not a JS ban.** Every word and image a
   visitor or crawler needs must be in the prerendered HTML, and the page must stay
   useful with JS off. Interaction that genuinely helps someone understand
@@ -406,53 +377,44 @@ The writing rules (Australian English, never respelling code) are in
   - A record is never partial. A task that fails to load fails the export
     (`503`) after retries, rather than leaving a day out.
 - **SSR-safety.** When you touch anything the server-rendered comp pages
-  import ([docs/ssr.md](ssr.md)):
-  - No `window`/`document`/`localStorage` at **module scope** — it runs in
-    workerd; guard with `typeof window`.
-  - Render dates/times **deterministically** (fixed locale, injected "today"/zone
-    — never the runtime's) or hydration mismatches appear. A fixed locale is
-    not enough: Safari and workerd print different WORDS for the same `en-GB`
-    options ("Sep"/"Sept", " at "/", "), so `Intl` may supply numbers and
-    never words or punctuation. Use `formatTaskDate`, `formatDate`
-    (`lib/format.ts`) and `formatInstant` (`lib/time.ts`), and see
-    [docs/ssr.md](ssr.md#text-the-server-and-the-browser-must-agree-on)
-    for the rules and for how to check a page in Safari.
-  - Keep the `entry-server`/`entry-client` React trees identical (e.g. the toaster
+  import ([docs/ssr.md](ssr.md) has the reasons, and how to check a page in
+  Safari):
+  - No `window`/`document`/`localStorage` at **module scope**: it runs in
+    workerd. Guard with `typeof window`.
+  - Dates and times only through `formatTaskDate`, `formatDate`
+    (`lib/format.ts`) and `formatInstant` (`lib/time.ts`). Safari and workerd
+    print different words for the same `en-GB` options, so `Intl` may supply
+    numbers, never words or punctuation
+    ([the rules](ssr.md#text-the-server-and-the-browser-must-agree-on)).
+  - Keep the `entry-server`/`entry-client` React trees identical (the toaster
     lives in its own root).
-  - Heavy browser-only libs (mapbox/three/tabulator) stay behind `lazy()` so they
-    stay out of the SSR entry bundle.
-  - New server-side data means extending the route's loader in
-    `src/react/loaders.ts` and seeding via `initial-data`.
+  - Heavy browser-only libraries (mapbox, three) stay behind `lazy()`, out of
+    the SSR entry bundle.
+  - New server-side data extends the route's loader in `src/react/loaders.ts`
+    and is seeded via `initial-data`.
   - Dev serves the SPA shell with no SSR, so verifying is part of "done":
-    `bun run test:e2e:ssr`, or `curl` the built output under `wrangler pages dev`.
+    `bun run test:e2e:ssr`, or `curl` the built output under
+    `wrangler pages dev`.
 
 ## Engine
 
 - **A scoring change writes a note; it never bumps a number**
-  ([docs/scoring-version.md](scoring-version.md)). The engine generation
-  every scoring cache is keyed by is **derived** — a content hash over the
-  import closure of `SCORING_ROOTS`, generated into
-  `src/scoring-fingerprint.generated.ts` (gitignored) by
-  `bun run engine:fingerprint`, which `postinstall`, `deps`, `dev`, `build` and
-  every `deploy:*` already call. There is no `SCORING_ENGINE_VERSION` to bump
-  and no fingerprint to paste; both were deleted because two parallel engine
-  branches conflicted over them, and a hash over the merged tree matches
-  neither parent, so the conflict had no correct side to keep.
-  - What a behaviour change DOES owe is a note in
-    `web/engine/scoring-changes/` — one file per change, `NNN-slug.md`, so two
-    branches can never collide. Say whether points move, and if they do, by how
-    much and for whom (measure over the 200-plus-comp archive where you can); if
-    nothing observable changes, say that, because the generation still rolls
-    and every competition still recomputes. CI enforces it
-    (`web/scripts/check-scoring-change-note.ts`, a merge-base diff — deliberately
-    no baseline in the tree).
-  - The directory is **published**, linked from `/scoring` and `/scoring/gap`:
-    a pilot whose points moved without their organiser touching anything is
-    entitled to read why.
-  - Code that must never drag the report card or a file format into the closure
-    stays outside it on purpose — see `format-distance.ts`, `waypoint-files.ts`.
-    New code that CAN affect a score but no root imports goes in `SCORING_ROOTS`
-    (that is why `track-quality.ts` and `manual-flight.ts` are there).
+  ([docs/scoring-version.md](scoring-version.md) has how the generation is
+  derived, and why). The engine generation every scoring cache is keyed by
+  is a content hash over the import closure of `SCORING_ROOTS`, generated by
+  `bun run engine:fingerprint`. There is no version to bump.
+  - A behaviour change owes a note in `web/engine/scoring-changes/`, one file
+    per change, `NNN-slug.md`. Say whether points move and, if they do, by how
+    much and for whom (measure over the archive where you can); if nothing
+    observable changes, say that, because every competition still
+    recomputes. CI enforces it (`web/scripts/check-scoring-change-note.ts`).
+  - The notes are published, linked from `/scoring` and `/scoring/gap`: a
+    pilot whose points moved is entitled to read why.
+  - Code that must never drag the report card or a file format into the
+    closure stays outside it on purpose (`format-distance.ts`,
+    `waypoint-files.ts`). New code that CAN affect a score but no root
+    imports goes in `SCORING_ROOTS`, as `track-quality.ts`, `manual-flight.ts`
+    and `official-penalties.ts` did.
 - **`parseIGC` fixes are non-decreasing in time — rely on it, don't re-derive
   it.** Every time-window loop (altitude cleaning, track quality, event
   detection, any dt-based rate) may assume it, and only the parser can
@@ -491,9 +453,8 @@ The writing rules (Australian English, never respelling code) are in
   apart.** Both are built from the same set of about 25 behavioural metrics (climbing,
   gliding, decision-making, gaggle, race craft, day profile) ranked by Spearman
   ρ against GAP rank, in `web/engine/src/analysis/`. Both are public and SSR'd.
-  They are not interchangeable, and neither is called "field analysis" any more
-  — that one name covered both and told a reader nothing about which they had
-  open. Where the distinction genuinely does not matter, say "analysis".
+  Neither is called "field analysis": that name covered both and told a reader
+  nothing. Where the distinction does not matter, say "analysis".
   - **TASK analysis** is ONE task's field read against itself:
     `/comp/:id/task/:id/analysis` (+ `/<section>`), `pages/TaskAnalysis.tsx`.
     It hangs off the TASK — in the URL, in the breadcrumbs, and in the IA — and
@@ -513,9 +474,8 @@ The writing rules (Australian English, never respelling code) are in
   - The task analysis is a child of the TASK, in the URL and in the
     breadcrumbs alike — that is where a reader comes from. The comp analysis
     collects the task analyses and is a sibling link on each one, not their
-    parent. `/comp/:id/analysis/task/:id`, where it lived from July to August
-    2026, 301s in the SSR Function (it was public and indexable, so a shell
-    would not do) and redirects again in the SPA for in-app navigation.
+    parent. Its old URL, `/comp/:id/analysis/task/:id`, 301s in the SSR
+    Function (it was public and indexable) and redirects in the SPA.
   - The task analysis is a **contents list of boxes**, one per section, and
     each section is its own page
     (`/analysis/strategies|metrics|weather|thermals|furthest|style|method`, listed in
