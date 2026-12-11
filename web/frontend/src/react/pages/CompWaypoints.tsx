@@ -63,9 +63,9 @@
  *
  * **Every action is in the page's bar** (issue #863; rac/page-bar.tsx), and
  * the page is the waypoints. For an organiser the bar holds Save — live only
- * while the draft differs from what is saved — and, under ⋯, Add waypoint,
- * Add from map, Upload file, Check altitudes, the device rows and, while
- * there are changes, Discard changes. A visitor's ⋯ has the device rows,
+ * while the draft differs from what is saved — Add waypoint and Add from map
+ * as buttons beside ⋯, and, under ⋯, Upload file, Import hazards, Check
+ * altitudes, the device rows and, while there are changes, Discard changes. A visitor's ⋯ has the device rows,
  * and Hide hazards when there are hazards to hide. The filter is the bar's second layer, so it stays in reach down a
  * long list. Save was in a bar stuck to the foot of the screen until 2026-11;
  * nothing sticks to the bottom now.
@@ -407,10 +407,11 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   }
 
   /**
-   * Throw the edits away and leave for the competition, as the route
-   * editor's Cancel leaves for the task: Back and a reload keep the draft,
-   * so this is the way to discard it on purpose — and staying on the page
-   * afterwards only looked as if nothing had happened.
+   * Throw the edits away and leave for the competition. Back and a reload
+   * keep the draft, so this is the way to discard it on purpose — and
+   * staying on the page afterwards only looked as if nothing had happened.
+   * (The route editor's Discard changes stays on its page, which then shows
+   * the saved route.)
    */
   async function discard() {
     const ok = await confirm({
@@ -571,8 +572,8 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
         invalidCount > 0 ? ` · ${invalidCount} need valid coordinates` : ""
       }`
     : `${rows.length} waypoints`;
-  // Add from map is a row of ⋯; armed, the map says so beside it, with the
-  // way to stop.
+  // Add from map is a button of the bar; armed, the map says so beside it,
+  // with the way to stop.
   const placing =
     addMode && live ? (
       <>

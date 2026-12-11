@@ -8,7 +8,7 @@ import type { AuditEntry } from "./types";
 /** A filter's `subject_type`, or "" for every entry. */
 export type ActivityFilter = "" | AuditEntry["subject_type"];
 
-/** The filters, in the order the Activity section shows them (IA §12). */
+/** The filters, in the order the Activity section shows them. */
 export const ACTIVITY_FILTERS: { value: ActivityFilter; label: string }[] = [
   { value: "", label: "All" },
   { value: "task", label: "Tasks" },

@@ -1220,7 +1220,7 @@ async function seed(store: SeedStore, where: string, ref: CompRef): Promise<void
       }
     }
     // Track-less published pilots (see TrackLessPilot): DNF rows become a
-    // DNF status (launch validity, S7F §9.1); flown rows become a manual
+    // DNF status (launch validity, S7F §10.1); flown rows become a manual
     // flight landed at the published distance along the optimised route
     // (+ a landed status), so the seeded field — and with it every pilot's
     // validity-scaled points — matches the field AirScore scored.
