@@ -402,6 +402,18 @@ export class TerrainBackend implements Backend {
     }
   }
 
+  /** The terrain under a container point: Mapbox's unproject meets the DEM. */
+  groundAt(px: number, py: number): { lat: number; lon: number } | null {
+    if (!this.map) return null;
+    // Above the horizon a pitched map has no ground; Mapbox still answers
+    // with a far point, so check the point is on the map's own canvas.
+    if (px < 0 || py < 0 || px > this.container.clientWidth || py > this.container.clientHeight) {
+      return null;
+    }
+    const ll = this.map.unproject([px, py]);
+    return Number.isFinite(ll.lat) && Number.isFinite(ll.lng) ? { lat: ll.lat, lon: ll.lng } : null;
+  }
+
   /** Ground elevation from the Mapbox DEM (metres MSL, un-exaggerated). */
   groundElevation(lat: number, lon: number): number | null {
     if (!this.map?.getTerrain()) return null;

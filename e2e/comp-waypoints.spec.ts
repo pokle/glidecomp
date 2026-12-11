@@ -987,6 +987,56 @@ test("the map's own page gives a point's coordinates: a long press on a phone, a
   await expect(popup.getByRole("button", { name: /^Copy coordinates/ })).toBeVisible();
   await expect(popup.getByRole("link", { name: "Open in Google Maps (new tab)" })).toBeVisible();
   await expect(popup.getByRole("link", { name: "Open in Apple Maps (new tab)" })).toBeVisible();
+
+  // An organiser can add the point to this comp's waypoints. Inside the
+  // editor, Add goes back the way it came (no `from=map`), as Add from map does.
+  const point = (await popup.locator(".coord-copy-text").textContent())!;
+  const add = popup.getByRole("link", { name: `Add waypoint to ${COMP_NAME}`, exact: true });
+  await expect(add).toBeVisible({ timeout: 15_000 });
+  // Dispatched, not clicked: the map fits itself to the waypoints once they
+  // load, which can carry a point pressed before then out of the view.
+  await add.dispatchEvent("click");
+  await expect(page).toHaveURL(/\/waypoints\/new\?/);
+  expect(new URL(page.url()).searchParams.get("from")).toBeNull();
+  await expect(h1(page, "Add waypoint")).toBeVisible();
+  const [lat, lon] = point.split(", ");
+  const coords = coordsFields(page);
+  await expect(coords.lat).toHaveValue(lat);
+  await expect(coords.lon).toHaveValue(lon);
+});
+
+test("a point from a map outside the editor: choose the comp, and Add lands on the list, unsaved", async ({
+  page,
+}) => {
+  // Where the point popup on a personal track sends an organiser who manages
+  // more than one competition (analysis/map-add-waypoint.ts).
+  const at = "-36.181000, 147.969000";
+  const pick = JSON.stringify({ elevation: 712, placeName: "Popup Point" });
+  await page.goto(`/add-waypoint?at=${encodeURIComponent(at)}&pick=${encodeURIComponent(pick)}`);
+  await expect(h1(page, "Add waypoint")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Popup Point").first()).toBeVisible();
+
+  // The super admin manages every comp, this one among them.
+  const row = page.locator(`a[href*="-${compId}/waypoints/new?"]`).first();
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await row.click();
+
+  // The comp's Add waypoint page, filled from what the map said.
+  await expect(page).toHaveURL(/\/waypoints\/new\?.*from=map/);
+  await expect(h1(page, "Add waypoint")).toBeVisible({ timeout: 20_000 });
+  const coords = coordsFields(page);
+  await expect(coords.lat).toHaveValue("-36.181000");
+  await expect(coords.lon).toHaveValue("147.969000");
+  await expect(page.getByRole("textbox", { name: /^Name/ })).toHaveValue("Popup Point");
+
+  // Add goes on to the list, where Save is, rather than back to the map.
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+  await onEditorList(page, waypoints.length + 1);
+  await expect(page.getByText(/^Added .*\. Save to keep it\.$/)).toBeVisible();
+  await expect(saveButton(page)).toBeEnabled();
+  // Nothing is sent: the server still has the set as it was.
+  const saved = await page.request.get(`/api/comp/${compId}/waypoints`);
+  expect(((await saved.json()) as { waypoints: unknown[] }).waypoints).toHaveLength(waypoints.length);
 });
 
 test("anonymous visitors get the same list, read-only, and no editor pages", async ({

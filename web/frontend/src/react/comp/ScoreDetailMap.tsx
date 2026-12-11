@@ -14,6 +14,7 @@ import {
   type OpenDistanceLine,
   type BestProgressRoute,
 } from "../../analysis/map-provider";
+import { useMapAddWaypoint } from "../lib/use-map-add-waypoint";
 import "mapbox-gl/dist/mapbox-gl.css";
 
 /** A pan/highlight request — bump `nonce` to re-trigger the same event. */
@@ -49,6 +50,7 @@ export default function ScoreDetailMap({
   onFramingChange?: (framed: boolean) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const addWaypoint = useMapAddWaypoint();
   const [provider, setProvider] = useState<MapProvider | null>(null);
   // On unmount React runs effect cleanups in definition order, so the map is
   // destroy()ed before the data-effect cleanups below run. Calling clear*()
@@ -71,7 +73,7 @@ export default function ScoreDetailMap({
     let cancelled = false;
     let created: MapProvider | null = null;
     destroyedRef.current = false;
-    createMapProvider(inner, { appControls: false })
+    createMapProvider(inner, { appControls: false, addWaypoint })
       .then((p) => {
         if (cancelled) {
           p.destroy();
@@ -94,7 +96,7 @@ export default function ScoreDetailMap({
       setProvider(null);
       inner.remove();
     };
-  }, []);
+  }, [addWaypoint]);
 
   useEffect(() => {
     if (!provider || !task) return;

@@ -498,6 +498,17 @@
     color: inherit;
   }
 
+  /* The point popup's Add waypoint links, for an organiser
+     (analysis/map-add-waypoint.ts). Under the coordinates, a rule apart. */
+  .point-add-waypoint {
+    @apply mt-2 flex flex-col items-start gap-1 border-t border-current/20 pt-2 text-sm;
+  }
+
+  .point-add-waypoint a {
+    @apply touch-target font-semibold underline underline-offset-2;
+    color: inherit;
+  }
+
   /* A long press is how a phone asks for a point's coordinates, so the map
      must not answer it with the system's own callout or a text selection. */
   .mapboxgl-canvas {

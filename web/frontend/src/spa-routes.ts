@@ -30,7 +30,7 @@ export function isSpaRoute(path: string): boolean {
     // Importing a competition from another instance (docs/comp-transfer.md):
     // development and e2e builds only, like the bench above.
     path === "/dev/import-comp" ||
-    /^\/(submit|profile|settings|onboarding|signin|oauth\/consent)\/?$/.test(path) ||
+    /^\/(submit|profile|settings|onboarding|signin|oauth\/consent|add-waypoint)\/?$/.test(path) ||
     // Account settings: a page per group (/settings/profile), and the form
     // that makes an API key (/settings/api-keys/new).
     path.startsWith("/settings/") ||

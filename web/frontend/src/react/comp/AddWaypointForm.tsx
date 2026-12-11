@@ -26,6 +26,7 @@
 import { useState } from "react";
 import { cleanWaypointCodes, type WaypointFileRecord } from "@glidecomp/engine";
 import type { MapPickDetails, PickedPeak } from "../../analysis/map-provider";
+import { addWaypointSearch } from "../../analysis/map-add-waypoint";
 import { Button } from "@/react/rac/button";
 import { TextField } from "@/react/rac/field";
 import { FormPage } from "@/react/rac/form-page";
@@ -54,11 +55,22 @@ export interface NewWaypointSeed {
 /** The field names, as the kit form knows them. */
 export const NEW_WAYPOINT_FIELD = { code: "code", name: "name", coords: "coords" } as const;
 
-/** A map tap, as the query string of the Add waypoint page. */
+/**
+ * A map tap, as the query string of the Add waypoint page. The same string
+ * the point popup's Add waypoint links carry (analysis/map-add-waypoint.ts),
+ * which add `from=map`.
+ */
 export function newWaypointSearch(lat: number, lon: number, details?: MapPickDetails): string {
-  const q = new URLSearchParams({ at: formatCoords(lat, lon) });
-  if (details && Object.keys(details).length > 0) q.set("pick", JSON.stringify(details));
-  return `?${q.toString()}`;
+  return addWaypointSearch(lat, lon, details);
+}
+
+/**
+ * The page was opened from a map outside the waypoints editor (the point
+ * popup's Add waypoint link), so Add goes on to the waypoints list, where
+ * Save is, rather than back to that map with the waypoint unsaved.
+ */
+export function openedFromMap(search: URLSearchParams): boolean {
+  return search.get("from") === "map";
 }
 
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);

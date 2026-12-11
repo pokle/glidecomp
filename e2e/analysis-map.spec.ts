@@ -295,6 +295,14 @@ test("a right-click on the map opens that point's coordinates, and Copy copies t
     `https://maps.apple.com/?ll=${pair}&q=${pair}`,
   );
 
+  // The super admin manages competitions, so the popup offers to add the
+  // point to one: this track is in none (analysis/map-add-waypoint.ts).
+  const add = popup.getByRole("link", { name: /^Add waypoint to / });
+  await expect(add).toBeVisible({ timeout: 15_000 });
+  const addHref = new URL((await add.getAttribute("href"))!, "https://glidecomp.test");
+  expect(addHref.pathname).toMatch(/^\/(add-waypoint|comp\/[^/]+\/waypoints\/new)$/);
+  expect(addHref.searchParams.get("at")).toBe(`${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+
   const copy = popup.getByRole("button", { name: /^Copy coordinates/ });
   await copy.click();
   await expect(copy).toHaveText("Copied");

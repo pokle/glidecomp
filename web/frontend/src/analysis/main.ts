@@ -302,7 +302,13 @@ async function init(): Promise<void> {
 
   // Initialize map
   try {
-    mapRenderer = await createMapProvider(mapContainer);
+    mapRenderer = await createMapProvider(mapContainer, {
+      // A competition task's track belongs to that comp; anything else (a
+      // personal track, a sample) belongs to none, and the popup offers the
+      // comps the reader manages. Read when the popup opens: the URL changes
+      // as tracks are opened.
+      addWaypoint: () => ({ compId: new URLSearchParams(location.search).get('compId') }),
+    });
   } catch (err) {
     console.error('Failed to initialize map:', err);
     showStatus('Failed to initialize map', 'error');

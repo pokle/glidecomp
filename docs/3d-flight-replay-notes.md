@@ -69,6 +69,14 @@ The page calls `/api/comp/sample-3dvis` by default; `?comp=<id>&task=<id>` point
 the same viewer at any competition task the user may view, and `?thermal=<id>`
 opens on one reconstructed thermal column (see §5.17).
 
+A long press or a right-click on the ground opens the point popup
+(`replay/point-popup.ts`): the point's coordinates with Copy and the maps
+links, the ground elevation on the terrain backdrop, and for an organiser
+"Add waypoint to …". It is the 2D maps' popup, rebuilt for a scene that is
+not one Mapbox map; each backend says where the ground is under a screen
+point (`Backend.groundAt`). The rules are in
+[mapbox-interactions-spec.md](mapbox-interactions-spec.md#point-popup-long-press--right-click).
+
 ---
 
 ## 2. Architecture

@@ -80,6 +80,13 @@ export interface Backend {
    * null for tiles not yet loaded). The abstract backdrop has no ground data.
    */
   groundElevation?(lat: number, lon: number): number | null;
+  /**
+   * The ground under a point of the container (px), in WGS84, or null where
+   * there is none (the sky). The point popup asks it (`point-popup.ts`). The
+   * terrain backdrop answers on the terrain; the abstract one on its grid,
+   * the plane y = 0, through the bundle's own east-north projection.
+   */
+  groundAt(px: number, py: number): { lat: number; lon: number } | null;
   /** Change the basemap style (terrain only; no-op elsewhere). */
   setMapStyle?(url: string): void;
   /** Mute the basemap imagery's colour, 0 (full colour) – 1 (greyscale) (terrain only; no-op elsewhere). */

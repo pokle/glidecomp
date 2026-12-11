@@ -10,12 +10,20 @@
  * so does the thermal rose's backdrop (`ThermalRoseMap.tsx`), which is raw
  * mapbox-gl. See docs/mapbox-interactions-spec.md, "Copying a point's
  * coordinates".
+ *
+ * For an organiser it also offers to add the point to a competition's
+ * waypoints (`map-add-waypoint.ts`), pre-filled with what the map knows about
+ * it: the ground elevation, the nearest place name and a peak close by — the
+ * same as Add from map on the waypoints editor.
  */
 
 import * as mapboxgl from 'mapbox-gl';
 import { html, nothing, renderInto } from '../render-html';
 import { createCoordinateCopyRow, LongPressTracker } from './coordinate-copy';
 import { formatAltitude } from './units-browser';
+import { createAddWaypointLinks, type AddWaypointContext } from './map-add-waypoint';
+import { findNearbyLabels } from './map-labels';
+import type { MapPickDetails } from './map-provider';
 
 /**
  * After a long press lifts, a click on the map surface within this long is
@@ -33,6 +41,11 @@ export interface PointCoordinatesOptions {
    * placing a waypoint or drawing a stroke.
    */
   canPick?: () => boolean;
+  /**
+   * Where this map is, asked each time the popup opens, for its Add waypoint
+   * links. Left out, the popup offers no Add waypoint at all.
+   */
+  addWaypoint?: () => AddWaypointContext;
 }
 
 /**
@@ -62,7 +75,25 @@ export function attachPointCoordinates(
       ? html`<strong>Ground ${formatAltitude(elevation).withUnit}</strong>`
       : nothing}`);
     body.appendChild(createCoordinateCopyRow(lngLat.lat, lngLat.lng));
-    pointPopup = new mapboxgl.Popup({ offset: 6, maxWidth: 'none', className: 'point-popup' })
+    // This popup, for the links that arrive after it opened (never a later one).
+    let thisPopup: mapboxgl.Popup | null = null;
+    if (options.addWaypoint) {
+      const { placeName, peak } = findNearbyLabels(map, map.project(lngLat), lngLat);
+      const details: MapPickDetails = {
+        ...(elevation != null ? { elevation } : {}),
+        ...(placeName ? { placeName } : {}),
+        ...(peak ? { peak } : {}),
+      };
+      const ctx = options.addWaypoint();
+      body.appendChild(
+        createAddWaypointLinks(lngLat.lat, lngLat.lng, details, ctx, undefined, () => {
+          // The links arrive after the popup was placed: place it again, so
+          // the taller popup is not cut off by the map's edge.
+          if (thisPopup?.isOpen()) thisPopup.setLngLat(lngLat);
+        }),
+      );
+    }
+    pointPopup = thisPopup = new mapboxgl.Popup({ offset: 6, maxWidth: 'none', className: 'point-popup' })
       .setLngLat(lngLat)
       .setDOMContent(body)
       .addTo(map);
