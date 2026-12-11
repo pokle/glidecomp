@@ -153,6 +153,32 @@ styled with the app's Tailwind tokens:
 - `badge` (a static span: RAC has no presentational components) and `alert`
   (a static panel, `role="alert"`, overridable to `role="status"` for a
   standing notice).
+- `card` — Card/CardHeader/CardTitle/CardDescription/CardGrid: the app's one
+  panel surface, a static element. Use it rather than hand-rolling a border
+  and padding.
+- `form` — Form, plus `refusal()` and `readRefusal()`: everything between
+  pressing Save and the save succeeding. An error about a field goes under
+  that field, wired to it; any other goes in the banner at the top. It sets
+  `validationBehavior="aria"`, which its fields inherit (gotcha #18).
+  `e2e/forms.spec.ts` holds it on a phone and a desktop (interaction guide
+  5.6).
+- `form-page` — FormPage: a page that is a form. The bar with Cancel and the
+  commit, the fields in the narrow column, the commit again at the foot, the
+  destructive action last. Settings, a new competition, a pilot, a penalty,
+  the roster tools, Add waypoint, Load from XContest and Quick entry use it.
+- `explain` — Explain: the ⓘ button that opens a paragraph of method in a
+  popover, on a heading or column header. A popover, never a tooltip: a
+  touch user cannot hover. Hidden in print, so what it says must also be
+  readable somewhere else.
+- `reading-list` — ReadingRows/ReadingRow/ReadingRowLink: a list whose every
+  item is a reading (a name, a figure, a mark on an axis the list shares,
+  from `meter`). Each item is a card of its own, so the section holding the
+  list is a plain `<section>`, never a `Card`.
+- `segmented-control` — SegmentedControl: two to five mutually exclusive
+  views of the same content (a pilot class over a report), on RAC
+  ToggleButtonGroup, 44 px segments. Past five options, use a select.
+- `slider` — Slider: a value from a continuous range where the position is
+  the point. The value is always printed beside the label.
 - `page-bar` — PageBar/Page: the one bar every page has, and the column under
   it (see "The page bar"). It replaced the app header, `breadcrumbs` and
   `priority-nav`. Its vanilla twin, for the prerendered pages, is
@@ -499,8 +525,9 @@ Code comments cite these by number. Retired ones keep their number.
     `rac/progress.test.ts` does).
 
 18. **A server-rejected value must be cleared on change, or the form can
-    never be submitted again.** RAC's default `validationBehavior` is
-    `"native"`, so `isInvalid` on a TextField is not merely an ARIA state:
+    never be submitted again.** This applies to a field outside the kit
+    `Form`, which sets `validationBehavior="aria"` for every field in it.
+    Elsewhere RAC's default `validationBehavior` is `"native"`, so `isInvalid` on a TextField is not merely an ARIA state:
     RAC calls `setCustomValidity()` on the real input. The browser then blocks
     `submit` outright, and the `onSubmit` handler, where you would normally
     clear the error, never runs. Onboarding hit this: enter a taken username,
@@ -742,8 +769,8 @@ of the route (`comp/route-draft.ts`, `comp/use-route-editor.ts`,
   the item).
 - **One turnpoint, on its own page.** It carries **Delete** and has **no
   Cancel**: nothing here is saved, so Done and Back both keep the edits, and
-  the route page's own Cancel is what throws the route away. Each change goes
-  straight into the route's draft.
+  the route page's "Discard changes" (in ⋯) is what throws the draft away.
+  Each change goes straight into the route's draft.
 - **Reorder is a MODE.** A `Reorder` ToggleButton beside "Add turnpoint";
   while it is on, rows stop opening the turnpoint and carry **Move up / Move
   down** (a `moveRow`-style swap, disabled at the ends), the role column
@@ -757,8 +784,8 @@ of the route (`comp/route-draft.ts`, `comp/use-route-editor.ts`,
   live mirror of the route. The line is a LOSSY view: it names waypoints,
   radii, types and the start, and cannot say a turnpoint's coordinates,
   altitude or long name, so a mirror that pushed every pause in typing back
-  into the route discarded exactly those. Applying is one press (**"Use this
-  route"**), and dismissing with the text changed asks first.
+  into the route discarded exactly those. Applying is one press (**Done**, in
+  the bar and under the line), and Cancel with the text changed asks first.
 - **`comp/route-reconcile.ts`: applying the line RECONCILES, never
   rebuilds.** Walk the picks in order, claim the first unclaimed row with the
   same name, reuse it (id, coordinates, altitude, description) and overwrite
@@ -852,7 +879,7 @@ What it settled still applies to any card-shaped editable collection:
 |---|---|
 | `src/react/rac/` | **The kit.** One component family per file. Includes `date-picker` (RAC under the hood, lazy-loaded so it stays out of the SSR bundle) and two behaviour-free static pieces, `badge` and `alert`. |
 | `src/react/vendor/` | Thin wrappers over third-party widgets RAC doesn't provide: `input-otp` (the sign-in code field) and `sonner` (the toaster). Not a kit — don't grow it without a reason of that kind. |
-| `src/react/comp/`, `pages/`, `analysis/`, `weather/` | Feature code. Uses the kit; owns no primitives. Local one-page helpers are fine (`SettingsCard` in Settings.tsx, which is all `ui/card` ever was). |
+| `src/react/comp/`, `pages/`, `analysis/`, `weather/` | Feature code. Uses the kit; owns no primitives. Local one-page helpers are fine; a panel is the kit's `Card`, not a hand-rolled surface. |
 | `src/analysis/`, `src/replay/` | Vanilla TS entries — own styling, no React, deliberately outside all of this. |
 | `web/frontend/static/` | The prerendered Astro content pages. No framework by design. |
 

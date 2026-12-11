@@ -249,15 +249,16 @@ ambiguity (see below). Names match on case and whitespace only; accents are
 claim matches the query could never fetch. Rules and reasoning:
 `web/workers/competition-api/src/civl-ranking-match.ts`.
 
-The page reads `POST /api/comp/:comp_id/pilot/civl-rankings` (admin only),
-which answers about the rows it is SENT rather than the stored roster: the
-second pass has to ask about the IDs the first pass has only just found, and
-those exist in memory, not yet in the database. The page asks again every
-time it opens, because the matches are keyed by row index, and a stale answer
-does not merely miss — it can put one pilot's id on another pilot's row. Each
-pilot is now saved on its own, and the page fetches the roster itself, so
-the roster it asks about is the saved one: a name corrected a moment ago is
-already there to be matched.
+The page asks again every time it opens. The answer names each row by its
+`comp_pilot_id` (`comp_pilot_ids`, with each pass's matches indexed into it),
+and `lookupRankingsForFill()` maps those onto the page's own rows by id, so a
+stale answer cannot put one pilot's id on another pilot's row. The server
+reads the roster as stored, and each pilot is saved on its own, so a name
+corrected a moment ago is already there to be matched.
+
+`POST /api/comp/:comp_id/pilot/civl-rankings` (admin only) is the older
+lookup: it answers about the rows it is SENT, by index into them, and writes
+nothing. The page no longer calls it.
 
 Writes go through the ordinary bulk save, so they are `audit()`ed like any
 other roster change. They take **no** `bumpAndRevalidateScores()` call: a world

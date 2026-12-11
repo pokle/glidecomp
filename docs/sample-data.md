@@ -87,7 +87,10 @@ you tell.
 |---|---|
 | `comp_name` | the D1 comp name; defaults to the fixed Corryong `SAMPLE_COMP_NAME` |
 | `classes` | the pilot classes; the first is the comp's default class |
-| `tasks` | one entry per task folder: `pilot_class`, `name`, `date`, `dir`, and any per-task `gap_params` |
+| `tasks` | one entry per task folder: `pilot_class`, `name`, `date`, `dir`, AirScore's `comPk`/`tasPk`, and any per-task `gap_params` |
+| `gap_params` | comp-wide GAP parameters mapped from the formula AirScore published; a task that differs carries its own. Absent for the synthetic comps, which score under the category defaults |
+| `source_host` | the AirScore host the comp came from, the base for links to its official scores pages. Absent for the synthetic comps |
+| `filename_id_field` | which `comp_pilot` column the number in the IGC filenames belongs to: `safa_id` (default) or `civl_id` (Big Chip) |
 | `category` | |
 | `scoring_format` | `gap` \| `open_distance`; default `gap` |
 | `landmarks` | waypoints the comp holds beyond its tasks' turnpoints (`code`, `name`, `latitude`, `longitude`). An open-distance comp's task page draws them round the launch |

@@ -27,7 +27,10 @@ clustering (`shared-thermals.ts`) and the circle detector.
 3. Cut the pool into 100 m altitude bands. A band's **core** is the
    lift-weighted centroid of its fixes — so the band-by-band core positions
    trace the lean, and everything computed *around* the core (sector roses,
-   radii) is normalised for lean and drift by construction.
+   radii) is normalised for lean, and for drift between bands. Drift WITHIN a
+   band is not removed: a true 60 m circle in 5 m/s wind reports a 93–156 m
+   working radius. On real data the pooled radius barely moves (144 vs 147 m;
+   [engine review](2026-10-20-engine-code-review.md)).
 4. Per band: working radius (lift-weighted RMS), extent radius (p90 of all
    fixes), mean/max climb, 8-sector lift rose, and **sub-cores** (union-find
    clusters of the strongest fixes — two or more in one band are separate

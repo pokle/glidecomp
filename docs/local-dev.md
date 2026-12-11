@@ -537,9 +537,9 @@ DEV_FRONTEND_PORT=3100 DEV_API_PORT=8890 DEV_API_ORIGIN=http://localhost:8890 \
   suite's server for the build (`web/scripts/e2e-serve-dist.ts`).
 - `DEV_API_PORT` — the one wrangler session (`web/scripts/dev-workers.sh`).
   `DEV_API_ORIGIN` must agree, because the specs talk to it directly.
-- `DEV_INSPECTOR_PORT` — wrangler's devtools port. Without it the collision
-  is reported as `Address already in use (127.0.0.1:9232)`, which names
-  neither port you set.
+- `DEV_INSPECTOR_PORT` — wrangler's devtools port (9229 by default). Without
+  it the collision is reported as `Address already in use (127.0.0.1:<the
+  inspector port>)`, which names neither port you set.
 - **Also edit `web/workers/auth-api/.dev.vars`**: `BETTER_AUTH_URL` is the
   trusted origin, so on a different frontend port every signed-in test fails
   with `INVALID_ORIGIN`. The file is gitignored; put it back afterwards.

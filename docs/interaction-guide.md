@@ -843,7 +843,7 @@ thing everywhere.
 | `ImportIcon` | Bring a file in |
 | `DownloadIcon` | Take a file out. Or the file's own kind where that is the point: `FileSpreadsheetIcon` for any CSV, `FileTextIcon` for the results record, `FileArchiveIcon`, `SheetIcon` |
 | `MountainIcon` | Anything about altitudes |
-| `MapPinPlusIcon`, `MapPinXIcon` | Start and stop placing on the map |
+| `MapPinPlusIcon`, `MapPinXIcon` | Start and stop placing on the map: the glyph of the bar's add button (5.4), not a ⋯ row |
 | `FlaskConicalIcon` | Test data |
 | `RefreshCwIcon` | Recompute or rebuild |
 | `Trash2Icon` | Clear |
@@ -855,7 +855,8 @@ thing everywhere.
   `src/react/interaction-guide.test.ts`, which fails when an icon is put on a
   row it does not list. Ten more icons, with one row each, are listed only
   there (the route, weather notes, a manual flight, Quick entry, Reorder and
-  others).
+  others). An add button's `glyph` (5.4) is not a row, and the test does not
+  read it.
 - A destructive row's icon is red with its label.
 - A row with no icon keeps an empty slot, so the labels line up. A list of
   formats behind one row keeps empty slots, not one icon repeated.

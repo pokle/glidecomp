@@ -51,7 +51,7 @@ CREATE TABLE "task_scores" (
   "task_id"            INTEGER PRIMARY KEY
                        REFERENCES "task"("task_id") ON DELETE CASCADE,
   "response_json"      TEXT    NOT NULL,            -- served verbatim (+ stale flag); '' until first compute
-  "state_key"          TEXT    NOT NULL,            -- computeScoreStateKey at write time; doubles as the ETag
+  "state_key"          TEXT    NOT NULL,            -- computeScoreStateKey at write time; part of the ETag
   "computed_at"        TEXT    NOT NULL,            -- ISO, stamped when the compute finished
   "engine_version"     INTEGER NOT NULL DEFAULT 0,  -- SCORING_ENGINE_VERSION the blob was computed with
   "inputs_rev"         INTEGER NOT NULL DEFAULT 0,  -- bumped by every score-affecting mutation
@@ -100,8 +100,9 @@ recompute.
      serve. `X-Cache: MISS`. Only a task that predates this store or slipped
      past the mutation hooks gets here; the mutation path gives normal tasks
      a row before the public visits.
-3. **ETag / `If-None-Match`:** the ETag is the stored `state_key`, the
-   identity of the body served. A match answers `304`, still scheduling
+3. **ETag / `If-None-Match`:** the ETag is the identity of the body served,
+   `bodyIdentity()` = `<state_key>@<computed_at>` (see the headers below for
+   what is added to it). A match answers `304`, still scheduling
    revalidation if stale. Browsers and Googlebot send conditional requests,
    so refreshing unchanged scores costs one D1 query and transfers nothing.
 
@@ -178,13 +179,18 @@ Headers: `ETag`, `X-Cache: HIT | HIT-STALE | MISS`, and
 `Cache-Control: private, no-store` with a session cookie, otherwise
 `public, max-age=0, must-revalidate`; the ETag makes must-revalidate cheap.
 
-- **The ETag folds the staleness label in** (`"<state_key>:stale"` while
-  stale). The body carries `stale`, so a stale-labelled body must not share a
-  validator with the fresh one. Otherwise a browser that cached it keeps
+- **The ETag folds the staleness label in**
+  (`"<state_key>@<computed_at>:stale"` while stale). `computed_at` makes a
+  re-score a new body even when it reproduces the same `state_key`, and a
+  task with an official's results adds `:official:<hash>` of them. The body
+  carries `stale`, so a stale-labelled body must not share a validator with
+  the fresh one. Otherwise a browser that cached it keeps
   re-serving the banner via 304s after the re-score, and a re-score that
   reproduces identical scores (a no-op bump, such as the admin mark-stale)
   never flips the client's poll to 200.
-- The comp-level ETag hashes the task `state_key`s plus team assignments.
+- The comp-level ETag hashes the task `state_key`s, team assignments, the
+  series scoring and FTV settings, and the comp's class order, plus `:stale`
+  while any task is stale.
 
 ### UI: make freshness visible
 

@@ -64,7 +64,7 @@ Segment events (glides, thermals) already have `segment.startIndex` / `segment.e
 - The SVG is inlined as a data URI CSS background-image on the sparkline inner element
 
 ### Color gradient
-Vertical linear gradient matching the map's altitude color ramp (see "Altitude-color mode" in [`mapbox-interactions-spec.md`](mapbox-interactions-spec.md) for the canonical color definitions).
+Vertical linear gradient matching the map's altitude color ramp (see the colour ramp under "Flight Track" in [`mapbox-interactions-spec.md`](mapbox-interactions-spec.md#flight-track) for the canonical colours).
 
 Fill opacity: **0.4**
 

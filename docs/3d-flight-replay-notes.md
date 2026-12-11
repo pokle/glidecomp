@@ -413,10 +413,11 @@ flat amber chevron arrowheads at each leg midpoint rotated by
 `rotation.y = −atan2(dz, dx)` to show course direction (legs shorter than the
 arrow are skipped). It lives in the shared `FlightScene.group`, so both backends
 draw it; `depthTest: false` keeps it over the terrain like the rings.
-**The line starts at the takeoff centre, not an edge**, when turnpoint 0 is a
-`TAKEOFF`: FAI treats a takeoff as a fixed point (`firstTurnpointRadius` → 0),
-and this matches the 2D analysis map exactly. Don't "fix" it to start at the
-SSS edge; it's intentional and rule-correct.
+**The line starts at the first turnpoint's centre, not its edge**: S7F 2026
+§7.2 measures from the centre of the launch waypoint whatever its radius.
+Only a task that sets `firstTurnpointAtBoundary` starts on the cylinder's
+edge (`web/engine/src/task-optimizer.ts`). This matches the 2D analysis map
+exactly. Don't "fix" it to start at the SSS edge; it is rule-correct.
 
 ### 5.14b Backdrop/theme switches hand the camera over (ViewState)
 

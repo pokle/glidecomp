@@ -248,10 +248,11 @@ size (`/waypoints/map`) and the altitude review (`/waypoints/altitudes`, and
   unsaved-changes guard is told which links are inside (`isWithin`). A link
   out asks "Discard changes?", and discarding clears the draft (`onDiscard`).
   Back does not ask (nothing in the app does, since #817): here it means "not
-  now", and the draft waits. A reload keeps the draft too, so the list has a
-  "Discard changes" button beside Save for throwing it away on purpose —
-  which, as the route editor's Cancel does, then leaves for the competition
-  (owner decision, 2026-11-03). Save clears it.
+  now", and the draft waits. A reload keeps the draft too, so the bar's ⋯
+  has "Discard changes", while there are changes, for throwing it away on
+  purpose. It asks first, then leaves for the competition (owner decision,
+  2026-11-03); the route editor's Discard changes stays on its page instead.
+  Save clears the draft.
 
 ## How the route editor uses it
 
