@@ -5,32 +5,33 @@ Decided in [#810](https://github.com/pokle/glidecomp/issues/810), for
 [#812](https://github.com/pokle/glidecomp/issues/812) to reuse
 (tracking: [#823](https://github.com/pokle/glidecomp/issues/823)).
 
-Code: `web/frontend/src/react/lib/draft-store.ts` (the store),
-`lib/use-draft.ts` (the React hook), and the three editors that use it: the
-roster import (`pages/CompRosterImportPage.tsx`, #810), the waypoints
-editor (`comp/waypoints-draft.ts` + `comp/use-waypoints-editor.ts`, #811 — see
-[How the waypoints editor uses it](#how-the-waypoints-editor-uses-it)) and the
-route editor (`comp/route-draft.ts` + `comp/use-route-editor.ts`, #812 — see
-[How the route editor uses it](#how-the-route-editor-uses-it)).
+Code, under `web/frontend/src/react/`: `lib/draft-store.ts` (the store),
+`lib/use-draft.ts` (the React hook) and `lib/draft-editor.ts` (what the two
+editors of several pages share).
 
 ## The problem
 
-The pages rule in [interaction-guide.md](interaction-guide.md) (2.1) makes every editor a page with its own URL. A
-page must not be handed state in memory by the page underneath it, because a
-reload or a link opened in another tab does not have that page underneath.
-Most pages fetch what they need from the server.
+The pages rule in [interaction-guide.md](interaction-guide.md) (2.1) makes
+every editor a page with its own URL. A page must not be handed state in
+memory by the page underneath it, because a reload or a link opened in
+another tab does not have that page underneath. Most pages fetch what they
+need from the server.
 
 A **draft** cannot be fetched, because the server does not have it yet:
 
-- the roster import (#810): a CSV file that the browser read, which the
-  organiser reviews before anything is written;
-- the waypoints editor (#811): a whole waypoint file, edited across the list
-  and each waypoint's page, then saved as a set;
-- the route editor (#812): a task route, edited across the route and each
-  turnpoint's page, then saved as a set.
+- the roster import (#810, `pages/CompRosterImportPage.tsx`): a CSV file
+  that the browser read, which the organiser reviews before anything is
+  written;
+- the waypoints editor (#811, `comp/waypoints-draft.ts` +
+  `comp/use-waypoints-editor.ts`): a whole waypoint file, edited across the
+  list and each waypoint's page, then saved as a set
+  ([below](#how-the-waypoints-editor-uses-it));
+- the route editor (#812, `comp/route-draft.ts` + `comp/use-route-editor.ts`):
+  a task route, edited across the route and each turnpoint's page, then saved
+  as a set ([below](#how-the-route-editor-uses-it)).
 
-So the browser keeps the draft, in a place that a reload, Back and Forward can
-find again.
+So the browser keeps the draft where a reload, Back and Forward can find it
+again.
 
 ## The decision
 
@@ -86,34 +87,34 @@ URL), never an id with a hidden comp's share key in it.
   - The space is ample. A 30-pilot roster CSV is about 3 KB. A
     150-waypoint file in JSON is about 30 KB. Even 10,000 waypoints is
     under 2 MB.
-- **localStorage** is shared by every tab and is kept after the browser
-  closes. Two tabs editing one comp would overwrite each other's draft. A
+- **localStorage** is shared by every tab and kept after the browser
+  closes. Two tabs editing one comp would overwrite each other's draft, and a
   hidden comp's roster would stay on the computer until somebody cleared it.
-- **IndexedDB** has the same sharing and persistence problems, and its reads
-  are asynchronous, so every page would need a loading state. Its extra space
+- **IndexedDB** has the same sharing and persistence problems, and its
+  asynchronous reads would give every page a loading state. Its extra space
   is not needed.
 - **History state** (`navigate(path, { state })`) belongs to one history
-  entry. This is satisfactory for the import, but it does not work for #811
-  or #812. In those editors, the waypoint page edits the draft and Back goes
-  to the list entry, which still holds the old copy.
+  entry. It would do for the import, but not for #811 or #812: the waypoint
+  page edits the draft, and Back goes to the list entry, which still holds
+  the old copy.
 
 ### A draft id in the URL, or a key from what it edits
 
 The key comes from what the draft edits, so there is no draft id in the URL.
 
-- One draft for each thing edited is the model the editors need. The list and
-  each waypoint's page are different URLs that edit the same waypoint file.
-  With a draft id, every link between them would have to carry the id.
-- A draft id in a URL that somebody shares would point at a draft the other
-  person cannot have.
-- The disadvantage: one tab has only one roster import at a time. If the
-  organiser goes Back and starts another import, the new file replaces the
-  first. This is what the organiser asked for.
+- The editors need one draft for each thing edited. The list and each
+  waypoint's page are different URLs that edit the same file; with a draft
+  id, every link between them would have to carry it.
+- A draft id in a shared URL would point at a draft the other person cannot
+  have.
+- The cost: one tab has one roster import at a time. If the organiser goes
+  Back and starts another import, the new file replaces the first. This is
+  what the organiser asked for.
 
 ### What can make a read come back empty
 
-A draft can be missing, and every page that reads one must show something
-sensible when it is. A read is empty when:
+Every page that reads a draft must show something sensible when there is
+none. A read is empty when:
 
 - the draft was never saved in this tab, for example in a link opened in a
   new tab or another browser (Chrome and Safari do not copy sessionStorage
@@ -129,14 +130,13 @@ sensible when it is. A read is empty when:
   keeps the draft in this tab's memory instead (`heldInMemory`): the editor's
   other pages still find it, because going between them keeps the app loaded,
   but a reload does not. The editors say so (`DraftNotices`), so the organiser
-  knows to save before reloading. Until 2026-11 the draft lived only in the
-  page that made it, and an organiser with storage blocked pressed Add
-  turnpoint and landed on "Turnpoint not found".
+  knows to save before reloading. Without this, an organiser with storage
+  blocked pressed Add turnpoint and landed on "Turnpoint not found".
 
 **The roster import shows its first step.** It asks for the file again, with
 no error message: nothing is wrong, the file is simply not chosen yet. An
-editor whose draft is a copy of saved data (#811, #812) can start again from
-the saved data, which it fetches anyway.
+editor whose draft is a copy of saved data (#811, #812) starts again from the
+saved data, which it fetches anyway.
 
 ### Hidden comps and other accounts
 
@@ -159,18 +159,18 @@ read from a CSV. So:
 - **Starting again on purpose** (the pilots menu's "Import CSV…"): clear it
   before navigating, so the page starts at its first step.
 
-## Notes for #811 and #812
+## Rules for every draft
 
 - **Store what you cannot fetch, and plan again from what you can.** The
   roster import stores the FILE (`{ fileName, text }`), not the review. The
   page makes the review again from the file and the roster that it fetches,
-  so the review always shows the roster as it is now. A waypoint or route
-  draft could also store the server version it started from, so that the
-  editor can see when the saved data changed during the edit.
+  so the review always shows the roster as it is now. The waypoint and route
+  drafts also store the saved state they started from (`base`), so the
+  editor can tell when the saved data changed during the edit.
 - **Storage is the source of truth between pages.** Each page reads the
   draft when it mounts (`useDraft`) and writes each change to storage.
-- **Increase `version` whenever the stored type changes.** A draft that the
-  old code wrote is then deleted, not read as the new type.
+- **Increase `version` whenever the stored type changes**, so a draft that
+  the old code wrote is deleted, not read as the new type.
 - **The unsaved-changes guard** (`lib/use-unsaved-changes-guard.ts`) asks
   before a page with an unsaved FORM is left, and the draft editors keep its
   reload prompt too (owner decision, 2026-11-03). A reload would find the
@@ -179,21 +179,22 @@ read from a CSV. So:
 
 ## One editor of several pages: `lib/draft-editor.ts`
 
-The waypoints editor and the route editor are the same shape — several pages
-over one stored draft — and since 2026-11 they share the part that is the
-same, `useDraftEditor()`, rather than a copy each. It owns:
+The waypoints editor and the route editor are both several pages over one
+stored draft, and share `useDraftEditor()`. It owns:
 
 - **which draft to edit**, `resolveStoredDraft()`, against the saved state
-  the editor fetched. A stored draft started from the saved state as it is
-  now is used as it is. One with no edits of its own is an old copy, dropped.
-  One that says exactly what the server says now is **rebased** onto it, ids
-  and all, with nothing to warn about: that is a save whose answer was lost
-  (the kit form keeps the draft when it hears nothing), a second tab that saved
-  the same edits, or another organiser making the same change. Kept as "the
-  server changed under it", the waypoints page warned, disabled Save as having
-  nothing to save, and offered no Discard. Anything else is the organiser's
-  work, kept, with `serverChanged`. Each editor gives a `DraftModel`: what its
-  draft started from (`base`), what it holds now (`content`), and how to rebase.
+  the editor fetched. Each editor gives a `DraftModel`: what its draft
+  started from (`base`), what it holds now (`content`), and how to rebase.
+  - A stored draft started from the saved state as it is now is used as it
+    is.
+  - One with no edits of its own is an old copy, dropped.
+  - One that says exactly what the server says now is **rebased** onto it,
+    ids and all, with nothing to warn about: a save whose answer was lost
+    (the kit form keeps the draft when it hears nothing), a second tab that
+    saved the same edits, or another organiser making the same change.
+    Treated as "the server changed under it", it left the waypoints page
+    warning, with Save disabled as having nothing to save and no Discard.
+  - Anything else is the organiser's work, kept, with `serverChanged`.
 - **writing every change through** to the store, and `notKept` when it refused;
 - **dirty**, and the guard, which stands down while a save is in flight (the
   kit form's `onPendingChange` → `setSaving`): a "Discard" then would not stop
@@ -211,8 +212,7 @@ waypoint (`/waypoints/:n`), Add waypoint (`/waypoints/new`), the map at full
 size (`/waypoints/map`) and the altitude review (`/waypoints/altitudes`, and
 `/altitudes/:n` for one waypoint of it). The store is `waypointsDraft` in
 `comp/waypoints-draft.ts`, keyed `[compId]`; every page reaches it through
-`useWaypointsEditor()` (`comp/use-waypoints-editor.ts`). What it decided, for
-#812 to reuse or argue with:
+`useWaypointsEditor()` (`comp/use-waypoints-editor.ts`).
 
 - **A whole-file draft, not a save per item.** The server holds the waypoint
   set as one document, saved with one `PUT` and one audit entry, and the
@@ -228,19 +228,15 @@ size (`/waypoints/map`) and the altitude review (`/waypoints/altitudes`, and
   row or a replaced file takes ids never used before.
 - **Every change is written at once.** A page has no draft of its own inside
   the draft: a waypoint's page writes each keystroke through, so Done and Back
-  both keep it and a reload finds it. (The sheets each held a local copy,
-  applied on the way out — which a page's way out, the browser's Back, would
-  lose.)
-- **Where the server's copy came from.** The draft stores `base`, the saved
-  set it started from. A stored draft with no edits of its own is only a copy
-  of an older save, so when the server's set has moved it is dropped for the
-  new one; a draft WITH edits is kept, and the list says the saved set changed
-  under it — unless the edits are what the server now holds, when it is
-  rebased (`resolveStoredDraft`, above).
+  both keep it and a reload finds it. A local copy applied on the way out
+  would be lost to the browser's Back.
+- **The draft stores `base`**, the saved set it started from, for
+  `resolveStoredDraft` (above). When a draft with edits is kept over a saved
+  set that has moved, the list says the saved set changed under it.
 - **Waypoints that do not load are not "no waypoints".** The comp loads and
   its waypoints do not, after retries: the page says so and offers no Save,
-  rather than an empty editor whose Save would replace the real set (the
-  CLAUDE.md rule that a failure to ask is not an answer).
+  rather than an empty editor whose Save would replace the real set
+  ([rules.md](rules.md), "A failure to ask is not an answer").
 - **Review state is part of the draft.** The altitude review's readings and
   its list's membership and order are a snapshot taken when the check runs,
   stored with the file, so going into one waypoint of the review and back, or
@@ -251,26 +247,24 @@ size (`/waypoints/map`) and the altitude review (`/waypoints/altitudes`, and
 - **Leaving.** Going between the editor's own pages is not leaving it, so the
   unsaved-changes guard is told which links are inside (`isWithin`). A link
   out asks "Discard changes?", and discarding clears the draft (`onDiscard`).
-  Back does not ask — nothing in the app asks on Back since #817 — and here
-  it means "not now": the draft waits. A reload keeps the draft too, so the
-  list has a "Discard changes" button beside Save for throwing it away on
-  purpose — which, as the route editor's Cancel does, then leaves for the
-  competition (owner decision, 2026-11-03). Save clears it.
+  Back does not ask (nothing in the app does, since #817): here it means "not
+  now", and the draft waits. A reload keeps the draft too, so the list has a
+  "Discard changes" button beside Save for throwing it away on purpose —
+  which, as the route editor's Cancel does, then leaves for the competition
+  (owner decision, 2026-11-03). Save clears it.
 
 ## How the route editor uses it
 
 [#812](https://github.com/pokle/glidecomp/issues/812) made the route editor
 five pages over one draft: the route (`/comp/:c/task/:t/route`), one
 turnpoint (`/route/:n`), Quick entry (`/route/quick`), Load from XContest
-(`/route/xcontest`) and Add waypoint (`/route/add-waypoint`).
-[#863](https://github.com/pokle/glidecomp/issues/863) added the map at full
-size (`/route/map`), as the waypoints editor has; since 28 November 2026 it
-is the route page's own component, so its map is the route page's map
-(`comp/RouteEditor.tsx`). The store is
-`routeDraft` in `comp/route-draft.ts`, keyed `[compId, taskId]` (the comp's
-bare id); every page reaches it through `useRouteEditor()`
-(`comp/use-route-editor.ts`). It follows the waypoints editor in every point
-above. What is particular to a route:
+(`/route/xcontest`) and Add waypoint (`/route/add-waypoint`). The map at full
+size (`/route/map`, [#863](https://github.com/pokle/glidecomp/issues/863)) is
+the route page's own component, so its map is the route page's map
+(`comp/RouteEditor.tsx`). The store is `routeDraft` in `comp/route-draft.ts`,
+keyed `[compId, taskId]` (the comp's bare id); every page reaches it through
+`useRouteEditor()` (`comp/use-route-editor.ts`). It follows the waypoints
+editor in every point above. What is particular to a route:
 
 - **The draft is the whole task, not only the turnpoints.** The start and
   goal settings are in it too, because they are edited on two pages (the
@@ -294,10 +288,10 @@ above. What is particular to a route:
 - **Waypoints made on Add waypoint wait in the draft** (`pendingWaypoints`).
   They are in the route at once, and Save writes them to the competition just
   before the route, so discarding the route discards them too. The waypoint
-  set is one document, so Save reads the freshest set and appends to it — and
-  writes nothing when that read fails. It used to fall back to the list the
-  page had loaded, which, when that load had failed too, was empty: the PUT
-  then replaced the competition's waypoints with the new ones alone.
+  set is one document, so Save reads the freshest set and appends to it, and
+  writes nothing when that read fails. Falling back to the list the page had
+  loaded, which was empty when that load had failed too, once made the PUT
+  replace the competition's waypoints with the new ones alone.
 - **Quick entry's line is not kept.** It is a view of the route, made again
   from the draft each time the page opens; Done, in the page's bar, writes the
   result into the draft, and Cancel or Back leaves the draft as it was.
