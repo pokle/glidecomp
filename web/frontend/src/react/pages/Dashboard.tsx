@@ -29,6 +29,19 @@ import { needsOnboarding } from "../../auth/client";
 import { Tree, TreeItem, TreeItemContent, TreeChevron } from "../rac/tree";
 import { storageUsage } from "../../auth/account";
 
+/**
+ * How to add a file, under each list, or in its place while it is empty.
+ * The + in the bar is the way in on every device. A phone has no drag and
+ * drop, and while the page named only that, a pilot on a phone could not
+ * tell how to add a track. Dragging is an extra a computer has.
+ */
+const ADD_HINT = {
+  tracks:
+    "Press + at the top of the page to add .igc files. On a computer, you can also drag them onto this page.",
+  tasks:
+    "Press + at the top of the page to add .xctsk files. On a computer, you can also drag them onto this page.",
+};
+
 export function Dashboard() {
   const { username } = useParams<{ username: string }>();
   const { user, loading, previewingSignedOut } = useUser();
@@ -229,7 +242,7 @@ export function Dashboard() {
             {tracks.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground">
                 <p className="font-medium">No flight tracks yet</p>
-                <p className="text-sm">Upload IGC files or open tracks in the analysis page</p>
+                <p className="text-sm">{ADD_HINT.tracks}</p>
               </div>
             ) : (
               <ul className="mt-3 divide-y rounded-lg border">
@@ -301,16 +314,16 @@ export function Dashboard() {
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-sm text-muted-foreground">
-              Or drag and drop .igc files anywhere.
-            </p>
+            {tracks.length > 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">{ADD_HINT.tracks}</p>
+            ) : null}
           </TabPanel>
 
           <TabPanel id="tasks">
             {tasks.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground">
                 <p className="font-medium">No competition tasks yet</p>
-                <p className="text-sm">Upload XCTSK files or load tasks in the analysis page</p>
+                <p className="text-sm">{ADD_HINT.tasks}</p>
               </div>
             ) : (
               <ul className="mt-3 divide-y rounded-lg border">
@@ -384,9 +397,9 @@ export function Dashboard() {
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-sm text-muted-foreground">
-              Or drag and drop .xctsk files anywhere.
-            </p>
+            {tasks.length > 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">{ADD_HINT.tasks}</p>
+            ) : null}
           </TabPanel>
         </Card>
 
