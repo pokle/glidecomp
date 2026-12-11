@@ -1,14 +1,15 @@
 # Task weather and weather notes
 
 Two separate things that answer each other: what the model said, and what the
-people who were there said. Current-state reference.
+people who were there said.
 
 ## Where they surface
 
 Together, in two prominent places, **notes first**:
 
-1. **The task page's "Weather" section** — under the route, above the results.
-   Modelled charts only, via `src/react/weather/TaskWeatherPanel.tsx`.
+1. **The task page's "Weather" section** — under the route, above the results:
+   the notes, then the modelled charts only
+   (`src/react/weather/TaskWeatherPanel.tsx`).
 2. **Task analysis → Weather** (`/comp/:id/task/:id/analysis/weather`) — the
    organiser's notes in a card of their own, then
    `charts/day-profile/DayProfilePanel.tsx`: two cards, "From the weather
@@ -34,18 +35,17 @@ task-analysis page.
   drawn, and labels are 13 px at every width. Chart margins are multiples of
   that type size. A plot's height is too, plus `plotExtra`: a tenth of the
   width, held between 2.5 and 6 ems, so a plot is about 33 px taller on a
-  phone and 78 px on a desktop than the type alone would make it. Before
-  issue #860 the charts were a fixed 560-unit drawing scaled to the page,
-  which painted their labels at 5 px on a phone.
+  phone and 78 px on a desktop than the type alone would make it. (Issue
+  #860: a fixed 560-unit drawing scaled to the page painted labels at 5 px on
+  a phone.)
 - **What does not fit in the plot is text above it** (`ChartHeader`,
   `MetLegend`): a one-word title, the source stamp ("Open-Meteo · modelled",
   or "37 tracks · measured" on a track chart) and the legend. On a phone the
   title and stamp share a line and the legend wraps beneath; from `sm` up the
   legend joins the title line. The full model name, licence and grid cell are
-  in the credit under the charts. The y
-  ticks are bare numbers with the unit printed once. Time labels thin to
-  every second tick when neighbours would touch (`tickLabelStride`); the
-  gridlines do not.
+  in the credit under the charts. The y ticks are bare numbers with the unit
+  printed once. Time labels thin to every second tick when neighbours would
+  touch (`tickLabelStride`); the gridlines do not.
 - **One hour is selected for the whole stack** (`HourColumns.tsx`): a tap or a
   drag on a phone, the pointer on a desktop, arrow keys from a keyboard. The
   hour is a band through every chart. Each chart prints its own figures for
@@ -57,8 +57,8 @@ task-analysis page.
 - **Wind by leg is rows, not one drawing.** A leg's name and wind are a line
   of text over a strip on the shared time axis. A row is a button that opens
   the leg's full sentence.
-- A fact that used to answer a hover and is not about one hour (the takeoff
-  spread) is printed in the legend.
+- A fact that is not about one hour (the takeoff spread) is printed in the
+  legend.
 - Coverage: `e2e/task-weather-charts.spec.ts`, both pages, on a desktop and a
   phone. It measures the painted label sizes; it does not assert on classes.
 
@@ -68,7 +68,7 @@ task-analysis page.
 priority registry, so a call site names no provider, and adding a regional source
 (a BOM adapter for Australian comps) is one new file plus one registry entry.
 
-Three Open-Meteo adapters ship today, with genuinely different capabilities:
+Three Open-Meteo adapters ship, with different capabilities:
 
 | Adapter | Range | Carries |
 |---|---|---|
@@ -90,11 +90,11 @@ Enforced in each adapter's `fetch`, **not** in `supports` (which is handed the
 query and not the clock): the archives refuse a window that hasn't elapsed, the
 forecast refuses one that has.
 
-This is not tidiness. Both archive endpoints will cheerfully serve a future day,
-returning the current forecast run verbatim — and it would reach the reader
-stamped "archived forecast, modelled". `WeatherSource.kind` exists so a
-prediction (`forecast`) can never be read as a record (`model`), and every
-chart's source stamp prints it, in the title row directly above its plot.
+Both archive endpoints will serve a future day, returning the current forecast
+run verbatim, and it would reach the reader stamped "archived forecast,
+modelled". `WeatherSource.kind` exists so a prediction (`forecast`) can never
+be read as a record (`model`), and every chart's source stamp prints it, in the
+title row directly above its plot.
 
 ### Capability is narrowed per answer
 
@@ -118,10 +118,11 @@ by `inputs_rev`**.
 
 Weather is a function of a place and a past interval, and a past interval's
 weather never changes — so there is deliberately **no bump at the mutation
-sites**. (This is the standing exception to CLAUDE.md's "every mutation that
-changes a scoring input must bump" rule: weather is not derived from competition
-data.) Move the route or the date and the engine's `weatherQueryKey` stops
-matching the stored row, which re-fetches on next read.
+sites**, and storing an answer takes no `audit()` call. This is a standing
+exception to the audit and score-bump rules ([rules.md](rules.md)), because
+weather is not derived from competition data. Move the route or the date and
+the engine's `weatherQueryKey` stops matching the stored row, which re-fetches
+on next read.
 
 Provisional answers — fetched inside a source's publication lag — re-fetch on a
 TTL; failures back off. Like task analysis, the cold path never fetches
@@ -129,7 +130,7 @@ synchronously: a page render must not depend on a third party's uptime.
 
 ## Weather notes
 
-`task.weather_notes` — the organizer's free-text account of the day.
+`task.weather_notes` — the organiser's free-text account of the day.
 "Overdeveloped by 2pm, glass off at 3."
 
 - Public to read; comp-admin or super-admin to write, through the task PATCH like

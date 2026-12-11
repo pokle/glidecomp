@@ -5,7 +5,7 @@
  * Screenshots each stop.
  *
  * Anonymous throughout, on purpose. Both analyses are public for a normal comp
- * (`canViewAnalysis()` in competition-api routes/analysis.ts), and a driver
+ * (`readVisibleComp()` in competition-api routes/analysis.ts), and a driver
  * that signs in first can't tell "public" from "visible to an admin".
  */
 import { chromium } from "@playwright/test";

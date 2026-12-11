@@ -2,9 +2,10 @@
  * Task analysis — the behavioural metrics for one task's field, and
  * which of them actually separated the leaderboard.
  *
- * PUBLIC (admin-only only for a hidden `test` comp — see canViewAnalysis
- * in the worker's routes/analysis.ts; the API 404s a hidden comp for
- * non-admins, and this page reflects that rather than second-guessing it).
+ * PUBLIC (a hidden `test` comp opens only for its admins and holders of its
+ * share link — `readVisibleComp()` in the worker's routes/analysis.ts; the
+ * API 404s it for anyone else, and this page reflects that rather than
+ * second-guessing it).
  *
  * Its own page rather than a section on the task page: it is a long,
  * exploratory read that shouldn't compete with the official scores.

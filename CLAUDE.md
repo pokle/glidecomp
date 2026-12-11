@@ -1,744 +1,245 @@
 # CLAUDE.md
 
-## Project Overview
-
-GlideComp is a web application for analyzing hanggliding/paragliding competition
-track logs (IGC files). It provides task analysis, scoring explanations, glide
-and thermal analysis.
-
-**Production:** https://glidecomp.com
+GlideComp analyses hang gliding and paragliding competition tracklogs (IGC
+files): GAP scoring with explanations, task analysis, glide and thermal
+analysis. Production: https://glidecomp.com
 
 ## Architecture
 
-Cloudflare monorepo on the Workers Paid plan ($5/mo — includes paid-plan
-features like Email Sending; still cost-conscious, avoid services beyond that).
+A Cloudflare monorepo on the Workers Paid plan ($5/mo). Add no paid service
+beyond it.
 
-- **`web/engine`** — pure TypeScript analysis library: IGC/XCTask parsing, event
-  detection, GAP scoring, cross-pilot task analysis (`src/analysis/`),
-  track quality (`src/track-quality.ts`), task weather (`src/weather/`). No DOM
-  dependencies; all track analysis runs client-side in the browser.
-- **`web/frontend`** — Vite app on Cloudflare Pages. Three kinds of page:
-  - The **SPA** (`src/react/`, served from `src/app.html`) — competitions,
-    comp/task detail, scores, dashboard, profile, settings, onboarding. Built
-    with the react-aria-components kit in `src/react/rac/` and Tailwind (tokens
-    in `src/react/globals.css`). Most SPA routes reach `/app.html` via
-    `public/_redirects`.
-  - The **content pages** (`/`, `/about`, `/assistant`, `/legal`, `/scoring`, `/scoring/gap`,
-    `/scoring/open-distance`, `/scoring/data-cleaning`, `/scoring/track-validity`,
-    and the `404`) — prerendered static HTML from a small Astro app in
-    `web/frontend/static/`, reusing the SPA's `globals.css` tokens/fonts. KaTeX
-    on the GAP page is prerendered at build via `katex.renderToString`.
-  - The **public comp pages**, which are **server-rendered** — see
-    [docs/ssr.md](docs/ssr.md) and the SSR-safety rule below.
+- `web/engine` — pure TypeScript analysis library: IGC/XCTask parsing, event
+  detection, GAP scoring, task analysis (`src/analysis/`), track quality,
+  weather. No DOM; all track analysis runs in the browser.
+- `web/frontend` — Vite app on Cloudflare Pages:
+  - the SPA, `src/react/` (served from `src/app.html` via `public/_redirects`),
+    on react-aria-components (`src/react/rac/`) and Tailwind (tokens in
+    `src/react/globals.css`);
+  - the content pages (`/`, `/about`, `/assistant`, `/legal`, `/scoring/*`,
+    the 404), prerendered by the Astro app in `web/frontend/static/`;
+  - the public comp pages, server-rendered ([docs/ssr.md](docs/ssr.md));
+  - the analysis page and the 3D replay, separate vanilla-TS Vite entries.
+- `web/workers/*` — auth-api, competition-api, airscore-api on D1 + R2,
+  reached through the Pages Functions proxies in `functions/api/`. Locally
+  they run in one `wrangler dev` behind the `dev-router` Worker on :8790.
+- `web/workers/mcp-api` — the `/mcp` endpoint for an organiser's own
+  assistant, signed in with OAuth ([docs/mcp.md](docs/mcp.md)). It owns no data.
 
-  The analysis page and 3D replay are separate vanilla-TS Vite entries.
-  `bun run build` runs the Vite app build → the SSR bundle (`build:ssr` →
-  `dist-ssr/`) → the Astro build, merging all into `dist/`. `bun run dev` runs
-  Vite + `astro dev` together and proxies the static routes (and Astro's
-  `/_static` dev namespace) so everything is seamless on `:3000`.
-- **`web/workers/*`** — auth-api, competition-api, airscore-api, backed by D1 +
-  R2. Reached via Pages Functions proxies in `functions/api/`. In local dev they
-  all run in ONE `wrangler dev` session behind the `dev-router` Worker on port
-  **8790** — see [docs/local-dev.md](docs/local-dev.md).
-- **`web/workers/mcp-api`** — the MCP endpoint at `/mcp`, through which an
-  organiser's own assistant (Claude, ChatGPT, Claude Code) reads GlideComp as
-  them, signed in with OAuth via auth-api's `mcp()` provider. It owns no data
-  — see the assistant rule below and [docs/mcp.md](docs/mcp.md).
+## Build and test
 
-## Build & Development
+- `bun run dev`, `bun run test`, `bun run typecheck:all`, `bun run test:all`.
+  These run `bun install` first. A direct call (`bun test ./web/engine`,
+  `bunx playwright`, `tsc`) does not: run `bun install` yourself, or the
+  missing modules show up as ordinary test failures.
+- Run the e2e with `bun run test:e2e` and `bun run test:e2e:ssr`, which also
+  fetch the Chromium they need. Read "Before you trust an e2e failure" in
+  [docs/local-dev.md](docs/local-dev.md) before you debug one.
+- A new `e2e/*.spec.ts` goes in a CI shard in `e2e/fixtures/shards.ts` in the
+  same commit (and in `MOBILE_SPEC_FILES`, `e2e/fixtures/mobile.ts`, if it
+  should run on a phone too). A spec in no shard never runs in CI.
+- In a git worktree, give the e2e its own ports, or it silently tests another
+  worktree's dev server and passes:
+  [docs/local-dev.md](docs/local-dev.md#two-worktrees-at-once-the-green-but-meaningless-run).
+- There is no code formatter. Never run Prettier or any other; match the
+  surrounding style by hand.
+- Python scripts declare dependencies in a PEP 723 `# /// script` block and
+  run with `uv run`. No `pip install`, no `requirements.txt`.
+- The backlog is [GitHub issues](https://github.com/pokle/glidecomp/issues).
+  Don't recreate `docs/TODO.md`. Dated docs (`docs/2026-*.md`) are snapshots,
+  not current status.
+- When you open or push to a PR, put the branch preview URL in the PR body
+  and in the chat. Get it from `bun run preview-url`; never work it out
+  yourself.
 
-Build commands are in `package.json`; the key ones are `bun run dev`,
-`bun run test`, `bun run typecheck:all`, `bun run test:all`. These install
-dependencies for you — the `dev`/`preview`/`test`/`typecheck:all` entry points
-all run `bun install` first, and `.claude/hooks/session-start.sh` does it once
-per Claude Code session (the web containers clone fresh, so `node_modules/` is
-always absent).
+## Writing
 
-**If you invoke a tool directly — `bun test ./web/engine`, `bunx playwright`,
-`tsc` — you skip those guards.** On a fresh tree the unresolved imports surface
-as ordinary *test failures*, not as a missing install, so run `bun install`
-first or go through `bun run`. `bunx playwright test` skips a second guard:
-`test:e2e` and `test:e2e:ssr` also fetch the Chromium build the pinned
-Playwright wants, which no environment is guaranteed to pre-bake — see
-[docs/local-dev.md](docs/local-dev.md).
-
-**There is no code formatter.** Don't run Prettier or any other formatter: it
-rewrites lines you didn't change. Match the surrounding style by hand.
-
-For dev servers, the e2e suite and its failure modes, the isolated container
-preview, and the dev tunnel: **[docs/local-dev.md](docs/local-dev.md)**. Read its
-"Before you trust an e2e failure" section before debugging one.
-
-**A new e2e spec must be added to a CI shard.** CI runs the e2e suite as
-explicit per-shard file lists in `e2e/fixtures/shards.ts`, so a spec in no list
-would never run in CI. `e2e/fixtures/shards.test.ts` fails the `test` job when
-that happens. When you add `e2e/*.spec.ts`, put it in the shard that matches its
-subject, beside related specs, in the same commit. A spec that should also run
-on the phone pass goes in `MOBILE_SPEC_FILES` too (`e2e/fixtures/mobile.ts`).
-
-**Working in a git worktree? Give the e2e its own ports.** `reuseExistingServer`
-is on outside CI, so `bun run test:e2e` in one worktree silently REUSES another
-worktree's dev server on :3000 and asserts every expectation against the wrong
-code — green, and meaningless. Nothing warns you.
-
-```bash
-DEV_FRONTEND_PORT=3100 DEV_API_PORT=8890 DEV_API_ORIGIN=http://localhost:8890 \
-  DEV_INSPECTOR_PORT=9330 bun run test:e2e
-```
-
-Also set `BETTER_AUTH_URL` in `web/workers/auth-api/.dev.vars` to the same
-frontend port, or every signed-in test fails with `INVALID_ORIGIN` (the file is
-gitignored; put it back afterwards). `test:e2e:ssr` serves on :3100 by default
-(`SSR_PORT` overrides) and honours `DEV_API_PORT` too. To check a port is
-yours, hit a route only your branch has — a 404 means you are about to test
-somebody else's tree. Full details, including why the inspector port needs its
-own knob, are in
-[docs/local-dev.md](docs/local-dev.md#two-worktrees-at-once-the-green-but-meaningless-run).
-
-**Backlog:** open and planned work is tracked in
-[GitHub issues](https://github.com/pokle/glidecomp/issues) — **not** in a
-checked-in TODO file (`docs/TODO.md` was deleted as stale; don't recreate it).
-`docs/` holds specs, plans, and reference. Treat the dated ones (`docs/2026-*.md`)
-as point-in-time snapshots rather than current status.
-
-**Python runs with uv.** The stack is TypeScript/bun, but where a Python
-script earns its keep (e.g. the S7F PDF extraction pipeline in
-`docs/reference/fai-s7f-xc-scoring-2024/`), it declares its dependencies
-inline in a PEP 723 `# /// script` block and is invoked with
-`uv run <script.py>` — never `pip install` into the environment, and no
-`requirements.txt`.
-
-**Branch previews:** every branch gets a Cloudflare Pages branch-alias URL.
-**When you open or push to a PR, always include it in the PR body and show it in
-the chat** — and get it from `bun run preview-url`, **never by deriving it in
-your head** (the slug truncates mid-token; see
-[docs/local-dev.md](docs/local-dev.md)).
+- **Australian English in all prose a person reads**: UI copy, messages,
+  page content, `docs/`, code comments, commit messages, PR bodies.
+  organise, analyse, colour, behaviour, metre, centre, catalogue, defence,
+  licence (noun) / license (verb), travelled, modelling.
+- **Never respell code.** Identifiers, CSS/Tailwind classes (`items-center`),
+  DOM and CSS properties (`color`), JSON/DB fields, API routes, packages and
+  third-party names (`optimizer`) keep their spelling. Quoted external text
+  (FAI/CIVL wording, other tools' errors) is reproduced verbatim.
+- Write plain statements of fact with the `obvious-adams` skill. Write for
+  the reader of each screen ([docs/language-guide.md](docs/language-guide.md)):
+  pilots are in a hurry, so be terse; organisers need to know the setup is
+  right, so be factual and warn when something is off. You may change
+  wording without asking; list the changes in the PR.
 
 ## Rules
 
-These are the standing imperatives. Each links to the reference that explains it.
+The long form of each rule, with the code that owns it and the reasons, is
+in [docs/rules.md](docs/rules.md). Read its section before you work in that
+area.
 
-### Writing
+### Every mutation (competition-api)
 
-- **Australian English spelling in all prose.** `-ise`/`-isation` (organise,
-  optimised, analyse, recognise), `-our` (colour, behaviour, favour), `-re`
-  (metre, centre), `-ogue` (catalogue), `defence`, `licence` (noun) /
-  `license` (verb), `travelled`, `modelling`. This covers everything a person
-  reads: UI copy, error and toast messages, page content, `docs/`, code
-  comments, commit messages and PR bodies.
-  - **Write in plain statements of fact, with the `obvious-adams` skill**
-    (`.claude/skills/obvious-adams/`): get the facts, decide what the reader
-    needs, say it with no cleverness or hype. Use it for every kind of prose
-    above, docs included.
-  - **Never respell code.** Identifiers, CSS/Tailwind classes (`items-center`),
-    DOM and CSS properties (`behavior`, `color`), JSON/DB field names, API
-    routes, npm packages, and third-party names (Mapbox, AirScore, `optimizer`)
-    keep their original spelling. A rename there is a code change, not a
-    spelling fix, and mostly breaks things. When a UI label is generated from
-    such a name, respell the label, not the name.
-  - Quoted external text — FAI/CIVL spec wording, error strings from other
-    tools — is reproduced verbatim, whatever it spells.
-- **Write for the reader of each screen: [docs/language-guide.md](docs/language-guide.md).**
-  Pilots are in a hurry, so be terse; organisers need to know everything is
-  set up correctly, so be factual and warn when something is off. State a
-  fact only once it is confirmed, and say so where there is uncertainty.
-  Wording may be changed without asking first; list the changes in the PR.
+These two are part of "done" for every mutating route handler.
 
-### Correctness and transparency
+- **`audit()`** (`src/audit.ts`) for every mutation that could affect a
+  competition's scores. The description is a specific sentence naming the
+  subject, with old and new values from `describeChange()`. The log is public.
+- **`bumpAndRevalidateScores()`** (`src/score-store.ts`) right AFTER the DB
+  write of any scoring input. Reads never compute, so a missed bump serves
+  stale scores forever. Scoring inputs: tracks, penalties, task
+  xctsk/date/classes, comp `category`/`scoring_format`/`gap_params`, pilot
+  name/class/status. Team names need no bump. `task_weather` and
+  `pilot_ranking` take neither call; `comp_pilot.wprs_points` is audited but
+  not bumped. Anything new derived from scoring inputs joins the batch in
+  `bumpScoreInputs()`, not new call sites.
 
-- **Decisions MUST be explainable.** Return explanations for scoring decisions
-  and support unit testing. The explainers live in
-  `web/engine/src/score-explanation*.ts` and surface on the **report card**
-  (`/comp/:id/task/:id/pilot/:id`, `src/react/pages/PilotScoreDetail.tsx`). See
-  the report-card rules below.
-- **A pilot's registration is never guessed.** If a competition holds any
-  UNCLAIMED `comp_pilot` row, a signed-in upload asks which one the pilot is
-  (`ensureCompPilot` in `routes/igc.ts` → `409 identity_ambiguous`; the form
-  settles it beforehand via `POST /api/comp/:comp_id/registration/resolve`).
-  Guessing used to mean a silent SECOND roster row whenever the organiser
-  mistyped an email — the pilot registered twice, one entry empty, and the
-  pilot count feeding launch validity (S7F §10.1) counting a phantom.
-  - **Names may propose, never dispose.** `nameAffinity()` orders the picker so
-    the pilot's own entry is first. Nothing branches on it, and the decision to
-    ask involves no names at all. `pilot-linker.ts` and `pilot-resolver.ts`
-    still refuse to auto-link on a name, and must keep refusing.
-  - **A logger may propose, never dispose** either. A track's A record names
-    the instrument that wrote it (`igcLoggerId()` in
-    `web/engine/src/logger-id.ts`, stored as `task_track.logger_id`), and the
-    form uses "the pilot this logger last flew for" to save typing. It names
-    the pilot and waits: nothing is filed under anyone unless a person saw the
-    name and pressed Submit. There is no table of loggers to keep right —
-    the answer is a query over the newest active tracks
-    (`findLoggerPilots()`), so a track filed under a different pilot IS the
-    correction.
-  - **Every submission emails the registered pilot** (`track-notice-email.ts`),
-    and the submit form promises that upfront — "when we have their
-    address", because a pilot with no email and no account cannot be told
-    (#802). A route that skipped it would make the copy a lie. The one
-    exception is a file that is already this pilot's track for this task: it
-    answers `duplicate: true` and writes nothing — no audit line, no score
-    bump, no email — so a re-send on a weak connection is safe. See
-    [docs/track-submission.md](docs/track-submission.md).
-  - **Only a submission that got NO ANSWER is kept to send later**
-    (`src/outbox.ts`): a dropped request, a timeout or a 5xx. A 4xx is the
-    server's answer and is shown, never queued, and a kept track the server
-    later refuses waits for the pilot rather than being sent again. The page
-    says "saved, not sent" for as long as that is true. The service worker
-    keeps `/submit`, the open-competitions list and the page's hashed build
-    files so the form opens with no connection, and nothing else. A kept
-    answer is marked (`X-GlideComp-Kept`), and the form says how old its task
-    list is and guesses no task from it.
-- **A track is filed on the day it was flown, and nobody is exempt**
-  ([docs/track-submission.md](docs/track-submission.md#a-track-is-filed-on-the-day-it-was-flown)).
-  The server refuses a tracklog that did not take off on its task's day in
-  the competition's zone, a file whose header names no day, and a file that
-  is already another task's track. Big K 2026 had a Day 1 flight on file
-  against Day 4, because a wrong-day file was stored and only then withheld.
-  - **One rule, `trackPlacementRefusal()` in `competition-api/src/track-day.ts`,
-    and every door asks it**: the upload pipeline and the move route.
-    `test/track-day-doors.test.ts` fails when another file writes a track's
-    task, so a new route adds itself there on purpose and asks the rule.
-  - **No bypass.** Organisers pass a closed task and a task whose day has not
-    come. They do not pass this, and there is no override flag to add.
-  - **The day is the engine's**, `judgeTrackDay()` in `track-quality.ts`, the
-    function the scorer uses. Never write a second date comparison: the
-    upload and the scorer must not be able to disagree.
-- **A team is one name, spelt the roster's way.** Teams are scored by their
-  exact name (`aggregateTeams()` in `src/scores-views.ts`, and the results
-  record), so "Alpha Gliders" and "alpha  gliders" published two teams with
-  two totals. Every write of `team_name` goes through `TeamSpellings`
-  (`competition-api/src/team-name.ts`), which stores a name that differs only
-  in case, spacing or accents under the spelling the roster already uses — so
-  a CSV import, an API key or an assistant cannot split a team either. The
-  pilot page's Team field (`comp/TeamField.tsx`) offers the roster's teams
-  and makes a new team a deliberate choice.
-  - **A near miss is offered, never applied.** "Alpha Gilders" may be a
-    different team, so it gets "Did you mean Alpha Gliders?" in the editor and
-    is stored exactly as given everywhere else: names may propose, never
-    dispose, as with pilot registrations above.
-- **Every mutation that could affect a competition's scores MUST be
-  audit-logged.** Use `audit()` in `web/workers/competition-api/src/audit.ts`
-  from every mutating route handler (comp / task / pilot / track / penalty /
-  xctsk / settings). The description must be a specific human-readable sentence —
-  include the subject name and, where available, old and new values via
-  `describeChange()`. The audit log is publicly visible for non-test comps and is
-  the competition's transparency record. Adding the audit call is part of "done".
-- **Every mutation that changes a scoring input MUST also mark the materialized
-  scores stale.** Scores are stale-first rows in D1 (`task_scores`,
-  [docs/score-caching-stale-first-plan.md](docs/score-caching-stale-first-plan.md));
-  reads never compute, so a mutation that skips the bump serves silently stale
-  scores forever. Call `bumpAndRevalidateScores()` from
-  `web/workers/competition-api/src/score-store.ts` right AFTER the mutation's DB
-  write (never before), beside `audit()`, under the same "part of done" rule.
-  - Scoring inputs are: tracks/uploads, penalties, task xctsk/date/classes, comp
-    `category`/`scoring_format`/`gap_params`, pilot name/class, and pilot status
-    (absent/DNF/landed feed launch validity, S7F §10.1). Roster metadata like team
-    names is read live and needs no bump.
-  - **One bump covers every derived table.** `bumpScoreInputs()` batches an upsert
-    for `task_scores` *and* `task_analysis`, so call sites stay unaware of
-    the second table — anything new that derives from scoring inputs belongs in
-    that same batch rather than in 28 new call sites.
-  - Two standing exceptions, both because they are **not** derived from
-    competition data: `task_weather` ([docs/weather.md](docs/weather.md)) and
-    `pilot_ranking` ([docs/civl-rankings.md](docs/civl-rankings.md)). Neither
-    takes an `audit()` call either.
-    - The roster's own copy of a world ranking (`comp_pilot.wprs_points` and
-      its source columns, migrations 0029/0030) is the other way round: it IS
-      competition data an organiser entered, so it is audited — but it feeds
-      launch order, never a task score, so it takes no bump.
-- **A failure to ask is not an answer** (issue #481). Identity and page data are
-  each fetched once per page load, and every downstream decision keys off the
-  result — so a *transient* failure must never be recorded as a *fact*. A dropped
-  request or 5xx is not "signed out" and not "not found": those are terminal
-  states nothing re-fetches, so a blip lasting milliseconds becomes a wrong page
-  that stays wrong until reload. Retry, then decide.
-  - The four places this lives: `getCurrentUser()` (`src/auth/client.ts`),
-    `fetchWithRetry()` (`src/react/comp/types.ts`) — which every comp/task page
-    load goes through, so use it rather than a bare `$get` — `resolveUser()`
-    (`web/workers/competition-api/src/middleware/auth.ts`), and
-    `src/react/lib/retry.ts` for the SSR/loader path, where a heavily-loaded D1
-    can also produce a false 404.
-  - **A 4xx is a real answer** and must NOT be retried (`/api/auth/me` answers
-    429 for a rate-limited API key).
-  - Coverage: `e2e/transient-api-failure.spec.ts`.
-- **An assistant reaches GlideComp only through doors opened on purpose**
-  ([docs/mcp.md](docs/mcp.md)). Two rules keep an OAuth access token from
-  becoming a full REST credential:
-  - **mcp-api calls competition-api, never D1.** Each tool is an existing
-    route called over the service binding with the caller's own token, so
-    visibility, admin checks, `audit()` and the score bump all happen where
-    they already do, and a hidden `test` comp stays hidden without mcp-api
-    knowing the rule exists.
-  - **A route an assistant may reach is added to the fence on purpose.**
-    `MCP_ROUTES` in `competition-api/src/middleware/mcp-fence.ts` lists every
-    route an access token may call, with the scope each needs and, for a
-    write, the body fields it may send; anything else answers 403. A new tool
-    means a new row there, and a new kind of change means a new scope, never a
-    wider existing one.
-  - **An assistant's change says so in the public log.** `audit()` adds
-    "(via <client>)" whenever the request carried an OAuth grant
-    (`user.via`); no call site does anything. And a route it sets must name
-    every waypoint exactly — a fuzzy match may propose, never dispose, as with
-    pilot names (`mcp-api/src/route-plan.ts`).
-- **A hidden comp opens for its admins and for whoever holds its link —
-  never for its id alone.** Comp ids are sequential in a public Sqids
-  encoding, so "anyone who knows the id" is everyone. A hidden (`test`) comp's
-  URLs carry its `share_key` after the id (`/comp/<slug>-vzuq_7hq2m9xk4rwd`,
-  migration 0041, `competition-api/src/share-key.ts`), so the organiser's
-  address bar IS the link to share and nobody hunts for a share button.
-  - **Every read route gates through `hiddenFromViewer()`, every write route
-    through `hiddenFromCaller()`** (`src/comp-visibility.ts`). A link is for
-    looking at a draft: registration, uploads and statuses stay admin-only
-    (SEC-37/38). Discovery is unchanged — list, search, lookup, sitemap and
-    MCP never name a hidden comp to a non-admin, key or no key.
-  - **A read route reaches the gate through `readVisibleComp()`**, which
-    reads the comp, the caller's admin flag and the route's other reads in
-    ONE D1 batch. Each query is a round trip to the D1 primary in Oceania
-    (about 0.25 s from the US), so a read that awaits its queries one at a
-    time is slow for every reader abroad. `test/d1-round-trips.test.ts`
-    holds the main read routes to one round trip each.
-  - **The key goes wherever the id goes**, so build a comp URL from
-    `compUrlId(comp, compId)` (`lib/slug.ts`) and let it ride; never strip it
-    off a `compId` you are about to put in a link or a fetch.
-  - **A keyed response is never shared-cached or indexed**: `sqidsMiddleware`
-    forces `private, no-store` + `noindex` on the API, the SSR Function does
-    the same for a hidden comp's pages and 302s (never 301s) into and out of
-    keyed URLs, so "Reset link" cannot be undone by a browser's cache. Never
-    write a key into the audit log (key holders read it) or a log line
-    (`redactShareKeys()`).
-  - **The platform logs DO hold keys.** Invocation logs and traces
-    ([docs/observability.md](docs/observability.md)) record each request's
-    path, and the key is in the path. They stay in the Cloudflare account,
-    whose members can read `comp.share_key` anyway. So never copy a URL from
-    them into an issue, PR or chat unredacted, and never send them to a
-    destination outside the account that does not redact keys.
-- **The search index maintains itself — do NOT add a call site for it.**
-  `GET /api/comp/search` answers over an FTS5 index of competitions, tasks
-  (including their routes' turnpoints) and pilots
-  ([docs/2026-08-01-site-search.md](docs/2026-08-01-site-search.md)). Unlike
-  `audit()` and `bumpAndRevalidateScores()`, which every handler must remember
-  to call, the documents derive from columns the database watches itself:
-  triggers in migration 0026 queue the changed keys and
-  `web/workers/competition-api/src/search-index.ts` drains that queue from one
-  middleware, the search endpoint, a cron and an admin button. A new mutating
-  route needs nothing.
-  - What DOES need a change: adding a column to a document (extend the trigger's
-    `UPDATE OF` list, and bump `SEARCH_DOC_REV` so the nightly sweep reindexes
-    what is behind), and anything that could name a competition it was not given
-    the id of — visibility is `visibleCompsFilter()` in `src/comp-visibility.ts`,
-    and a search must never be how someone discovers a hidden `test` comp.
-  - A competition's waypoint set is deliberately not indexed: the task's frozen
-    `xctsk` is what it flew.
-- **A dead link is a searchable one.** Public URLs are `${slug}-${id}` segments
-  (`lib/slug.ts`): the id is the identity, but the slug is a readable copy of the
-  name and survives whatever happened to the id. A 404 under `/comp` does not
-  merely apologise — `src/react/components/NotFound.tsx` reads the words out of
-  the dead path, asks `GET /api/comp/lookup` which comps/tasks/pilots carry those
-  words *now*, and offers the deepest URL that resolves, plus a search box.
-  - It is rendered by the router's catch-all AND from each public comp page's own
-    not-found branch, because those pages match a real route and never reach the
-    catch-all — the id parses, it just doesn't resolve, which is exactly the
-    repairable case.
-  - **The lookup endpoint knows nothing about URLs** — no slugifying, no path
-    building. Those live in `lib/slug.ts` on the client, so the two cannot drift;
-    the worker route (`routes/lookup.ts`, mounted ahead of `compRoutes` so the
-    static segment beats `/api/comp/:comp_id`) is a name search over three tables
-    returning ids and names. Public and unauthenticated, so every dimension of its
-    work is capped (term length, token count, comps drilled into, rows per kind),
-    and `test` comps stay invisible to anyone who can't already see them.
-  - Coverage: `e2e/not-found-suggestions.spec.ts`.
+### Correctness
 
-### The report card
+- **Scoring decisions are explainable**: `web/engine/src/score-explanation*.ts`,
+  shown on the report card.
+- **A pilot's registration is never guessed. Names may propose, never
+  dispose**, and so may loggers: `nameAffinity()` and `findLoggerPilots()`
+  only order or suggest. `pilot-linker.ts` and `pilot-resolver.ts` must keep
+  refusing to auto-link on a name. Every submission emails the registered
+  pilot. See [docs/track-submission.md](docs/track-submission.md).
+- **A track is filed on the day it was flown.** Every write of a track's task
+  asks `trackPlacementRefusal()` (`competition-api/src/track-day.ts`), which
+  uses the engine's `judgeTrackDay()`. No bypass, no override flag, no second
+  date comparison.
+- **A team is one name.** Every write of `team_name` goes through
+  `TeamSpellings` (`competition-api/src/team-name.ts`). A near miss is
+  offered ("Did you mean…?"), never applied.
+- **A failure to ask is not an answer.** A dropped request or 5xx is never
+  recorded as "signed out" or "not found": retry, then decide. Use
+  `getCurrentUser()`, `fetchWithRetry()` (for every comp/task page load, not a
+  bare `$get`), `resolveUser()` and `src/react/lib/retry.ts`. A 4xx is a real
+  answer: never retry it.
 
-- **(a) Every section that states a rule must name its inputs and print the
-  substituted arithmetic.** The day-quality section asserted bare percentages for
-  a year, which is the one figure a reader cannot check
-  ([docs/2026-07-28-report-card-improvements.md](docs/2026-07-28-report-card-improvements.md)).
-  Numbers come from `ClassScore.validity_inputs` — and because the stale-first
-  store keeps serving pre-change bodies, every consumer must degrade to the bare
-  value rather than fail when a field is absent.
-- **(b) Never re-derive GAP parameters from the comp record on a page that
-  explains a scored task.** The scorer merges the TASK's `gap_params` (migration
-  0021 — imported AirScore comps publish a different formula, and a different
-  nominal distance, per task) over the comp's, and resolves "auto" nominal
-  distance against the route. Read the published `ClassScore.gap_params`;
-  `resolveCompGapParams(comp…)` is a fallback for old cached payloads only.
-- **(c) The report card's charts are EMPHASIS charts, not field charts** — one
-  accent dot for this pilot, muted ink for everyone else. Do not reuse the
-  task-analysis `RankScatter`, which paints every dot alike and would bury the
-  reader in the crowd they came to locate themselves in. The curve is sampled
-  from the scorer's own functions (`score-explanation-charts.ts`), so it is the
-  formula and never a fit — the task-analysis captions say "a trend fitted
-  through the dots"; these must not. A pilot is plotted only when the curve
-  provably explains their published points; anyone carrying a reduction it
-  doesn't model (§13.2, §13.4.5) is counted out, and if that's the viewing pilot
-  the chart is suppressed. Shared chart geometry lives in
-  `src/react/charts/scale.ts`.
-- **(d) A repaired track shows its repairs.** The "Track data cleaning" section
-  draws the same three lines as `/scoring/data-cleaning` (raw GPS, raw barometer,
-  the cleaned line the analysis used) via `charts/TrackCleaningChart.tsx`, off the
-  tracklog the page already downloads for the map. That makes it deliberately
-  **client-only**: server-side there are no fixes, the SSR'd prose and list are
-  unchanged, and the exact numbers live in the list either way — which also
-  doubles as the chart's controls. A channel the file doesn't carry is named in
-  the legend, never drawn as a flat line at 0, and the y domain always covers the
-  RAW excursion: how far off the fix was is the whole finding, so it must never be
-  clipped off-frame.
-- Sections carry a `docHref` into `/scoring/gap`, so a reader who doesn't know
-  GAP always has a way out of the page.
+### Visibility and access
+
+- **A hidden (`test`) comp opens for its admins and whoever holds its link,
+  never for its id alone.** The `share_key` rides in the URL after the id.
+  Read routes gate through `hiddenFromViewer()` via `readVisibleComp()` (one
+  D1 batch); write routes through `hiddenFromCaller()`. Build comp URLs with
+  `compUrlId()` so the key goes with the id. Never put a key in the audit log
+  or a log line (`redactShareKeys()`), and never copy a URL from the platform
+  logs anywhere unredacted. List, search, lookup, sitemap and MCP never name a
+  hidden comp to a non-admin.
+- **An assistant reaches GlideComp only through doors opened on purpose.**
+  mcp-api calls competition-api routes with the caller's token, never D1. A
+  route an assistant may call is a row in `MCP_ROUTES`
+  (`competition-api/src/middleware/mcp-fence.ts`); a new kind of change gets a
+  new scope, never a wider existing one.
+- **The search index maintains itself**: add no call site for it. Adding a
+  column to a search document means extending its trigger's `UPDATE OF` list
+  and bumping `SEARCH_DOC_REV`.
+- **A dead link is a searchable one.** A 404 under `/comp` renders
+  `components/NotFound.tsx`, which asks `GET /api/comp/lookup` for pages that
+  carry the dead path's words now. The lookup knows nothing about URLs; those
+  are built in `lib/slug.ts`.
 
 ### Frontend
 
-- **How the interface behaves is in ONE document:
-  [docs/interaction-guide.md](docs/interaction-guide.md). Read it before you
-  design or change anything a person sees or touches.** It sets the order of
-  authority: the web platform first, then WCAG 2.2 AA and the WAI-ARIA
-  Authoring Practices, then the Apple Human Interface Guidelines, then our own
-  divergences from the HIG. It holds every rule about pages and Back, the
-  page bar, forms, lists, touch targets, units, charts and accessibility, and
-  names the component or test that owns each one.
-  - **Do not write an interaction rule here, or in any other doc.** A new
-    rule, or an owner's decision about behaviour, goes in the guide in the
-    same PR. A feature's doc cites a pattern; it does not state it again.
-    Three places held these rules until 2026-11-21, and they drifted apart.
-  - **A pattern needs one owner in code, or a test.** A rule that every page
-    must remember is forgotten: until #901 the bar's back was a real Back
-    only where a link had marked its history entry, and about half the links
-    had not. When you add a pattern, add its row to the guide's Part 6.
-  - **Meeting the guide is part of "done"**, its accessibility part (WCAG 2.2
-    AA across the SPA, static pages, analysis map and 3D replay) included.
-    Put its checklist (Part 7) in any PR that touches UI.
-  - The rules below are about how the frontend is BUILT. How it behaves is
-    the guide's.
-- **One component kit — react-aria-components, in `src/react/rac/`.** Every page,
-  dialog and piece of shared chrome uses it. Read
+- **Read [docs/interaction-guide.md](docs/interaction-guide.md) before you
+  design or change anything a person sees or touches.** It owns every rule
+  about behaviour and accessibility (WCAG 2.2 AA). Write a new interaction
+  rule there, not here, and add a row to its Part 6 for a new pattern. Put its
+  Part 7 checklist in any PR that touches UI.
+- **One component kit: react-aria-components in `src/react/rac/`.** Read
   [docs/2026-07-18-rac-adoption-guide.md](docs/2026-07-18-rac-adoption-guide.md)
-  before touching kit code — it carries the conventions and more than 25 hard-won
-  gotchas. The shadcn/Base UI kit is **gone** (migration finished 2026-07-27,
-  [#483](https://github.com/pokle/glidecomp/issues/483)); `src/react/one-kit.test.ts`
-  fails the build if it comes back, and there is no `components.json`, so
-  `bunx shadcn add` is not the way to get a missing component — add it to `rac/`
-  instead (a static styled element is fine: see `rac/badge.tsx`, `rac/alert.tsx`).
-  - Thin wrappers over non-RAC third-party widgets live in `src/react/vendor/` —
-    today the `input-otp` sign-in field and the `sonner` toaster.
-  - **A pattern the guide names has ONE component, and a page uses it rather
-    than writing it again**: the page bar (`rac/page-bar.tsx`), leaving a
-    page (`useLeave()` in `lib/leave.ts`), a list row's body (`RowContent` in
-    `rac/grid-list.tsx`), a list of readings (`rac/reading-list.tsx`), a wait
-    (`rac/progress.tsx`), a draft (`lib/draft-store.ts`,
-    [docs/drafts.md](docs/drafts.md)), a typed altitude (`AltitudeField` in
-    `comp/fields.tsx`), a page that is a form (`FormPage` in
-    `rac/form-page.tsx`), a form page's commit (`commit` on the kit `Form`,
-    drawn in the bar by `BarCommit` and at the foot by `FootCommit`; a
-    `FormPage` draws both), a form's destructive action (`DangerCard` in
-    `rac/form.tsx`; `danger` on `FormPage`). There is no
-    sheet component and no grid library; `src/react/no-overlays.test.ts`
-    fails if the sheets come back, and
-    `src/react/interaction-guide.test.ts` fails on a grid library. That
-    second test also holds the words on a commit button, what each ⋯ icon
-    means, the trail, a row's body and the buttons a page draws for itself:
-    when it fails, the list it carries is the record to change on purpose.
-  - **Every form submits through the kit form, `rac/form.tsx`** (`Form`, on
-    a page). What the reader sees when a save is refused is the guide's
-    (5.6); how to build on it is here. The server's half is
-    `{ error, field }` on every refusal: `validated()` does it for schema
-    failures, and a route that knows which input it is refusing says so
-    (`fieldNames` maps it onto the form's field `name`s). A one-control
-    action that is not a form is `useAction` + `ActionErrorBanner`
-    (`comp/TaskScoresAdmin.tsx` is the worked example); an action INSIDE a
-    form that is not its submit is `useFormAction`. A refusal the page
-    decides itself is `refusal()`, never a hand-built `Response`; the submit
-    stays busy until `onSuccess` has settled. `e2e/forms.spec.ts` holds the
-    rules on a phone and a desktop against a bench built only in development
-    and in the e2e suite's `e2e`-mode build (`/__kit/form`), so a form built
-    on the kit tests only its own fields.
-  - The analysis page is vanilla TS and shares tokens via `src/analysis.css`,
-    which defines its small set of vanilla component classes (`.btn*`, `.input`,
-    `.alert*`, `.tabs`, `.command`) — extend those there rather than adding a UI
-    library. The 3D
-    replay styles itself (`replay.css` + inline theme).
-  - **Neither page puts a string into the DOM as HTML.** Markup is
-    `html\`…\`` + `renderInto()` from `src/render-html.ts` (lit-html), with
-    values interpolated plainly — no `escapeHtml()`, no `innerHTML`, no
-    `unsafeHTML`. `src/html-sinks.test.ts` fails on any string sink anywhere in
-    `src/`, and both pages carry Trusted Types (report-only for now; see
-    `src/trusted-types.ts`). Three stored XSS in seven weeks (SEC-22/41/47)
-    came from the escape-at-every-site pattern this replaced (security review
-    A4).
-- **Use Tailwind utilities** — avoid custom CSS where Tailwind has an equivalent.
-- **A zero altitude is never "missing", in any UI**
-  ([docs/waypoint-altitudes.md](docs/waypoint-altitudes.md)). An altitude is
-  either KNOWN — any number, 0 included — or ABSENT, which is why
-  `WaypointFileRecord.altitude` is optional: a waypoint on a beach is at 0 m
-  and a file with no elevation column knows nothing. Collapsing the two meant
-  a sea-level waypoint could never be left alone: the fill-blanks action of the
-  day kept offering to fill it, and filling it wrote 0 again. Parsers leave an
-  absent one undefined, exporters use their format's own way of saying nothing
-  (OziExplorer's `-777`, a blank `elev`, an omitted `<ele>`), an empty field is
-  the only "missing" signal, and a 0 that is WRONG is a wrong altitude for
-  `Check altitudes` to report — never something to overwrite unasked.
-  - **Only OziExplorer's `.wpt` states elevation in FEET** (field 14, `-777` =
-    unknown); every other format we read says metres. Reading it as metres
-    inflated every imported altitude by 3.28 — the bundled HG Worlds set
-    publishes the same points in four formats and proves it. The cross-format
-    altitude agreement test in `web/engine/tests/waypoint-files.test.ts` is
-    what keeps a new format honest.
-  - **`Check altitudes` is the only altitude action on the waypoints page**,
-    it reports nothing until it is pressed, and it changes nothing on its
-    own. What its review shows, its thresholds (under 50 m is not a finding;
-    past 300 m, doubt the coordinates first) and why its list holds still
-    are in [docs/waypoint-altitudes.md](docs/waypoint-altitudes.md).
-  - **Never read a Terrain-RGB pixel through a canvas.** The tiles are RGBA and
-    Mapbox marks no-data — the sea past a coastline included — with partial
-    alpha; a canvas stores premultiplied bytes, so the 24-bit elevation those
-    three bytes carry does not survive the round trip, and the red byte is
-    6553.6 m a step. A coastal waypoint read 13273 m that way.
-    `analysis/elevation.ts` inflates and unfilters the PNG itself (exact by
-    construction, and unit-testable), rejects anything outside -500..9000 m,
-    and takes the 3x3 median of the plausible pixels. Any test fixture standing
-    in for a terrain tile must be RGBA, or it cannot catch this.
-- **Content pages: the rule is SEO, not a JS ban.** Every word and image a
-  visitor or crawler needs must be in the prerendered HTML, and the page must stay
-  useful with JS off. Interaction that genuinely helps someone understand
-  GlideComp is worth adding on top — the homepage already carries hand-written
-  vanilla enhancement (reveal-on-scroll, the FAQ accordion, and the chart tabs in
-  "For pilots", a plain ARIA tablist over a native scroll-snap track with all six
-  panels in the prerendered DOM). Write such things in vanilla JS/CSS against the
-  existing tokens rather than pulling the RAC kit (or any framework) into these
-  pages.
-- **The analysis page opens for ONE anonymous URL shape, and no other**
-  (issue #666). The public report card links a single pilot's track into
-  `/analysis` as `?compId=…&taskId=…&pilotId=…`, and that deep link reads only
-  published competition data the report card had already fetched anonymously
-  to draw its own map — so it loads with no session. `isPublicCompLink()` in
-  `src/analysis/public-deep-link.ts` is the entire gate, and it is a whitelist
-  of that one shape rather than a blocklist, so a param it has never heard of
-  cannot quietly widen it. Everything else still redirects to `/u/me/`: the
-  bare page, the personal library (`storedTrack`, `storedTask`, `u`), the
-  bundled samples (`track`, `task`, `sampleComp`) and the share target.
-  - The relaxation is **client-side only**. No worker route moved from
-    `requireAuth` to `optionalAuth` and no endpoint was added; a patch here
-    that touches `web/workers/` has gone too far. The account library stays
-    gated by `storage.isAvailable()` on the client and `requireAuth` on the
-    server, which is the boundary that actually holds.
-  - A hidden `test` comp stays hidden: all four routes the deep link uses 404
-    for anyone who is neither an admin nor holding its share link (a keyed
-    `compId` opens it, exactly as on the comp pages), and the viewer must say
-    not-found while naming nothing — the breadcrumbs are built only once the
-    task really resolved.
-  - Anything that would RELOAD into a URL the gate refuses (the sample
-    loaders) is marked `data-requires-account` in the markup and hidden for an
-    anonymous reader, rather than left to bounce them out of the page.
-  - Coverage: the "signed out" block in `e2e/report-card.spec.ts`.
-- **The paper copy of the scores is the results record, not the page**
-  ([docs/results-record.md](docs/results-record.md)). `/comp/:id/scores.pdf`
-  is a PDF laid out in code (`src/results-record/`), public like the CSV, with
-  the exact data attached as CSV and JSON (and served alone as `scores.zip`,
-  because macOS Preview cannot open attachments). Do not add print styling to the
-  scores page or the comp page's `#scores` summary. Printing the page was a
-  cat-and-mouse game with every CSS change, and it is no longer a goal.
-  - The attachments have **no fixed format**: field names follow the API on
-    the day the file was made. Do not promise a schema.
-  - A record is never partial. A task that fails to load fails the export
-    (`503`) after retries, rather than leaving a day out.
-- **SSR-safety.** When you touch anything the server-rendered comp pages
-  import ([docs/ssr.md](docs/ssr.md)):
-  - No `window`/`document`/`localStorage` at **module scope** — it runs in
-    workerd; guard with `typeof window`.
-  - Render dates/times **deterministically** (fixed locale, injected "today"/zone
-    — never the runtime's) or hydration mismatches appear. A fixed locale is
-    not enough: Safari and workerd print different WORDS for the same `en-GB`
-    options ("Sep"/"Sept", " at "/", "), so `Intl` may supply numbers and
-    never words or punctuation. Use `formatTaskDate`, `formatDate`
-    (`lib/format.ts`) and `formatInstant` (`lib/time.ts`), and see
-    [docs/ssr.md](docs/ssr.md#text-the-server-and-the-browser-must-agree-on)
-    for the rules and for how to check a page in Safari.
-  - Keep the `entry-server`/`entry-client` React trees identical (e.g. the toaster
-    lives in its own root).
-  - Heavy browser-only libs (mapbox/three/tabulator) stay behind `lazy()` so they
-    stay out of the SSR entry bundle.
-  - New server-side data means extending the route's loader in
-    `src/react/loaders.ts` and seeding via `initial-data`.
-  - Dev serves the SPA shell with no SSR, so verifying is part of "done":
-    `bun run test:e2e:ssr`, or `curl` the built output under `wrangler pages dev`.
+  before touching kit code. There is no shadcn: add a missing component to
+  `rac/`. A pattern has one component (page bar, `FormPage`, `Form`,
+  `RowContent`, `useLeave()`, the draft store, `AltitudeField`, `DangerCard`,
+  …); use it rather than writing it again.
+- **Every form submits through `rac/form.tsx`.** The server refuses with
+  `{ error, field }`. A one-control action is `useAction` +
+  `ActionErrorBanner`; an action inside a form is `useFormAction`.
+- **No string becomes HTML**, anywhere in `src/`. The vanilla pages render
+  with lit-html (`html` + `renderInto()`, `src/render-html.ts`); never
+  `innerHTML`, `unsafeHTML` or `escapeHtml()`. `src/html-sinks.test.ts`
+  enforces it.
+- Use Tailwind utilities over custom CSS. The analysis page's few vanilla
+  classes live in `src/analysis.css`.
+- **SSR-safety**, for anything the server-rendered comp pages import
+  ([docs/ssr.md](docs/ssr.md)):
+  - no `window`/`document`/`localStorage` at module scope (guard with
+    `typeof window`);
+  - dates and times only through `formatTaskDate`/`formatDate`
+    (`lib/format.ts`) and `formatInstant` (`lib/time.ts`): `Intl` may supply
+    numbers, never words or punctuation;
+  - keep the `entry-server` and `entry-client` React trees identical;
+  - keep mapbox and three behind `lazy()`;
+  - new server-side data goes through the route's loader in
+    `src/react/loaders.ts`;
+  - dev serves no SSR, so verify with `bun run test:e2e:ssr`.
+- **Content pages: the rule is SEO, not a JS ban.** Every word and image is in
+  the prerendered HTML and the page works with JS off. Enhance with vanilla
+  JS/CSS only, never the RAC kit.
+- **The report card** (`pages/PilotScoreDetail.tsx`) has four rules (worked
+  arithmetic, published `gap_params`, emphasis charts, the track-cleaning
+  chart): read "The report card" in [docs/rules.md](docs/rules.md) first.
+- **The analysis page opens anonymously for one URL shape only**, the report
+  card's deep link, gated by the whitelist `isPublicCompLink()`. It is
+  client-side only: a change for it in `web/workers/` has gone too far.
+- **The paper copy of the scores is `scores.pdf`** (`src/results-record/`).
+  Add no print styling to the scores pages.
+- **A zero altitude is never "missing".** 0 is a known altitude; absent is
+  `undefined`. Only OziExplorer `.wpt` states feet. Never read a Terrain-RGB
+  pixel through a canvas; use `analysis/terrain-elevation.ts`. See
+  [docs/waypoint-altitudes.md](docs/waypoint-altitudes.md).
 
 ### Engine
 
-- **A scoring change writes a note; it never bumps a number**
-  ([docs/scoring-version.md](docs/scoring-version.md)). The engine generation
-  every scoring cache is keyed by is **derived** — a content hash over the
-  import closure of `SCORING_ROOTS`, generated into
-  `src/scoring-fingerprint.generated.ts` (gitignored) by
-  `bun run engine:fingerprint`, which `postinstall`, `deps`, `dev`, `build` and
-  every `deploy:*` already call. There is no `SCORING_ENGINE_VERSION` to bump
-  and no fingerprint to paste; both were deleted because two parallel engine
-  branches conflicted over them, and a hash over the merged tree matches
-  neither parent, so the conflict had no correct side to keep.
-  - What a behaviour change DOES owe is a note in
-    `web/engine/scoring-changes/` — one file per change, `NNN-slug.md`, so two
-    branches can never collide. Say whether points move, and if they do, by how
-    much and for whom (measure over the 200-plus-comp archive where you can); if
-    nothing observable changes, say that, because the generation still rolls
-    and every competition still recomputes. CI enforces it
-    (`web/scripts/check-scoring-change-note.ts`, a merge-base diff — deliberately
-    no baseline in the tree).
-  - The directory is **published**, linked from `/scoring` and `/scoring/gap`:
-    a pilot whose points moved without their organiser touching anything is
-    entitled to read why.
-  - Code that must never drag the report card or a file format into the closure
-    stays outside it on purpose — see `format-distance.ts`, `waypoint-files.ts`.
-    New code that CAN affect a score but no root imports goes in `SCORING_ROOTS`
-    (that is why `track-quality.ts` and `manual-flight.ts` are there).
-- **`parseIGC` fixes are non-decreasing in time — rely on it, don't re-derive
-  it.** Every time-window loop (altitude cleaning, track quality, event
-  detection, any dt-based rate) may assume it, and only the parser can
-  establish it: a B record carries HHMMSS and no date. Duplicate seconds are
-  KEPT (legitimate above 1 Hz); strictly backwards fixes are DROPPED — never
-  clamped or coalesced, which would invent a timestamp the logger never wrote —
-  and counted in `IGCFile.timeOrder`. One midnight crossing per file is the
-  cap, and only a VALIDATED time field may advance the day offset. See
-  `scoring-changes/050-monotonic-fix-timestamps.md`.
-- **A detector window is measured in seconds, never in fixes**
-  ([docs/2026-10-20-logger-interval-evidence.md](docs/2026-10-20-logger-interval-evidence.md)).
-  One pilot in eight logs slower than 1 Hz, and a window of N fixes is N
-  seconds for some pilots and 10N for others: the task analysis then ranks
-  the logger, not the pilot. `detectThermals` counted fixes until 2026-10, and
-  that moved a 5–10 s logger by 30–55 percentile points on seven metrics.
-  Where a coarse log really cannot show a detail (a circle's shape needs about
-  8 fixes per circle), the metric leaves the pilot out through
-  `coarseLoggerGate()` and says why, never a value the instrument decided.
-  Re-tune those limits only via `web/scripts/audit-fix-interval.ts`.
-- **Never implement inline geo math** (distance, bearing, etc.) — always use
-  `web/engine/src/geo.ts`, which provides WGS84 ellipsoid formulas
-  (`ellipsoidDistance` — the Vincenty inverse that S7F 2026 §7.1.5 requires,
-  with Andoyer-Lambert only as its non-convergence fallback — and Vincenty
-  direct for destination) and Turf.js for bearing/bbox.
-- **Single source of truth for map visuals/interactions**:
-  [docs/mapbox-interactions-spec.md](docs/mapbox-interactions-spec.md) — the map
-  provider must match this spec.
-- **Track quality** ([docs/track-quality.md](docs/track-quality.md)): three HARD
-  checks withhold a track from scoring and task analysis; three SOFT checks only
-  annotate. The wrong-day check has no tolerance: a track counts for the day
-  it took off, and the upload routes refuse any other. A withheld pilot is **never** deleted from the scores — they are
-  seated last at 0 with reasons. Every verdict is organiser-overridable (FAI S7A
-  §4.4.6). Re-tune thresholds only via `audit-track-quality.ts` over both the
-  bundled comps and the archive.
-- **Comp analysis and task analysis are two different things, and are named
-  apart.** Both are built from the same set of about 25 behavioural metrics (climbing,
-  gliding, decision-making, gaggle, race craft, day profile) ranked by Spearman
-  ρ against GAP rank, in `web/engine/src/analysis/`. Both are public and SSR'd.
-  They are not interchangeable, and neither is called "field analysis" any more
-  — that one name covered both and told a reader nothing about which they had
-  open. Where the distinction genuinely does not matter, say "analysis".
-  - **TASK analysis** is ONE task's field read against itself:
-    `/comp/:id/task/:id/analysis` (+ `/<section>`), `pages/TaskAnalysis.tsx`.
-    It hangs off the TASK — in the URL, in the breadcrumbs, and in the IA — and
-    it is the only one of the two that is STORED (`task_analysis`).
-  - **COMP analysis** is the same separation question asked across every task of
-    a competition: `/comp/:id/analysis`, `pages/CompAnalysis.tsx`. It hangs off
-    the COMP, and is a pure aggregation over the stored task analyses —
-    `aggregateComp()`, materializing nothing.
-  - A row of the comp analysis ranking opens that behaviour's own page,
-    `/comp/:id/analysis/behaviour/:metric` (`pages/CompAnalysisBehaviour.tsx`):
-    each task's figure, linked to that task's chart. Public, SSR'd through the
-    comp analysis loader, always `noindex`.
-  - Shared UI is `src/react/analysis/`; the CLI prints a task analysis with
-    `bun run score-task -- --analysis` (and every task of a comp with
-    `--comp <slug>`).
-    See [docs/2026-07-18-field-analysis-plan.md](docs/2026-07-18-field-analysis-plan.md).
-  - The task analysis is a child of the TASK, in the URL and in the
-    breadcrumbs alike — that is where a reader comes from. The comp analysis
-    collects the task analyses and is a sibling link on each one, not their
-    parent. `/comp/:id/analysis/task/:id`, where it lived from July to August
-    2026, 301s in the SSR Function (it was public and indexable, so a shell
-    would not do) and redirects again in the SPA for in-app navigation.
-  - The task analysis is a **contents list of boxes**, one per section, and
-    each section is its own page
-    (`/analysis/strategies|metrics|weather|thermals|furthest|style|method`, listed in
-    `src/react/analysis/sections.ts` — the SSR route pattern is built from
-    that list; the pilot-similarity sheet gets a box too but predates them and
-    keeps its own route; a row of its results opens two pilots compared,
-    `/analysis/similar/pair`, client-only like its parent; `furthest` is on
-    an open-distance report only, and a row of it opens one pilot against
-    the furthest flight, `/analysis/furthest/pilot`, client-only too). A box carries
-    its name and one line of this-task fact,
-    never an explanation: it is there to be chosen between, and what needs
-    explaining is on the other side of it. One report behind all of them:
-    `use-task-report.ts` fetches it and `TaskAnalysisFrame` wears the trail, the
-    class select and the freshness poll, so no page can disagree with another
-    about which class it is showing. **Presentation order is fixed**, and the
-    boxes sit in three named groups (`TASK_ANALYSIS_GROUPS` in `sections.ts`):
-    *Behaviours* (Winning strategies, How each pilot flew), then *The day*
-    (Weather, Thermals), then *Pilots compared* (Against the furthest flight,
-    Similar pilots, Flying style), then the method note under no heading. The
-    behaviours lead because which of them went with better ranks *is* the
-    finding, and each pilot's readings are the evidence for it. The bar's
-    title menu lists the pages in the same order.
-  - Printing a whole task analysis in one go is **not** a goal (dropped
-    2026-08-29): each page prints as itself. Per-component print mirrors (the
-    heatmap's caption) stay; the page-level ones went with the one-page report.
-  - Some metrics emit charting series (`ReportSeries`, a discriminated union)
-    alongside their tables. The day family's series are composed by
-    `charts/day-profile/DayProfilePanel.tsx` onto ONE shared comp-zone time axis
-    rather than per-metric; tables stay the accessible exact reading, and a new
-    series kind must be **ignored, not crash**, in older UIs.
-  - **Across years, claim a constant instrument — never comparable scores**
-    ([#602](https://github.com/pokle/glidecomp/issues/602)). Every task, 2019
-    or 2026, is rescored under the current S7F edition, so the analysis
-    measures every year with ONE ruler. It does not make the races
-    comparable: pilots flew to the incentives of their own edition (leading
-    weight, time exponent, leading off entirely), and one ruler cannot undo
-    that. Wherever a page, doc or PR describes analysis over more than one
-    year — a cross-comp profile, a skill trajectory, an archive-wide
-    finding — say "one constant measuring instrument across years", not
-    "scores comparable across years". Formula-independent metrics (climb,
-    glide, gaggle) carry the claim best; anything built on GAP points or
-    rank carries the edition caveat with it.
-  - Storage is stale-first (`task_analysis`, migration 0019) with two
-    departures from scores: revalidation is **lazy** (triggered by a read — it's
-    expensive and few people read it) and the cold path **never computes
-    synchronously** (returns `pending`, schedules, UI polls).
-  - Visibility is `hiddenFromViewer()` through `readVisibleComp()`, as on
-    every read route: anyone may read a normal comp's analysis; a hidden
-    `test` comp 404s for anyone who is neither an admin nor holding its share
-    link.
-- **Weather** ([docs/weather.md](docs/weather.md)) — provider-neutral interface
-  over outside meteorological sources, so a call site names no provider. A
-  prediction can never be read as a record; every chart prints its source, and
-  weather notes are the organizer's account beside the model's.
+- **A scoring change writes a note; it never bumps a number.** Add
+  `web/engine/scoring-changes/NNN-slug.md` saying whether points move, by how
+  much and for whom. CI checks for it. See
+  [docs/scoring-version.md](docs/scoring-version.md).
+- **Never write inline geo math.** Use `web/engine/src/geo.ts`.
+- `parseIGC` fixes are non-decreasing in time. Rely on it; don't re-derive it.
+- A detector window is measured in seconds, never in fixes. Where a coarse
+  log can't show a detail, leave the pilot out with `coarseLoggerGate()`.
+- Maps follow [docs/mapbox-interactions-spec.md](docs/mapbox-interactions-spec.md).
+- Track quality ([docs/track-quality.md](docs/track-quality.md)): a withheld
+  pilot is seated last at 0 with reasons, never deleted, and every verdict is
+  organiser-overridable. Re-tune thresholds only via `audit-track-quality.ts`.
+- **Task analysis and comp analysis are different things.** Task analysis is
+  one task, stored (`task_analysis`), at `/comp/:id/task/:id/analysis`. Comp
+  analysis aggregates the stored task analyses, at `/comp/:id/analysis`.
+  Never call either "field analysis". Across years, say "one constant
+  measuring instrument", never "comparable scores".
+- Weather is provider-neutral and a prediction is never shown as a record
+  ([docs/weather.md](docs/weather.md)).
 
 ## Where things live
 
 | Topic | Doc |
 |---|---|
-| Local dev, e2e, container preview, tunnel | [docs/local-dev.md](docs/local-dev.md) |
+| The rules above, in full | [docs/rules.md](docs/rules.md) |
+| Local dev, e2e, container preview, tunnel, preview URLs | [docs/local-dev.md](docs/local-dev.md) |
+| How the interface behaves (interaction + accessibility) | [docs/interaction-guide.md](docs/interaction-guide.md) |
+| How the words are written (who reads each screen) | [docs/language-guide.md](docs/language-guide.md) |
+| RAC component kit conventions | [docs/2026-07-18-rac-adoption-guide.md](docs/2026-07-18-rac-adoption-guide.md) |
 | SSR'd public comp pages + `scores.csv` | [docs/ssr.md](docs/ssr.md) |
 | The results record (`scores.pdf`) | [docs/results-record.md](docs/results-record.md) |
 | The waypoints map to print (`waypoints.pdf`) | [docs/waypoints-map.md](docs/waypoints-map.md) |
 | Track submission (incl. anonymous) | [docs/track-submission.md](docs/track-submission.md) |
-| Copying a comp, a roster or a route (next year's event), cloning a task | [docs/comp-copy.md](docs/comp-copy.md) |
-| Bringing a comp from production into local dev (`/dev/import-comp`) | [docs/comp-transfer.md](docs/comp-transfer.md) |
+| Copying a comp, roster or route; cloning a task | [docs/comp-copy.md](docs/comp-copy.md) |
+| A production comp in local dev (`/dev/import-comp`) | [docs/comp-transfer.md](docs/comp-transfer.md) |
 | Bundled comps, seeding, synthetic fixtures | [docs/sample-data.md](docs/sample-data.md) |
-| Task weather + weather notes | [docs/weather.md](docs/weather.md) |
-| Site search (comps/tasks/routes/pilots) | [docs/2026-08-01-site-search.md](docs/2026-08-01-site-search.md) |
-| Waypoint altitudes (units, zero, the check) | [docs/waypoint-altitudes.md](docs/waypoint-altitudes.md) |
-| Hazards and areas of interest (Google My Maps import, the waypoints page, the printed map) | [docs/area-features.md](docs/area-features.md) |
-| The open-distance task diagram (landmarks, rings, flights) | [docs/open-distance-diagram.md](docs/open-distance-diagram.md) |
-| Unsaved drafts that survive navigation (`lib/draft-store.ts`) | [docs/drafts.md](docs/drafts.md) |
-| Track data quality | [docs/track-quality.md](docs/track-quality.md) |
-| Thermal shapes (reconstruction + surfaces) | [docs/thermal-shapes.md](docs/thermal-shapes.md) |
-| CIVL world rankings | [docs/civl-rankings.md](docs/civl-rankings.md) |
-| Standards register + monthly check | [docs/standards/review-log.md](docs/standards/review-log.md), `/standards-check` |
-| Build speed: CI timings + monthly check | [docs/build-speed-log.md](docs/build-speed-log.md), `/build-speed-check`, `web/scripts/ci-timings.ts` |
-| How the interface behaves (interaction + accessibility) | [docs/interaction-guide.md](docs/interaction-guide.md) |
-| How the words are written (who reads each screen) | [docs/language-guide.md](docs/language-guide.md) |
-| RAC component kit conventions | [docs/2026-07-18-rac-adoption-guide.md](docs/2026-07-18-rac-adoption-guide.md) |
-| Map interaction spec | [docs/mapbox-interactions-spec.md](docs/mapbox-interactions-spec.md) |
+| Database | [docs/database.md](docs/database.md) |
 | Score caching (stale-first) | [docs/score-caching-stale-first-plan.md](docs/score-caching-stale-first-plan.md) |
 | Engine generation + scoring changelog | [docs/scoring-version.md](docs/scoring-version.md) |
-| Comp & task analysis internals | [docs/2026-07-18-field-analysis-plan.md](docs/2026-07-18-field-analysis-plan.md) |
+| Track data quality | [docs/track-quality.md](docs/track-quality.md) |
+| Comp and task analysis internals | [docs/2026-07-18-field-analysis-plan.md](docs/2026-07-18-field-analysis-plan.md) |
+| Thermal shapes | [docs/thermal-shapes.md](docs/thermal-shapes.md) |
+| Task weather + weather notes | [docs/weather.md](docs/weather.md) |
+| Site search | [docs/2026-08-01-site-search.md](docs/2026-08-01-site-search.md) |
+| Waypoint altitudes | [docs/waypoint-altitudes.md](docs/waypoint-altitudes.md) |
+| Hazards and areas of interest | [docs/area-features.md](docs/area-features.md) |
+| The open-distance task diagram | [docs/open-distance-diagram.md](docs/open-distance-diagram.md) |
+| Unsaved drafts (`lib/draft-store.ts`) | [docs/drafts.md](docs/drafts.md) |
+| Map interaction spec | [docs/mapbox-interactions-spec.md](docs/mapbox-interactions-spec.md) |
+| CIVL world rankings | [docs/civl-rankings.md](docs/civl-rankings.md) |
 | Information architecture | [docs/2026-07-08-information-architecture-v2.md](docs/2026-07-08-information-architecture-v2.md) |
 | 3D replay | [docs/3d-flight-replay-notes.md](docs/3d-flight-replay-notes.md) |
-| Database | [docs/database.md](docs/database.md) |
-| Worker logs, traces and Issues (`[observability]`) | [docs/observability.md](docs/observability.md) |
-| MCP endpoint for organisers' own assistants | [docs/mcp.md](docs/mcp.md) |
+| Worker logs, traces, Issues | [docs/observability.md](docs/observability.md) |
+| MCP endpoint for organisers' assistants | [docs/mcp.md](docs/mcp.md) |
+| Standards register + monthly check | [docs/standards/review-log.md](docs/standards/review-log.md), `/standards-check` |
+| Build speed + monthly check | [docs/build-speed-log.md](docs/build-speed-log.md), `/build-speed-check` |

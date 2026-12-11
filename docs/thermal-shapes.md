@@ -27,7 +27,10 @@ clustering (`shared-thermals.ts`) and the circle detector.
 3. Cut the pool into 100 m altitude bands. A band's **core** is the
    lift-weighted centroid of its fixes — so the band-by-band core positions
    trace the lean, and everything computed *around* the core (sector roses,
-   radii) is normalised for lean and drift by construction.
+   radii) is normalised for lean, and for drift between bands. Drift WITHIN a
+   band is not removed: a true 60 m circle in 5 m/s wind reports a 93–156 m
+   working radius. On real data the pooled radius barely moves (144 vs 147 m;
+   [engine review](2026-10-20-engine-code-review.md)).
 4. Per band: working radius (lift-weighted RMS), extent radius (p90 of all
    fixes), mean/max climb, 8-sector lift rose, and **sub-cores** (union-find
    clusters of the strongest fixes — two or more in one band are separate
@@ -86,7 +89,8 @@ clustering (`shared-thermals.ts`) and the circle detector.
   - A race does not read the waypoints, and its places are unchanged.
 - **Task analysis page** (`/comp/:id/task/:id/analysis/thermals`): "The day's
   thermals" section — census table, top-down lift rose (with an ⓘ legend
-  popover), readouts, climb profile, per-pilot climb table and band table. The model-wind cross-check comes from the task's weather column
+  popover), readouts, climb profile, per-pilot climb table and band table.
+  The model-wind cross-check comes from the task's weather column
   (independent request, `windAtHeight` interpolation) and is always drawn
   dashed and credited as a model run, never blended with the measurement.
   - Census and detail are the shared `MasterDetail` in its `navigation` mode,
@@ -104,8 +108,8 @@ clustering (`shared-thermals.ts`) and the circle detector.
     blue — while the **dashed ring is the working radius** (the bands'
     sample-weighted mean `coreRadius`) and the **dotted ring the flown
     extent** (the largest band `extentRadius`). Both rings, and the feeder
-    diamonds, share one metre scale, so the picture answers "how wide was it,
-    and how much wider did the field range?" at a glance. A **solid arrow**
+    diamonds, share one metre scale, so the picture shows how wide the
+    thermal was and how much wider the field ranged. A **solid arrow**
     carries the track-measured wind and a **dashed arrow** the weather
     model's, each entering from the side it blows from; the centre dot is the
     core, seen from above, with lean and drift already taken out by the
@@ -114,11 +118,11 @@ clustering (`shared-thermals.ts`) and the circle detector.
   - The **Map** toggle lays the rose over satellite imagery at the rose's own
     ground scale (`?map=1`). With the map on, the corner's maximise control
     is a link to **`/analysis/thermals/map?thermal=<id>`**: the same figure
-    with the map spending the viewport, a page of its own since #816 (it was
-    a full-screen sheet). It reads the thermal from the query and the report
-    through the same `use-task-report.ts`, so a reload or a shared link
-    reproduces it; its restore control is the browser's Back. A noindex
-    shell, not SSR'd — see [ssr.md](ssr.md).
+    with the map filling the viewport, a page of its own since #816. It reads
+    the thermal from the query and the report through the same
+    `use-task-report.ts`, so a reload or a shared link reproduces it; its
+    restore control is the browser's Back. A noindex shell, not SSR'd — see
+    [ssr.md](ssr.md).
 - **3D replay** (`/replay?comp=&task=`): `ThermalLayer` draws each thermal as
   a ring stack (one ring per band at the measured core + working radius), the
   core axis, and feeder diamonds. The pilots' own trails are the point cloud.

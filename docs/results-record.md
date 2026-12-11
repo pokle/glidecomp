@@ -19,21 +19,16 @@ edition. An organiser can download a new record at any time, every day if they
 want to. Each file has the date in its name, so a new download does not
 overwrite an old one.
 
-Printing the scores page was the old way to keep a record. It did not work
-well, for two reasons:
-
-- Each change to the site could break the printed page, and nobody checked.
-- The page's tabs (one per class, Top 3, Teams, Scores by task) meant that a
-  reader had to print each view separately.
-
-A document laid out in code cannot change when the site's CSS changes.
+Printing the scores page did not work as a record: each change to the site
+could break the printed page, and nobody checked; and the page's tabs (one per
+class, Top 3, Teams, Scores by task) had to be printed one at a time. A
+document laid out in code cannot change when the site's CSS changes.
 
 ## Who can get it
 
 **Everyone who can see the scores page** (owner decision, 2026-10-31). The
 files say nothing the page does not, and the items sit inside the page's
-**Download** menu, so they add no clutter. The first version was admin-only;
-that was about the menu, and the menu turned out not to need it.
+**Download** menu, so they add no clutter.
 
 - The scores page's **Download** menu offers "Results record (PDF)" and
   "Results data (ZIP)" to every reader.
@@ -78,9 +73,10 @@ task. The record contains, in this order:
      the task page's open-distance diagram (the comp's waypoints and rings of
      equal score), every pilot's tracklog, and every pilot's name and
      distance. Each ring's distance is lettered beside the field, so a reader
-     can follow the ring from a pilot's dot to it. There is no QR. The summary above the map gives the task type,
-     the launch window and a stop, and no start, goal or optimised distance.
-     The attached `.xctsk` still has the take-off
+     can follow the ring from a pilot's dot to it. There is no QR. The summary
+     above the map gives the task type, the launch window and a stop, and no
+     start, goal or optimised distance. The attached `.xctsk` still has the
+     take-off.
    - the organiser's weather notes
    - for each class: the validity arithmetic with its inputs, the available
      points, the GAP parameters, the full results table, and a **Notes** list
@@ -206,7 +202,7 @@ Function never holds a binding to the tracks.
     `base-map.ts`, or old maps are served until they expire. A test in
     `base-map.test.ts` holds a fingerprint of a map made from fixed tiles and
     fails when the output moves.
-  - Only a whole map is kept: a tile that fails fails the map, as before. A
+  - Only a whole map is kept: a tile that fails fails the map. A
     store that fails, or an object that does not decode, is a miss, and the
     map is made from its tiles.
 

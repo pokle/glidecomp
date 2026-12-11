@@ -22,7 +22,7 @@ setting, change it in all four files and in the test, and say why here.
 
 | Setting | Value | Why |
 |---|---|---|
-| `logs.enabled` | `true` | Keeps `console.*` output and errors for 7 days, searchable in the dashboard. Before this, a log line existed only while someone ran `wrangler tail`. |
+| `logs.enabled` | `true` | Keeps `console.*` output and errors for 7 days, searchable in the dashboard. |
 | `logs.invocation_logs` | `true` | One record per request: method, path, status, duration, CPU time. |
 | `logs.head_sampling_rate` | `1` | Every request. Traffic is low. |
 | `traces.enabled` | `true` | A trace per request, with a span for each D1, R2, KV, service-binding and `fetch` call. This shows where a slow scoring request spends its time. |
@@ -56,8 +56,8 @@ Two rules keep it that way:
   `destinations` entry, or an Issues automation to a webhook or a coding agent)
   unless the destination redacts keys first.
 
-Log lines our own code writes still go through `redactShareKeys()` /
-`redactedError()`, as before.
+Log lines our own code writes go through `redactShareKeys()` /
+`redactedError()`.
 
 ## Errors that React recovers from in a browser
 
@@ -67,7 +67,7 @@ the page again in the browser, so the visitor sees a working page and nothing
 else reports it. In 2026-12 every scores page failed this way on an iPhone,
 because Safari formats a date differently from workerd.
 
-The SPA now reports each such error. `hydrateRoot`'s `onRecoverableError`
+The SPA reports each such error. `hydrateRoot`'s `onRecoverableError`
 (`web/frontend/src/react/lib/recoverable-errors.ts`) posts it to
 `POST /api/comp/recoverable-error` on `competition-api`, at most three per page
 load. The worker stores nothing. It writes one `console.error` line that starts

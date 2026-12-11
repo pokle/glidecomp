@@ -203,7 +203,7 @@ export function createCirclePolygon(
 /**
  * Outward-pointing arrowheads on the rings of EXIT turnpoints — the map
  * notation for "this cylinder is crossed flying out of it" (see
- * docs/mapbox-interactions-spec.md §Task visualization).
+ * docs/mapbox-interactions-spec.md §Task).
  *
  * Only inferred exit turnpoints are marked: a declared-EXIT start is the
  * normal case on race tasks and is already described by the start summary

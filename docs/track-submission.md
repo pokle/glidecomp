@@ -1,33 +1,26 @@
 # Track submission
 
 How an IGC file gets into a competition, and the trade-off the quick path makes.
-
-## The problem
-
-A pilot who has just landed wants to do one thing. Before this, that was the
-hardest path on the site: find the competition, drill to the right task, sign
-in, upload. The homepage offered "Start a competition" and "Browse
-competitions" and nothing about submitting; the task page's fallback for a
-signed-out visitor was a button reading "Sign in to submit your track".
+A pilot who has just landed wants to do one thing, so `/submit` asks for the
+file first, and needs no account where the organiser allows that.
 
 ## The flow
 
 **`/submit`** (`src/react/pages/SubmitTrack.tsx`) is a real page, reached from
 every page through the bar (issue #863): it is one of the three top-level
 places in the main menu and in "Elsewhere" under every title
-(`rac/page-bar.tsx`, and `SiteHeader.astro` on the content pages), and
-**Submit your track** is a labelled button of the bar ("Submit", after ⋯) on
-the competition and task pages while the reader may submit, and it links
-here with `submitTrackPath()`. It was a button on those pages, then the
-first row of ⋯ from #863 until 28 November 2026: pilots who did not know the
-app did not find it in a menu (docs/interaction-guide.md 5.4).
-The form's own button is **Submit**, in the bar's right slot, live once a
-file is chosen; the result appears on the page. The homepage hero deliberately
-does **not** carry it:
-its job is to explain what GlideComp is to somebody who has never seen it, and a
-third competing action there was buying reach with clarity. The hero says the
-words instead, under the two buttons — *"Free · Submit a track and read the
-scores without an account"*.
+(`rac/page-bar.tsx`, and `SiteHeader.astro` on the content pages). On the
+competition and task pages, while the reader may submit, **Submit your track**
+is a labelled button of the bar ("Submit", after ⋯) that links here with
+`submitTrackPath()`. It is not a row of ⋯: pilots who did not know the app did
+not find it in a menu (docs/interaction-guide.md 5.4). The form's own button
+is **Submit**, in the bar's right slot, live once a file is chosen; the result
+appears on the page.
+
+The homepage hero deliberately does **not** carry it. Its job is to explain
+GlideComp to somebody who has never seen it, and a third action there would
+cost clarity. The hero says the words instead, under its two buttons:
+*"Free · Submit a track and read the scores without an account"*.
 
 The page asks for the file, and only the file. Everything else is answered
 from it where it can be ([The file answers first](#the-file-answers-first)):
@@ -66,23 +59,21 @@ renders it. Every other way in is a **link** to that page, built by
   From a comp page the task is still an open question, and the file's date
   answers it.
 
-Until #820 the task page opened the form in a dialog (`SubmitTrackDialog`) over
-itself. That is the overlay the interaction guide's "no full-screen overlays" rule (2.1) retired:
-a dialog with text fields brings up the keyboard over a fixed layer, which is
-where the iPhone bugs were. As a page it gets the browser's Back (which returns
-to the task page), a reload that keeps the same task, and a URL that can be
-shared.
+It is a page and not a dialog over the task page (#820, the interaction
+guide's "no full-screen overlays" rule, 2.1): a dialog with text fields brings
+up the keyboard over a fixed layer, which is where the iPhone bugs were. As a
+page it gets the browser's Back (which returns to the task page), a reload
+that keeps the same task, and a URL that can be shared.
 
 Nothing is handed to the page in memory, because a reload or a shared link
-would not have it. So the page works out for itself what the dialog used to be
-told:
+would not have it. The page works out for itself:
 
-- **The task's names**, which it looks up from the two ids (see below).
+- **The task's names**, which it looks up from the two ids (see
+  [Picking the task](#picking-the-task)).
 - **Whether this person may submit for other pilots**, and the roster to pick
   from: an admin of the chosen comp always, and a pilot on its roster when the
   comp has `open_igc_upload` on. It asks again whenever the chosen comp
-  changes. On `/submit` this used to be absent, so an organiser who reached the
-  page from the nav could only submit for themselves.
+  changes.
 - **A hidden comp's share key** rides in `?comp=`, as it does in a comp URL
   (`compUrlId()`), so the comp still resolves for its organiser. Its link's
   visitors are never offered the link at all, because every write route
@@ -105,25 +96,24 @@ was made; Back still returns to the page they came from.
 
 ### The file answers first
 
-A pilot used to choose the task, say who they were, and choose the file last.
-The file already holds most of those answers, so it is now asked for first
-and read in the browser before anything is sent
-(`preflightIgc()` in `src/react/comp/submit-preflight.ts`).
+The file holds most of the answers, so it is asked for first and read in the
+browser before anything is sent (`preflightIgc()` in
+`src/react/comp/submit-preflight.ts`).
 
 - **Its fixes say which day it was flown, and so which task it is for.** The
   file's card shows the flight (day, take off, landing, airborne time, track
-  length). This is the same summary the receipt shows, made by the
-  same parser and the same conversion (`toFlightSummaryWire()` in the engine),
-  so the preview and the receipt cannot describe one flight in two ways.
+  length). The receipt shows the same summary, made by the same parser and
+  the same conversion (`toFlightSummaryWire()` in the engine), so the preview
+  and the receipt cannot describe one flight in two ways.
 - **Its A record says which logger wrote it**, and the tracks already on file
   say which pilot that logger has flown for
   ([Which logger is this?](#which-logger-is-this)).
 
-The tracks pilots had submitted to glidecomp.com by December 2026 are the
-evidence. The local date of the flight named the right task for every one of
-them. Two were on file against the wrong day, because nothing had compared the
-file's date with the task's before the upload. The server refuses such a file
-now: [A track is filed on the day it was flown](#a-track-is-filed-on-the-day-it-was-flown).
+The evidence is the tracks pilots had submitted to glidecomp.com by December
+2026: the local date of the flight named the right task for every one of them.
+Two were on file against the wrong day, because nothing had compared the
+file's date with the task's before the upload. The server now refuses such a
+file: [A track is filed on the day it was flown](#a-track-is-filed-on-the-day-it-was-flown).
 
 The rules are in `src/react/comp/submit-files.ts`. They are DOM-free and
 tested directly (`submit-files.test.ts`). The form stores only what a person
@@ -139,19 +129,15 @@ competition's zone. It uses the header's date only when no fix carried a time.
 
 **The file's day decides the task.** `decideTask()` holds the rule (owner's
 decision, 5 December 2026). The server refuses a track on any task of
-another day, for everyone
-([A track is filed on the day it was flown](#a-track-is-filed-on-the-day-it-was-flown)),
-so a task that a link named or a pilot picked can be right only when it is a
-task of the file's day. Until then such a task stood, the form said the file
-disagreed, and it offered **Switch to …**: a pilot could keep a choice that
-the server now refuses.
+another day, for everyone, so a task that a link named or a pilot picked can
+be right only when it is a task of the file's day.
 
 | The file's day, in the competition | The card shows under "Task" |
 |---|---|
 | has one open task | That task, as a line: "Day 4 · Thu, 3 Dec 2026". It is not a control and nothing opens. A task from a link, a pick or the form's guess gives way to it without a sentence. |
 | has two or more open tasks (two classes) | A list of **those** tasks, and the pilot chooses. The pilot's class settles it without a question when the form knows who the pilot is. A link or a pick that names one of them stands. |
 | has no open task | "This track was flown on Mon, 30 Nov 2026. Big K 2026 has no task open for that day." There is nothing to choose, and Submit says the same sentence as its refusal. |
-| could not be read (a file with no flight, or the reader did not load) | What the form had: the task from a link as one row, else the form's guess in an open list. The server reads the file again. |
+| could not be read (a file with no flight, or the reader did not load) | What the form had: the task from a link as one row that opens, else the form's guess in an open list. The server reads the file again. |
 
 Other cases:
 
@@ -166,10 +152,8 @@ Other cases:
   "from the file" in the wrong competition would look like an answer.
 
 The check before the upload is on the **date** only, and it is a courtesy:
-the server makes the same check and refuses
-([A track is filed on the day it was flown](#a-track-is-filed-on-the-day-it-was-flown)).
-The server still checks the place (track quality, wrong-place), and that
-result is on the receipt as before.
+the server makes the same check and refuses. The server also checks the
+place (track quality, wrong-place), and that result is on the receipt.
 
 **The reader is a separate chunk.** The parser is most of its size, so
 `submit-preflight.ts` is fetched with `import()` when the page mounts, and is
@@ -196,8 +180,8 @@ see the same two things, in the same order.
 #### Nothing has gone until Submit is pressed
 
 A pilot read the page, with their file's card on it, as done, and never
-pressed Submit, which was only in the bar at the top (December 2026). So,
-once a file is chosen:
+pressed Submit, which was then only in the bar at the top (December 2026).
+So, once a file is chosen:
 
 - Each file's card says **Not sent**. A file that goes leaves the form for
   the list of what went, where it says **Sent**.
@@ -207,11 +191,10 @@ once a file is chosen:
   several.)
 - Under that line is a second Submit, the same submit as the bar's, where
   the reader's eye already is after checking the last card. It eases in
-  when the first file is chosen. It is always filled. The bar's is outline
-  while the foot's is on the screen, and filled the rest of the time, as it
-  is with several files. The kit draws both and decides which is filled
-  ([interaction guide, 5.6](interaction-guide.md#56-forms)). It does not
-  stick to the bottom of the screen: nothing does (2.8, the iPhone keyboard).
+  when the first file is chosen. The kit draws both and decides which is
+  filled ([interaction guide, 5.6](interaction-guide.md#56-forms)). It does
+  not stick to the bottom of the screen: nothing does (2.8, the iPhone
+  keyboard).
 - Both say what they send: **Submit 1 track**, **Submit 3 tracks**. With no
   file the bar's says **Submit**, and is not live.
 - Leaving by a link, a reload or closing the tab asks first ("Your track has
@@ -227,29 +210,23 @@ Removing the last file takes the page back to the one button.
 #### The file's card
 
 **Everything about a file is on its card, and nowhere else on the page**
-(owner's decision, 5 December 2026). Who the pilot is was a card of its own
-under the files, "Who is the track for?". A reader checking one file looked
-in two places, and for a signed-in pilot the second place asked nothing.
+(owner's decision, 5 December 2026). A separate "Who is the track for?" card
+under the files made a reader checking one file look in two places.
 
 The card is in two parts, drawn apart, because the reader is there to do one
 thing: check what the form chose before pressing Submit.
 
 - **What the file says**, small, under the file's name: the day it was
   flown, take-off, landing, time airborne, track length, and the pilot named
-  in the file. This is what the reader checks against. As a grid of four
-  figures across the card it was the card's largest part.
+  in the file. This is what the reader checks against.
 - **What the form chose**, under one rule: the **task** and the **pilot**.
   They are the same control, a label over a row that holds the choice and
   opens (`ChoiceRow` in `rac/choice-list.tsx`), so they read as two answers
-  of one kind. They were a line of text with a **Change** button and a
-  select, each under its own rule.
+  of one kind.
 
-The task on a card is **a line** once the file's day has named it: the
-task's name and date, with nothing to open
-([The file answers first](#the-file-answers-first)). It is **a list of that
-day's tasks** when two were flown, and a sentence when none was. Only a file
-whose day could not be read is treated as before: a task a link named is one
-row that opens, and the form's own guess is an open list.
+The task on a card follows the table in
+[The file answers first](#the-file-answers-first): a line, a list of that
+day's tasks, or a sentence.
 
 The pilot depends on who is submitting:
 
@@ -262,8 +239,8 @@ The pilot depends on who is submitting:
 **"Myself" is named by the entry, never the account.** An account is linked
 to a roster entry, and every "Myself" upload goes to that entry, whatever it
 is called. In Big K 2026 an organiser's own email was on a pilot's row, so
-their account was linked to it: the picker said "Myself (*their name*)"
-over "Filing as *the pilot*", and read both ways. Now the entry's name is the
+their account was linked to it, and a picker that said "Myself (*their
+name*)" over "Filing as *the pilot*" read both ways. The entry's name is the
 label, and when it is not the account's name (case, spacing and accents
 aside) the card says so: "This entry is linked to your account (*Name*). If
 it isn't you, ask the organiser to unlink it."
@@ -280,25 +257,23 @@ it to your account."
 confirms (`POST /api/comp/:comp_id/pilot/:comp_pilot_id/unlink`). Only the link
 goes: the entry, its tracks and its scores stay, and the audit log says
 "Unlinked "*name*" from GlideComp account". Editing the entry's email or IDs
-cannot do this for a link the pilot CLAIMED, because those columns did not
-make it, and `nextPilotLink()` deliberately leaves such a link alone. An
-account whose email or ID matches the entry can still link to it again the
-usual way, which is the right owner turning up.
+cannot undo a link the pilot CLAIMED, because those columns did not make it,
+and `nextPilotLink()` deliberately leaves such a link alone. An account whose
+email or ID matches the entry can still link to it again the usual way, which
+is the right owner turning up.
 
 **What is asked once for several files is asked on the first card it is
 about.** Who a signed-out pilot is, and which roster entry a signed-in one
 is, have one answer for all of that person's files. The first such card
 asks. Every other such card says "The same pilot as *file*." The same
 question on three cards would be three answers to keep in step. A pilot the
-logger proposes is said on every card, because the form proposes one only
-when every file's logger names the same pilot.
+logger proposes is named on every card
+([What it is used for](#what-it-is-used-for)).
 
 Several files are several days of one pilot, or one day of several pilots:
 
-- They all go to **one competition**: the one a person named, else the first
-  one that a file's date names.
-- Each file is set against **the task of its own day**. A file that no task
-  is open for on its day has no task, and its card says so.
+- They all go to **one competition**, and each file to **the task of its own
+  day** ([The file answers first](#the-file-answers-first)).
 - **Two files for one task and one pilot are refused before anything is
   sent** (`collidingRows()`). Only the last one sent would stand. This is
   usually a logger that split one flight into two files.
@@ -315,13 +290,10 @@ Several files are several days of one pilot, or one day of several pilots:
   the submitter's own. For an organiser with several, any other file has no
   pilot until they choose one: "Myself" as a default would put a pilot's
   track under the organiser without a word.
-- Somebody who submits only for themselves answers who they are once
-  ([The file's card](#the-files-card)).
 
-**The page says little.** It carries no instructions that a control already
-gives: nothing tells the reader that several files can be chosen, or to
-choose a task where a list of tasks is open (owner's decision, 5 December
-2026). What it does say is a fact the reader cannot see for themselves: the
+**The page says little** (owner's decision, 5 December 2026; the rule is the
+interaction guide's, 5.6). It gives no instruction that a control already
+gives. What it does say is a fact the reader cannot see for themselves: the
 day a file was flown, a caution when that day and the task disagree, why a
 pilot is already chosen, and that a submission is logged publicly and
 emailed to the registered pilot when we have their address.
@@ -364,10 +336,10 @@ How a share gets there ([#800](https://github.com/pokle/glidecomp/issues/800)):
 
 The manifest pins its `id` to `/analysis.html`. Without an `id`, Chrome
 identifies the app by its `start_url`, and every install before #800 was made
-while that was `/analysis.html`. Moving `start_url` to `/comp` without the pin
-would have made those installs a different app, which would never receive this
-manifest's updates, including the new `accept` types. The home-screen icon opens
-`/comp`, which a signed-out pilot can use.
+while that was `/analysis.html`. Without the pin, moving `start_url` would make
+those installs a different app that never receives this manifest's updates,
+including the `accept` types. The home-screen icon opens `/comp`, which a
+signed-out pilot can use.
 
 Coverage: `e2e/share-target.spec.ts` (the POST, the redirect and the chosen
 file), and `src/share-target.test.ts` (the cache reader, and the manifest's
@@ -375,11 +347,10 @@ file), and `src/share-target.test.ts` (the cache reader, and the manifest's
 
 ### The admin grid, and the size rule
 
-`comp/TaskScoresAdmin.tsx` — the admin manage grid — deliberately does **not**
+`comp/TaskScoresAdmin.tsx`, the admin manage grid, deliberately does **not**
 open the form. The pilot is already known from the row, so a form that asked
-which pilot would be worse than the `FileTrigger` it has. What it must share is
-the *rules*, and it did not: it carried an invented `file.size > 5 MB` check on
-the uncompressed file.
+which pilot would be worse than the `FileTrigger` it has. What it shares with
+the form is the *rules*.
 
 The server enforces two caps
 (`web/workers/competition-api/src/igc-validation.ts`), and the second is the one
@@ -390,30 +361,29 @@ that bites:
 | Compressed body | 1 MiB | essentially nothing — IGC gzips about 8:1 |
 | Decompressed text | 2 MiB | an ordinary all-day flight logged at 1 Hz |
 
-So a check on the compressed size alone looks right, passes every file anyone
-tries, and still hands the pilot a bare 400 for the case that actually happens.
-Both call sites go through `tooLargeReason(rawBytes, compressedBytes)` in
-`submit-track.ts`, which names the limit and says what to do about it.
+A check on the compressed size alone passes every file anyone tries and still
+hands the pilot a bare 400 for the case that actually happens. Both call sites
+go through `tooLargeReason(rawBytes, compressedBytes)` in `submit-track.ts`,
+which names the limit and says what to do about it.
 
 The grid shares one more thing: `describeUploadOutcome()`. A wrong-place
 track is **stored and then withheld from scoring** (a wrong-day one is
-refused, and the grid shows the refusal), so announcing
-"Track uploaded" over the top of that says the opposite of what happened — and
-on this screen the pilot whose track it is never sees the message, so the
-organiser is the only person who could act on it.
+refused, and the grid shows the refusal), so "Track uploaded" alone would say
+the opposite of what happened. On this screen the pilot whose track it is
+never sees the message, so the organiser is the only person who could act on
+it.
 
 ### Picking the task
 
 A list appears on a file's card only when there is something to choose:
 two tasks flown on the file's day, or a file whose day could not be read
 ([The file answers first](#the-file-answers-first)). It is a `ChoiceList`
-(radio semantics, full-width rows), not a row of buttons and not a `Select`. While the task is a question
-it is one choice out of a small set that must stay **visible**: seeing the
-date under each task is how a pilot avoids filing today's flight against
-yesterday's task. Radio semantics also carry arrow-key navigation and
-"3 of 7" for free. The list holds the tasks flown that day, or all the
-competition's open tasks when the day is not known; the competition itself is
-chosen in the first card.
+(radio semantics, full-width rows), not a row of buttons and not a `Select`.
+While the task is a question it is one choice out of a small set that must
+stay **visible**: seeing the date under each task is how a pilot avoids filing
+today's flight against yesterday's task. The list holds the tasks flown that
+day, or all the competition's open tasks when the day is not known; the
+competition itself is chosen in the first card.
 
 Each task names its pilot class **only when its own title doesn't**
 (`unnamedClasses()`): "Task 1 (Open)" repeats nothing, but a task called
@@ -422,19 +392,16 @@ Each task names its pilot class **only when its own title doesn't**
 **Choosing does not close the list.** When the file's day is not known, a
 task a link named is one row that opens (the pilot has just been looking at
 that task, and a list is noise), and the form's own guess is a question, so
-the list is open for it. A list that is open stays open after
-the pilot picks in it. Selecting a task is not finishing with it: confirming
-the choice against the dates either side is the entire reason the dates are
-printed, and a control that answers once and shuts turns a glance into two
-taps.
+the list is open for it. A list that is open stays open after the pilot picks
+in it: confirming the choice against the dates either side is the reason the
+dates are printed, and a control that shuts after one answer turns a glance
+into two taps.
 
 **Most recent task first**, ordered by the endpoint (`open-comps.ts`), ties
 broken by name so two classes on one day stay stable. A pilot submits after
-landing, so the task they mean is at the recent end; on day six of a comp,
-oldest-first makes them read past five days they have already filed. The
-suggested task is derived from the dates and never from the array's ends — it
-used to read `tasks[tasks.length - 1]`, which silently meant "oldest" the
-moment the wire order flipped.
+landing, so the task they mean is at the recent end. The suggested task is
+derived from the dates, never from the array's ends, so a change in the wire
+order cannot change it.
 
 A task that a link named need not be among the open ones: a poster, or the
 task page's own **Submit your track** link, outlives the list's two days. The
@@ -445,10 +412,7 @@ file flown on the linked task's day is that task's, and a file flown on
 another day gets "has no task open for that day". The server takes a track on
 an open task of any past day when the file was flown that day, so the form
 must not refuse what the server would take. A task the organiser has closed is
-not added, but its competition is, so the card can still name it. Until
-December 2026 the form read the file against the open list alone: the card
-for an older task had no task line and no note, and Submit did nothing a pilot
-could see.
+not added, but its competition is, so the card can still name it.
 
 ### What the browser remembers
 
@@ -461,20 +425,18 @@ that comp's current task ahead of everything except an explicit `?comp=` /
 `?task=`. A signed-in submission writes nothing, and the entry is read back only
 while there is no session and nobody has touched the identity fields.
 
-Say what that is, because the value can be an **email address** and `/submit` is
-a public page a pilot may well open on a borrowed phone at launch or on a shared
-laptop in the HQ tent. It is one entry, in that browser's own storage, holding
-two ids and one identifier — no name, no file, no session. It has **no expiry
-and nothing clears it**: there is no TTL, no sign-out hook and no "forget me"
-control in the flow, so it lives until the browser's site data for GlideComp is
-cleared. Anything malformed reads back as nothing, and a storage that refuses
-the write (private browsing, a full quota) is ignored rather than failing the
-upload.
+The value can be an **email address**, and `/submit` is a public page a pilot
+may open on a borrowed phone at launch or a shared laptop in the HQ tent. The
+entry holds two ids and one identifier: no name, no file, no session. It has
+**no expiry and nothing clears it** (no TTL, no sign-out hook, no "forget me"
+control), so it lives until the browser's site data for GlideComp is cleared.
+Anything malformed reads back as nothing, and a storage that refuses the write
+(private browsing, a full quota) is ignored rather than failing the upload.
 
 It is a convenience and never a credential. The worker re-checks the identifier
 against the roster on every submission, so a leftover entry lets nobody submit
-anything they could not have typed — but it does leave an email address legible
-to the next person who opens the page on that device.
+anything they could not have typed. It does leave an email address legible to
+the next person who opens the page on that device.
 
 ### Which endpoint
 
@@ -486,11 +448,8 @@ Decided in one place, by whether there is a session:
 | Signed in, on behalf | `POST …/igc/:comp_pilot_id` |
 | Not signed in | `POST …/igc/open-submit`, naming the pilot by an identifier or by the file's logger |
 
-The first two are unchanged, so open registration and the existing on-behalf
-rights keep working exactly as they did.
-
-Which of them a given person can actually reach, and what each competition
-setting does to that, is the matrix in
+Which of them a given person can reach, and what each competition setting does
+to that, is the matrix in
 [What is possible, and when](#what-is-possible-and-when).
 
 ### Sending the same file twice
@@ -501,10 +460,10 @@ written: no R2 object, no audit line, no score bump, no status change and no
 email. The receipt says "Track already submitted".
 
 A pilot on a weak connection cannot tell whether the first attempt arrived,
-so they send again. Before this, the second attempt was a replacement: a
+so they send again. Treated as a replacement, that second attempt would mean a
 second audit line, a second email to the pilot, a recompute of the task, and
-one of the six anonymous submissions a pilot has in a day. Now a re-send is
-safe, which is also what lets the outbox send again without asking
+one of the six anonymous submissions a pilot has in a day. A re-send is safe,
+which is also what lets the outbox send again without asking
 ([When there is no signal](#when-there-is-no-signal)).
 
 A duplicate is charged to no damage budget on the anonymous route. It is
@@ -512,45 +471,35 @@ charged to the per-IP effort budget, like every request that stores nothing.
 
 ### Open registration
 
-`comp.open_registration` (migration 0027). **On by default**, which is exactly
-how every competition behaved before it existed: the signed-in route calls
-`ensureCompPilot`, which creates a `comp_pilot` row when the caller has none, so
-anyone signed in joins a competition the first time they submit.
-
-Until 0027 that was unconditional — no column, no setting, nothing in the
-settings dialog — so an organiser reading their own settings could not discover
-it. It matters more with a public `/submit` front door, so it is now a switch
-they can see. Off, the upload answers `403 registration_closed` naming the
-organisers; pilots the organiser already registered are unaffected, because they
-are on the roster and nothing needs creating.
+`comp.open_registration` (migration 0027), **on by default**: the signed-in
+route calls `ensureCompPilot`, which creates a `comp_pilot` row when the
+caller has none, so anyone signed in joins a competition the first time they
+submit. Off, the upload answers `403 registration_closed` naming the
+organisers. Pilots the organiser already registered are unaffected, because
+they are on the roster and nothing needs creating.
 
 Two things that are deliberately NOT this setting:
 
 - `open_igc_upload` (migration 0005) governs acting for **other** pilots. Both
-  sit adjacent in the settings dialog, worded to contrast: "register themselves"
-  against "for each other".
+  sit adjacent in the competition's access settings
+  (`comp/settings/AccessSettings.tsx`), worded to contrast: "register
+  themselves" against "for each other".
 - The **anonymous** route never creates anything whatever `open_registration`
-  says — the identifier must already match the roster. What it does do is
-  say so: its `no_pilot_match` answer carries `may_register`, and the form
-  offers the sign-in in place (see
+  says: the identifier must already match the roster. Its `no_pilot_match`
+  answer carries `may_register`, and the form offers the sign-in in place (see
   [Registering from the submit form](#registering-from-the-submit-form)).
 
 The new roster entry takes the IDs on the pilot's own profile (CIVL, SAFA and
-the rest), and the audit entry names the ones that came. Until 2026-12 a
-self-registered entry held a name and a class and nothing else, so the
-organiser had to ask each such pilot for a CIVL ID by hand. The IDs are the
-pilot's own claim, as they are on the profile: only the email is proven.
+the rest), so the organiser need not ask each such pilot for a CIVL ID by
+hand, and the audit entry names the ones that came. The IDs are the pilot's
+own claim, as they are on the profile: only the email is proven.
 
 ### Registering from the submit form
 
-A signed-out pilot who is on nobody's roster used to meet "No pilot with that
-email address is registered" and nothing else, in a competition that would
-have taken them. Open registration applies to a signed-in upload, and the way
-to one was the sign-in page: a page load, which drops the chosen file.
-
-So when the anonymous lookup finds nobody and the comp has open registration
-on, step 2 opens a registration block under the refusal
-(`comp/SubmitTrackRegister.tsx`):
+Open registration applies to a signed-in upload, and the sign-in page is a
+page load, which drops the chosen file. So when the anonymous lookup finds
+nobody and the comp has open registration on, step 2 opens a registration
+block under the refusal (`comp/SubmitTrackRegister.tsx`):
 
 1. The pilot gives a name and, if they like, any of their IDs. An identifier
    they already typed is carried over, so nothing is asked twice.
@@ -585,31 +534,25 @@ Coverage: "a pilot on nobody's roster registers where they stand" in
 
 **Where it is visible.** The pilots list carries an "Open registration" /
 "Registration closed" badge and one sentence, because the roster is the list
-that grows and so the place the consequence is legible. Turning it on or off is
-audit-logged, and so is a pilot joining ("Registered pilot … on first upload") —
-that last one used to be silent, leaving the transparency record showing a track
-for a pilot it never saw register, while the pilot count feeds launch validity
-(S7F §9.1).
+that grows. Turning it on or off is audit-logged, and so is a pilot joining
+("Registered pilot … on first upload"), because the pilot count feeds launch
+validity (S7F §10.1) and the transparency record must not show a track for a
+pilot it never saw register.
 
-One rough edge remains, and it is now narrower than it was: **a roster added by
-name only cannot use the ANONYMOUS flow at all**, because the identifier is the
-only key there and name matching is deliberately refused.
-
-A signed-in pilot on such a roster is fine — the registration picker below
-shows them the whole list and lets them say which entry is theirs, which is
-precisely a name match performed by the one party entitled to make it. The
-anonymous route cannot offer the same thing, because "pick any name off the
-public roster" is not a claim, it is a menu.
+One rough edge remains: **a roster added by name only cannot use the ANONYMOUS
+flow at all**, because the identifier is the only key there and name matching
+is deliberately refused. A signed-in pilot on such a roster is fine: the
+registration picker below shows them the whole list and lets them say which
+entry is theirs, which is a name match made by the one party entitled to make
+it. The anonymous route cannot offer the same thing, because "pick any name off
+the public roster" is not a claim, it is a menu.
 
 ## What is possible, and when
 
 Every rule below is explained on its own further down. This is the one place
-they are shown together, because the question that actually comes up is never
-"what does `open_igc_upload` do" — it is "can this person, in this state, do
-this thing".
-
-The signed-in state does not merely change permissions: it picks a **different
-endpoint**, which is why the columns behave so differently.
+they are shown together, because the question that comes up is "can this
+person, in this state, do this thing". The signed-in state picks a
+**different endpoint**, which is why the columns differ so much.
 
 | | **Not signed in** | **Signed in — pilot** | **Signed in — comp admin** |
 |---|---|---|---|
@@ -638,28 +581,24 @@ endpoint**, which is why the columns behave so differently.
 
 **Turning off `open_igc_upload` does not stop pilots submitting.** It stops
 *anonymous* submission and *acting for others*. A signed-in pilot can still file
-their own track — the self route never reads that column. If the intent is "no
+their own track: the self route never reads that column. If the intent is "no
 submissions", that is `close_date` or `submissions_closed`.
 
 **Being a comp admin does not bypass the identity question.** Admin gets you
 past a closed task, not past "which registration are you?". An organiser who is
-not on their own roster meets the picker like anybody else. The two are
-deliberately separate: one is about *when* a track may arrive, the other about
-*whose* it is.
+not on their own roster meets the picker like anybody else. One is about *when*
+a track may arrive, the other about *whose* it is.
 
 **A hidden `test` competition takes tracks from its admins and nobody else.**
-Every route reads `comp.test` now — anonymous, self, on-behalf, manual flight,
-the `registration/resolve` pre-flight, and the pilot-status writes beside them
-— through one `hiddenFromCaller()` (`comp-visibility.ts`, next to the search
-filter that answers the same question for a query rather than an id). Every one
-of them answers a non-admin exactly as a missing competition does, in its own
-not-found wording.
-A 403 would still concede that the competition exists, which is the one thing
-the flag is there to withhold. Admins are the exception the flag is for: an
-organiser rehearsing an unpublished comp has to be able to submit to it, or the
-rehearsal proves nothing. Until 2026-08-06 the three signed-in routes read
-`close_date` but not `test`, so any account that knew the ids could read a
-hidden roster and write a track into it (SEC-37/38).
+Every route (anonymous, self, on-behalf, manual flight, the
+`registration/resolve` pre-flight, and the pilot-status writes beside them)
+asks one `hiddenFromCaller()` (`comp-visibility.ts`) and answers a non-admin
+exactly as a missing competition does: a 403 would concede that the
+competition exists, which is what the flag withholds. Admins are the exception
+the flag is for: an organiser rehearsing an unpublished comp has to be able to
+submit to it. (SEC-37/38: the signed-in routes once checked `close_date` but
+not `test`, so any account that knew the ids could read a hidden roster and
+write a track into it.)
 
 **`MAX_PILOTS_PER_TASK` is 250** and caps every route. The anonymous one can
 never push it, because it does not create roster rows.
@@ -668,13 +607,12 @@ never push it, because it does not create roster rows.
 
 A signed-in pilot uploads. Whose track is it?
 
-Until migration 0028's sibling change, `ensureCompPilot` answered by trying
-three things and then **guessing**: a row already linked to the account, else an
-exact id/email match via `linkExistingRegistrations`, else INSERT a new roster
-row. That last step was the bug. An organiser who registered a pilot with a
-mistyped email — and a pilot whose own profile carries no national ids — got a
+`ensureCompPilot` used to try a row already linked to the account, then an
+exact id/email match via `linkExistingRegistrations`, and then **guess** by
+inserting a new roster row. An organiser who registered a pilot with a
+mistyped email, for a pilot whose own profile carried no national ids, got a
 silent duplicate: the organiser's entry sitting empty, a self-made one carrying
-the track, and nobody told. The pilot count feeds launch validity (S7F §9.1),
+the track, and nobody told. The pilot count feeds launch validity (S7F §10.1),
 so the phantom is a scoring input too.
 
 ### The rule
@@ -685,8 +623,8 @@ not guess, and it does not create a second entry. `ensureCompPilot` returns
 and the pilot picks — including an explicit "None of these — register me as a
 new pilot".
 
-An empty roster still self-registers silently, exactly as before. That is the
-legitimate open-registration path and nothing about it changed.
+An empty roster still self-registers silently. That is the legitimate
+open-registration path.
 
 ### Names may propose, never dispose
 
@@ -695,7 +633,7 @@ survive future editing:
 
 - **The decision to ask involves no names at all.** It is "is there an
   unclaimed row", nothing more. A name threshold would mean a pilot the
-  organiser wrote down as "Mick" never sees "Michael" — the original bug, back
+  organiser wrote down as "Mick" never sees "Michael": the original bug, back
   again and harder to spot.
 - **`nameAffinity` only ORDERS the list** the pilot chooses from, so their own
   entry is first rather than forty rows down. Nothing branches on it.
@@ -707,29 +645,28 @@ and must keep refusing. A name may propose; only a person disposes.
 
 The refusal is the safety net, not the flow. `POST
 /api/comp/:comp_id/registration/resolve` (`routes/registration.ts`) answers the
-same question as soon as the form knows the competition — while the pilot is
-still choosing a file — so the 409 is only ever reached by a stale bundle or a
+same question as soon as the form knows the competition, while the pilot is
+still choosing a file, so the 409 is only ever reached by a stale bundle or a
 scripted client. It is **strictly read-only**: it never claims, links or
 inserts, so an abandoned or replayed resolve leaves nothing behind. POST rather
 than GET because the optional identifier can be an email address.
 
 It answers `linked` / `choose` / `new`, and `choose` carries candidates ordered
-by `nameAffinity` with masked addresses — often how somebody recognises which
-of two entries is their own old email.
+by `nameAffinity` with masked addresses, which is often how somebody recognises
+which of two entries is their own old email.
 
 ### The answer travels in one header
 
 `x-comp-pilot: <comp_pilot sqid>` or `x-comp-pilot: new-pilot`. The hyphen is
 load-bearing: the sqid alphabet is a–z only, so a hyphenated sentinel can never
-collide with a real id — the same trick as the `open-submit` and `open-now`
-route segments. In the CORS `allowHeaders` list, without which every browser
-preflight fails and only in a real browser.
+collide with a real id (the same trick as the `open-submit` and `open-now`
+route segments). It is in the CORS `allowHeaders` list; without it every
+browser preflight fails, and only in a real browser.
 
-Deliberately **not** the on-behalf route (`.../igc/:comp_pilot_id`), which
-looks like it would do: its authorisation excludes a pilot who is not yet on
-the roster, its audit line says "on behalf", and — decisively — it never sets
-`comp_pilot.pilot_id`, so the row would stay unclaimed and the next upload
-would duplicate anyway.
+Deliberately **not** the on-behalf route (`.../igc/:comp_pilot_id`): its
+authorisation excludes a pilot who is not yet on the roster, its audit line
+says "on behalf", and it never sets `comp_pilot.pilot_id`, so the row would
+stay unclaimed and the next upload would duplicate anyway.
 
 Claiming is the ONE strict thing in an otherwise permissive design: the row
 must be genuinely unclaimed, and a pilot already registered here cannot move.
@@ -780,8 +717,8 @@ The function is outside the scoring closure on purpose
 Tracks from before the column are read by `scanLoggerIds()`
 (`track-logger.ts`), 300 at a time, from the hourly cron. SQL cannot do it,
 because the files are in R2. A super-admin can run a pass with
-`POST /api/admin/logger-ids/scan`. A pilot who submitted before this existed
-is therefore recognised on their next visit.
+`POST /api/admin/logger-ids/scan`. A pilot who submitted before the column
+existed is therefore recognised on their next visit.
 
 ### There is no table of loggers
 
@@ -839,17 +776,16 @@ Two things record it:
 
 ## When there is no signal
 
-A pilot who has just landed is often where a phone has one bar. Before this,
-a Submit that got no answer said "Could not reach GlideComp" and left the
-pilot to try again until it worked. Now the track is kept on the device and
-sent later.
+A pilot who has just landed is often where a phone has one bar. A Submit that
+gets no answer keeps the track on the device and sends it later, rather than
+leaving the pilot to press Submit until it works.
 
 ### What "no answer" means
 
 Submit got **no answer** when the request was dropped, ran out of time
 (30 seconds), or the server answered 5xx. The form tries twice before it
-decides. A 4xx is an answer: it is shown as it always was, under the step
-that can fix it or in the banner, and nothing is kept.
+decides. A 4xx is an answer: it is shown under the step that can fix it or in
+the banner, and nothing is kept.
 
 This is the rule in [CLAUDE.md](../CLAUDE.md), "A failure to ask is not an
 answer", applied to a write. A dropped request is not "refused", and it is
@@ -870,7 +806,7 @@ yet"**, with one row for each kept track:
 The list is at the top of `/submit` for as long as anything is kept, on this
 visit and on later ones. "Open it in the form" puts the file back in the
 form with its task and the server's reason, so the pilot can change what was
-refused. They do not have to find the file a second time.
+refused without finding the file a second time.
 
 "Remove" takes a track out of the list. The file is still wherever the
 logger saved it.
@@ -886,9 +822,8 @@ whole app, on every page. It tries to send:
 - on a timer while a track waits: after 5, 15 and 30 seconds, then once a
   minute.
 
-The timer is the one that matters most. A phone with one unusable bar says
-it is online the whole time, so it never fires the event that says the
-connection came back.
+The timer matters most. A phone with one unusable bar says it is online the
+whole time, so it never fires the event that says the connection came back.
 
 When a track goes, `/submit` shows its receipt. Any other page shows a toast,
 "Your saved track for Task 3 has been sent." When the server refuses a kept
@@ -925,12 +860,12 @@ If the browser cannot keep the track (a private window, or no room), the
 page says the track is **not** saved. It never says "saved" about a track it
 does not hold.
 
-A browser can clear what a site has stored. It does so when the device runs
-out of room, and Safari does so for a site that was not opened in seven days
-of use, unless the site is on the home screen. When a track is kept, the page
-asks the browser to keep the site's storage (`navigator.storage.persist()`).
-A browser may say no. The copy of the form for no connection can be cleared
-the same way. The file is still wherever the logger saved it.
+A browser can clear what a site has stored: when the device runs out of room,
+and in Safari for a site not opened in seven days of use, unless the site is
+on the home screen. When a track is kept, the page asks the browser to keep the
+site's storage (`navigator.storage.persist()`). A browser may say no. The copy
+of the form for no connection can be cleared the same way. The file is still
+wherever the logger saved it.
 
 ### Opening the form with no connection
 
@@ -944,8 +879,8 @@ offline:
 
 The copy is replaced as a whole on each visit that has a connection. The page
 is kept only together with the build files it names. When a deploy lands
-between the two, nothing is kept on that visit and the earlier copy stands. A
-newer page beside older files could not start.
+between the two, nothing is kept on that visit and the earlier copy stands,
+because a newer page beside older files could not start.
 
 Nothing else on the site is cached. The worker asks the network first and
 uses its copy only when no answer comes, or after 6 seconds on a slow
@@ -968,25 +903,28 @@ itself when it starts, so a dark page can show light for a moment first.
 
 ## Telling the pilot
 
-`track-notice-email.ts`. **Every submission emails the registered pilot** —
+`track-notice-email.ts`. **Every submission emails the registered pilot**:
 self, on behalf, anonymous, first upload or replacement. The submit form says
-so upfront, before Submit is pressed, so the promise is made rather than
-discovered.
+so before Submit is pressed, so the promise is made rather than discovered.
 
 It is unconditional on purpose: the notice is only worth anything if its
-ABSENCE is meaningful. Three exceptions, and none is a hedge. When the roster
-row has no email and the pilot has no account (a pilot registered by CIVL ID
-alone, say), there is no address to send to. The upload still stands, the
-public audit log is the only record, and the form says so after the fact: "We
-could not email a confirmation — no address is registered for this pilot."
-That is why the line before Submit says "emailed to the registered pilot
-**when we have their address**" (issue #802). The form does not say which
-pilots have no address: that would tell anyone whom they could submit as
-unseen. The organiser sees them on the roster, marked "no email". When the
-address is provably the submitter's own account, there is nobody to tell. And
-a file that was already on file changed nothing
-([Sending the same file twice](#sending-the-same-file-twice)), so there is
-nothing to tell: the pilot was told when it first arrived.
+ABSENCE is meaningful. There are three exceptions:
+
+- **No address.** The roster row has no email and the pilot has no account (a
+  pilot registered by CIVL ID alone, say). The upload still stands, because
+  refusing it would punish the pilots whose organiser did the least data
+  entry. The audit log says so, as it is then the only record, and the form
+  says so after the fact: "We could not email a confirmation — no address is
+  registered for this pilot." That is why the line before Submit says
+  "emailed to the registered pilot **when we have their address**" (issue
+  #802). The form does not say beforehand which pilots have no address: that
+  would tell anyone whom they could submit as unseen. The organiser sees them
+  on the roster, marked "no email".
+- **The address is provably the submitter's own account.** There is nobody
+  else to tell.
+- **A file that was already on file** changed nothing
+  ([Sending the same file twice](#sending-the-same-file-twice)). The pilot was
+  told when it first arrived.
 
 Where it goes matters, and the two cases differ:
 
@@ -994,10 +932,6 @@ Where it goes matters, and the two cases differ:
 |---|---|---|
 | Ordinary upload to a claimed row | the **account** | the registered address may be the very typo that started this, and writing to it tells a stranger that Jane flew task 3 |
 | A **claim** | the **registered** address, only | the claim just set `pilot_id` to the CLAIMER, so preferring the account would mail the person who did it. A notice sent to its own subject is not a notice |
-
-When there is no address, the upload still stands — refusing it would punish
-exactly the pilots whose organiser did the least data entry — and the audit log
-says so, because it is then the only record.
 
 ## A track is filed on the day it was flown
 
@@ -1007,12 +941,12 @@ impossible, for everyone, with no exception.
 
 What prompted it was Big K 2026. A pilot's Day 1 and Day 2 flights were
 uploaded to Day 4 and Day 5. The server flagged both and scored them 0, but
-it **stored** them, as it then stored every readable file. So Day 4, which
+it **stored** them, as it then stored every readable file, so Day 4, which
 nobody else had a track for, showed a pilot. A third file, one day out, was
 scored outright until its pilot replaced it, because one day out was only a
 flag.
 
-The server now refuses, before anything is stored:
+The server refuses, before anything is stored:
 
 | The file | Answer | Says |
 |---|---|---|
@@ -1101,46 +1035,46 @@ target's day. There is no button for it yet.
 
 ## Closing a task for submissions
 
-`task.submissions_closed` (migration 0028). The competition already had
-`close_date`, which closes everything; this closes one task, which is what an
-organiser actually wants at the end of a day while tomorrow is still flying.
+`task.submissions_closed` (migration 0028). The competition's `close_date`
+closes everything; this closes one task, which is what an organiser wants at
+the end of a day while tomorrow is still flying.
 
 The **column is negative, the switch is not**. Task settings show it as "Open
 for track submissions", on by default, and invert at the two edges of
-`comp/settings/TaskSettings.tsx`. A switch reads as "turn this on to get it",
-so a negative one made organisers read the row as the opposite of what it did
-(#649). The column keeps its name: its default of 0 is what makes a new task
-open, and renaming it would rewrite four enforcement sites and an API field for
-a wording fix. Everywhere a *closed* task is announced — the task page badge,
-the sentence beside the missing Submit button, the organiser tools card, the
-worker's 403 — says "closed for track submissions" in those words.
+`comp/settings/TaskSettings.tsx`, because organisers read a negative switch as
+the opposite of what it did (#649). The column keeps its name: its default of
+0 is what makes a new task open, and renaming it would rewrite four
+enforcement sites and an API field for a wording fix. Everywhere a *closed*
+task is announced (the task page badge, the sentence beside the missing Submit
+button, the organiser tools card, the worker's 403) says "closed for track
+submissions" in those words.
 
 Enforced in **four** places, all before the body is read: the self upload, the
-on-behalf upload, the anonymous submit, and the **manual flight** — a manual
-flight is evidence for the task in exactly the way a tracklog is, and leaving
-it open would make "closed" false.
+on-behalf upload, the anonymous submit, and the **manual flight**. A manual
+flight is evidence for the task in the same way a tracklog is, and leaving it
+open would make "closed" false.
 
 Deliberately **not** enforced on pilot-status (marking the day's DNFs is what
 an organiser does *after* closing) or on either restore route (reactivating
 evidence the task already holds is a correction, not a submission). Both carry
-a comment saying so, because the next author will otherwise add them.
+a comment saying so, so the next author does not add them.
 
 **Comp admins bypass it** on the three routes with an admin concept; the
-anonymous route is a hard stop. The flag tells pilots to stop sending files —
+anonymous route is a hard stop. The flag tells pilots to stop sending files;
 it must not lock the scorekeeper out of the recovered SD card, or it stops
 being used. Their upload is audit-logged like any other.
 
 **No score bump**: whether further evidence *may* arrive changes no score that
-exists. It IS audit-logged — that is what makes a later organiser upload
-legible rather than mysterious. `GET /api/comp/open-now` excludes closed tasks
-entirely, so the picker never steers a pilot into a 403.
+exists. It IS audit-logged, which makes a later organiser upload legible.
+`GET /api/comp/open-now` excludes closed tasks entirely, so the picker never
+steers a pilot into a 403.
 
 ## A task whose day has not come
 
 A task takes no tracks until its own day (`taskNotStarted` in
-`submission-gate.ts`). Organisers make the week's tasks ahead, and the submit
-page offered them all: a pilot could file today's flight against Friday's
-task, which sat above today's in a list that puts the most recent first.
+`submission-gate.ts`). Organisers make the week's tasks ahead, and without this
+a pilot could file today's flight against Friday's task, which would sit above
+today's in a list that puts the most recent first.
 
 - `GET /api/comp/open-now` does not list a task dated after today, and a comp
   whose tasks are all still to come is not listed until its first day.
@@ -1162,15 +1096,16 @@ Their upload is audit-logged like any other.
 
 `web/workers/competition-api/src/routes/igc-anon.ts`.
 
-No session. The submitter names a pilot with an identifier — a CIVL ID, an
-email address, one of the six other national bodies — and it is matched against
-that competition's roster by `findCompPilotsByIdentifier` in `pilot-linker.ts`.
+No session. The submitter names a pilot with an identifier (a CIVL ID, an
+email address, one of the six other national bodies), and it is matched
+against that competition's roster by `findCompPilotsByIdentifier` in
+`pilot-linker.ts`.
 
 The identifier travels in **headers** (`x-pilot-ident-kind`, `x-pilot-ident`,
 percent-encoded), not the query string: the value can be an email address, and
 query strings land in access logs, `Referer` and browser history. The body
 stays raw gzip, so all three upload routes share one validator. Both headers
-are in the CORS `allowHeaders` list — without that, every browser preflight
+are in the CORS `allowHeaders` list; without that, every browser preflight
 fails, and only in a real browser.
 
 ### The trade-off, stated plainly
@@ -1182,23 +1117,23 @@ site besides. Anyone who can read the roster can submit as anyone on it.
 That is a deliberate choice for low-stakes competitions, and the same posture
 `email-submission-spec.md` argues for: flag, don't reject. What contains it:
 
-- the organiser controls it per competition via `open_igc_upload` — the same
-  switch that already lets registered pilots upload for each other. **Note it
-  defaults to 1** (migration 0005), so it is opt-*out*, not opt-in;
+- the organiser controls it per competition via `open_igc_upload`, the same
+  switch that lets registered pilots upload for each other. **It defaults to
+  1** (migration 0005), so it is opt-*out*, not opt-in;
 - the identifier must **already** be on the roster. This route never creates a
-  `pilot` or a `comp_pilot`, so it cannot grow a competition — and therefore
-  cannot push `MAX_PILOTS_PER_TASK` either;
+  `pilot` or a `comp_pilot`, so it cannot grow a competition, and so cannot
+  push `MAX_PILOTS_PER_TASK` either;
 - **never a name match.** `pilot-linker.ts` and `pilot-resolver.ts` both refuse
   to auto-link on a name because two people share one. An anonymous caller has
   strictly less standing than either, and names are on the public roster, so a
   name match would mean typing nothing you cannot already see;
 - every submission is in the public audit log, named as anonymous;
-- **every submission emails the pilot** (`track-notice-email.ts`) — that notice
+- **every submission emails the pilot** (`track-notice-email.ts`). That notice
   is the detection channel, which is why it goes out on every submission and
-  not only suspicious ones (see "Telling the pilot" below). A pilot with no
-  address on file has no such channel; the organiser sees them marked
+  not only suspicious ones ([Telling the pilot](#telling-the-pilot)). A pilot
+  with no address on file has no such channel; the organiser sees them marked
   "no email" on the roster;
-- the superseded track is retained; `POST …/igc/:comp_pilot_id/restore` already
+- the superseded track is retained; `POST …/igc/:comp_pilot_id/restore`
   exists for admins;
 - a file not flown on the task's day is refused, and track quality still
   withholds a wrong-place file from scoring;
@@ -1226,18 +1161,16 @@ that ask who the track is for. The audit line says "by anonymous submission,
 matched on logger".
 
 **The logger ID is not a secret either.** It is in every track file, and
-track files are public downloads. Somebody could write a pilot's logger ID
+track files are public downloads, so somebody could write a pilot's logger ID
 into another file and submit it as that pilot. The owner decided in December
 2026 that a recognised logger is enough, for the reason the identifier is
-enough: both are names, and what contains a forged one is the same list as
-above. The organiser's `open_igc_upload` switch turns the route off. Every
-submission is on the public log and emails the pilot. A pilot's track can be
-replaced six times a day. The superseded track is kept.
+enough: both are names, and the list above contains a forged one in the same
+way.
 
 ### Budgets
 
-`src/rate-limit.ts`, one atomic upsert against the `rateLimit` table migration
-0017 already ships. The unit worth protecting is *a pilot's track*, not a
+`src/rate-limit.ts`, one atomic upsert against the `rateLimit` table from
+migration 0017. The unit worth protecting is *a pilot's track*, not a
 request.
 
 | Key | Budget | Charged | Why |
@@ -1248,34 +1181,31 @@ request.
 | `logger-miss:<ip>` | 300 / 24 h | on a `logger/resolve` that asked about a logger nobody here has flown | The lookup is public. This bounds guessing at IDs, and costs a pilot whose logger is known nothing. |
 
 **What is charged, and when, is the security property** (SEC-39). The first two
-are *damage* budgets: they are keyed on the thing being protected, so they are
-charged at the far end, once a track is actually in R2. The third is an *effort*
-budget: it is keyed on the caller, so it is charged for work that produced
-nothing.
+are *damage* budgets: keyed on the thing being protected, and charged at the
+far end, once a track is actually in R2. Everything needed to name a
+competition or a registration is public (the comp id is in the comp's URL, and
+`GET /api/comp/:comp_id/pilot` publishes every pilot's national IDs), so
+charging them on arrival let anyone spend a competition's or a pilot's whole
+day without uploading a file: six empty POSTs naming a real CIVL id took that
+pilot's landing day. The third is an *effort* budget: keyed on the caller, and
+charged for work that produced nothing.
 
-Getting that backwards is what SEC-39 was. Everything an attacker needs to name
-a competition or a registration is public by design — the comp id is in the
-comp's own URL, and `GET /api/comp/:comp_id/pilot` publishes every pilot's
-national IDs — so charging on arrival let anyone spend a competition's or a
-pilot's whole day without ever uploading a file. Six a day made the pilot case
-sharp: six empty POSTs naming a real CIVL id took that pilot's landing day.
+`peekBudget` keeps the cheapest rejections first: the damage budgets are
+**peeked** early (a read, not a write), so something already at its cap is
+turned away before the body is read, while the counter stays unmovable by
+anyone who is not really uploading. The peek admits a small race (concurrent
+requests can all pass it), which is bounded by concurrency and harmless
+against 6 and 300 a day.
 
-Order of work is still a cost decision, and `peekBudget` is what keeps it one:
-the damage budgets are **peeked** early — a read, where this used to do a write
-— so something already at its cap is turned away before the body is read, while
-the counter itself stays unmovable by anyone who is not really uploading. The
-peek admits a small race (concurrent requests can all pass it), which is bounded
-by concurrency and harmless against 6 and 300 a day.
-
-A 429 never charges the effort budget: a caller already being turned away by one
-budget should not also spend another, or a pilot who hits their own six-a-day
-would burn allowance shared with everyone else at the comp.
+A 429 never charges the effort budget: a caller already being turned away by
+one budget should not also spend another, or a pilot who hits their own
+six-a-day would burn allowance shared with everyone else at the comp.
 
 The effort budget is the only per-IP budget here, and it is safe to be one
 *because* it is charged on failure. A submission that lands costs nothing, so a
-hillside of pilots behind one connection or a CGNAT address can all submit; only
-somebody generating failures pays. A budget on every submission instead would
-429 real pilots on exactly the day this route exists for.
+hillside of pilots behind one connection or a CGNAT address can all submit.
+A budget on every submission would 429 real pilots on the day this route
+exists for.
 
 ### Errors are repairable
 
@@ -1294,15 +1224,15 @@ places, by what can fix it:
   it is scrolled into view: to the task list for a refusal about the task
   (the list opens), to the pilot row for a file with no pilot, else to the
   reason itself. The other files of the press are still sent. It carries its
-  help too, when there is some: the organisers to write to. This is the kit
-  form's `shownOnPage`: the page shows the refusal on its own rows, and the
-  kit only moves focus to the first of them.
+  help too, when there is some: the organisers to write to. The page shows
+  these itself and the kit only moves focus to the first (`shownOnPage`,
+  [interaction guide, 5.6](interaction-guide.md#56-forms)).
 - **A refusal about who is submitting** is shown under the field that asks
   (`identifier`, `registration`), on the card of the first file it is about.
   The field is focused and scrolled into view, and that card's border turns
   red. Editing the field clears it.
-- **A refusal no field can fix** — a sign-in, a wait, a duplicated roster row, a
-  closed comp — is in the banner under the bar, under "We could not accept
+- **A refusal no field can fix** (a sign-in, a wait, a duplicated roster row, a
+  closed comp) is in the banner under the bar, under "We could not accept
   that track", with its help: *Sign in to submit*, when to try again, and the
   organisers to write to. That help is the refusal's `help`, which the kit form
   shows with its pinned error and never under a field.
@@ -1337,18 +1267,17 @@ is still on the page says why.
 | `identity_ambiguous` | 409 | `registration` | Saying which registration is theirs |
 | `claim_rejected` | 409 | `registration` | Picking another, or the organiser |
 
-The three upload routes — signed-in self, on-behalf, and anonymous — answer
-the comp and task checks and a refused file with the SAME body, code and
-`field` (one gate, `submission-gate.ts`, since 2026-11): before that the
-signed-in routes sent no `code`, and a signed-in pilot over a task's pilot
-limit was not told which organiser to write to. The codes only the anonymous
-route can meet (an identifier, an anonymous submission) stay its own. An
-unreadable `x-comp-pilot` header names `registration`.
+The three upload routes (signed-in self, on-behalf, and anonymous) answer the
+comp and task checks and a refused file with the SAME body, code and `field`,
+from one gate, `submission-gate.ts`, so a signed-in pilot over a task's pilot
+limit is told which organiser to write to as well. The codes only the
+anonymous route can meet (an identifier, an anonymous submission) stay its
+own. An unreadable `x-comp-pilot` header names `registration`.
 
 Where the pilot cannot fix it, the answer names the organiser and carries their
-address so the form can render a `mailto:` — the same thing the public comp
-page already does (`CompDetail.tsx`). A hidden `test` comp answers exactly as a
-missing one, so this is never how somebody discovers one exists.
+address so the form can render a `mailto:`, as the public comp page does
+(`CompDetail.tsx`). A hidden `test` comp answers exactly as a missing one, so
+this is never how somebody discovers one exists.
 
 **Track quality is not an error, with one exception.** A wrong-place HARD
 verdict still returns 201/200 and still stores the file; it is presented as a
@@ -1365,11 +1294,11 @@ Every upload route returns `flight_summary`, built by `summariseFlight` in
 `web/engine/src/flight-summary.ts`: flight date, take off, landing, airborne
 time, track length, highest point, and the pilot and glider named in the file.
 
-This exists because the scores are minutes away — a background revalidation
-that depends on everyone else's tracks — and this is the only cheap moment at
-which yesterday's file is still catchable. It composes `detectTakeoffLanding`
-and `calculateTrackDistance`; it does **not** call `detectFlightEvents`, which
-additionally runs thermal, glide and circle detection.
+The scores are minutes away (a background revalidation that depends on
+everyone else's tracks), so this is the only cheap moment at which
+yesterday's file is still catchable. It composes `detectTakeoffLanding` and
+`calculateTrackDistance`; it does **not** call `detectFlightEvents`, which
+also runs thermal, glide and circle detection.
 
 Every derived field is nullable. A value that could not be determined is
 absent, not zero: a confident "0 km" is worse than a blank. `flightDate` is null
@@ -1377,19 +1306,18 @@ when the header carried no `HFDTE`, because the parser then dates the fixes
 from the parse day and the times are not evidence of a date.
 
 The routes parse the file **once** and hand the result to the quality
-assessment and the summary both (`src/track-upload.ts`). They used to parse
-twice.
+assessment and the summary both (`src/track-upload.ts`).
 
-The success panel offers **one** destination — *View provisional score card* —
+The success panel offers **one** destination, *View provisional score card*,
 plus *Submit another track*. There is deliberately no "Go to the task" beside
-it: the report card answers the question the pilot actually has, and the task
-page is one click on from there. Two equal-looking buttons only ask them to
-choose between things they cannot tell apart.
+it: the report card answers the question the pilot has, and the task page is
+one click on from there. Two equal-looking buttons only ask them to choose
+between things they cannot tell apart.
 
 ### The provisional score card
 
 The success panel links straight to `/comp/:id/task/:id/pilot/:id`. Scores are
-stale-first — a read never computes — so straight after an upload the served
+stale-first (a read never computes), so straight after an upload the served
 blob is the pre-upload one and does not contain this pilot.
 
 `PilotScoreDetail.tsx` therefore distinguishes a **wait** from a **404**: when
@@ -1400,7 +1328,7 @@ as "your track did not go in", which is the worst answer available.
 
 ## Open competitions
 
-`GET /api/comp/open-now` (`routes/open-comps.ts`) — public, unauthenticated,
+`GET /api/comp/open-now` (`routes/open-comps.ts`): public, unauthenticated,
 `Cache-Control: public, max-age=60`.
 
 Competitions that are not closed, have `open_igc_upload` on, are not `test`, and
@@ -1413,84 +1341,75 @@ The answer does not vary by caller, which is what makes one shared cached body
 correct. It **does** vary by what day it is, so the body carries `generated_at`
 and `window`, and the 60s cache must not be widened.
 
-Mounted ahead of `compRoutes`, like `lookup` and `search`. Both new routes use a
-hyphenated segment (`open-now`, `open-submit`) so they can never collide with a
-sqid — the alphabet is a–z only.
+Mounted ahead of `compRoutes`, like `lookup` and `search`. `open-now` and
+`open-submit` are hyphenated segments so they can never collide with a sqid,
+whose alphabet is a–z only.
 
 ## Getting a file to test with (IGC Forge)
 
-Testing any of this needs tracklogs, and the only other ways to get one are to
-go flying or to reuse a bundled sample. A sample is worse than it looks: it was
-flown somewhere else on some other day, so track quality withholds it — the
-upload exercises the FAILURE path while appearing to test the happy one.
+Testing any of this needs tracklogs. A bundled sample was flown somewhere else
+on another day, so track quality withholds it: the upload exercises the FAILURE
+path while appearing to test the happy one.
 
-So `web/engine/src/forge-igc.ts` synthesises a flight that actually flies a
-given route, on the task's day, at plausible speeds — launch, climb-out, glide
-and thermal leg by leg, into each cylinder, then a descent and a stint on the
+`web/engine/src/forge-igc.ts` synthesises a flight that actually flies a given
+route, on the task's day, at plausible speeds: launch, climb-out, glide and
+thermal leg by leg, into each cylinder, then a descent and a stint on the
 ground so the landing is detectable at all.
 
 Two front ends, one engine, so they cannot drift into making different files:
 
-- **`bun run forge-igc`** — the CLI. Lists what is open (`--open`), writes a
+- **`bun run forge-igc`**, the CLI. Lists what is open (`--open`), writes a
   file (`--out`), or submits one straight to the anonymous route
   (`--submit --ident`).
 - **Create a test IGC**, a page under the task
   (`/comp/:id/task/:id/test-igc`, `pages/TaskTestIgcPage.tsx` with the form
   in `comp/ForgeIgcForm.tsx`), linked from the task page for its admins.
-  Opens with that task's own route, date and competition zone; downloads the file.
-  It never uploads — submitting it through the real flow is the thing being
-  tested.
+  Opens with that task's own route, date and competition zone; downloads the
+  file. It never uploads: submitting it through the real flow is the thing
+  being tested.
 
 Both **verify before offering**: every forged file goes through `parseIGC` and
 `assessTrackQuality`, the same code the worker runs, and the verdict is shown.
-That is the whole point — a clean result means the file will be accepted AND
-scored, not that it looks about right. A "clean" forge that fails a hard check
-is reported as a bug in the forge, because the file is then useless for what it
-was asked for.
+A clean result means the file will be accepted AND scored, not that it looks
+about right. A "clean" forge that fails a hard check is reported as a bug in
+the forge, because the file is then useless for what it was asked for.
 
 **Landing out.** The slider (`--land-out <km>` on the CLI) picks how far round
 the course the pilot got, from nothing to the whole task. It is measured along
-the **optimised task line** — the same geometry the scorer measures — so the
-number chosen is the distance the pilot should be credited with, not merely one
-they travelled. That is what makes a land-out a usable fixture: you can say in
-advance what it ought to score. The flight follows that line rather than
-waypoint centres for the same reason.
-
-At zero they launch, fail to connect and land back on the hill; at the far
-right they make goal.
+the **optimised task line**, the same geometry the scorer measures, so the
+number chosen is the distance the pilot should be credited with, and a land-out
+is a fixture whose score can be said in advance. The flight follows that line
+rather than waypoint centres for the same reason. At zero they launch, fail to
+connect and land back on the hill; at the far right they make goal.
 
 **Open distance.** An open-distance task has one TAKEOFF turnpoint, no goal and
-therefore no optimised line to measure anything along — asking the optimiser for
-one returns a single point of zero length, which is what used to leave the
-slider running 0→0 and reading NaN, with nothing forgeable behind it. So those
-tasks get a course of their own, invented in `openDistanceCourse`: off in a
-**random** bearing from the take-off cylinder, wandering the way a pilot hunting
-thermals does, landing exactly as far beyond the cylinder edge as was asked.
-That distance is the same one `openDistanceForFlight` credits — the furthest
-fix's distance from the centre, minus the radius — so the slider still names
-what the pilot should score. The range is `forgeRange()`: up to 250 km, 80 km by
-default. Each intermediate point of the wander is kept provably nearer the
-centre than the landing, because on this format a mid-flight detour that
-strayed further out would quietly BECOME the score. At zero the pilot never
-leaves the cylinder: scored nothing, and flagged `never-left-takeoff` (SOFT) for
-it rather than withheld.
+so no optimised line to measure along: asking the optimiser for one returns a
+single point of zero length. Those tasks get a course of their own, invented in
+`openDistanceCourse`: off in a **random** bearing from the take-off cylinder,
+wandering the way a pilot hunting thermals does, landing exactly as far beyond
+the cylinder edge as was asked. That distance is the same one
+`openDistanceForFlight` credits (the furthest fix's distance from the centre,
+minus the radius), so the slider still names what the pilot should score. The
+range is `forgeRange()`: up to 250 km, 80 km by default. Each intermediate
+point of the wander is kept provably nearer the centre than the landing,
+because on this format a mid-flight detour that strayed further out would
+BECOME the score. At zero the pilot never leaves the cylinder: scored nothing,
+and flagged `never-left-takeoff` (SOFT) for it rather than withheld.
 
-`--sabotage day` / `place` (the dropdown in the dialog) deliberately breaks one
+`--sabotage day` / `place` (the dropdown on the page) deliberately breaks one
 check. A wrong-place file is still VALID: it uploads and is then withheld
 from scoring, which is the state nobody can otherwise reach on demand. A
 wrong-day file is for testing the refusal.
 
-**Who can see the dialog:** any admin of the competition — `useAdminView()`,
-the same check every other manage action on the task page uses, so the button
-also vanishes while a super admin previews as a pilot
-(`TaskDetail.tsx`). Widened from the original super-admin-only gate once the
-dialog stopped being a script and became a task-page button: the people who
-need a file to test submission and scoring with are the ones running the
-competition. This widens who SEES the button and nothing more — the dialog
-never reaches the server, it only makes a file and offers it as a download.
-The button only appears when the task has a route, because there is nothing to
-fly without one. The component is `lazy()`-loaded so its code stays out of
-everyone else's bundle.
+**Who can open the page:** any admin of the competition, not only a super
+admin, because the people who need a file to test submission and scoring with
+are the ones running the competition. The task page lists **Create test IGC**
+among the organisers' tools behind `useAdminView()`, the check every other
+manage action there uses, so it also goes while a super admin previews as a
+pilot (`TaskDetail.tsx`). It is listed only when the task has a route, because
+there is nothing to fly without one. The page never reaches the server: it
+makes a file and offers it as a download. It is `lazy()`-loaded, so its code
+stays out of everyone else's bundle.
 
 ## Where things are
 
