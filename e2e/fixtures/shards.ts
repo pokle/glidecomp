@@ -152,6 +152,7 @@ export const E2E_SHARDS = {
     "analysis-charts.spec.ts", // 37.1s (chromium + mobile)
     "task-analysis-metric-chart.spec.ts", // 11.5s (chromium + mobile)
     "replay-ranks.spec.ts", // 11.1s
+    "replay-point-popup.spec.ts", // new: one desktop test, about one replay load
     "task-analysis-furthest.spec.ts", // 9.0s (chromium + mobile)
     "task-weather-charts.spec.ts", // 8.9s (chromium + mobile)
     "task-analysis-contents.spec.ts", // 6.9s (chromium + mobile)

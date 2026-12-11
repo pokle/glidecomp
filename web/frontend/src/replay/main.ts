@@ -386,6 +386,8 @@ async function main(): Promise<void> {
       onCompass: (deg) => {
         $('compassRot').setAttribute('transform', `rotate(${-deg} 20 20)`);
       },
+      // A task's replay belongs to its competition; the sample to none.
+      addWaypoint: () => ({ compId: taskRefFromUrl()?.comp ?? null }),
     },
     import.meta.env.VITE_MAPBOX_TOKEN,
   );

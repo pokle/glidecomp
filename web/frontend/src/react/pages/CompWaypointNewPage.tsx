@@ -16,12 +16,20 @@
  * list, or to the full-size map with Add from map still armed. Nothing is
  * saved until Save on the list. Cancel and Add are in the page's bar (#863);
  * the browser's Back is Cancel too.
+ *
+ * A point popup on any other map can open this page too — the report card,
+ * the analysis page, the 3D replay, a personal track
+ * (analysis/map-add-waypoint.ts). Its link says `from=map`, and then Add goes
+ * on to the waypoints list, in place of this page, so the reader lands where
+ * Save is rather than back on that map with the waypoint unsaved. Cancel
+ * still goes back to the map.
  */
-import { useSearchParams } from "react-router-dom";
+import { useRef } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { underCompWaypoints } from "../lib/crumbs";
 import { compWaypointsNewPath, compWaypointsPath } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { NewWaypointPage, readNewWaypointSeed } from "../comp/AddWaypointForm";
+import { NewWaypointPage, openedFromMap, readNewWaypointSeed } from "../comp/AddWaypointForm";
 import { useWaypointsEditor } from "../comp/use-waypoints-editor";
 import { waypointsEditorGate } from "../comp/WaypointsEditorGate";
 import { addRecord } from "../comp/waypoints-draft";
@@ -29,6 +37,8 @@ import { addRecord } from "../comp/waypoints-draft";
 export function CompWaypointNewPage() {
   const editor = useWaypointsEditor();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const added = useRef(false);
   const { urlId, compName } = editor;
 
   useCanonicalPath(compName ? compWaypointsNewPath(urlId, compName) : null);
@@ -46,9 +56,14 @@ export function CompWaypointNewPage() {
       onAdd={(record) => {
         // Nothing to send: a new waypoint joins the draft, saved with the set.
         editor.update((d) => addRecord(d, record).draft);
+        added.current = true;
         return `Added ${record.code}. Save to keep it.`;
       }}
-      onLeave={() => editor.leave(compWaypointsPath(urlId, compName))}
+      onLeave={() => {
+        const list = compWaypointsPath(urlId, compName);
+        if (added.current && openedFromMap(searchParams)) navigate(list, { replace: true });
+        else editor.leave(list);
+      }}
     />
   );
 }

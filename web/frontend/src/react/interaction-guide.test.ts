@@ -362,6 +362,7 @@ describe("5.7: lists", () => {
 const PAGE_BUTTONS: Record<string, { count: number; why: string }> = {};
 
 Object.assign(PAGE_BUTTONS, {
+  "pages/AddWaypointChooser.tsx": { count: 1, why: "Sign in to add a waypoint, for a signed-out reader" },
   "pages/CompHazardPage.tsx": { count: 2, why: "The destructive actions at the foot of the form: this hazard, and its whole layer" },
   "pages/CompAltitudeReviewPage.tsx": { count: 1, why: "Check altitudes, where the review has not been run: the page's one act" },
   "pages/CompWaypointPage.tsx": { count: 2, why: "The radius chips, and the destructive action at the foot of the form" },

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Backend, ScreenPoint, ViewState } from './backend';
 import type { FlightScene, MarkerSample } from './flight-scene';
+import { metresPerDegree } from '@glidecomp/engine';
 
 export class AbstractBackend implements Backend {
   private renderer!: THREE.WebGLRenderer;
@@ -43,6 +44,11 @@ export class AbstractBackend implements Backend {
     private flight: FlightScene,
     /** Light theme: off-white clear colour + darker grid lines. */
     private light = false,
+    /**
+     * The bundle's projection origin (`TrackManifest.origin`), to turn a
+     * point on the grid back into WGS84 for the point popup.
+     */
+    private origin: { lat0: number; lon0: number } | null = null,
   ) {}
 
   async mount(): Promise<void> {
@@ -249,6 +255,24 @@ export class AbstractBackend implements Backend {
     this.controls.target.add(this.followDelta);
     this.camera.position.add(this.followDelta);
     this.followPos.set(sample.x, sample.y, sample.z);
+  }
+
+  /**
+   * The grid (the plane y = 0) under a container point, back through the
+   * packer's projection: x = (lon − lon0)·m/°lon, z = (lat0 − lat)·m/°lat
+   * (engine track-packer.ts). Null for a ray that never meets it.
+   */
+  groundAt(px: number, py: number): { lat: number; lon: number } | null {
+    if (!this.origin) return null;
+    const w = this.container.clientWidth || 1;
+    const h = this.container.clientHeight || 1;
+    const ndc = new THREE.Vector2((px / w) * 2 - 1, -(py / h) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    if (!hit) return null;
+    const { mPerDegLat, mPerDegLon } = metresPerDegree(this.origin.lat0);
+    return { lat: this.origin.lat0 - hit.z / mPerDegLat, lon: this.origin.lon0 + hit.x / mPerDegLon };
   }
 
   projectToScreen(x: number, y: number, z: number): ScreenPoint {

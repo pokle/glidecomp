@@ -89,6 +89,10 @@ const DevImportCompPage = import.meta.env.DEV || import.meta.env.MODE === "e2e"
   ? lazy(() => import("./pages/DevImportCompPage").then((m) => ({ default: m.DevImportCompPage })))
   : null;
 // Starting a competition — signed-in only, a noindex shell in the SSR Function.
+// Choosing which competition a map point goes into (analysis/map-add-waypoint.ts).
+const AddWaypointChooser = lazy(() =>
+  import("./pages/AddWaypointChooser").then((m) => ({ default: m.AddWaypointChooser }))
+);
 const NewCompPage = lazy(() =>
   import("./pages/NewCompPage").then((m) => ({ default: m.NewCompPage }))
 );
@@ -318,6 +322,10 @@ export function AppRoutes() {
             {/* Inside Shell: /submit is a destination with somewhere to go
                 afterwards, not a dead end like /signin. */}
             <Route path="/submit" element={<SubmitTrack />} />
+            {/* A map point's "Add waypoint to a competition". A static
+                segment of its own, never under /comp: `/comp/add-waypoint`
+                would read as a comp named "add" with the id "waypoint". */}
+            <Route path="/add-waypoint" element={<AddWaypointChooser />} />
             {KitFormFixture ? (
               <Route path="/__kit/form" element={<KitFormFixture />} />
             ) : null}

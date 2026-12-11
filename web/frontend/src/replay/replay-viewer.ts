@@ -19,6 +19,8 @@ import { FlightScene, type ColorMode, type MarkerSample } from './flight-scene';
 import { AbstractBackend } from './abstract-backend';
 import { DEFAULT_MAP_STYLE } from './map-styles';
 import type { Backend } from './backend';
+import { ReplayPointPopup } from './point-popup';
+import type { AddWaypointContext } from '../analysis/map-add-waypoint';
 
 export type { ColorMode } from './flight-scene';
 export type Backdrop = 'abstract' | 'terrain';
@@ -82,6 +84,11 @@ export interface ViewerCallbacks {
   onPick?(pilotIdx: number): void;
   onScale?(metresPerPixel: number): void;
   onCompass?(northAngleDeg: number): void;
+  /**
+   * Where the replay is, for the point popup's Add waypoint links
+   * (`point-popup.ts`). Left out, it is in no competition.
+   */
+  addWaypoint?(): AddWaypointContext;
 }
 
 export class ReplayViewer {
@@ -126,6 +133,8 @@ export class ReplayViewer {
   private hover = -1;
   /** pointerdown position for click-vs-drag discrimination (null = no press). */
   private press: { x: number; y: number } | null = null;
+  /** Long press / right-click on the ground → that point's coordinates. */
+  private pointPopup: ReplayPointPopup | null = null;
 
   /** Reused per-frame screen-space samples (one per pilot) for DOM overlays. */
   private screenSamples: PilotScreenSample[] = [];
@@ -190,6 +199,12 @@ export class ReplayViewer {
     this.container.addEventListener('pointerdown', this.onPointerDown);
     this.container.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('resize', this.onResize);
+    this.pointPopup = new ReplayPointPopup(this.container, {
+      groundAt: (px, py) => (this.switching || !this.backend ? null : this.backend.groundAt(px, py)),
+      groundElevation: (lat, lon) => this.groundElevationAt(lat, lon),
+      addWaypoint: () => this.cb.addWaypoint?.() ?? {},
+    });
+    this.pointPopup.attach();
 
     this.startLoop();
     return this.tracks;
@@ -250,6 +265,8 @@ export class ReplayViewer {
       // Hand the camera pose over so switching backdrop (or theme) keeps
       // visual continuity instead of snapping to each backend's default frame.
       const view = this.backend.getViewState();
+      // The popup's point was read off the backdrop being taken down.
+      this.pointPopup?.close();
       this.backend.dispose();
       this.scene.dispose();
 
@@ -280,7 +297,7 @@ export class ReplayViewer {
         this.mapFadeWhite,
       );
     }
-    return new AbstractBackend(this.container, this.scene, this.sceneLight(mode));
+    return new AbstractBackend(this.container, this.scene, this.sceneLight(mode), this.tracks.manifest.origin);
   }
 
   /** Re-push every scene-level setting onto a freshly built FlightScene. */
@@ -435,6 +452,8 @@ export class ReplayViewer {
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     if (Math.hypot(x - press.x, y - press.y) > 5) return; // it was a drag
+    // The lift of a long press opened the point popup: it is not a tap.
+    if (this.pointPopup?.swallowsLift()) return;
     this.cb.onPick?.(this.pickAt(x, y, 20));
   };
   private onResize = (): void => this.backend.resize();
@@ -665,6 +684,8 @@ export class ReplayViewer {
 
   dispose(): void {
     cancelAnimationFrame(this.raf);
+    this.pointPopup?.detach();
+    this.pointPopup = null;
     this.container.removeEventListener('pointermove', this.onPointerMove);
     this.container.removeEventListener('pointerleave', this.onPointerLeave);
     this.container.removeEventListener('pointerdown', this.onPointerDown);

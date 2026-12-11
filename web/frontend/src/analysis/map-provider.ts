@@ -11,6 +11,7 @@ import type { MapAnnotationLayer } from './map-annotations';
 /** A loaded track with metadata for multi-track display */
 // Shared with the report card.
 import type { BestProgressRoute, OpenDistanceLine } from "../react/score-detail/report-card";
+import type { AddWaypointContext } from "./map-add-waypoint";
 export type { BestProgressRoute, OpenDistanceLine };
 
 export interface LoadedTrack {
@@ -322,6 +323,13 @@ export interface MapProviderOptions {
      * (`point-coordinates.ts`). On by default, on every map.
      */
     pointCoordinates?: boolean;
+
+    /**
+     * The point popup also offers to add the point to a competition's
+     * waypoints, for an organiser (`map-add-waypoint.ts`). Asked each time
+     * the popup opens: where the map is now. Left out, it offers none.
+     */
+    addWaypoint?: () => AddWaypointContext;
 
     /**
      * Open on this exact view instead of the one the last map left behind.

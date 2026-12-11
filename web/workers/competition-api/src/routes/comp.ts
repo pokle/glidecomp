@@ -592,20 +592,27 @@ export const compRoutes = new Hono<AuthedEnv>()
   .get("/api/comp", optionalAuth, async (c) => {
     const user = c.var.user;
     const alphabet = c.env.SQIDS_ALPHABET;
+    // `?admin=1`: only the comps the caller administers, and none for a
+    // visitor who is signed out. The point popup on every map asks this to
+    // offer "Add waypoint to …" (frontend analysis/map-add-waypoint.ts), and
+    // has no use for the public list.
+    const adminOnly = c.req.query("admin") === "1";
 
     // Public comps: non-test, created within last 24 months
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - 24);
     const cutoffStr = cutoff.toISOString();
 
-    const publicComps = await c.env.DB.prepare(
-      `SELECT comp_id, name, category, creation_date, close_date, test, pilot_classes, default_pilot_class, gap_params, scoring_format, timezone, open_igc_upload, open_registration
-       FROM comp
-       WHERE test = 0 AND creation_date >= ?
-       ORDER BY creation_date DESC`
-    )
-      .bind(cutoffStr)
-      .all();
+    const publicComps: { results: Record<string, unknown>[] } = adminOnly
+      ? { results: [] }
+      : await c.env.DB.prepare(
+          `SELECT comp_id, name, category, creation_date, close_date, test, pilot_classes, default_pilot_class, gap_params, scoring_format, timezone, open_igc_upload, open_registration
+           FROM comp
+           WHERE test = 0 AND creation_date >= ?
+           ORDER BY creation_date DESC`
+        )
+          .bind(cutoffStr)
+          .all();
 
     let adminComps: { results: Record<string, unknown>[] } = { results: [] };
 

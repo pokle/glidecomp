@@ -74,3 +74,54 @@ html.light a.bar-row:focus-visible {
     }
   }
 }
+
+/* The point popup (replay/point-popup.ts): a long press or right-click on the
+   ground. The replay does not import react/globals.css, so the coordinates
+   row and the Add waypoint links are styled here too; keep them like the
+   2D maps' (.coord-copy and .point-add-waypoint in globals.css). */
+.replay-point-popup {
+  @apply absolute z-40 flex flex-col gap-1 rounded-lg px-3 py-2 text-xs text-slate-100 shadow-xl;
+  max-width: calc(100% - 8px);
+}
+html.light .replay-point-popup {
+  color: #0f172a;
+}
+.replay-point-popup-head {
+  @apply flex items-center justify-between gap-3;
+}
+.replay-point-popup-close {
+  @apply grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-md leading-none opacity-70 hover:opacity-100;
+  background: none;
+  color: inherit;
+}
+.replay-point-popup .coord-copy {
+  @apply mt-1 flex flex-col gap-1;
+}
+.replay-point-popup .coord-copy-line {
+  @apply flex items-center gap-2;
+}
+.replay-point-popup .coord-copy-text {
+  @apply text-sm leading-tight tabular-nums whitespace-nowrap select-text;
+}
+.replay-point-popup .coord-copy-btn {
+  @apply touch-target cursor-pointer rounded border border-current px-2 py-0.5 text-xs font-semibold;
+  background: none;
+  color: inherit;
+}
+.replay-point-popup .coord-copy-open {
+  @apply flex gap-4 text-xs;
+}
+.replay-point-popup .coord-copy-open a,
+.replay-point-popup .point-add-waypoint a {
+  @apply touch-target underline underline-offset-2;
+  color: inherit;
+}
+.replay-point-popup .point-add-waypoint {
+  @apply mt-2 flex flex-col items-start gap-1 border-t border-current/20 pt-2 text-sm;
+}
+.replay-point-popup .point-add-waypoint a {
+  @apply font-semibold;
+}
+.replay-point-popup .sr-only {
+  @apply sr-only;
+}
