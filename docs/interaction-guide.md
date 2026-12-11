@@ -411,7 +411,7 @@ to, with a line that says why and, signed out, offers sign-in
 (`components/OrganisersOnly.tsx`, owner's decision 3 November 2026).
 
 A dead link under `/comp` offers the pages that carry its words now. That
-rule is in `CLAUDE.md` ("A dead link is a searchable one").
+rule is in [rules.md](rules.md) ("A dead link is a searchable one").
 
 ---
 
@@ -667,8 +667,8 @@ WCAG 4.1.2, 4.1.3.
 - Chart colours meet 3:1 and can be told apart without colour.
 - Map interactions follow
   [mapbox-interactions-spec.md](mapbox-interactions-spec.md).
-- What a report-card chart may claim is in `CLAUDE.md`, under "The report
-  card".
+- What a report-card chart may claim is in [rules.md](rules.md), under "The
+  report card".
 
 ---
 

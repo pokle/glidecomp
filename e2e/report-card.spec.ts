@@ -4,7 +4,7 @@
  *
  * What existed before this file: ssr.spec.ts asserts some explanation prose is
  * in the server HTML, and lazy-map-in-view.spec.ts asserts the map mounts.
- * Neither reaches the four rules CLAUDE.md sets for this page, and two of them
+ * Neither reaches the four rules docs/rules.md sets for this page, and two of them
  * (the emphasis charts and the track-cleaning chart) are client-only by
  * design, so no server-side assertion can ever reach them:
  *
