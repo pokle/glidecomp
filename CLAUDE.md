@@ -165,7 +165,7 @@ These two are part of "done" for every mutating route handler.
     (`lib/format.ts`) and `formatInstant` (`lib/time.ts`): `Intl` may supply
     numbers, never words or punctuation;
   - keep the `entry-server` and `entry-client` React trees identical;
-  - keep mapbox/three/tabulator behind `lazy()`;
+  - keep mapbox and three behind `lazy()`;
   - new server-side data goes through the route's loader in
     `src/react/loaders.ts`;
   - dev serves no SSR, so verify with `bun run test:e2e:ssr`.
