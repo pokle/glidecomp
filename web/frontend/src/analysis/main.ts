@@ -32,7 +32,7 @@ import { downloadTask } from './task-editor';
 import '../analysis.css';
 
 // Command palette behavior (vanilla, local)
-import { compTrail, followPanel, MY_FLIGHTS, pulse, setPageMode, setPressed, setTrail, setupBarMenus } from './page-bar';
+import { byId, compTrail, followPanel, MY_FLIGHTS, pulse, setPageMode, setPressed, setTrail, setupBarMenus } from './page-bar';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
 import { html, renderInto } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
@@ -233,35 +233,35 @@ async function init(): Promise<void> {
     return;
   }
 
-  const mapContainer = document.getElementById('map');
-  const eventPanelContainer = document.getElementById('event-panel-container');
-  const igcFileInput = document.getElementById('igc-file') as HTMLInputElement;
-  const dropZone = document.getElementById('drop-zone');
-  const importTaskDialog = document.getElementById('import-task-dialog') as HTMLDialogElement | null;
-  const importTaskInput = document.getElementById('import-task-input') as HTMLInputElement | null;
-  const importAirscoreDialog = document.getElementById('import-airscore-dialog') as HTMLDialogElement | null;
-  const importAirscoreInput = document.getElementById('import-airscore-input') as HTMLInputElement | null;
+  const mapContainer = byId('map');
+  const eventPanelContainer = byId('event-panel-container');
+  const igcFileInput = byId<HTMLInputElement>('igc-file');
+  const dropZone = byId('drop-zone');
+  const importTaskDialog = byId<HTMLDialogElement>('import-task-dialog');
+  const importTaskInput = byId<HTMLInputElement>('import-task-input');
+  const importAirscoreDialog = byId<HTMLDialogElement>('import-airscore-dialog');
+  const importAirscoreInput = byId<HTMLInputElement>('import-airscore-input');
 
   // Menu items
-  const menuFeedback = document.getElementById('menu-feedback');
-  const menuOpenIgc = document.getElementById('menu-open-igc');
-  const menuImportTask = document.getElementById('menu-import-task');
-  const menuImportAirscore = document.getElementById('menu-import-airscore');
-  const menuDownloadTask = document.getElementById('menu-download-task');
+  const menuFeedback = byId('menu-feedback');
+  const menuOpenIgc = byId('menu-open-igc');
+  const menuImportTask = byId('menu-import-task');
+  const menuImportAirscore = byId('menu-import-airscore');
+  const menuDownloadTask = byId('menu-download-task');
 
   // Settings dialog
-  const menuConfigureSettings = document.getElementById('menu-configure-settings');
-  const menuClearSession = document.getElementById('menu-clear-session');
-  const settingsDialog = document.getElementById('settings-dialog') as HTMLDialogElement | null;
-  const settingsForm = document.getElementById('settings-form') as HTMLFormElement | null;
-  const unitSpeedSelect = document.getElementById('unit-speed-select') as HTMLSelectElement | null;
-  const unitAltitudeSelect = document.getElementById('unit-altitude-select') as HTMLSelectElement | null;
-  const unitDistanceSelect = document.getElementById('unit-distance-select') as HTMLSelectElement | null;
-  const unitClimbRateSelect = document.getElementById('unit-climbrate-select') as HTMLSelectElement | null;
+  const menuConfigureSettings = byId('menu-configure-settings');
+  const menuClearSession = byId('menu-clear-session');
+  const settingsDialog = byId<HTMLDialogElement>('settings-dialog');
+  const settingsForm = byId<HTMLFormElement>('settings-form');
+  const unitSpeedSelect = byId<HTMLSelectElement>('unit-speed-select');
+  const unitAltitudeSelect = byId<HTMLSelectElement>('unit-altitude-select');
+  const unitDistanceSelect = byId<HTMLSelectElement>('unit-distance-select');
+  const unitClimbRateSelect = byId<HTMLSelectElement>('unit-climbrate-select');
 
   // Sidebar elements
-  const sidebar = document.getElementById('waypoint-sidebar');
-  const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+  const sidebar = byId('waypoint-sidebar');
+  const sidebarBackdrop = byId('sidebar-backdrop');
 
   if (!mapContainer || !eventPanelContainer) {
     console.error('Required containers not found');
@@ -404,7 +404,7 @@ async function init(): Promise<void> {
   ];
 
   for (const toggle of featureToggles) {
-    const menuEl = document.getElementById(toggle.menuId);
+    const menuEl = byId(toggle.menuId);
 
     // If the feature requires provider support and it's missing, hide the menu item
     if (toggle.isSupported && !toggle.isSupported(mapRenderer)) {
@@ -456,7 +456,7 @@ async function init(): Promise<void> {
   }
 
   // Annotation mode toggle
-  const annotateRow = document.getElementById('menu-annotate');
+  const annotateRow = byId('menu-annotate');
 
   function toggleAnnotation() {
     const layer = mapRenderer?.getAnnotationLayer();
@@ -476,9 +476,9 @@ async function init(): Promise<void> {
   });
 
   // Text Shadow Tuner (debug tool for label styling)
-  document.getElementById('menu-text-shadow-tuner')?.addEventListener('click', () => {
+  byId('menu-text-shadow-tuner')?.addEventListener('click', () => {
     // Remove existing tuner if re-opened
-    document.getElementById('ts-tuner-panel')?.remove();
+    byId('ts-tuner-panel')?.remove();
 
     const panel = document.createElement('div');
     panel.id = 'ts-tuner-panel';
@@ -623,7 +623,7 @@ async function init(): Promise<void> {
     // Reset speed overlay state (must call setSpeedOverlay to clear provider flag)
     featureState['speed'] = false;
     mapRenderer?.setSpeedOverlay(false);
-    setPressed(document.getElementById('menu-show-speed'), false);
+    setPressed(byId('menu-show-speed'), false);
     updateUrlParam('speed', null);
 
     // Clear analysis panel
@@ -665,7 +665,7 @@ async function init(): Promise<void> {
   });
 
   // Handle units reset button
-  document.getElementById('units-reset-btn')?.addEventListener('click', (e) => {
+  byId('units-reset-btn')?.addEventListener('click', (e) => {
     e.preventDefault();
     if (unitSpeedSelect) unitSpeedSelect.value = 'km/h';
     if (unitAltitudeSelect) unitAltitudeSelect.value = 'm';
@@ -796,7 +796,7 @@ async function init(): Promise<void> {
     mapRenderer?.invalidateSize();
   }
 
-  const resizeHandle = document.getElementById('sidebar-resize-handle');
+  const resizeHandle = byId('sidebar-resize-handle');
 
   /** Keep the drag handle pinned to the sidebar's left edge */
   function syncHandlePosition(): void {
@@ -953,7 +953,7 @@ async function init(): Promise<void> {
     onShow: () => openSidebar(),
     onLoadSampleFlight: () => {
       // Click the first sample flight button in the command menu
-      const firstSampleBtn = document.getElementById('sample-tushar');
+      const firstSampleBtn = byId('sample-tushar');
       if (firstSampleBtn) {
         firstSampleBtn.click();
       }
@@ -989,20 +989,20 @@ async function init(): Promise<void> {
   });
 
   // The bar's Analysis button opens and closes the side panel
-  document.getElementById('analysis-toggle')?.addEventListener('click', () => {
+  byId('analysis-toggle')?.addEventListener('click', () => {
     if (analysisPanel?.isHidden()) analysisPanel.show();
     else analysisPanel?.hide();
   });
 
   // Close button inside the sidebar panel
-  document.getElementById('sidebar-close')?.addEventListener('click', () => {
+  byId('sidebar-close')?.addEventListener('click', () => {
     analysisPanel?.hide();
   });
 
   // First-visit tooltip on Analysis button
   if (!localStorage.getItem('glidecomp-seen-analysis-hint')) {
     // Under the bar's Analysis button
-    const panelToggleContainer = document.getElementById('analysis-toggle');
+    const panelToggleContainer = byId('analysis-toggle');
     if (panelToggleContainer) {
       (panelToggleContainer as HTMLElement).style.position = 'relative';
       const tooltip = document.createElement('div');
@@ -1353,7 +1353,7 @@ async function init(): Promise<void> {
     analysisPanel?.setAltitudes(igcFile.fixes.map(f => f.gnssAltitude), igcFile.fixes.map(f => f.time));
 
     // Pulse the Analysis button to draw attention to the newly available data
-    pulse(document.getElementById('analysis-toggle'));
+    pulse(byId('analysis-toggle'));
   }
 
   /**
@@ -2213,8 +2213,8 @@ async function init(): Promise<void> {
    * Show status message
    */
   function showStatus(message: string, variant: 'info' | 'success' | 'warning' | 'error'): void {
-    const statusEl = document.getElementById('status');
-    const statusMessageEl = document.getElementById('status-message');
+    const statusEl = byId('status');
+    const statusMessageEl = byId('status-message');
 
     if (!statusEl || !statusMessageEl) return;
 
@@ -2244,7 +2244,7 @@ async function init(): Promise<void> {
 
   /** Take the status message down. */
   function hideStatus(): void {
-    document.getElementById('status')?.classList.add('hidden');
+    byId('status')?.classList.add('hidden');
   }
 
   /**
@@ -2305,11 +2305,11 @@ async function init(): Promise<void> {
   };
 
   Object.entries(sampleFiles).forEach(([id, filename]) => {
-    document.getElementById(id)?.addEventListener('click', () => loadSampleFile(filename));
+    byId(id)?.addEventListener('click', () => loadSampleFile(filename));
   });
 
   // Sample competition buttons
-  document.getElementById('sample-comp-corryong')?.addEventListener('click', () => {
+  byId('sample-comp-corryong')?.addEventListener('click', () => {
     const params = new URLSearchParams(window.location.search);
     params.set('sampleComp', 'corryong-cup-2026-open-t1');
     params.delete('task');

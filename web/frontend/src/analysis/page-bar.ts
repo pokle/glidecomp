@@ -50,7 +50,10 @@ export function compTrail(
   return trail;
 }
 
-const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null =>
+/** An element of the page by id, or null when the page has none. */
+// Unconstrained: the Workers types loaded beside the DOM's give
+// HTMLSelectElement a remove() that no longer matches HTMLElement's.
+export const byId = <T = HTMLElement>(id: string): T | null =>
   document.getElementById(id) as T | null;
 
 /** The title menu's indent: 12 px, and 14 px more for each level down (the app's bar). */
