@@ -29,7 +29,7 @@ import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
 import { METRIC_DETAILS_LABEL } from "../../sections";
-import { linearScale, niceTicks, quantileSorted } from "../chart-utils";
+import { quantileSorted } from "../chart-utils";
 import type { TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
 import { TimeGridColumns, TimeTickLabels } from "./TimeAxisParts";
@@ -37,6 +37,7 @@ import { ChartHeader } from "./MetSourceTag";
 import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
 import { approxTextWidth } from "./met-shared";
+import { linearScale, niceTicks } from "@/react/charts/scale";
 
 const HOUR_MS = 3_600_000;
 

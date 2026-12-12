@@ -21,12 +21,13 @@
 import { useMemo, useState } from "react";
 import { SimpleSelect } from "@/react/rac/select";
 import type { CategoricalReportSeries, TaskAnalysisReport } from "../types";
-import { linearScale, staggerRows } from "./chart-utils";
+import { staggerRows } from "./chart-utils";
 import { XAxisTitle, YAxisTitle } from "@/react/charts/AxisTitle";
 import { useChartBox } from "@/react/charts/use-chart-box";
 import { approxTextWidth } from "@/react/charts/text-width";
 import { useUnits } from "@/react/lib/units";
 import { seriesDistanceLabels } from "../units";
+import { linearScale } from "@/react/charts/scale";
 
 const Y_TITLE = "time against the winner (m:ss)";
 

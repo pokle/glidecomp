@@ -30,7 +30,6 @@
  */
 import { useRef, useState } from "react";
 import { ALL_METRICS, type CompMetricAggregate } from "../types";
-import { linearScale } from "./chart-utils";
 import { XAxisTitle, YAxisTitle } from "@/react/charts/AxisTitle";
 import { useChartBox } from "@/react/charts/use-chart-box";
 import { approxTextWidth } from "@/react/charts/text-width";
@@ -39,6 +38,7 @@ import { focusMark, nearestPointerProps } from "@/react/charts/use-nearest-point
 import { placeDotLabels, type LabelBox } from "@/react/charts/dot-labels";
 import { ChartReadout } from "@/react/charts/ChartReadout";
 import { consistencyWords } from "../ConsistencyChip";
+import { linearScale } from "@/react/charts/scale";
 
 /**
  * The compact name for a dot. These labels used to be the engine's metric IDS

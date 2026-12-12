@@ -160,12 +160,6 @@ export function scoringFormatLabel(format: string | undefined): string {
   return format === "open_distance" ? "Open distance" : "GAP";
 }
 
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 /**
  * A signed reading in words a figure can carry: "+0.79", "−0.55", "0.00".
  * A value that rounds to zero is "0.00", never "−0.00" or "+0.00": the sign
