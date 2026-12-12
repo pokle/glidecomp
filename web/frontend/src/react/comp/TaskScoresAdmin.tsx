@@ -24,7 +24,8 @@ import { GridList, GridListItem } from "@/react/rac/grid-list";
 import { taskPilotPath } from "../lib/slug";
 import { useCompName } from "./comp-name-context";
 import { ScoreFreshness } from "./ScoreFreshness";
-import { PilotFacts, useTaskPilots, type ClassRows, type PublishedScore } from "./task-pilots";
+import { PilotFacts, useTaskPilots, type PublishedScore } from "./task-pilots";
+import type { ClassRows } from "./task-pilot-rows";
 
 export function TaskScoresAdmin({
   compId,

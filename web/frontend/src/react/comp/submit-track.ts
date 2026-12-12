@@ -10,6 +10,7 @@
  */
 import { CloudUploadIcon } from "lucide-react";
 import type { BarPrimary } from "@/react/rac/page-bar";
+import type { SubmitResponse } from "@/react/rac/form";
 import {
   formatAltitude,
   formatDistance,
@@ -536,6 +537,32 @@ export function resultFromAccepted(
 
 /** The sentence for a refusal whose body said nothing a person could read. */
 export const SUBMIT_REFUSED_MESSAGE = "We could not accept that track.";
+
+/**
+ * A refusal's response, read once: what it says, and the response again,
+ * still readable, for the kit form to place (rac/form.tsx reads it a second
+ * time).
+ */
+export async function readRefusalBody(
+  res: SubmitResponse
+): Promise<{ failure: SubmitError; again: SubmitResponse }> {
+  const text = await res.text().catch(() => "");
+  let body: unknown = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Not JSON: a refusal with no words of its own.
+  }
+  return {
+    failure: submitErrorFrom(body),
+    again: {
+      ok: false,
+      status: res.status,
+      text: async () => text,
+      json: async () => JSON.parse(text) as unknown,
+    },
+  };
+}
 
 /**
  * A refusal's body as the flow reads it. Guarded: a body that is not JSON, or

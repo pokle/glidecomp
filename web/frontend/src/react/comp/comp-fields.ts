@@ -34,8 +34,3 @@ export function parsePilotClasses(text: string): string[] {
   const classes = splitPilotClasses(text);
   return classes.length > 0 ? classes : ["open"];
 }
-
-export const WING_CHOICES: { value: "hg" | "pg"; label: string }[] = [
-  { value: "hg", label: "Hang Gliding" },
-  { value: "pg", label: "Paragliding" },
-];

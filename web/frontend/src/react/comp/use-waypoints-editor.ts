@@ -36,7 +36,6 @@ import { useAdminView, useUser } from "../lib/user";
 import type { CompWaypointsLoaderData } from "../loaders";
 import { toast } from "../lib/toast";
 import { fetchWithRetry } from "./types";
-import { parseCoords } from "./route-editor";
 import {
   freshDraft,
   startReview,
@@ -45,6 +44,7 @@ import {
   type WaypointsDraft,
 } from "./waypoints-draft";
 import { readJson } from "../lib/read-json";
+import { parseCoords } from "./coords";
 
 export type WaypointsComp = CompWaypointsLoaderData["comp"];
 

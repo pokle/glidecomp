@@ -39,7 +39,8 @@ import {
   tooLargeReason,
   type TrackQualityWire,
 } from "../comp/submit-track";
-import { PilotFacts, useTaskPilots, type AuxList, type RowPilot } from "../comp/task-pilots";
+import { PilotFacts, useTaskPilots, type AuxList } from "../comp/task-pilots";
+import type { RowPilot } from "../comp/task-pilot-rows";
 import {
   compressIgc,
   isPastCloseDate,

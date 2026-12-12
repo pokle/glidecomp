@@ -21,16 +21,13 @@ import { formatRankedScore } from "../lib/format";
 import { formatDistance, useUnits } from "../lib/units";
 import {
   fetchWithRetry,
-  type ClassScore,
   type ManualFlightEntry,
   type PilotListEntry,
-  type PilotScoreEntry,
   type PilotStatusEntry,
   type TrackInfo,
 } from "./types";
 import { useTaskScore, type PublishedScore } from "./use-task-score";
-
-export type Outcome = "present" | "absent" | "dnf" | "landed";
+import { buildClassRows, type ClassRows, type Outcome, type RowPilot } from "./task-pilot-rows";
 
 export const OUTCOME_LABEL: Record<Outcome, string> = {
   present: "Present",
@@ -38,34 +35,6 @@ export const OUTCOME_LABEL: Record<Outcome, string> = {
   dnf: "Did Not Fly",
   landed: "Landed",
 };
-
-/** Tail ordering: present-not-flown first, then DNF, then absent. */
-const TAIL_ORDER: Record<Exclude<Outcome, "landed">, number> = {
-  present: 0,
-  dnf: 1,
-  absent: 2,
-};
-
-export interface RowPilot {
-  compPilotId: string;
-  name: string;
-  pilotClass: string;
-  outcome: Outcome;
-  evidence: "track" | "manual" | null;
-  score: PilotScoreEntry | null;
-  supersededTrack: boolean;
-  supersededManual: boolean;
-  /** The pilot's active manual flight, for prefilling an edit. */
-  activeManual: ManualFlightEntry | null;
-  /** The pilot's active track: its penalty and the organiser's ruling on it. */
-  activeTrack: TrackInfo | null;
-}
-
-/** One class of the task: its pilots in the order the list shows them. */
-export interface ClassRows {
-  pilotClass: string;
-  rows: RowPilot[];
-}
 
 /**
  * The task's score as another part of the same page already holds it. The
@@ -221,102 +190,12 @@ export function useTaskPilots({
 
   const greyed = score.stale || localDirty;
 
-  // Fresh evidence sets, from the client-fetched aux data.
-  const activeTrackIds = new Set(tracks.filter((t) => t.active).map((t) => t.comp_pilot_id));
-  const activeManualIds = new Set(
-    manualFlights.filter((m) => m.active).map((m) => m.comp_pilot_id)
-  );
-  const supersededTrackIds = new Set(
-    tracks.filter((t) => !t.active).map((t) => t.comp_pilot_id)
-  );
-  const supersededManualIds = new Set(
-    manualFlights.filter((m) => !m.active).map((m) => m.comp_pilot_id)
-  );
-
-  const outcomeFor = (compPilotId: string, scored: boolean): Outcome => {
-    const key = statuses.get(compPilotId)?.status_key;
-    if (key === "absent") return "absent";
-    if (key === "dnf") return "dnf";
-    if (scored || activeTrackIds.has(compPilotId) || activeManualIds.has(compPilotId)) {
-      return "landed";
-    }
-    return "present";
-  };
-  const evidenceFor = (compPilotId: string): RowPilot["evidence"] =>
-    activeManualIds.has(compPilotId) ? "manual" : activeTrackIds.has(compPilotId) ? "track" : null;
-  const activeManualByPilot = new Map(
-    manualFlights.filter((m) => m.active).map((m) => [m.comp_pilot_id, m])
-  );
-  const manualEntryFor = (compPilotId: string): ManualFlightEntry | null =>
-    activeManualByPilot.get(compPilotId) ?? null;
-  const activeTrackByPilot = new Map(tracks.filter((t) => t.active).map((t) => [t.comp_pilot_id, t]));
-  const trackFor = (compPilotId: string): TrackInfo | null =>
-    activeTrackByPilot.get(compPilotId) ?? null;
-
-
-  const classes: ClassRows[] = score.class_scores.map((cls) => ({
-    pilotClass: cls.pilot_class,
-    rows: classRows(cls),
-  }));
-
-  function classRows(cls: ClassScore): RowPilot[] {
-    const scoredIds = new Set(cls.pilots.map((p) => p.comp_pilot_id));
-
-    // Ranked = scored pilots whose FRESH outcome is still Landed (a just-DNF'd
-    // pilot's fresh outcome overrides the stale blob and drops them to the tail).
-    const ranked: RowPilot[] = [];
-    const tail: RowPilot[] = [];
-
-    for (const p of cls.pilots) {
-      const outcome = outcomeFor(p.comp_pilot_id, true);
-      const row: RowPilot = {
-        compPilotId: p.comp_pilot_id,
-        name: p.pilot_name,
-        pilotClass: cls.pilot_class,
-        outcome,
-        evidence: evidenceFor(p.comp_pilot_id),
-        score: p,
-        supersededTrack: supersededTrackIds.has(p.comp_pilot_id),
-        supersededManual: supersededManualIds.has(p.comp_pilot_id),
-        activeManual: manualEntryFor(p.comp_pilot_id),
-        activeTrack: trackFor(p.comp_pilot_id),
-      };
-      if (outcome === "landed") ranked.push(row);
-      else tail.push(row);
-    }
-
-    // Tail also gathers roster pilots in this class who never scored. Only after
-    // hydration (roster is client-fetched), keeping SSR control-less.
-    if (mounted) {
-      for (const rp of roster) {
-        if (rp.pilot_class !== cls.pilot_class) continue;
-        if (scoredIds.has(rp.comp_pilot_id)) continue; // already ranked or tailed above
-        tail.push({
-          compPilotId: rp.comp_pilot_id,
-          name: rp.name,
-          pilotClass: cls.pilot_class,
-          outcome: outcomeFor(rp.comp_pilot_id, false),
-          evidence: evidenceFor(rp.comp_pilot_id),
-          score: null,
-          supersededTrack: supersededTrackIds.has(rp.comp_pilot_id),
-          supersededManual: supersededManualIds.has(rp.comp_pilot_id),
-          activeManual: manualEntryFor(rp.comp_pilot_id),
-          activeTrack: trackFor(rp.comp_pilot_id),
-        });
-      }
-    }
-
-    tail.sort((a, b) => {
-      const ao = TAIL_ORDER[a.outcome as Exclude<Outcome, "landed">] ?? 0;
-      const bo = TAIL_ORDER[b.outcome as Exclude<Outcome, "landed">] ?? 0;
-      if (ao !== bo) return ao - bo;
-      // A fixed locale: the server renders this list, and its runtime's
-      // default collation is not the reader's browser's.
-      return a.name.localeCompare(b.name, "en");
-    });
-
-    return [...ranked, ...tail];
-  }
+  const classes = buildClassRows(score, {
+    roster: mounted ? roster : [],
+    statuses,
+    tracks,
+    manualFlights,
+  });
 
   return { state: "ok" as const, score, etag, greyed, classes, statuses, afterMutation };
 }

@@ -37,7 +37,6 @@ import { GridList, GridListItem, RowContent } from "@/react/rac/grid-list";
 import { NumberField } from "@/react/rac/field";
 import { underAltitudeReview, underCompWaypoints } from "../lib/crumbs";
 import { cn } from "@/react/lib/utils";
-import { parseCoords } from "./route-editor";
 import { CoordsField } from "./fields";
 import {
   COORD_SUSPECT_DELTA_M,
@@ -54,6 +53,7 @@ import {
 } from "./altitude-check";
 import { pairOf, type AltitudeReviewEntry } from "./waypoints-draft";
 import { ListFilterIcon, MountainIcon } from "lucide-react";
+import { parseCoords } from "./coords";
 
 /** Metres, as the file writes them: whole numbers, and the unit spelled out. */
 const metres = (v: number) => `${Math.round(v)} m`;

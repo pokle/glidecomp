@@ -31,8 +31,8 @@
  */
 
 import type { MapPickDetails } from './map-provider';
-import { formatCoords } from '../react/comp/route-editor';
 import { bareCompId, compUrlId, compWaypointsNewPath } from '../react/lib/slug';
+import { formatCoords } from '../react/comp/coords';
 
 /** The page that lists the comps a reader manages, to add a point to one. */
 export const ADD_WAYPOINT_CHOOSER_PATH = '/add-waypoint';

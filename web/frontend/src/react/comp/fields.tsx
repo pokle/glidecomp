@@ -2,18 +2,24 @@
  * Small field wrappers shared by the comp/task dialogs so every select and
  * checkbox renders the same structure without repeating boilerplate at each
  * call site. Everything here is built on the RAC kit (src/react/rac/) — the
- * last Base UI pieces (the two selects) converted with the CompDetail page.
+ * last Base UI pieces converted with the CompDetail page.
  */
 import { PILOT_CLASS_EXAMPLES } from "./comp-fields";
-import { parseCoords, unwrapCoords } from "./route-editor";
+import {
+  LAT_HINT,
+  LON_HINT,
+  joinCoords,
+  lonFieldName,
+  pairIn,
+  partProblem,
+  splitCoords,
+} from "./coords";
 import { useId, useState } from "react";
 import {
   Button as AriaButton,
   TextField as AriaTextField,
-  useFilter,
 } from "react-aria-components";
 import { Checkbox as RacCheckbox } from "@/react/rac/checkbox";
-import { ComboBox, ComboBoxItem } from "@/react/rac/combo-box";
 import {
   Description,
   FieldError,
@@ -34,82 +40,8 @@ import {
 
 export { SimpleSelect } from "@/react/rac/select";
 
-/** What is wrong with a latitude: missing, not a number, or out of range. */
-export const LAT_HINT = "Enter a latitude between -90 and 90.";
-/** What is wrong with a longitude: missing, not a number, or out of range. */
-export const LON_HINT = "Enter a longitude between -180 and 180.";
 /** Under both halves of a {@link CoordsField}: how to keep pasting a pair. */
 export const COORDS_PASTE_HINT = 'Paste a "lat, lon" pair into either field to fill both.';
-
-/** The `name` of a {@link CoordsField}'s longitude, beside `name` for its latitude. */
-export function lonFieldName(name: string): string {
-  return `${name}_lon`;
-}
-
-/** A plain decimal number, as `parseCoords` reads each half of a pair. */
-const DECIMAL = /^[+-]?\d+(\.\d+)?$/;
-
-function partProblem(text: string, limit: number, hint: string): string | null {
-  const t = text.trim();
-  if (!DECIMAL.test(t)) return hint;
-  return Math.abs(Number(t)) <= limit ? null : hint;
-}
-
-/**
- * The two halves of a stored "lat, lon": split at the first comma, which is
- * how {@link joinCoords} writes them, so a half typed so far ("-36.5, ")
- * comes back where it was. A pair separated only by a space ("-36.5 147.9")
- * is read too. Anything else is all latitude.
- */
-export function splitCoords(text: string): { lat: string; lon: string } {
-  const t = String(text ?? "").trim();
-  const comma = t.indexOf(",");
-  if (comma >= 0) return { lat: t.slice(0, comma).trim(), lon: t.slice(comma + 1).trim() };
-  const words = t.split(/\s+/);
-  if (words.length === 2) return { lat: words[0], lon: words[1] };
-  return { lat: t, lon: "" };
-}
-
-/** The stored "lat, lon" for two halves; blank when both are. */
-export function joinCoords(lat: string, lon: string): string {
-  const a = lat.trim();
-  const b = lon.trim();
-  return a === "" && b === "" ? "" : `${a}, ${b}`;
-}
-
-/**
- * The two numbers in a pasted or typed pair ("-36.55, 147.89", with only a
- * space between them, or in parentheses as Google Maps copies it:
- * "(-36.55,147.89)"), as written — not reformatted, so a pasted coordinate
- * keeps every digit it came with. Null when it is not a pair.
- */
-function pairIn(text: string): { lat: string; lon: string } | null {
-  if (!parseCoords(text)) return null;
-  const [lat, lon] = unwrapCoords(text).split(/[,\s]+/);
-  return { lat, lon };
-}
-
-/**
- * The problems with `text` as coordinates, keyed by the field each belongs
- * under — a {@link CoordsField} named `name` — for a kit form's `validate`,
- * which is what refuses a submit. Blank is fine unless the form needs them;
- * half a pair never is. {@link CoordsField} shows a malformed half live as
- * well.
- */
-export function coordsProblems(
-  name: string,
-  text: string,
-  required = false
-): Record<string, string | null> {
-  const { lat, lon } = splitCoords(text);
-  if (lat === "" && lon === "") {
-    return required ? { [name]: LAT_HINT, [lonFieldName(name)]: LON_HINT } : {};
-  }
-  return {
-    [name]: partProblem(lat, 90, LAT_HINT),
-    [lonFieldName(name)]: partProblem(lon, 180, LON_HINT),
-  };
-}
 
 /**
  * A point's coordinates — the waypoint, the turnpoint, a new waypoint, the
@@ -230,79 +162,6 @@ export function CoordsField({
         </p>
       </div>
     </div>
-  );
-}
-
-export interface SelectOption {
-  value: string;
-  label: string;
-}
-
-/**
- * Select-like combobox for long option lists (e.g. timezones): clicking or
- * typing in the input filters the options, so "aus" narrows hundreds of
- * entries down to the Australia/* ones. Same props as SimpleSelect.
- * Clearing the input without picking anything keeps the current value.
- *
- * Both selectedKey and inputValue are controlled, so per RAC gotcha #12 the
- * resets are ours: onSelectionChange(null) (Esc / blur revert) restores the
- * current value's label instead of changing the value. While the input still
- * shows the selected label (at rest / just opened via menuTrigger="focus"),
- * every option is listed — filtering kicks in once the user edits.
- */
-export function SearchableSelect({
-  value,
-  onChange,
-  options,
-  disabled,
-  ariaLabel,
-  placeholder,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  options: SelectOption[];
-  disabled?: boolean;
-  ariaLabel?: string;
-  placeholder?: string;
-}) {
-  const { contains } = useFilter({ sensitivity: "base" });
-  const selected = options.find((o) => o.value === value) ?? null;
-  const [input, setInput] = useState(selected?.label ?? "");
-  const filtered =
-    input === "" || input === selected?.label
-      ? options
-      : options.filter((o) => contains(o.label, input));
-  return (
-    <ComboBox
-      aria-label={ariaLabel}
-      placeholder={placeholder}
-      isDisabled={disabled}
-      menuTrigger="focus"
-      selectedKey={value}
-      inputValue={input}
-      onInputChange={setInput}
-      onSelectionChange={(key) => {
-        if (key == null) {
-          setInput(selected?.label ?? "");
-          return;
-        }
-        const next = String(key);
-        onChange(next);
-        setInput(options.find((o) => o.value === next)?.label ?? next);
-      }}
-      items={filtered}
-      allowsEmptyCollection
-      renderEmptyState={() => (
-        <div className="px-2 py-1.5 text-sm text-muted-foreground">No matches.</div>
-      )}
-      listClassName="max-h-80"
-    >
-      {(item: SelectOption) => (
-        <ComboBoxItem id={item.value} textValue={item.label}>
-          {item.label}
-        </ComboBoxItem>
-      )}
-    </ComboBox>
   );
 }
 

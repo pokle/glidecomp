@@ -139,7 +139,6 @@ import {
   compWaypointsPdfPath,
 } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { parseCoords } from "../comp/route-editor";
 import { newWaypointSearch } from "../comp/AddWaypointForm";
 import { WaypointList } from "../comp/WaypointList";
 import { AreaFeatureList } from "../comp/AreaFeatureList";
@@ -163,6 +162,7 @@ import {
   type WpRow,
 } from "../comp/waypoints-draft";
 import { useLeave } from "../lib/leave";
+import { parseCoords } from "../comp/coords";
 
 const RouteMap = lazy(() => import("../comp/RouteMap"));
 

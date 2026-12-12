@@ -1,14 +1,15 @@
 /**
  * Pure logic for the task route editor page (RouteEditor.tsx):
- * grid-row <-> turnpoint conversion, coordinate parsing (Google Maps
- * "lat, lon" format), live validation, and xctsk (de)serialization helpers
- * shared with the task detail page. Kept DOM-free so it's unit-testable.
+ * grid-row <-> turnpoint conversion, live validation, and xctsk
+ * (de)serialization helpers shared with the task detail page. Coordinates
+ * are coords.ts's. Kept DOM-free so it's unit-testable.
  */
 import type { AltitudeLimits, Turnpoint, TurnpointType, UnitPreferences, XCTask } from "@glidecomp/engine";
 import { formatDistance, toXctskJSON } from "@glidecomp/engine";
 import type { InferRequestType } from "hono/client";
 import type { api } from "../../comp/api";
 import { csvEscape } from "./csv";
+import { formatCoords, parseCoords } from "./coords";
 
 // ---------------------------------------------------------------------------
 // Grid rows
@@ -49,38 +50,6 @@ export interface RouteRow {
 }
 
 export { TYPE_LABELS } from "./route";
-
-export function formatCoords(lat: number, lon: number): string {
-  return `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
-}
-
-/**
- * A pasted pair without the one pair of parentheses around it, if it has
- * them: Google Maps copies a point as "(-38.232923,144.399782)". Only
- * parentheses that wrap the whole text are removed.
- */
-export function unwrapCoords(text: string): string {
-  const t = text.trim();
-  const m = /^\(([^()]*)\)$/.exec(t);
-  return m ? m[1].trim() : t;
-}
-
-/**
- * Parse a Google Maps style coordinate pair: two decimal degrees separated
- * by a comma and/or whitespace, e.g. "-38.232923, 144.399782", optionally
- * wrapped in parentheses, "(-38.232923,144.399782)". Returns null when the
- * text isn't exactly two in-range numbers.
- */
-export function parseCoords(text: string): { lat: number; lon: number } | null {
-  const parts = unwrapCoords(text).split(/[,\s]+/).filter((p) => p.length > 0);
-  if (parts.length !== 2) return null;
-  const numRe = /^[+-]?\d+(\.\d+)?$/;
-  if (!numRe.test(parts[0]) || !numRe.test(parts[1])) return null;
-  const lat = Number(parts[0]);
-  const lon = Number(parts[1]);
-  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
-  return { lat, lon };
-}
 
 /** Feature-kind words that don't identify the place ("Mount Bogong" → BOGONG). */
 const GENERIC_NAME_WORDS = new Set([
