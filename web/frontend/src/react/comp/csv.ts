@@ -717,18 +717,6 @@ export function importedRows(classified: ImportClassifiedRow[]): ParsedRow[] {
 
 // ── Misc ─────────────────────────────────────────────────────────────────────
 
-/** Pull a readable message out of a JSON error body, or fall back to raw text. */
-export function serverErrorMessage(body: string): string {
-  try {
-    const parsed = JSON.parse(body) as { error?: unknown; message?: unknown };
-    if (typeof parsed.error === "string") return parsed.error;
-    if (typeof parsed.message === "string") return parsed.message;
-  } catch {
-    // not JSON — fall through to raw text
-  }
-  return body.slice(0, 300) || "unknown error";
-}
-
 export function slugify(name: string): string {
   return (
     name

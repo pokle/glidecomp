@@ -112,11 +112,7 @@ styled with the app's Tailwind tokens:
 - `combo-box` — ComboBox/ComboBoxItem: a text input with floating, filtered
   suggestions. **Use it, not SearchField + list-box, whenever typing filters a
   list to pick from**: it owns the ARIA combobox contract that a searchbox
-  beside a detached listbox lacks (gotcha #12). `SearchableSelect` in
-  `comp/fields.tsx` is a value-holding picker on it: `menuTrigger="focus"`,
-  `selectedKey` and `inputValue` both controlled; at rest it shows the
-  selected label and lists everything, edited it filters, and
-  `onSelectionChange(null)` restores the label.
+  beside a detached listbox lacks (gotcha #12).
 - `list-box` — a standalone option list. One caller: `comp/QuickTaskField.tsx`
   renders the "Enter task" field's waypoint suggestions as a
   `ListBox`/`ListBoxItem` *in flow* under the textarea, not in a ComboBox

@@ -2,7 +2,7 @@
  * Small field wrappers shared by the comp/task dialogs so every select and
  * checkbox renders the same structure without repeating boilerplate at each
  * call site. Everything here is built on the RAC kit (src/react/rac/) — the
- * last Base UI pieces (the two selects) converted with the CompDetail page.
+ * last Base UI pieces converted with the CompDetail page.
  */
 import { PILOT_CLASS_EXAMPLES } from "./comp-fields";
 import {
@@ -18,10 +18,8 @@ import { useId, useState } from "react";
 import {
   Button as AriaButton,
   TextField as AriaTextField,
-  useFilter,
 } from "react-aria-components";
 import { Checkbox as RacCheckbox } from "@/react/rac/checkbox";
-import { ComboBox, ComboBoxItem } from "@/react/rac/combo-box";
 import {
   Description,
   FieldError,
@@ -164,79 +162,6 @@ export function CoordsField({
         </p>
       </div>
     </div>
-  );
-}
-
-export interface SelectOption {
-  value: string;
-  label: string;
-}
-
-/**
- * Select-like combobox for long option lists (e.g. timezones): clicking or
- * typing in the input filters the options, so "aus" narrows hundreds of
- * entries down to the Australia/* ones. Same props as SimpleSelect.
- * Clearing the input without picking anything keeps the current value.
- *
- * Both selectedKey and inputValue are controlled, so per RAC gotcha #12 the
- * resets are ours: onSelectionChange(null) (Esc / blur revert) restores the
- * current value's label instead of changing the value. While the input still
- * shows the selected label (at rest / just opened via menuTrigger="focus"),
- * every option is listed — filtering kicks in once the user edits.
- */
-export function SearchableSelect({
-  value,
-  onChange,
-  options,
-  disabled,
-  ariaLabel,
-  placeholder,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  options: SelectOption[];
-  disabled?: boolean;
-  ariaLabel?: string;
-  placeholder?: string;
-}) {
-  const { contains } = useFilter({ sensitivity: "base" });
-  const selected = options.find((o) => o.value === value) ?? null;
-  const [input, setInput] = useState(selected?.label ?? "");
-  const filtered =
-    input === "" || input === selected?.label
-      ? options
-      : options.filter((o) => contains(o.label, input));
-  return (
-    <ComboBox
-      aria-label={ariaLabel}
-      placeholder={placeholder}
-      isDisabled={disabled}
-      menuTrigger="focus"
-      selectedKey={value}
-      inputValue={input}
-      onInputChange={setInput}
-      onSelectionChange={(key) => {
-        if (key == null) {
-          setInput(selected?.label ?? "");
-          return;
-        }
-        const next = String(key);
-        onChange(next);
-        setInput(options.find((o) => o.value === next)?.label ?? next);
-      }}
-      items={filtered}
-      allowsEmptyCollection
-      renderEmptyState={() => (
-        <div className="px-2 py-1.5 text-sm text-muted-foreground">No matches.</div>
-      )}
-      listClassName="max-h-80"
-    >
-      {(item: SelectOption) => (
-        <ComboBoxItem id={item.value} textValue={item.label}>
-          {item.label}
-        </ComboBoxItem>
-      )}
-    </ComboBox>
   );
 }
 
