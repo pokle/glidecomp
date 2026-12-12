@@ -7,10 +7,10 @@
  * restore rule.
  */
 
-import { getEventStyle, getOptimizedSegmentDistances, resolveTurnpointSequence, sinksFromGlides, resolveLeadingTimeRatio, type FlightEvent, type FlightEventType, type FlightSegments, type XCTask, type TurnpointType, type Turnpoint, type TurnpointSequenceResult, type FixIndexDetails, type GlideEventDetails, type WaypointRecord, type TaskScoreResult, type GapTaskScoreResult, type OpenDistanceTaskScoreResult, type GAPParameters } from '@glidecomp/engine';
+import { getEventStyle, getOptimizedSegmentDistances, sinksFromGlides, resolveLeadingTimeRatio, type FlightEvent, type FlightEventType, type FlightSegments, type XCTask, type TurnpointSequenceResult, type FixIndexDetails, type GlideEventDetails, type WaypointRecord, type TaskScoreResult, type GapTaskScoreResult, type OpenDistanceTaskScoreResult, type GAPParameters } from '@glidecomp/engine';
 import { formatAltitude, formatSpeed, formatDistance, formatClimbRate } from './units-browser';
 import { config } from './config';
-import { createTaskEditor, type TaskEditor } from './task-editor';
+import { createTaskEditor } from './task-editor';
 import { html, nothing, renderInto, type TemplateResult } from '../render-html';
 import { restorePanelTab, type PanelTabType } from './panel-tab';
 import type { FieldTrack, PublishedClass, PublishedField, PublishedRow } from './field-scores';
@@ -246,26 +246,6 @@ function formatDuration(seconds: number): string {
 }
 
 /**
- * Unified metadata for turnpoint types.
- * Each entry provides the display label and CSS class for a given turnpoint type.
- */
-const TURNPOINT_METADATA: Record<string, { label: string; cssClass: string }> = {
-  TAKEOFF: { label: 'Takeoff', cssClass: 'text-link' },
-  SSS: { label: 'Start (SSS)', cssClass: 'text-positive' },
-  ESS: { label: 'ESS', cssClass: 'text-caution' },
-};
-
-const DEFAULT_TURNPOINT_METADATA = { label: 'Turnpoint', cssClass: 'text-link' };
-
-function getTurnpointTypeLabel(type: string): string {
-  return TURNPOINT_METADATA[type]?.label || DEFAULT_TURNPOINT_METADATA.label;
-}
-
-function getTurnpointTypeClass(type: string): string {
-  return TURNPOINT_METADATA[type]?.cssClass || DEFAULT_TURNPOINT_METADATA.cssClass;
-}
-
-/**
  * Generate an SVG altitude sparkline (area chart) from an array of altitude values.
  * Returns an SVG string with a vertical gradient fill matching the track altitude colors.
  */
@@ -443,7 +423,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   // A stored tab is only as good as the tab still existing — see panel-tab.ts.
   let currentTab: PanelTabType = restorePanelTab(localStorage.getItem(TAB_STORAGE_KEY));
   let selectedSegment: { startIndex: number; endIndex: number } | null = null;
-  let selectedTurnpointIndex: number | null = null;
   let currentScore: TurnpointSequenceResult | null = null;
   let sparklineDataUri = '';
   let fixCount = 0;
@@ -456,7 +435,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       options.onTaskEdited?.(task);
     },
     onTurnpointClick: (index) => {
-      selectedTurnpointIndex = index;
       options.onTurnpointClick?.(index);
     },
     onMapClickModeRequest: (enabled) => {
@@ -2104,8 +2082,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       if (!currentTask || turnpointIndex < 0 || turnpointIndex >= currentTask.turnpoints.length) {
         return;
       }
-
-      selectedTurnpointIndex = turnpointIndex;
 
       // Switch to task tab if not already there
       if (currentTab !== 'task') {

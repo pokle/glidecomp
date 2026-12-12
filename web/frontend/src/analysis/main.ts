@@ -2151,11 +2151,6 @@ async function init(): Promise<void> {
       const igcContent = await fetchAirScoreTrack(params.trackId, params.comPk, params.tasPk);
       const igcFile = parseIGC(igcContent);
       applyTrack(igcFile);
-
-      // Build a descriptive filename
-      const pilotName = taskData.pilots.find(p => p.trackId === params.trackId)?.name || 'Unknown';
-      const taskName = taskData.competition.taskName || `Task ${params.tasPk}`;
-
     } catch (err) {
       console.error('Failed to load from AirScore:', err);
       showStatus(`Failed to load from AirScore: ${err}`, 'error');

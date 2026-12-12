@@ -17,7 +17,7 @@ import type { MapProvider, MapBounds, MapCamera, MapPickDetails, LoadedTrack, Op
 import { config } from './config';
 import { createCameraSaver } from './camera-saver';
 import {
-  MAP_FONT_FAMILY, GLIDE_LABEL_TEXT_SHADOW, GLIDE_LABEL_SPARSE_MIN_ZOOM, GLIDE_LABEL_SPEED_MIN_ZOOM,
+  MAP_FONT_FAMILY, GLIDE_LABEL_TEXT_SHADOW,
   KEY_EVENT_TYPES, getAltitudeColorNormalized,
   findNearestFixIndex as sharedFindNearestFixIndex,
   createGlideLegend, showGlideLegend as sharedShowGlideLegend,
@@ -265,7 +265,6 @@ export function createMapBoxProvider(
 
       // Multi-track state
       let multiTrackData: LoadedTrack[] = [];
-      let multiTrackStandings: TrackStanding[] = [];
       // Open-distance scored lines (take-off exit → furthest fix, per pilot)
       let openDistanceLineData: OpenDistanceLine[] = [];
       // Landed-out routed distance-to-goal line (best-progress → TPs → goal)
@@ -3287,7 +3286,6 @@ export function createMapBoxProvider(
 
         setMultiTrack(tracks: LoadedTrack[], standings: TrackStanding[]) {
           multiTrackData = tracks;
-          multiTrackStandings = standings;
           isMultiTrackMode = true;
 
           // Hide single-track layers
@@ -3364,7 +3362,6 @@ export function createMapBoxProvider(
         clearMultiTrack() {
           isMultiTrackMode = false;
           multiTrackData = [];
-          multiTrackStandings = [];
           updateGeoJSONSource(map, 'multi-track', []);
           updateGeoJSONSource(map, 'multi-track-names', []);
           if (map.getLayer('multi-track-line')) map.setLayoutProperty('multi-track-line', 'visibility', 'none');
