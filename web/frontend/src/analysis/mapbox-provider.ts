@@ -11,7 +11,7 @@
 import * as mapboxgl from 'mapbox-gl';
 import type { Threebox } from 'threebox-plugin';
 import { taskMapFeatures, trackLineFeatures } from './map-geometry';
-import { areaFeatureAnchor, getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, calculateBearing, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult, type AreaFeatureCollection } from '@glidecomp/engine';
+import { areaFeatureAnchor, getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, calculateBearing, localEastNorth, metresPerDegree, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult, type AreaFeatureCollection } from '@glidecomp/engine';
 import type { TrackStanding } from './field-scores';
 import type { MapProvider, MapBounds, MapCamera, MapPickDetails, LoadedTrack, OpenDistanceLine, BestProgressRoute } from './map-provider';
 import { config } from './config';
@@ -1773,16 +1773,16 @@ export function createMapBoxProvider(
         // Add vertical "drop lines" once per km for depth perception
         if (SHOW_DROP_LINES) {
           const DROP_LINE_INTERVAL_M = 1000;
-          const DEG_TO_RAD = Math.PI / 180;
-          const R = 6371000; // Earth radius in meters
           let distAccum = 0;
           for (let i = 0; i < fixes.length; i++) {
             if (i > 0) {
-              // Fast equirectangular approximation — accurate enough for 1km spacing
-              const dLat = (fixes[i].latitude - fixes[i - 1].latitude) * DEG_TO_RAD;
-              const dLon = (fixes[i].longitude - fixes[i - 1].longitude) * DEG_TO_RAD;
-              const cosLat = Math.cos((fixes[i - 1].latitude + fixes[i].latitude) * 0.5 * DEG_TO_RAD);
-              distAccum += R * Math.sqrt(dLat * dLat + (dLon * cosLat) * (dLon * cosLat));
+              // A local flat frame: plenty for a step between two fixes, and
+              // cheaper than the ellipsoid for every fix of the track.
+              const { east, north } = localEastNorth(
+                fixes[i - 1].latitude, fixes[i - 1].longitude,
+                fixes[i].latitude, fixes[i].longitude,
+              );
+              distAccum += Math.hypot(east, north);
             }
             if (i === 0 || distAccum >= DROP_LINE_INTERVAL_M) {
               distAccum = 0;
@@ -3448,10 +3448,9 @@ export function createMapBoxProvider(
             }
             const takeoff = currentTask?.turnpoints[0];
             if (takeoff) {
-              const latD = takeoff.radius / 111_320;
-              const lonD =
-                takeoff.radius /
-                (111_320 * Math.cos((takeoff.waypoint.lat * Math.PI) / 180));
+              const { mPerDegLat, mPerDegLon } = metresPerDegree(takeoff.waypoint.lat);
+              const latD = takeoff.radius / mPerDegLat;
+              const lonD = takeoff.radius / mPerDegLon;
               bounds.extend([takeoff.waypoint.lon - lonD, takeoff.waypoint.lat - latD]);
               bounds.extend([takeoff.waypoint.lon + lonD, takeoff.waypoint.lat + latD]);
             }
