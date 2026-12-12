@@ -72,6 +72,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { Form as AriaForm } from "react-aria-components";
@@ -621,12 +622,15 @@ export function Form<S extends SubmitResponse | undefined | void = SubmitRespons
 export function SubmitButton({
   children,
   pendingLabel = "Saving",
+  variant,
   className,
   autoFocus,
   isDisabled,
 }: {
   children: ReactNode;
   pendingLabel?: string;
+  /** Filled by default; sign-in's code button is outline beside Google's. */
+  variant?: ComponentProps<typeof Button>["variant"];
   className?: string;
   autoFocus?: boolean;
   /** Nothing to submit yet — the waypoints page's Save with no changes. */
@@ -636,6 +640,7 @@ export function SubmitButton({
   return (
     <Button
       type="submit"
+      variant={variant}
       isDisabled={isDisabled}
       isPending={pending}
       pendingLabel={pendingLabel}

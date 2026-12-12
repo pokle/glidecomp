@@ -1,8 +1,8 @@
 /** First-login onboarding — React port of onboarding.ts / onboarding.html. */
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button } from "@/react/rac/button";
 import { TextField } from "@/react/rac/field";
+import { Form, FormErrorBanner, SubmitButton, readRefusal, refusal } from "@/react/rac/form";
 import { needsOnboarding, setUsername } from "../../auth/client";
 import { api } from "../../comp/api";
 import { useUser } from "../lib/user";
@@ -19,9 +19,9 @@ export function Onboarding() {
   const [username, setUsernameValue] = useState("");
   const [civlId, setCivlId] = useState("");
   const [safaId, setSafaId] = useState("");
-  const [usernameError, setUsernameError] = useState<string | null>(null);
-  const [generalError, setGeneralError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  // Set once the account is saved and the page is about to move on, even if
+  // the pilot profile was not: Continue has done its work.
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     document.title = "GlideComp - Welcome";
@@ -46,29 +46,26 @@ export function Onboarding() {
 
   const firstName = user.name.split(" ")[0] || user.name;
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setUsernameError(null);
-    setGeneralError(null);
-    setSubmitting(true);
-
+  async function handleSubmit() {
     // Account fields first — they're the gate; abort before writing the pilot
     // profile so a taken username can be retried without a half-formed pilot
     // row. Name goes with them rather than being left to the pilot PATCH
     // below: the gate reads the ACCOUNT's name, so a pilot-only write would
     // save the profile and still send the user back here.
     const usernameResult = await setUsername(username.trim(), name.trim());
-    if (usernameResult.error) {
-      setUsernameError(usernameResult.error);
-      setSubmitting(false);
-      return;
-    }
+    if (usernameResult.error) return refusal(usernameResult.error, { field: "username" });
 
     // Full page load, not navigate(): the UserProvider context still holds
     // the pre-submit user, so a client-side hop would bounce the dashboard's
     // needsOnboarding() guard straight back here. Reloading refetches
     // /api/auth/me with the saved username and name.
     const dest = `/u/${usernameResult.username}`;
+    // Username is already saved — proceed after the user sees the message.
+    const moveOnAfter = (message: string) => {
+      setLeaving(true);
+      setTimeout(() => window.location.assign(dest), 2000);
+      return refusal(message);
+    };
     try {
       const res = await api.api.comp.pilot.$patch({
         json: {
@@ -78,22 +75,20 @@ export function Onboarding() {
         },
       });
       if (!res.ok) {
-        const err = (await res.json()) as { error?: string };
-        setGeneralError(
-          err.error || "Could not save profile. You can update it later in Settings."
+        const { message } = await readRefusal(
+          res,
+          "Could not save profile. You can update it later in Settings."
         );
-        // Username is already saved — proceed after the user sees the message.
-        setTimeout(() => window.location.assign(dest), 2000);
-        return;
+        return moveOnAfter(message);
       }
     } catch {
-      setGeneralError(
+      return moveOnAfter(
         "Could not save pilot details right now. You can add them later in Settings."
       );
-      setTimeout(() => window.location.assign(dest), 2000);
-      return;
     }
     window.location.assign(dest);
+    // Busy until the page goes: the submit is over only when it has.
+    return new Promise<never>(() => {});
   }
 
   return (
@@ -110,10 +105,18 @@ export function Onboarding() {
 
       {/* No bar here (#863 decision 9): a focused card. Its controls are 44 px
           at every pointer, as the bar's are. */}
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4 [&_input]:h-11">
+      <Form
+        onSubmit={handleSubmit}
+        validate={() => ({
+          name: name.trim() === "" && "Enter your full name.",
+          username: username.trim() === "" && "Enter a username.",
+        })}
+        className="flex flex-col gap-4 [&_input]:h-11"
+      >
         {/* RAC fields are self-labelling — the Label/Input/FieldError ids and
             aria-describedby are wired by TextField, so no useId plumbing. */}
         <TextField
+          name="name"
           label="Full name"
           value={name}
           onChange={setName}
@@ -122,41 +125,33 @@ export function Onboarding() {
           maxLength={128}
         />
 
-        {/* The taken-username rejection comes back from the server. RAC's
-            default native validation turns `isInvalid` into a real custom
-            validity on the input, which blocks form submission — so the error
-            MUST be cleared as soon as the value changes, or fixing the
-            username still can't be submitted. */}
+        {/* A taken username comes back from the server and goes under this
+            field; editing it clears the error (rac/form.tsx). */}
         <TextField
+          name="username"
           label="Username"
           value={username}
-          onChange={(value) => {
-            setUsernameValue(value);
-            setUsernameError(null);
-          }}
+          onChange={setUsernameValue}
           isRequired
           autoFocus={!nameMissing}
-          isInvalid={usernameError !== null}
-          errorMessage={usernameError ?? undefined}
         />
 
         <TextField label="CIVL ID (optional)" value={civlId} onChange={setCivlId} />
 
         <TextField label="SAFA ID (optional)" value={safaId} onChange={setSafaId} />
 
-        {generalError ? <p role="alert">{generalError}</p> : null}
+        <FormErrorBanner />
 
         <div>
-          <Button
-            type="submit"
+          <SubmitButton
             className="h-11"
-            isPending={submitting}
             pendingLabel="Saving your profile"
+            isDisabled={leaving}
           >
             Continue
-          </Button>
+          </SubmitButton>
         </div>
-      </form>
+      </Form>
     </main>
   );
 }

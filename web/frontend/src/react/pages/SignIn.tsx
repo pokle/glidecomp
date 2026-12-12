@@ -19,7 +19,7 @@ import { TextField } from "@/react/rac/field";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/react/vendor/input-otp";
 import { Card } from "@/react/rac/card";
 import { Badge } from "@/react/rac/badge";
-import { UNREACHABLE } from "@/react/rac/form";
+import { Form, FormErrorBanner, SubmitButton, UNREACHABLE, refusal } from "@/react/rac/form";
 import {
   sendSignInOtp,
   signInWithGoogle,
@@ -149,20 +149,18 @@ export function SignIn() {
     window.location.href = next;
   }
 
-  async function send(targetEmail: string, isResend: boolean) {
+  /** Send a code; the words for why it was not sent, or null. */
+  async function send(targetEmail: string, isResend: boolean): Promise<string | null> {
     setBusy(true);
     setError(null);
     const err = await settle(() => sendSignInOtp(targetEmail));
     setBusy(false);
     if (err) {
-      setError(
-        err === UNREACHED
-          ? UNREACHABLE
-          : err.status === 429
-            ? "Too many codes requested. Wait a minute, then try again."
-            : "Could not send the code. Check the address and try again."
-      );
-      return;
+      return err === UNREACHED
+        ? UNREACHABLE
+        : err.status === 429
+          ? "Too many codes requested. Wait a minute, then try again."
+          : "Could not send the code. Check the address and try again.";
     }
     setStep("code");
     setCode("");
@@ -172,6 +170,7 @@ export function SignIn() {
         ? `New code sent to ${targetEmail}.`
         : `Code sent to ${targetEmail}. It expires in 10 minutes.`
     );
+    return null;
   }
 
   // Emailed deep link: verify immediately; strip the fragment from the URL
@@ -242,19 +241,21 @@ export function SignIn() {
         </p>
 
         {step === "email" ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const trimmed = email.trim();
-              if (trimmed) void send(trimmed, false);
+          // The kit's form: a refusal to send goes in its banner beside the
+          // button, focused (rac/form.tsx). A refusal to check the code is
+          // the code step's, below the card's fields.
+          <Form
+            onSubmit={async () => {
+              const failed = await send(email.trim(), false);
+              return failed ? refusal(failed) : undefined;
             }}
+            validate={() => ({
+              email: email.trim() === "" && "Enter your email address.",
+            })}
             className="flex flex-col gap-4"
           >
-            {/* Send/verify failures stay in the page-level `error` below
-                rather than becoming the field's own errorMessage: they cover
-                both steps, and a field-level isInvalid would set a custom
-                validity that blocks the retry submit (guide gotcha #18). */}
             <TextField
+              name="email"
               label="Email"
               type="email"
               autoComplete="email"
@@ -264,22 +265,21 @@ export function SignIn() {
               placeholder="you@example.com"
               className="[&_input]:h-11"
             />
+            <FormErrorBanner />
             {/* The only feedback while the code is being sent — this step has
-                no visible status line — so isPending, not a disabled swap. */}
-            <Button
-              type="submit"
+                no visible status line — so pending, not a disabled swap. */}
+            <SubmitButton
               variant="outline"
               className="h-11"
-              isPending={busy}
               pendingLabel="Sending your code"
             >
               Email me a sign-in code
               {lastMethod === "email" ? <LastUsedPill /> : null}
-            </Button>
+            </SubmitButton>
             <p className="text-xs text-muted-foreground">
               No password needed — we'll email you a 6-digit code.
             </p>
-          </form>
+          </Form>
         ) : (
           <div className="flex flex-col gap-4">
             <p className="text-sm" aria-hidden={status === null}>
@@ -325,7 +325,10 @@ export function SignIn() {
                 variant="outline"
                 className="h-11"
                 isDisabled={busy || cooldown > 0}
-                onPress={() => void send(email, true)}
+                onPress={async () => {
+                  const failed = await send(email, true);
+                  if (failed) setError(failed);
+                }}
               >
                 {cooldown > 0 ? `Resend code (${cooldown}s)` : "Resend code"}
               </Button>
