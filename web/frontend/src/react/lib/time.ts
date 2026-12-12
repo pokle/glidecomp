@@ -197,16 +197,33 @@ function offsetToken(date: Date, timeZone: string | undefined): string | null {
 }
 
 /**
- * Wall-clock HH:MM:SS for an instant in the comp zone (or the viewer's
- * zone when undefined) — the narrative-time formatter for score details.
- * An unknown zone falls back to the viewer's rather than throwing.
+ * Wall-clock HH:MM:SS for an instant in the comp zone — the narrative-time
+ * formatter for score details. Built from `formatToParts` with the locale,
+ * the hour cycle and the zone all given, so the server and the browser print
+ * the same text (docs/ssr.md, rule 1). A comp with no zone, and a zone the
+ * runtime does not know, read in UTC: the viewer's own zone is not known on
+ * the server. Those times say so ("01:30:05 UTC"), because every other
+ * surface shows that comp in the viewer's zone.
  */
 export function formatTimeInZone(d: Date, timeZone?: string): string {
+  const parts = (zone: string) =>
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(d);
+  let p: Intl.DateTimeFormatPart[];
+  let utc = timeZone === undefined;
   try {
-    return d.toLocaleTimeString(undefined, { hour12: false, timeZone });
+    p = parts(timeZone ?? "UTC");
   } catch {
-    return d.toLocaleTimeString(undefined, { hour12: false });
+    p = parts("UTC");
+    utc = true;
   }
+  const part = (type: Intl.DateTimeFormatPartTypes) => p.find((x) => x.type === type)?.value ?? "00";
+  return `${part("hour")}:${part("minute")}:${part("second")}${utc ? " UTC" : ""}`;
 }
 
 // A "GMT+10" / "UTC-7" / "GMT+5:30" style numeric offset — i.e. `short` gave
@@ -326,12 +343,22 @@ export function formatInstant(
  * ("AEDT", "PST", "UTC"), else the numeric offset ("GMT+5:30"). Shorter than
  * {@link zoneLabel} (no offset alongside the abbreviation) — for dense places
  * like a per-row time cell. Viewer-local when `timeZone` is undefined.
+ *
+ * `enriched` gates the abbreviation as it does for {@link zoneLabel}: on a
+ * server-rendered page pass `useMounted()`, so the server and the first
+ * render print the offset and the abbreviation replaces it after mount.
  */
-export function zoneAbbrev(date: Date, timeZone: string | undefined): string {
+export function zoneAbbrev(
+  date: Date,
+  timeZone: string | undefined,
+  enriched = true
+): string {
   const offset = offsetToken(date, timeZone);
-  for (const loc of ABBR_LOCALES) {
-    const s = zoneToken(date, timeZone, loc, "short");
-    if (s && !NUMERIC_OFFSET.test(s)) return s;
+  if (enriched) {
+    for (const loc of ABBR_LOCALES) {
+      const s = zoneToken(date, timeZone, loc, "short");
+      if (s && !NUMERIC_OFFSET.test(s)) return s;
+    }
   }
   return !offset || ZERO_OFFSET.test(offset) ? "UTC" : (offset as string);
 }
@@ -343,10 +370,14 @@ export function zoneAbbrev(date: Date, timeZone: string | undefined): string {
  * (hour buckets, takeoff clocks) in the competition's zone. Returns the raw
  * input unchanged when it is not a valid instant.
  */
-export function formatTimeOfDay(iso: string, timeZone: string | undefined): string {
+export function formatTimeOfDay(
+  iso: string,
+  timeZone: string | undefined,
+  enriched = true
+): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return `${hhmmInZone(date, timeZone)} ${zoneAbbrev(date, timeZone)}`;
+  return `${hhmmInZone(date, timeZone)} ${zoneAbbrev(date, timeZone, enriched)}`;
 }
 
 /**
@@ -358,12 +389,13 @@ export function formatTimeOfDay(iso: string, timeZone: string | undefined): stri
 export function formatTimeRange(
   from: string,
   to: string,
-  timeZone: string | undefined
+  timeZone: string | undefined,
+  enriched = true
 ): string {
   const a = new Date(from);
   const b = new Date(to);
   if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return `${from}–${to}`;
-  return `${hhmmInZone(a, timeZone)}–${hhmmInZone(b, timeZone)} ${zoneAbbrev(b, timeZone)}`;
+  return `${hhmmInZone(a, timeZone)}–${hhmmInZone(b, timeZone)} ${zoneAbbrev(b, timeZone, enriched)}`;
 }
 
 /** "14:30" wall clock in `timeZone` (viewer-local when undefined), falling back

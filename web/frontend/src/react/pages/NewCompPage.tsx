@@ -29,6 +29,7 @@ import { Button } from "@/react/rac/button";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
 import { CategoryField, NameField, PilotClassesField } from "../comp/fields";
+import { parsePilotClasses } from "../comp/comp-fields";
 import { compCrumbs } from "../lib/crumbs";
 import { compPath, compUrlId, newCompPath } from "../lib/slug";
 import { useGoToSignIn, useUser } from "../lib/user";
@@ -36,15 +37,6 @@ import { useGoToSignIn, useUser } from "../lib/user";
 /** The bar has one line: the short name there, the sentence in its menu. */
 const TITLE = "New competition";
 const FULL_TITLE = "Start a new competition";
-
-/** What was typed into Pilot classes, as the list the server takes. */
-function parseClasses(text: string): string[] {
-  const classes = text
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  return classes.length > 0 ? classes : ["open"];
-}
 
 export function NewCompPage() {
   const { user, loading } = useUser();
@@ -93,7 +85,7 @@ export function NewCompPage() {
           json: {
             name: name.trim(),
             category,
-            pilot_classes: parseClasses(pilotClasses),
+            pilot_classes: parsePilotClasses(pilotClasses),
             // No `test`: a new comp starts hidden, and the setup guide's
             // last step, "Make public", is where it goes public.
           },

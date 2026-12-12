@@ -17,13 +17,22 @@ export const PILOT_CLASS_EXAMPLES: Record<"hg" | "pg", string[]> = {
   pg: ["open", "open, sport", "open, serial"],
 };
 
-/** "Open, Sport" → ["open", "sport"]; nothing at all → ["open"]. */
-export function parsePilotClasses(text: string): string[] {
+/**
+ * "Open, Sport, open" → ["open", "sport"]: lower case, each class once.
+ * Nothing at all → [], for a form that must say a class is required.
+ */
+export function splitPilotClasses(text: string): string[] {
   const classes = text
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  return classes.length > 0 ? [...new Set(classes)] : ["open"];
+  return [...new Set(classes)];
+}
+
+/** "Open, Sport" → ["open", "sport"]; nothing at all → ["open"]. */
+export function parsePilotClasses(text: string): string[] {
+  const classes = splitPilotClasses(text);
+  return classes.length > 0 ? classes : ["open"];
 }
 
 export const WING_CHOICES: { value: "hg" | "pg"; label: string }[] = [

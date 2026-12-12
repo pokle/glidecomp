@@ -73,7 +73,7 @@ export default function ScoreDetailMap({
     let cancelled = false;
     let created: MapProvider | null = null;
     destroyedRef.current = false;
-    createMapProvider(inner, { appControls: false, addWaypoint })
+    createMapProvider(inner, { appControls: false, addWaypoint, persistCamera: false })
       .then((p) => {
         if (cancelled) {
           p.destroy();

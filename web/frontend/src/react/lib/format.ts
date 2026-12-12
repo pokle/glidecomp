@@ -117,6 +117,17 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * A signed reading in words a figure can carry: "+0.79", "−0.55", "0.00".
+ * A value that rounds to zero is "0.00", never "−0.00" or "+0.00": the sign
+ * belongs to the figure shown, not to what was rounded away.
+ */
+export function formatSigned(value: number, digits = 2): string {
+  const text = Math.abs(value).toFixed(digits);
+  if (Number(text) === 0) return text;
+  return value > 0 ? `+${text}` : `−${text}`;
+}
+
 export function ordinal(n: number): string {
   const s = ["th", "st", "nd", "rd"];
   const v = n % 100;

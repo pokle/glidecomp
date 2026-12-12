@@ -338,6 +338,14 @@ export interface MapProviderOptions {
      * shared app-wide, so it cannot answer "carry on from where that map is".
      */
     camera?: MapCamera;
+
+    /**
+     * Save this map's camera as the place every map opens next (debounced by
+     * seconds, and once more on destroy). Default true. A map that shows one
+     * thing in passing, such as the report card's, passes false so it never
+     * moves where the analysis map opens.
+     */
+    persistCamera?: boolean;
 }
 
 /**

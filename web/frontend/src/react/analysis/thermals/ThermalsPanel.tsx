@@ -57,6 +57,7 @@ import { ReportTableView } from "../ReportTableView";
 import { READING_LINK_ROOM, READING_TABLE } from "@/react/rac/reading-list";
 import { formatTimeOfDay } from "../../lib/time";
 import { formatAltitude, useUnits } from "../../lib/units";
+import { shortDistanceLabel } from "../units";
 import { useMounted } from "../../lib/use-mounted";
 import { formatMetricValue } from "../types";
 import { unitDisplay } from "../units";
@@ -885,6 +886,8 @@ export function ThermalsPanel({
   mapPath: string | null;
 }) {
   const units = useUnits();
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   const climb = unitDisplay("m/s", units);
   const speed = unitDisplay("km/h", units);
   const tz = compTimezone ?? undefined;
@@ -929,6 +932,8 @@ export function ThermalsPanel({
 
   const altLabel = (m: number) => formatAltitude(m, { prefs: units }).formatted;
   const altWithUnit = (m: number) => formatAltitude(m, { prefs: units }).withUnit;
+  // A thermal's width is a ground distance: the distance unit, not altitude's.
+  const distanceText = (m: number) => shortDistanceLabel(m, units);
   // Absent on reports stored before the place was (TASK_ANALYSIS_VERSION 32).
   const placeText = (s: FieldThermalShape) =>
     s.place ? formatThermalPlace(s.place, { prefs: units }) : "—";
@@ -1061,7 +1066,7 @@ export function ThermalsPanel({
                   className="font-semibold tabular-nums"
                   dateTime={new Date(s.startMs).toISOString()}
                 >
-                  {formatTimeOfDay(new Date(s.startMs).toISOString(), tz)}
+                  {formatTimeOfDay(new Date(s.startMs).toISOString(), tz, mounted)}
                 </time>
                 {" · "}
                 {placeText(s)}
@@ -1096,7 +1101,7 @@ export function ThermalsPanel({
                     ) : null}
                   </span>
                   <span className="text-right text-base tabular-nums">
-                    <span className="sr-only">Average climb </span>+{climbText(meanClimb)}
+                    <span className="sr-only">Average climb </span>{signedClimb(meanClimb, climbText)}
                   </span>
                 </span>
               </Cell>
@@ -1176,7 +1181,7 @@ export function ThermalsPanel({
         detail={<div className="p-4">
         <h3 id={headingId} className="text-sm font-semibold">
           Thermal at{" "}
-          {formatTimeOfDay(new Date(selected.startMs).toISOString(), tz)} —{" "}
+          {formatTimeOfDay(new Date(selected.startMs).toISOString(), tz, mounted)} —{" "}
           {selected.pilotCount} pilots, {selected.useCount} climbs
         </h3>
         {selected.place ? (
@@ -1193,7 +1198,7 @@ export function ThermalsPanel({
             model={model}
             climbFactor={climb.factor}
             climbUnit={climb.unit}
-            distanceText={(m) => altWithUnit(m)}
+            distanceText={distanceText}
             showMap={showMap}
             onShowMapChange={setShowMap}
             maximiseHref={maximiseHref}
@@ -1244,9 +1249,9 @@ export function ThermalsPanel({
               {selected.strongestSide ? (
                 <li>
                   Strongest on the {degToCompass(selected.strongestSide.bearing)} side of the core at
-                  +{climbText(selected.strongestSide.meanVario)}
+                  {signedClimb(selected.strongestSide.meanVario, climbText)}
                   {selected.strongestSide.oppositeMeanVario !== null
-                    ? ` against ${selected.strongestSide.oppositeMeanVario >= 0 ? "+" : ""}${climbText(selected.strongestSide.oppositeMeanVario)} on the ${degToCompass((selected.strongestSide.bearing + 180) % 360)} side`
+                    ? ` against ${signedClimb(selected.strongestSide.oppositeMeanVario, climbText)} on the ${degToCompass((selected.strongestSide.bearing + 180) % 360)} side`
                     : ""}
                   .
                 </li>
@@ -1330,7 +1335,7 @@ export function ThermalsPanel({
               title: "Thermal bands, exact numbers",
               columns: [
                 { header: "Band", align: "left" },
-                { header: "Core offset E/N (m)", align: "right" },
+                { header: "Core offset E/N", align: "right" },
                 { header: "Working radius", align: "right" },
                 { header: "Extent", align: "right" },
                 { header: "Average climb", align: "right" },
@@ -1344,11 +1349,11 @@ export function ThermalsPanel({
                 const mw = model?.bands.find((x) => x.altMid === b.altMid);
                 return [
                   `${altLabel(b.altMin)}–${altWithUnit(b.altMax)}`,
-                  `${Math.round(b.core.east)} / ${Math.round(b.core.north)}`,
-                  altWithUnit(b.coreRadius),
-                  altWithUnit(b.extentRadius),
-                  `+${climbText(b.meanVario)}`,
-                  `+${climbText(b.maxVario)}`,
+                  `${distanceText(b.core.east)} / ${distanceText(b.core.north)}`,
+                  distanceText(b.coreRadius),
+                  distanceText(b.extentRadius),
+                  signedClimb(b.meanVario, climbText),
+                  signedClimb(b.maxVario, climbText),
                   String(b.sampleCount),
                   String(b.pilotCount),
                   String(Math.max(b.subCores.length, 1)),
@@ -1469,7 +1474,7 @@ export function ThermalMapView({
   const selected = shownThermal(searchParams.get(THERMAL_PARAM), thermals.shapes);
   const model = useMemo(() => modelWindFor(selected, weather), [selected, weather]);
   const [showMap, setShowMap] = useShowMap(true);
-  const altWithUnit = (m: number) => formatAltitude(m, { prefs: units }).withUnit;
+  const distanceText = (m: number) => shortDistanceLabel(m, units);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       {/* min-h-56: a landscape phone, where the bar is not stuck and the
@@ -1483,7 +1488,7 @@ export function ThermalMapView({
           model={model}
           climbFactor={climb.factor}
           climbUnit={climb.unit}
-          distanceText={altWithUnit}
+          distanceText={distanceText}
           showMap={showMap}
           onShowMapChange={setShowMap}
           cooperativeGestures={false}

@@ -9,6 +9,7 @@
  */
 import type { UnitPreferences } from "@glidecomp/engine";
 import { formatDistance, unitDisplay } from "../lib/units";
+import { formatSigned } from "../lib/format";
 import type {
   CorrelationVerdict,
   TaskAnalysisReport,
@@ -65,6 +66,18 @@ export { unitDisplay, type UnitDisplay } from "../lib/units";
  */
 export function ringDistanceLabel(meters: number, units: UnitPreferences): string {
   return formatDistance(meters, { decimals: 1, prefs: units }).withUnit.replace(/\.0(?=\D|$)/, "");
+}
+
+/**
+ * A short ground distance in the reader's distance unit: a thermal's
+ * diameter, tens to hundreds of metres. "0.35 km", "0.22 mi", "0.050 km":
+ * two decimals, three under a tenth of the unit, so a 50 m core does not read
+ * as "0.05" with one figure that means anything.
+ */
+export function shortDistanceLabel(meters: number, units: UnitPreferences): string {
+  const { value } = formatDistance(meters, { prefs: units });
+  const decimals = Math.abs(value) < 0.1 ? 3 : 2;
+  return formatDistance(meters, { decimals, prefs: units }).withUnit;
 }
 
 /**
@@ -190,7 +203,5 @@ export function shownRho(rho: number): number {
 
 /** {@link shownRho} as a figure with its sign: "+0.79", "−0.55", "0.00". */
 export function formatShownRho(rho: number): string {
-  const shown = shownRho(rho);
-  const text = Math.abs(shown).toFixed(2);
-  return shown > 0 ? `+${text}` : shown < 0 ? `−${text}` : text;
+  return formatSigned(shownRho(rho));
 }

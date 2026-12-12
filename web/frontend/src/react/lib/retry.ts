@@ -12,16 +12,25 @@
  * Retries on ANY thrown error (including a NotFoundError), because during a D1
  * blip a 404 is usually transient here. Pure (setTimeout only), so it runs the
  * same in workerd (SSR) and the browser.
+ *
+ * `isAnswer` names an error that is an answer, not a blip: it is thrown at
+ * once, never asked again (the pilot page's "scores are being recomputed",
+ * which has its own slower poll).
  */
 export async function retry<T>(
   fn: () => Promise<T>,
-  { attempts = 3, delayMs = 150 }: { attempts?: number; delayMs?: number } = {}
+  {
+    attempts = 3,
+    delayMs = 150,
+    isAnswer,
+  }: { attempts?: number; delayMs?: number; isAnswer?: (err: unknown) => boolean } = {}
 ): Promise<T> {
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
       return await fn();
     } catch (err) {
+      if (isAnswer?.(err)) throw err;
       lastErr = err;
       if (i < attempts - 1) {
         // Linear backoff (150ms, 300ms, …) — enough for a warming D1.

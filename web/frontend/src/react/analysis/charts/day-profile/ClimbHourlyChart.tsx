@@ -24,6 +24,7 @@
 import type { ReactNode } from "react";
 import type { ClimbHourlySeries, DayTimingSeries } from "../../types";
 import { formatTimeRange, hhmmInZone } from "@/react/lib/time";
+import { useMounted } from "@/react/lib/use-mounted";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
@@ -71,6 +72,8 @@ export function ClimbHourlyChart({
   /** The ⓘ beside the title: what the metric behind the chart measures. */
   info?: ReactNode;
 }) {
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   // Climb rates follow the climb preference; series quantiles are m/s and
   // convert here at the display boundary.
   const climb = unitDisplay("m/s", useUnits());
@@ -92,7 +95,7 @@ export function ClimbHourlyChart({
   const columns: HourColumn[] = hours.map((h) => ({
     tMs: h.tMs,
     label:
-      `${hourRange(h.tMs, timeZone)} — median ${fmtClimb(h.median)} ${climb.unit} ` +
+      `${hourRange(h.tMs, timeZone, mounted)} — median ${fmtClimb(h.median)} ${climb.unit} ` +
       `(middle half ${fmtClimb(h.p25)}–${fmtClimb(h.p75)}, middle 80% ${fmtClimb(h.p10)}–${fmtClimb(h.p90)}), ` +
       `${h.n} climb${h.n === 1 ? "" : "s"}`,
   }));
@@ -166,7 +169,7 @@ export function ClimbHourlyChart({
     const first = new Date(takeoffs[0]).toISOString();
     const last = new Date(takeoffs[takeoffs.length - 1]).toISOString();
     const med = new Date(quantileSorted(takeoffs, 0.5));
-    return `${takeoffs.length}, ${formatTimeRange(first, last, timeZone)} (median ${hhmmInZone(med, timeZone)})`;
+    return `${takeoffs.length}, ${formatTimeRange(first, last, timeZone, mounted)} (median ${hhmmInZone(med, timeZone)})`;
   };
 
   const sel = columnAt(hours, selectedMs);

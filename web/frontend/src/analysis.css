@@ -129,6 +129,12 @@
     @apply pointer-coarse:min-h-11 pointer-coarse:min-w-11;
   }
 
+  /* The map's scrubbers (map-slider.ts): a keyboard slider over a dark
+     strip, so the ring is drawn inside it, solid. */
+  .map-scrubber {
+    @apply outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring;
+  }
+
   /* Alert (the on-map status banner). Only the destructive variant is
      styled; showStatus's success/warning classes are intentionally
      appearance-neutral (matching the previous look). */

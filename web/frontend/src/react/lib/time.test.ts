@@ -3,7 +3,9 @@ import {
   buildZoneCycle,
   formatInstant,
   formatTimeInZone,
+  formatTimeOfDay,
   utcToZonedHHMM,
+  zoneAbbrev,
   zonedToUtcHHMM,
   zoneLabel,
   zoneNameWithOffset,
@@ -88,10 +90,35 @@ describe("formatTimeInZone", () => {
     );
   });
 
-  test("falls back to the viewer's zone for unknown zones", () => {
-    expect(() =>
-      formatTimeInZone(new Date("2026-02-07T01:30:05Z"), "Not/AZone")
-    ).not.toThrow();
+  test("reads a comp with no zone, or an unknown one, in UTC, and says so", () => {
+    // Never the viewer's zone: the server does not know it, and a page that
+    // printed it would not hydrate. The label tells it from the viewer-zone
+    // times the comp's other pages show.
+    const d = new Date("2026-02-07T01:30:05Z");
+    expect(formatTimeInZone(d)).toBe("01:30:05 UTC");
+    expect(formatTimeInZone(d, "Not/AZone")).toBe("01:30:05 UTC");
+  });
+
+  test("gives a comp zone no label", () => {
+    expect(formatTimeInZone(new Date("2026-02-07T01:30:05Z"), "UTC")).toBe("01:30:05");
+  });
+
+  test("is 24-hour with two-digit fields at midnight", () => {
+    expect(formatTimeInZone(new Date("2026-02-06T13:00:00Z"), MEL)).toBe("00:00:00");
+  });
+});
+
+describe("zoneAbbrev", () => {
+  const summer = new Date("2026-02-07T01:30:00Z");
+
+  test("names the zone once mounted", () => {
+    expect(zoneAbbrev(summer, MEL)).toBe("AEDT");
+  });
+
+  test("prints the offset alone before mount, as the server does", () => {
+    expect(zoneAbbrev(summer, MEL, false)).toBe("GMT+11");
+    expect(zoneAbbrev(summer, "UTC", false)).toBe("UTC");
+    expect(formatTimeOfDay(summer.toISOString(), MEL, false)).toBe("12:30 GMT+11");
   });
 });
 

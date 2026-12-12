@@ -12,6 +12,7 @@
 import { useId } from "react";
 import { Table, TableHeader, TableBody, Column, Row, Cell } from "@/react/rac/table";
 import { formatTimeOfDay, formatTimeRange } from "../lib/time";
+import { useMounted } from "../lib/use-mounted";
 import type { ReportTable, ReportCell } from "./types";
 
 /** A table of more columns than this is drawn as records, not as a table. */
@@ -20,14 +21,14 @@ const RECORD_COLUMNS = 3;
 /** A report cell as a React node: text passes through; a `{ t }` instant renders
  * as a comp-zone time of day and a `{ from, to }` cell as a comp-zone range,
  * each inside a semantic <time>. */
-function renderCell(cell: ReportCell, compTimezone: string | null) {
+function renderCell(cell: ReportCell, compTimezone: string | null, mounted: boolean) {
   if (typeof cell === "string") return cell;
   const tz = compTimezone ?? undefined;
   if ("t" in cell) {
-    return <time dateTime={cell.t}>{formatTimeOfDay(cell.t, tz)}</time>;
+    return <time dateTime={cell.t}>{formatTimeOfDay(cell.t, tz, mounted)}</time>;
   }
   return (
-    <time dateTime={cell.from}>{formatTimeRange(cell.from, cell.to, tz)}</time>
+    <time dateTime={cell.from}>{formatTimeRange(cell.from, cell.to, tz, mounted)}</time>
   );
 }
 
@@ -40,6 +41,8 @@ export function ReportTableView({
   compTimezone?: string | null;
 }) {
   const footnotesId = useId();
+  // The zone's abbreviation waits for mount: the server's may differ.
+  const mounted = useMounted();
   const hasFootnotes = (table.footnotes?.length ?? 0) > 0;
 
   const footnotes = hasFootnotes ? (
@@ -73,7 +76,7 @@ export function ReportTableView({
             >
               <p className="font-semibold">
                 <span className="sr-only">{table.columns[0]?.header}: </span>
-                {renderCell(row[0], compTimezone)}
+                {renderCell(row[0], compTimezone, mounted)}
               </p>
               <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
                 {row.slice(1).map((value, i) => (
@@ -81,7 +84,7 @@ export function ReportTableView({
                   // across column headers.
                   <div key={i} className="contents">
                     <dt className="text-muted-foreground">{table.columns[i + 1]?.header}</dt>
-                    <dd className="text-right tabular-nums">{renderCell(value, compTimezone)}</dd>
+                    <dd className="text-right tabular-nums">{renderCell(value, compTimezone, mounted)}</dd>
                   </div>
                 ))}
               </dl>
@@ -128,7 +131,7 @@ export function ReportTableView({
                       : undefined
                   }
                 >
-                  {renderCell(value, compTimezone)}
+                  {renderCell(value, compTimezone, mounted)}
                 </Cell>
               ))}
             </Row>

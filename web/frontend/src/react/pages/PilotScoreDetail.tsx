@@ -133,6 +133,9 @@ type DetailState =
   | { kind: "error"; message: string; notFound?: boolean }
   | { kind: "ready"; data: DetailData };
 
+/** Shown for ids the held state is not for: see `held` in the page. */
+const LOADING: DetailState = { kind: "loading" };
+
 /**
  * The comp, task or pilot in the URL doesn't resolve — as opposed to the page
  * failing to load for some other reason. Worth separating, because a dead id is
@@ -234,31 +237,44 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // derive the narrative synchronously and render it in the first paint (this
   // is the SEO centerpiece). The map + tracklog still load client-side.
   const initial = useInitialData<PilotScoreLoaderData>();
-  const [state, setState] = useState<DetailState>(() => {
-    if (!initial || !pilotId) return { kind: "loading" };
-    try {
-      return {
-        kind: "ready",
-        data: buildDetailData(
-          initial.comp,
-          initial.task,
-          initial.score,
-          initial.analysis,
-          pilotId,
-        ),
-      };
-    } catch (err) {
-      if (err instanceof ScorePendingError) return { kind: "pending" };
-      return {
-        kind: "error",
-        message: err instanceof Error ? err.message : "Failed to load score details",
-        notFound: err instanceof DetailNotFoundError,
-      };
-    }
+  // Which report card the address names. A link from one report card to
+  // another (site search) changes the ids without a remount, so everything
+  // loaded is held with the ids it is for, and read only for those: the old
+  // pilot's card is never shown, or used to rebuild the address, under the
+  // new pilot's ids.
+  const idsKey = `${compId}/${taskId}/${pilotId}`;
+  const [held, setHeld] = useState<{ key: string; state: DetailState }>(() => {
+    const seeded = (): DetailState => {
+      if (!initial || !pilotId) return LOADING;
+      try {
+        return {
+          kind: "ready",
+          data: buildDetailData(
+            initial.comp,
+            initial.task,
+            initial.score,
+            initial.analysis,
+            pilotId,
+          ),
+        };
+      } catch (err) {
+        if (err instanceof ScorePendingError) return { kind: "pending" };
+        return {
+          kind: "error",
+          message: err instanceof Error ? err.message : "Failed to load score details",
+          notFound: err instanceof DetailNotFoundError,
+        };
+      }
+    };
+    return { key: idsKey, state: seeded() };
   });
+  const state = held.key === idsKey ? held.state : LOADING;
   const seededRef = useRef(initial != null);
-  // Bumped by the pending poll below; re-runs the load effect.
-  const [pendingAttempt, setPendingAttempt] = useState(0);
+  // Bumped by the pending poll below; re-runs the load effect. Counted for
+  // one set of ids: new ids start again at 0, so their first load clears the
+  // page rather than being taken for a poll of the old pilot's.
+  const [pending, setPending] = useState({ key: idsKey, attempt: 0 });
+  const pendingAttempt = pending.key === idsKey ? pending.attempt : 0;
   const [fixes, setFixes] = useState<IGCFix[] | null>(null);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
@@ -299,6 +315,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       return;
     }
     let cancelled = false;
+    const key = `${compId}/${taskId}/${pilotId}`;
+    const setState = (next: DetailState) => setHeld({ key, state: next });
     // A poll re-entry keeps the "scores are being recomputed" panel up rather
     // than flashing the spinner every few seconds.
     if (pendingAttempt === 0) {
@@ -307,8 +325,11 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       setSelectedItem(null);
     }
     // Retry through a transient D1 blip (the 4 concurrent reads can 404 one
-    // spuriously on a cold DB) so we don't flash a false "not found".
-    retry(() => loadDetail(compId, taskId, pilotId))
+    // spuriously on a cold DB) so we don't flash a false "not found". "Being
+    // recomputed" is an answer, not a blip: the poll below asks again, slower.
+    retry(() => loadDetail(compId, taskId, pilotId), {
+      isAnswer: (err) => err instanceof ScorePendingError,
+    })
       .then((data) => {
         if (!cancelled) setState({ kind: "ready", data });
       })
@@ -341,7 +362,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       PENDING_MAX_MS,
     );
     let onVisible: (() => void) | null = null;
-    const again = () => setPendingAttempt((n) => n + 1);
+    const again = () =>
+      setPending((p) => ({ key: idsKey, attempt: (p.key === idsKey ? p.attempt : 0) + 1 }));
     const timer = window.setTimeout(() => {
       if (!document.hidden) return again();
       // Hidden when the timer fired: wait for the reader to come back rather
@@ -356,7 +378,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       window.clearTimeout(timer);
       if (onVisible) document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [state.kind, pendingAttempt]);
+  }, [state.kind, pendingAttempt, idsKey]);
 
   // The tracklog is only needed to draw the flight on the map — the
   // explanation renders from the analysis endpoint without it, so load it

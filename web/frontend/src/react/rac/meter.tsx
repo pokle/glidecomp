@@ -16,6 +16,7 @@
 import { Meter as AriaMeter } from "react-aria-components";
 
 import { cn } from "@/react/lib/utils";
+import { formatSigned } from "@/react/lib/format";
 
 /** Floor width of a diverging bar: what an all-but-zero reading still draws,
  * so the centre stays marked without a rule of its own. A hollow bar needs a
@@ -168,12 +169,6 @@ function trackPercent(value: number, maxMagnitude: number): number {
 
 /** The gridlines every dot track and its axis share. */
 const DOT_TICKS = [-1, -0.5, 0, 0.5, 1];
-
-/** A signed reading in words a figure can carry: "+0.79", "−0.55", "0.00". */
-export function formatSigned(value: number, digits = 2): string {
-  const text = Math.abs(value).toFixed(digits);
-  return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text;
-}
 
 /**
  * A signed reading as ONE mark on a track that many rows share: a dot at the

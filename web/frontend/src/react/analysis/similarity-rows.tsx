@@ -2,7 +2,8 @@
  * The pieces the two pilot-similarity pages draw their rows with: the results
  * ("Who flew like me?") and the comparison of one pair that a row opens.
  */
-import { DotMeterAxis, MultiDotMeter, formatSigned } from "@/react/rac/meter";
+import { DotMeterAxis, MultiDotMeter } from "@/react/rac/meter";
+import { formatSigned } from "@/react/lib/format";
 import { READING_NAME, ReadingRow } from "@/react/rac/reading-list";
 import { cn } from "@/react/lib/utils";
 import { formatMetricValue } from "./types";
