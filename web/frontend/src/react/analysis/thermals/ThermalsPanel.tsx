@@ -886,6 +886,8 @@ export function ThermalsPanel({
   mapPath: string | null;
 }) {
   const units = useUnits();
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   const climb = unitDisplay("m/s", units);
   const speed = unitDisplay("km/h", units);
   const tz = compTimezone ?? undefined;
@@ -1064,7 +1066,7 @@ export function ThermalsPanel({
                   className="font-semibold tabular-nums"
                   dateTime={new Date(s.startMs).toISOString()}
                 >
-                  {formatTimeOfDay(new Date(s.startMs).toISOString(), tz)}
+                  {formatTimeOfDay(new Date(s.startMs).toISOString(), tz, mounted)}
                 </time>
                 {" · "}
                 {placeText(s)}
@@ -1179,7 +1181,7 @@ export function ThermalsPanel({
         detail={<div className="p-4">
         <h3 id={headingId} className="text-sm font-semibold">
           Thermal at{" "}
-          {formatTimeOfDay(new Date(selected.startMs).toISOString(), tz)} —{" "}
+          {formatTimeOfDay(new Date(selected.startMs).toISOString(), tz, mounted)} —{" "}
           {selected.pilotCount} pilots, {selected.useCount} climbs
         </h3>
         {selected.place ? (

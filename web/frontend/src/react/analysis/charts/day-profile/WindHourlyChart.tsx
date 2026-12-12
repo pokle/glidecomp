@@ -28,6 +28,7 @@ import { ChartHeader } from "./MetSourceTag";
 import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
 import { degToCompass, windArrowPath, windArrowTransform } from "./shared";
+import { useMounted } from "@/react/lib/use-mounted";
 
 const HOUR_MS = 3_600_000;
 
@@ -59,6 +60,8 @@ export function WindHourlyChart({
   /** The ⓘ beside the title: what the metric behind the chart measures. */
   info?: ReactNode;
 }) {
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   // Wind is a horizontal drift, so it follows the speed preference; the
   // engine's series values are km/h and convert here at the display boundary.
   const wind = unitDisplay("km/h", useUnits());
@@ -71,7 +74,7 @@ export function WindHourlyChart({
   const columns: HourColumn[] = points.map((p) => ({
     tMs: p.tMs,
     label:
-      `${hourRange(p.tMs, timeZone)} — ${formatMetricValue(wind.unit, p.speed)} ${wind.unit} ` +
+      `${hourRange(p.tMs, timeZone, mounted)} — ${formatMetricValue(wind.unit, p.speed)} ${wind.unit} ` +
       `from ${Math.round(p.directionDeg)}° (${degToCompass(p.directionDeg)}), ${circles(p.n)}`,
   }));
   const pointer = useHourPointer(frame, axis, columns, onSelect);

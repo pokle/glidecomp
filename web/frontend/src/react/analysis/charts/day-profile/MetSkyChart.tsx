@@ -21,6 +21,7 @@
  */
 import type { WeatherHour, WeatherSource } from "@/react/weather/types";
 import { formatTimeRange } from "@/react/lib/time";
+import { useMounted } from "@/react/lib/use-mounted";
 import type { TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
 import { TimeTickLabels } from "./TimeAxisParts";
@@ -61,6 +62,8 @@ export function MetSkyChart({
   selectedMs: number | null;
   onSelect: (tMs: number | null) => void;
 }) {
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   const cells = hours.map((h) => ({
     tMs: new Date(h.t).getTime(),
     cloud: h.cloud,
@@ -68,7 +71,7 @@ export function MetSkyChart({
   }));
   const columns: HourColumn[] = hours.map((h) => {
     const tMs = new Date(h.t).getTime();
-    const when = formatTimeRange(h.t, new Date(tMs + HOUR_MS).toISOString(), timeZone);
+    const when = formatTimeRange(h.t, new Date(tMs + HOUR_MS).toISOString(), timeZone, mounted);
     const reading = cloudReading(h);
     return {
       tMs,

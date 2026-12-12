@@ -34,6 +34,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { DayTimingSeries, WindLegsSeries } from "../../types";
 import { formatTimeRange } from "@/react/lib/time";
+import { useMounted } from "@/react/lib/use-mounted";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
@@ -98,6 +99,8 @@ export function WindLegsGantt({
   /** The ⓘ beside the title: what the metric behind the chart measures. */
   info?: ReactNode;
 }) {
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   // Wind follows the speed preference; series values are km/h and convert
   // here at the display boundary. Arrow lengths use the km/h ratio directly
   // (a linear factor cancels out of speed/maxSpeed).
@@ -149,14 +152,14 @@ export function WindLegsGantt({
     const flownPart =
       flown === null
         ? "no pilot flew the whole leg"
-        : `flown ${formatTimeRange(new Date(flown[0]).toISOString(), new Date(flown[1]).toISOString(), timeZone)}` +
+        : `flown ${formatTimeRange(new Date(flown[0]).toISOString(), new Date(flown[1]).toISOString(), timeZone, mounted)}` +
           (l.pilotsOnLeg ? ` by ${l.pilotsOnLeg} pilot${l.pilotsOnLeg === 1 ? "" : "s"}` : "");
     if (circling === null || l.speedKmh === null || l.directionDeg === null)
       return `${l.label} — ${flownPart}; no circling on it, so no wind estimate`;
     return (
       `${l.label} — ${flownPart}. Wind ${formatMetricValue(wind.unit, l.speedKmh * wind.factor)} ${wind.unit} ` +
       `from ${Math.round(l.directionDeg)}° (${degToCompass(l.directionDeg)}), measured from ${sampleText(l)} ` +
-      `while circling ${formatTimeRange(new Date(circling[0]).toISOString(), new Date(circling[1]).toISOString(), timeZone)}`
+      `while circling ${formatTimeRange(new Date(circling[0]).toISOString(), new Date(circling[1]).toISOString(), timeZone, mounted)}`
     );
   };
 

@@ -71,6 +71,7 @@ import { fieldFact, thermalsFact, windFact } from "../analysis/basis-facts";
 import { benchmarkPilot, stretchDistance } from "../analysis/benchmark-view";
 import { useUnits } from "../lib/units";
 import type { MetricReport } from "../analysis/types";
+import { useMounted } from "../lib/use-mounted";
 
 /** How many behaviours the strategies box names. The same top-3 the metric
  *  families use for what to open by default. */
@@ -82,6 +83,8 @@ export function TaskAnalysis() {
   // The box facts are altitudes and wind speeds, so they convert at the edge
   // like every other reading (the metric values in `report` already have).
   const units = useUnits();
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
 
   // Settle the address bar on the canonical `${slug}-${id}` once both names
   // load (the analysis body carries neither, so wait for the name fetches).
@@ -136,7 +139,7 @@ export function TaskAnalysis() {
               )}
               {/* What the correlations rest on, beside the correlations: a
                   thin day is exactly when a reader should distrust them. */}
-              <Facts>{fieldFact(report.basis, comp?.timezone ?? undefined)}</Facts>
+              <Facts>{fieldFact(report.basis, comp?.timezone ?? undefined, mounted)}</Facts>
             </>
           ),
           weather: weather ? (

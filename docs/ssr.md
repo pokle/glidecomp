@@ -245,18 +245,19 @@ a year). Only the words and the punctuation differed. So the rules are:
    the string.
 3. **Text that depends on the runtime waits for mount.** That is the viewer's
    zone, the viewer's locale (`undefined` as the locale) and a zone's
-   abbreviation ("AEDT"). Pass `mounted` as `formatInstant` and `zoneLabel`
-   do: the server and the first render print the numeric offset, and the
-   abbreviation replaces it after mount.
+   abbreviation ("AEDT"). Pass `mounted` (`useMounted()`) as the `enriched`
+   argument of `formatInstant`, `zoneLabel`, `zoneAbbrev`, `formatTimeOfDay`
+   and `formatTimeRange`: the server and the first render print the numeric
+   offset, and the abbreviation replaces it after mount.
+
+`formatTimeInZone` (HH:MM:SS, the report card and the scores' ESS times)
+reads a competition with no `timezone` in UTC, never the viewer's zone.
 
 Known exceptions, not yet fixed:
 
-- `zoneAbbrev`, `formatTimeOfDay` and `formatTimeRange` print a zone
-  abbreviation on the server. Of 400 zones only Europe/London, Jersey,
-  Guernsey and Isle of Man differ, and only in winter.
-- `formatTimeInZone` uses the viewer's locale, and the viewer's zone when the
-  competition has none. A competition with no `timezone` and scored ESS times
-  will not hydrate for a viewer outside UTC.
+- `hhmmInZone`, `formatTimeOfDay` and `formatTimeRange` read a competition
+  with no `timezone` in the viewer's zone. Such a task analysis will not
+  hydrate for a viewer outside UTC.
 
 ### Checking hydration in Safari
 
