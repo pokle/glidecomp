@@ -15,6 +15,7 @@ import { html, nothing, renderInto, type TemplateResult } from '../render-html';
 import {
   docLink, formatHMS, gapHelpRow, gapSummaryBoxes, pts, STICKY_NAME, STICKY_RANK, STICKY_TICK,
 } from './panel-score-tables';
+import { findNearestSegmentEvent } from './segment-pick';
 import { restorePanelTab, type PanelTabType } from './panel-tab';
 import type { FieldTrack, PublishedClass, PublishedField, PublishedRow } from './field-scores';
 import { formatRankedScore } from '../react/lib/format';
@@ -1162,35 +1163,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
 
     // The task editor handles its own rendering
     taskEditor.setTask(currentTask);
-  }
-
-  /**
-   * Find the nearest segment-based event to a fix index from a list of candidates.
-   * Checks containment first, then finds the closest segment start/end.
-   */
-  function findNearestSegmentEvent(fixIndex: number, candidates: { segment: { startIndex: number; endIndex: number }; sourceEvent: FlightEvent }[]): FlightEvent | null {
-    if (candidates.length === 0) return null;
-
-    // First check if fixIndex falls inside any segment
-    for (const c of candidates) {
-      if (fixIndex >= c.segment.startIndex && fixIndex <= c.segment.endIndex) {
-        return c.sourceEvent;
-      }
-    }
-
-    // Otherwise find the segment whose start or end is closest
-    let best: FlightEvent | null = null;
-    let bestDist = Infinity;
-    for (const c of candidates) {
-      const distToStart = Math.abs(fixIndex - c.segment.startIndex);
-      const distToEnd = Math.abs(fixIndex - c.segment.endIndex);
-      const dist = Math.min(distToStart, distToEnd);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = c.sourceEvent;
-      }
-    }
-    return best;
   }
 
   /**
