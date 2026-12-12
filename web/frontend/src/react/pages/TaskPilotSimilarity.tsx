@@ -453,7 +453,7 @@ export function TaskPilotSimilarity() {
                     }
                   >
                     <CheckList
-                      ariaLabel={`${FAMILY_LABELS[f]} behaviours`}
+                      aria-label={`${FAMILY_LABELS[f]} behaviours`}
                       value={chosen.map((m) => m.id)}
                       onChange={(ids) => selectFamilyIds(f, ids)}
                       options={family.map((m) => ({ value: m.id, label: m.label }))}

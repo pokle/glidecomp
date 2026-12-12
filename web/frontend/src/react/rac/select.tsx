@@ -94,7 +94,7 @@ export function Select<T extends object>({
       <AriaButton
         className={cn(
           "flex h-8 w-full min-w-40 items-center justify-between gap-1.5 rounded-lg border border-input bg-card py-2 pr-2 pl-2.5 text-sm pointer-coarse:h-11 pointer-coarse:text-base whitespace-nowrap transition-colors outline-none select-none",
-          "data-focus-visible:border-ring data-focus-visible:ring-3 data-focus-visible:ring-ring/50 data-disabled:cursor-not-allowed data-disabled:opacity-50 data-invalid:border-destructive dark:bg-input/30 dark:data-hovered:bg-input/50",
+          "data-focus-visible:border-ring data-focus-visible:focus-ring data-disabled:cursor-not-allowed data-disabled:opacity-50 data-invalid:border-destructive dark:bg-input/30 dark:data-hovered:bg-input/50",
           wrap && "h-auto min-h-8 whitespace-normal pointer-coarse:h-auto pointer-coarse:min-h-11",
           triggerClassName
         )}
@@ -166,9 +166,9 @@ export function SimpleSelect({
   value,
   onChange,
   options,
-  disabled,
+  isDisabled,
   label,
-  ariaLabel,
+  "aria-label": ariaLabel,
   className,
   triggerClassName,
   wrap,
@@ -178,10 +178,10 @@ export function SimpleSelect({
   value: string;
   onChange: (value: string) => void;
   options: Array<{ value: string; label: string }>;
-  disabled?: boolean;
-  /** A VISIBLE label, wired up by RAC — prefer this to `ariaLabel`. */
+  isDisabled?: boolean;
+  /** A VISIBLE label, wired up by RAC — prefer this to `aria-label`. */
   label?: React.ReactNode;
-  ariaLabel?: string;
+  "aria-label"?: string;
   className?: string;
   /** See {@link Select}. */
   triggerClassName?: string;
@@ -199,7 +199,7 @@ export function SimpleSelect({
       onSelectionChange={(k) => {
         if (k != null) onChange(fromKey(k));
       }}
-      isDisabled={disabled}
+      isDisabled={isDisabled}
       // `max-w-full`: a trigger is as wide as its longest option, and one
       // long behaviour name ran it out of its card and scrolled a phone
       // sideways (#798). The value truncates instead.

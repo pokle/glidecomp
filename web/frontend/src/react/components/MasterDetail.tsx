@@ -532,7 +532,7 @@ export function MasterDetail({
                 // with the side-by-side column.
                 "@5xl:max-h-[calc(100vh-7rem)] @5xl:overflow-y-auto"
               : "overflow-y-auto max-h-[19rem] sm:max-h-[23rem] @5xl:max-h-[calc(100vh-7rem)]",
-            "focus-visible:ring-2 focus-visible:ring-ring/50",
+            "focus-visible:focus-ring",
             "print:max-h-none print:overflow-visible",
             !navigation && collapsed && "hidden @5xl:block",
             paneClassName
@@ -744,7 +744,7 @@ function SplitHandle({
         "pointer-coarse:w-11",
         "justify-center outline-none",
         "hover:bg-muted/60 focus-visible:bg-muted/60",
-        "focus-visible:ring-2 focus-visible:ring-ring/50"
+        "focus-visible:focus-ring"
       )}
     >
       {/* Seam down the whole row so the split is visible even when the

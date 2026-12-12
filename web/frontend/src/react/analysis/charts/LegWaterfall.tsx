@@ -178,7 +178,7 @@ export function LegWaterfall({
   return (
     <figure className="space-y-2" data-chart="waterfall">
       <SimpleSelect
-        ariaLabel={`Pilot for the ${part} waterfall`}
+        aria-label={`Pilot for the ${part} waterfall`}
         value={selected.trackFile}
         onChange={setSelectedTrack}
         options={pilots.map((p) => ({

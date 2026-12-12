@@ -316,7 +316,7 @@ export function TaskDetail() {
           id: "clone",
           icon: CopyPlusIcon,
           label: "Clone task",
-          disabled: cloning.pending,
+          isDisabled: cloning.pending,
           onAction: () => void cloneTask(),
         }
       );

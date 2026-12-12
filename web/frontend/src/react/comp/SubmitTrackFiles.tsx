@@ -495,7 +495,7 @@ export function FileCard({
               {about === "task" && refusal ? <Refused refusal={refusal} alone={!taskList} /> : null}
               {taskList ? (
                 <ChoiceList
-                  ariaLabel={S.taskForFile(name)}
+                  aria-label={S.taskForFile(name)}
                   value={taskId}
                   onChange={(next) => {
                     // Picking is not finishing: the dates either side are how

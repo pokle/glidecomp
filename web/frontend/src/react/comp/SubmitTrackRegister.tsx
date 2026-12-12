@@ -288,7 +288,7 @@ export function RegisterInline({
               return (
                 <div key={i} className="flex flex-col gap-2 sm:flex-row sm:items-start">
                   <SimpleSelect
-                    ariaLabel={`Kind of ID ${i + 1}`}
+                    aria-label={`Kind of ID ${i + 1}`}
                     value={id.kind}
                     onChange={(kind) =>
                       setIds((rows) =>

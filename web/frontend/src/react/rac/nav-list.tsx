@@ -32,7 +32,7 @@ import { Spinner } from "./progress";
 export const navRowClass =
   "flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left text-base outline-none " +
   "data-hovered:bg-muted/50 data-pressed:bg-muted " +
-  "data-focus-visible:ring-2 data-focus-visible:ring-ring/50 data-focus-visible:ring-inset";
+  "data-focus-visible:focus-ring data-focus-visible:ring-inset";
 
 const rowClass = navRowClass;
 

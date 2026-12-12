@@ -282,7 +282,7 @@ function SectionBox({
       to={href}
       // `block`: an `<a>` is inline by default, and vertical margin does
       // nothing to an inline box, so the stack's spacing collapsed to ~2 px.
-      className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="block rounded-xl outline-none focus-visible:focus-ring"
     >
       {/* The chevron says what every other row that opens a page says
           (NavRow, the task list): this goes somewhere. Without it the boxes

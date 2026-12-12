@@ -255,7 +255,7 @@ export function TaskAnalysisFrame({
       label: "Recompute",
       group: true,
       onAction: refresh,
-      disabled: refreshing,
+      isDisabled: refreshing,
     });
   }
 

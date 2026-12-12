@@ -28,7 +28,7 @@ function SwitchTrack({ isSelected }: { isSelected: boolean }) {
       aria-hidden
       className={cn(
         "flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors",
-        "group-data-focus-visible:ring-2 group-data-focus-visible:ring-ring/50 group-data-focus-visible:ring-offset-2",
+        "group-data-focus-visible:focus-ring group-data-focus-visible:ring-offset-2",
         // An off track is the switch's only outline: at full --input when
         // more contrast is asked for, which is 3:1 (globals.css).
         isSelected ? "bg-primary" : "bg-input dark:bg-input/60 contrast-more:dark:bg-input"

@@ -322,6 +322,17 @@
 }
 
 /*
+ * The kit's focus ring: 3px of the ring colour at half strength, outside the
+ * control's border. Written with the variant that shows it
+ * (`data-focus-visible:focus-ring`, `focus-within:focus-ring`, …) so every
+ * control draws the same one (docs/interaction-guide.md 3.6). A control that
+ * means danger recolours it after (`data-focus-visible:ring-destructive/50`).
+ */
+@utility focus-ring {
+  @apply ring-3 ring-ring/50;
+}
+
+/*
  * ---------------------------------------------------------------------------
  * Touch targets (issue #641)
  * ---------------------------------------------------------------------------

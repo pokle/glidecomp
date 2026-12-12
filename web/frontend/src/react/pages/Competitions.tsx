@@ -196,7 +196,7 @@ export function Competitions() {
                   href={compPath(compUrlId(comp, comp.comp_id), comp.name)}
                   className={cn(
                     cardSurface,
-                    "flex items-center gap-3 px-4 py-3 transition-colors outline-none data-hovered:bg-muted data-focus-visible:border-ring data-focus-visible:ring-3 data-focus-visible:ring-ring/50"
+                    "flex items-center gap-3 px-4 py-3 transition-colors outline-none data-hovered:bg-muted data-focus-visible:border-ring data-focus-visible:focus-ring"
                   )}
                 >
                   {/* The facts wrap among themselves; the chevron stays at the

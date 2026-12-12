@@ -19,13 +19,13 @@ import { CheckIcon, MinusIcon } from "lucide-react";
 export function Checkbox({
   className,
   children,
-  hint,
+  description,
   ...props
 }: Omit<AriaCheckboxProps, "className" | "children"> & {
   className?: string;
   children?: React.ReactNode;
   /** Muted helper line under the label. */
-  hint?: React.ReactNode;
+  description?: React.ReactNode;
 }) {
   return (
     <AriaCheckbox
@@ -44,7 +44,7 @@ export function Checkbox({
             aria-hidden
             className={cn(
               "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input transition-colors dark:bg-input/30",
-              "group-data-focus-visible:border-ring group-data-focus-visible:ring-3 group-data-focus-visible:ring-ring/50",
+              "group-data-focus-visible:border-ring group-data-focus-visible:focus-ring",
               (isSelected || isIndeterminate) &&
                 "border-primary bg-primary text-primary-foreground"
             )}
@@ -63,7 +63,9 @@ export function Checkbox({
           </span>
           <span className="flex flex-col gap-0.5">
             {children}
-            {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
+            {description ? (
+              <span className="text-xs text-muted-foreground">{description}</span>
+            ) : null}
           </span>
         </>
       )}

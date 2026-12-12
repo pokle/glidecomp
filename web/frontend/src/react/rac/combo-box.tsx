@@ -119,7 +119,7 @@ export function ComboBox<T extends object>({
           "flex w-full min-w-0 items-center gap-1.5 rounded-lg border border-input bg-card transition-colors",
           variant === "field" ? "h-9 px-3" : "h-8 px-2.5",
           "pointer-coarse:h-11",
-          "data-focus-within:border-ring data-focus-within:ring-3 data-focus-within:ring-ring/50 dark:bg-input/30"
+          "data-focus-within:border-ring data-focus-within:focus-ring dark:bg-input/30"
         )}
       >
         {variant === "search" ? (

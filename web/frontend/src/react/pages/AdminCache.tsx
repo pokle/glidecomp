@@ -158,7 +158,7 @@ export function AdminCache() {
             icon: RefreshCwIcon,
             label: "Rebuild search index",
             onAction: () => void handleReindex(),
-            disabled: busy,
+            isDisabled: busy,
           },
           {
             id: "clear",
@@ -167,7 +167,7 @@ export function AdminCache() {
             onAction: () => void handleClear(),
             destructive: true,
             group: true,
-            disabled: busy,
+            isDisabled: busy,
           },
         ]
       : [];

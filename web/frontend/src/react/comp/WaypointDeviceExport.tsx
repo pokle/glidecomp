@@ -143,7 +143,7 @@ export function useWaypointDeviceExport({
       id: "qr",
       icon: QrCodeIcon,
       label: showQR ? "Hide QR" : "QR code",
-      disabled: qrTooBig,
+      isDisabled: qrTooBig,
       onAction: () => setShowQR(!showQR),
     },
   ];

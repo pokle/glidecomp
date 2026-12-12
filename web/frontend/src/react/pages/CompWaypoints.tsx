@@ -400,7 +400,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             id: "check-altitudes",
             icon: MountainIcon,
             label: "Check altitudes",
-            disabled: rows.length === 0 || altitudeCheck.checking,
+            isDisabled: rows.length === 0 || altitudeCheck.checking,
             onAction: () => void checkAltitudes(),
           },
         ]

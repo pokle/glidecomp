@@ -26,7 +26,7 @@ import { cn } from "@/react/lib/utils";
 
 export function Explain({
   label,
-  ariaLabel,
+  "aria-label": ariaLabel,
   sublabel,
   children,
   footnoteHref,
@@ -34,10 +34,10 @@ export function Explain({
   className,
 }: {
   /** What is being explained — the popover's title, and the trigger's
-   * accessible name as "About <label>" unless `ariaLabel` overrides it. */
+   * accessible name as "About <label>" unless `aria-label` overrides it. */
   label: string;
   /** Override the trigger's accessible name where "About …" reads badly. */
-  ariaLabel?: string;
+  "aria-label"?: string;
   /** A tight subtitle under the label, before the prose — units, a direction,
    * a threshold. Kept out of `children` so it hugs the title. */
   sublabel?: React.ReactNode;

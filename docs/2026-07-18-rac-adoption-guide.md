@@ -322,6 +322,12 @@ What goes in the bar, and why, is in the [interaction guide](interaction-guide.m
 - Buttons use `onPress`, fields `isDisabled`/`isRequired`, dialogs
   `isOpen`/`onOpenChange` on `Modal`. A `<Button slot="close">` anywhere in a
   Dialog closes it.
+- A kit component's own props follow RAC's names: `isDisabled` (also on a
+  page-bar action), `aria-label` for a name with no visible label, and
+  `description` for the muted line under a label.
+- **One focus ring**: the `focus-ring` utility in `react/globals.css`, behind
+  the variant that shows it (`data-focus-visible:focus-ring`,
+  `focus-within:focus-ring`). Do not write a ring width and colour of your own.
 - Non-SPA URLs (`/analysis.html`, `/replay`, API download links) must be plain
   `<a className={buttonVariants(...)}>`: RAC Links inside RacRouterProvider
   client-route every relative href (links with `download` or `target=_blank`

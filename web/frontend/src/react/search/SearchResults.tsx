@@ -89,7 +89,7 @@ function CompResult({ comp }: { comp: SearchComp }) {
     <div className={cn(cardSurface, "overflow-hidden")}>
       <AriaLink
         href={compPath(comp.comp_id, comp.name)}
-        className="flex items-center gap-3 rounded-t-lg px-4 py-3 transition-colors outline-none data-hovered:bg-muted data-focus-visible:border-ring data-focus-visible:ring-3 data-focus-visible:ring-ring/50"
+        className="flex items-center gap-3 rounded-t-lg px-4 py-3 transition-colors outline-none data-hovered:bg-muted data-focus-visible:border-ring data-focus-visible:focus-ring"
       >
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">
@@ -127,7 +127,7 @@ function CompResult({ comp }: { comp: SearchComp }) {
                   page to send them to — the roster is where they exist. */}
               <AriaLink
                 href={compPilotsPath(comp.comp_id, comp.name)}
-                className="underline underline-offset-4 outline-none data-focus-visible:ring-3 data-focus-visible:ring-ring/50"
+                className="underline underline-offset-4 outline-none data-focus-visible:focus-ring"
               >
                 {comp.pilots.map((p) => p.name).join(", ")}
               </AriaLink>{" "}
@@ -147,7 +147,7 @@ function TaskResult({ comp, task }: { comp: SearchComp; task: SearchTask }) {
     <div>
       <AriaLink
         href={taskPath(comp.comp_id, comp.name, task.task_id, task.name)}
-        className="flex flex-wrap items-baseline gap-x-3 rounded-md outline-none data-hovered:underline data-focus-visible:ring-3 data-focus-visible:ring-ring/50"
+        className="flex flex-wrap items-baseline gap-x-3 rounded-md outline-none data-hovered:underline data-focus-visible:focus-ring"
       >
         <span className="font-medium">{task.name}</span>
         <span className="text-sm text-muted-foreground">
@@ -174,7 +174,7 @@ function TaskResult({ comp, task }: { comp: SearchComp; task: SearchTask }) {
                   pilot.comp_pilot_id,
                   pilot.name
                 )}
-                className="text-sm underline underline-offset-4 outline-none data-focus-visible:ring-3 data-focus-visible:ring-ring/50"
+                className="text-sm underline underline-offset-4 outline-none data-focus-visible:focus-ring"
               >
                 {pilot.name}
               </AriaLink>

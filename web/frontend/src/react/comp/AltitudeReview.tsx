@@ -121,7 +121,7 @@ export function AltitudeReviewList({
       id: "accept-all",
       icon: MountainIcon,
       label: `Use the map’s altitude for all ${acceptable.length}`,
-      disabled: acceptable.length === 0,
+      isDisabled: acceptable.length === 0,
       onAction: () => onAccept(acceptable.map((e) => e.id)),
     },
     ...(listedCount > 0

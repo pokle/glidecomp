@@ -80,7 +80,7 @@ function ErrorScreen() {
           <a
             href="/"
             aria-label="Back to the home page"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card shadow-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card shadow-card outline-none focus-visible:focus-ring"
           >
             <ChevronLeftIcon className="size-5" aria-hidden />
           </a>

@@ -191,7 +191,7 @@ export function RegistrationPicker({
           same three pieces of text with the identifying one given the weight.
           RAC composes the accessible name from both. */}
       <ChoiceList
-        ariaLabel="Which registration are you?"
+        aria-label="Which registration are you?"
         name={SUBMIT_FIELD.registration}
         value={chosen ?? ""}
         onChange={onChoose}

@@ -440,7 +440,7 @@ export function RouteEditor({
       id: "fill",
       icon: MountainIcon,
       group: true,
-      disabled: fillingAlts || fillableAltCount === 0,
+      isDisabled: fillingAlts || fillableAltCount === 0,
       label: fillingAlts
         ? "Filling altitudes…"
         : fillableAltCount > 0
@@ -488,7 +488,7 @@ export function RouteEditor({
       label: "Clear turnpoints",
       destructive: true,
       group: true,
-      disabled: !hasTurnpoints(draft),
+      isDisabled: !hasTurnpoints(draft),
       onAction: () => void clearTurnpoints(),
     },
     // Only while there is something to discard.
