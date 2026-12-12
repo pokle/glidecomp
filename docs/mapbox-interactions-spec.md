@@ -509,3 +509,20 @@ size (`invalidateSize({ keepView: true })`): the zoom is scaled by the box's
 shorter side. Mapbox alone keeps the zoom, so a box that shrinks shows a crop.
 The analysis page does not pass the option, and behaves as Mapbox does.
 
+
+## Where an embedded map opens
+
+A map that knows what it will show opens on it: the provider's `bounds`
+option frames that box at the fits' 50 px padding, north up, at a 45° tilt.
+Without it a map opens on the last map's view, or on the whole world, then
+flies to the data, and downloads every tile of the view it leaves.
+
+The report card's map waits for the tracklog and opens on the flight, so its
+first fit does not move it. Without a tracklog (none uploaded, or the download
+failed) it opens on the task's turnpoints. Until then the box says "Loading
+map…". Once made, the map stays: another pilot's track moves it with the
+usual fit.
+
+Measured on Corryong Cup 2026 task 1, 12 December 2026: the world view and the
+task view before the flight cost 20 requests and 1.06 MB of tiles, about a
+fifth of everything the page downloaded.

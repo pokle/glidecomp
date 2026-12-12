@@ -340,6 +340,16 @@ export interface MapProviderOptions {
     camera?: MapCamera;
 
     /**
+     * Open framed on this ground, `[[west, south], [east, north]]`, with the
+     * padding the fits use, flat north-up at the default tilt. A map that
+     * knows what it will show passes it, so it does not open on the whole
+     * world (or wherever the last map was left) and then fly in: the tiles
+     * for that first view are about a megabyte nobody looks at. `camera`
+     * beats it.
+     */
+    bounds?: [[number, number], [number, number]];
+
+    /**
      * Save this map's camera as the place every map opens next (debounced by
      * seconds, and once more on destroy). Default true. A map that shows one
      * thing in passing, such as the report card's, passes false so it never

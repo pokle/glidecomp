@@ -114,18 +114,32 @@ export function createMapBoxProvider(
       const initialStyle = savedStyle ?? MAPBOX_STYLES[0];
 
       // A camera handed over from another instance of this map (see
-      // MapCamera) beats the persisted location: that one is debounced by
+      // MapCamera) beats everything: the persisted location is debounced by
       // seconds and shared app-wide, so it cannot say "carry on from here".
-      const savedLocation = config.getMapLocation();
+      // Next, the `bounds` the caller knows: the map opens on the ground it
+      // will show, so it never loads the tiles of a view it flies away from.
       const handover = options.camera;
+      const savedLocation = options.bounds ? null : config.getMapLocation();
+      const opening: Partial<mapboxgl.MapOptions> = handover
+        ? {
+            center: [handover.lon, handover.lat],
+            zoom: handover.zoom,
+            pitch: handover.pitch,
+            bearing: handover.bearing,
+          }
+        : options.bounds
+          ? { bounds: options.bounds, fitBoundsOptions: { padding: 50 }, pitch: 45, bearing: 0 }
+          : {
+              center: savedLocation?.center,
+              zoom: savedLocation?.zoom ?? 2,
+              pitch: savedLocation?.pitch ?? 45,
+              bearing: savedLocation?.bearing ?? 0,
+            };
       const map = new mapboxgl.Map({
         container,
         accessToken: MAPBOX_ACCESS_TOKEN,
         style: initialStyle.style,
-        center: handover ? [handover.lon, handover.lat] : savedLocation?.center,
-        zoom: handover?.zoom ?? savedLocation?.zoom ?? 2,
-        pitch: handover?.pitch ?? savedLocation?.pitch ?? 45,
-        bearing: handover?.bearing ?? savedLocation?.bearing ?? 0,
+        ...opening,
         maxPitch: 85,
         localFontFamily: MAP_FONT_FAMILY,
       });
