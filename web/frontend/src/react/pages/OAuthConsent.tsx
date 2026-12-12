@@ -12,12 +12,18 @@
  * The client's name comes from a fetch, and the page waits for it rather than
  * render a stand-in first: "Let An assistant use GlideComp as you?" flashing
  * to "Let Claude…" is exactly the uncertainty a consent screen must not show.
+ *
+ * Nor does it offer Allow for a client it could not look up. A 4xx is the
+ * provider's answer (no such client) and the page says so; a 5xx or no
+ * connection is retried, and then said, and asked again when the browser
+ * comes back online (CLAUDE.md, "A failure to ask is not an answer").
  */
 import { useEffect, useState } from "react";
 import { Button } from "@/react/rac/button";
 import { Card } from "@/react/rac/card";
 import { Loading } from "@/react/rac/progress";
 import { NotFound } from "../components/NotFound";
+import { fetchWithRetry } from "../lib/retry";
 import { useGoToSignIn, useUser } from "../lib/user";
 
 interface PublicClient {
@@ -33,6 +39,28 @@ export const SCOPE_LINES: Record<string, string> = {
   // (docs/comp-transfer.md).
   "comp:export": "Copy everything in a competition you organise, including pilots' contact details and tracklogs",
 };
+
+/** What asking for the client came to. */
+export type ClientLookup =
+  | { kind: "named"; client: PublicClient }
+  /** The provider answered with a refusal: no such client. */
+  | { kind: "refused" }
+  /** A 5xx every time, or no connection. */
+  | { kind: "unreachable" };
+
+/** Ask the provider which client this is, through fetchWithRetry. */
+export async function lookUpClient(
+  fetcher: () => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>
+): Promise<ClientLookup> {
+  try {
+    const res = await fetchWithRetry(fetcher);
+    if (res.status >= 500) return { kind: "unreachable" };
+    if (!res.ok) return { kind: "refused" };
+    return { kind: "named", client: (await res.json()) as PublicClient };
+  } catch {
+    return { kind: "unreachable" };
+  }
+}
 
 /** The host the client's redirect URI returns to — validated by the provider before it sent us here. */
 export function redirectHost(query: URLSearchParams): string | null {
@@ -51,8 +79,10 @@ export function OAuthConsent() {
   const [query] = useState(() =>
     typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search)
   );
-  /** undefined while loading; null when the client couldn't be named. */
-  const [client, setClient] = useState<PublicClient | null | undefined>(undefined);
+  /** undefined while it is being asked. */
+  const [lookup, setLookup] = useState<ClientLookup | undefined>(undefined);
+  // Bumped to ask again a lookup that got no answer.
+  const [round, setRound] = useState(0);
   const [busy, setBusy] = useState<"allow" | "deny" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,18 +102,26 @@ export function OAuthConsent() {
   useEffect(() => {
     if (!clientId || !user) return;
     let cancelled = false;
-    fetch(`/api/auth/oauth2/public-client?client_id=${encodeURIComponent(clientId)}`, {
-      credentials: "include",
-    })
-      .then((r) => (r.ok ? (r.json() as Promise<PublicClient>) : null))
-      .catch(() => null)
-      .then((c) => {
-        if (!cancelled) setClient(c);
-      });
+    void lookUpClient(() =>
+      fetch(`/api/auth/oauth2/public-client?client_id=${encodeURIComponent(clientId)}`, {
+        credentials: "include",
+      })
+    ).then((got) => {
+      if (!cancelled) setLookup(got);
+    });
     return () => {
       cancelled = true;
     };
-  }, [clientId, user]);
+  }, [clientId, user, round]);
+
+  // The connection is back: ask again.
+  const unreachable = lookup?.kind === "unreachable";
+  useEffect(() => {
+    if (!unreachable) return;
+    const again = () => setRound((r) => r + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [unreachable]);
 
   async function answer(accept: boolean) {
     setBusy(accept ? "allow" : "deny");
@@ -109,7 +147,7 @@ export function OAuthConsent() {
   }
 
   if (!clientId) return <NotFound />;
-  if (loading || !user || client === undefined) {
+  if (loading || !user || lookup === undefined) {
     return (
       <div className="mx-auto mt-8 max-w-md">
         <Loading>Loading…</Loading>
@@ -117,7 +155,24 @@ export function OAuthConsent() {
     );
   }
 
-  const name = client?.client_name || "An assistant";
+  // A client the page could not name gets no Allow: the reader would be
+  // agreeing to they know not what.
+  if (lookup.kind !== "named") {
+    return (
+      <div className="mx-auto mt-8 max-w-md">
+        <Card className="gap-4">
+          <h1 className="text-xl font-bold">Connect an assistant</h1>
+          <p role="alert" className="text-danger">
+            {lookup.kind === "refused"
+              ? "That didn't work. Go back to the assistant and connect again."
+              : "GlideComp couldn't be reached. Check your connection and try again."}
+          </p>
+        </Card>
+      </div>
+    );
+  }
+
+  const name = lookup.client.client_name || "An assistant";
   const host = redirectHost(query);
 
   return (
