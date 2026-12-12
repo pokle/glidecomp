@@ -340,6 +340,24 @@ export interface MapProviderOptions {
     camera?: MapCamera;
 
     /**
+     * Open framed on this ground, `[[west, south], [east, north]]`, as a fit
+     * frames it: 50 px padding, north up, looking straight down. A map that
+     * knows what it will show passes it, so it does not open on the whole
+     * world (or wherever the last map was left) and then fly in: the tiles
+     * for that first view are about a megabyte nobody looks at. `camera`
+     * beats it.
+     */
+    bounds?: [[number, number], [number, number]];
+
+    /**
+     * Draw the ground in 3D, over elevation tiles, with a sky. Default true.
+     * False draws it flat, and Outdoors becomes Mapbox's own Outdoors, which
+     * shades relief from vector tiles. For a map read from straight above,
+     * where 3D shows nothing: the report card's. Its 3D mode is not for it.
+     */
+    terrain?: boolean;
+
+    /**
      * Save this map's camera as the place every map opens next (debounced by
      * seconds, and once more on destroy). Default true. A map that shows one
      * thing in passing, such as the report card's, passes false so it never

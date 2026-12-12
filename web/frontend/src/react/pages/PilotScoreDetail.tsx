@@ -93,8 +93,13 @@ import {
 import type { PilotScoreLoaderData } from "../loaders";
 import { readJson } from "../lib/read-json";
 
-// Lazy so mapbox (and its CSS) loads only with this page's map.
-const ScoreDetailMap = lazy(() => import("../comp/ScoreDetailMap"));
+// Lazy so mapbox (and its CSS) loads only with this page's map. The map
+// provider, and mapbox-gl with it, is asked for at the same moment: left to
+// ScoreDetailMap, its download waits for that chunk to arrive and run.
+const ScoreDetailMap = lazy(() => {
+  void import("../../analysis/mapbox-provider");
+  return import("../comp/ScoreDetailMap");
+});
 
 // ---------------------------------------------------------------------------
 // Data assembly
@@ -276,6 +281,10 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   const [pending, setPending] = useState({ key: idsKey, attempt: 0 });
   const pendingAttempt = pending.key === idsKey ? pending.attempt : 0;
   const [fixes, setFixes] = useState<IGCFix[] | null>(null);
+  // False while the tracklog is on its way. The map waits for it, so it opens
+  // on the flight rather than on the task and then flies there, loading the
+  // ground twice.
+  const [trackSettled, setTrackSettled] = useState(false);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   // Mapbox (764 KB) waits until the map panel nears the viewport — the page's
@@ -389,6 +398,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     let cancelled = false;
     setFixes(null);
     setScrubIndex(null);
+    setTrackSettled(false);
     (async () => {
       try {
         const res = await fetch(
@@ -400,6 +410,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
         if (!cancelled && igc.fixes.length > 0) setFixes(igc.fixes);
       } catch (err) {
         console.warn("Track unavailable for the map:", err);
+      } finally {
+        if (!cancelled) setTrackSettled(true);
       }
     })();
     return () => {
@@ -614,6 +626,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       <ScoreDetailMap
         task={data.mapTask}
         fixes={fixes}
+        trackPending={!trackSettled}
         events={markerEvents}
         focus={focus}
         scrubIndex={scrubIndex}

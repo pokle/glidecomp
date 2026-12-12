@@ -7,15 +7,41 @@
  * stays out of the main app bundle.
  */
 import { useEffect, useRef, useState } from "react";
-import type { FlightEvent, IGCFix, XCTask } from "@glidecomp/engine";
+import { getBoundingBox, type FlightEvent, type IGCFix, type XCTask } from "@glidecomp/engine";
 import {
   createMapProvider,
   type MapProvider,
+  type MapProviderOptions,
   type OpenDistanceLine,
   type BestProgressRoute,
 } from "../../analysis/map-provider";
 import { useMapAddWaypoint } from "../lib/use-map-add-waypoint";
 import "mapbox-gl/dist/mapbox-gl.css";
+
+/**
+ * The ground the map opens on: the box its first fit frames, the flight's or,
+ * without one, the task's turnpoints. Opening there, rather than on the globe
+ * or the task, saves downloading a view the map would fly away from. None
+ * without either.
+ */
+function openingBounds(
+  task: XCTask | null,
+  fixes: IGCFix[] | null,
+): MapProviderOptions["bounds"] {
+  const points =
+    fixes && fixes.length > 0
+      ? fixes
+      : (task?.turnpoints ?? []).map((tp) => ({
+          latitude: tp.waypoint.lat,
+          longitude: tp.waypoint.lon,
+        }));
+  if (points.length === 0) return undefined;
+  const box = getBoundingBox(points);
+  return [
+    [box.minLon, box.minLat],
+    [box.maxLon, box.maxLat],
+  ];
+}
 
 /** A pan/highlight request — bump `nonce` to re-trigger the same event. */
 export interface MapFocus {
@@ -26,6 +52,7 @@ export interface MapFocus {
 export default function ScoreDetailMap({
   task,
   fixes,
+  trackPending = false,
   events,
   focus,
   scrubIndex,
@@ -36,6 +63,11 @@ export default function ScoreDetailMap({
 }: {
   task: XCTask | null;
   fixes: IGCFix[] | null;
+  /**
+   * The tracklog is still on its way. The map is not made until it arrives
+   * (or fails), so it opens on the flight. Once made, the map stays.
+   */
+  trackPending?: boolean;
   events: FlightEvent[];
   focus: MapFocus | null;
   /** Draw the track only up to this fix (the time scrubber); null = whole flight. */
@@ -59,13 +91,20 @@ export default function ScoreDetailMap({
   // blank page on browser-back. This flag lets the later cleanups skip work
   // that destroy() already did.
   const destroyedRef = useRef(false);
+  // Read once, when the map is made: later ones are the effects' below.
+  const openingRef = useRef({ task, fixes });
+  openingRef.current = { task, fixes };
+  // Once the map may be made, it stays made: a track reloading for the next
+  // pilot moves it, never remakes it.
+  const [mayOpen, setMayOpen] = useState(!trackPending);
+  if (!trackPending && !mayOpen) setMayOpen(true);
 
   // Create the provider once per mount; destroy on unmount. Each mount gets
   // its own inner DOM node — StrictMode mounts twice, and the async provider
   // creation races otherwise over a shared container.
   useEffect(() => {
     const outer = containerRef.current;
-    if (!outer) return;
+    if (!outer || !mayOpen) return;
     const inner = document.createElement("div");
     inner.style.width = "100%";
     inner.style.height = "100%";
@@ -73,7 +112,15 @@ export default function ScoreDetailMap({
     let cancelled = false;
     let created: MapProvider | null = null;
     destroyedRef.current = false;
-    createMapProvider(inner, { appControls: false, addWaypoint, persistCamera: false })
+    createMapProvider(inner, {
+      appControls: false,
+      addWaypoint,
+      persistCamera: false,
+      // Read from straight above, where 3D terrain shows nothing, and the
+      // flat style is a quarter of the download (#1009).
+      terrain: false,
+      bounds: openingBounds(openingRef.current.task, openingRef.current.fixes),
+    })
       .then((p) => {
         if (cancelled) {
           p.destroy();
@@ -96,7 +143,7 @@ export default function ScoreDetailMap({
       setProvider(null);
       inner.remove();
     };
-  }, [addWaypoint]);
+  }, [addWaypoint, mayOpen]);
 
   useEffect(() => {
     if (!provider || !task) return;
@@ -173,5 +220,13 @@ export default function ScoreDetailMap({
     return () => observer.disconnect();
   }, [provider]);
 
-  return <div ref={containerRef} className="h-full w-full" />;
+  return (
+    <div ref={containerRef} className="h-full w-full">
+      {mayOpen ? null : (
+        <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+          Loading map…
+        </div>
+      )}
+    </div>
+  );
 }

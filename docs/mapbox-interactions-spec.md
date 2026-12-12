@@ -18,6 +18,7 @@ Extracted from `web/frontend/src/analysis/mapbox-provider.ts` and `map-provider-
 
 - **3D terrain** — Mapbox DEM source, exaggeration 1.5, added on every style load
 - **Sky layer** — atmosphere type, sun at `[0, 90]`, intensity 15
+- **Flat maps** (`terrain: false`) — no 3D terrain and no sky, even from a style that sets its own. The Outdoors style becomes Mapbox's `outdoors-v12`, which shades relief and draws contours from vector tiles; our Studio style draws its hillshade from the elevation tiles. The report card's map is flat: it is read from straight above, where 3D shows nothing. Measured on one flight's view (12 December 2026): 347 KB and 182 ms to settle, against 2,504 KB and 737 ms with 3D terrain (#1009).
 
 ## Flight Track
 
@@ -333,12 +334,12 @@ Three places show a point as `lat, lon` with a **Copy** button beside it and, un
   - The e2e fixture (`e2e/fixtures/long-press.ts`) presses like an iPhone: it dispatches the touch events in the page with a wobble, and sends no `contextmenu`. Chrome's own emulated touch is perfectly still within its slop and turns a long touch into a `contextmenu`, which hid the bug.
 - **Mouse**: a right-click. A right-drag rotates the map and also ends in a `contextmenu`, so the popup opens only if the pointer moved 4 px or less since the right button went down. The browser's own context menu is suppressed on the map.
 - **On the provider's maps, only in `view` interaction mode, and only while annotation drawing is off**, so it never competes with placing a waypoint or drawing a stroke.
-- **Content**: `Ground <altitude>` (bold) when the map has terrain and the DEM tile is loaded, read with `queryTerrainElevation(…, { exaggerated: false })`. Otherwise the line is left out, never shown as 0. Below it, the coordinates row, then, for an organiser, the Add waypoint links (below). Popup offset 6 px, `maxWidth: 'none'` so the row stays on one line. Opening a new one closes the last one.
+- **Content**: `Ground <altitude>` (bold). A map with terrain reads it from the DEM tile it has loaded, `queryTerrainElevation(…, { exaggerated: false })`; a flat map fetches the point's zoom-13 Terrain-RGB tile (`analysis/elevation.ts`) and the line arrives a moment later. When neither answers, the line is left out, never shown as 0. Below it, the coordinates row, then, for an organiser, the Add waypoint links (below). Popup offset 6 px, `maxWidth: 'none'` so the row stays on one line. Opening a new one closes the last one.
 - **Add waypoint, for an organiser** (`analysis/map-add-waypoint.ts`). Under the coordinates, a rule apart, the popup offers to add the point to a competition's waypoints. It asks `GET /api/comp?admin=1` the first time a popup opens on the page (not on load: most readers never open one), keeps a good answer for two minutes, and never keeps a failed one. It offers:
   - On a map in a competition the reader manages (the report card, the route and waypoints maps, the thermal maps, a comp task on the analysis page, a task's 3D replay): **Add waypoint to *<that comp>***, and **Add to another competition** when they manage more than one.
   - On any other map (a personal track, the samples, a comp they do not manage): **Add waypoint to *<it>*** when they manage exactly one, else **Add waypoint to a competition**, which opens `/add-waypoint`, a page listing the comps they manage, most recent first, with a search field when there is more than one.
   - Nothing for a reader who manages none or is signed out. The links appear when the answer arrives, and the popup places itself again so they are not cut off.
-  - Every link ends on the comp's Add waypoint page, `/comp/:id/waypoints/new?at=…&pick=…`, pre-filled exactly as Add from map pre-fills it: the ground elevation, the nearest place name and a peak close by (`analysis/map-labels.ts`, the same lookup). A hidden comp's link carries its share key. Nothing is saved from the popup.
+  - Every link ends on the comp's Add waypoint page, `/comp/:id/waypoints/new?at=…&pick=…`, pre-filled exactly as Add from map pre-fills it: the ground elevation (the links wait for it), the nearest place name and a peak close by (`analysis/map-labels.ts`, the same lookup). A hidden comp's link carries its share key. Nothing is saved from the popup.
   - Outside the comp's waypoints editor the link also says `from=map`, and **Add** then goes on to the waypoints list, where Save is, in place of the Add waypoint page. Cancel still goes back to the map. Inside the editor, Add goes back the way it came.
   - Inside the app the links are followed by the router (`react/lib/use-map-add-waypoint.ts` passes it, with the comp in the URL), so Cancel comes back to the map as it was left. On the analysis page and the 3D replay a link is a link.
 - **The lift is not a tap.** When the long-pressing finger lifts, browsers may send a `click`, which Mapbox reads as a tap: it would close the popup just opened, pick a track fix, or open the waypoint under the finger. A click on the map surface within **600 ms of the lift** is swallowed, in the capture phase on the map container. The map surface is anything inside the canvas container, so Threebox's `labelCanvas` over the canvas counts. The window opens at the lift, not when the press fired, because a finger can stay down for as long as it likes. Android also sends its own `contextmenu` during the hold: whichever of the two comes first opens the popup, and the other is ignored.
@@ -509,3 +510,21 @@ size (`invalidateSize({ keepView: true })`): the zoom is scaled by the box's
 shorter side. Mapbox alone keeps the zoom, so a box that shrinks shows a crop.
 The analysis page does not pass the option, and behaves as Mapbox does.
 
+
+## Where an embedded map opens
+
+A map that knows what it will show opens on it: the provider's `bounds`
+option frames that box as a fit does: 50 px padding, north up, looking
+straight down.
+Without it a map opens on the last map's view, or on the whole world, then
+flies to the data, and downloads every tile of the view it leaves.
+
+The report card's map waits for the tracklog and opens on the flight, so its
+first fit does not move it. Without a tracklog (none uploaded, or the download
+failed) it opens on the task's turnpoints. Until then the box says "Loading
+map…". Once made, the map stays: another pilot's track moves it with the
+usual fit.
+
+Measured on Corryong Cup 2026 task 1, 12 December 2026: the world view and the
+task view before the flight cost 20 requests and 1.06 MB of tiles, about a
+fifth of everything the page downloaded.
