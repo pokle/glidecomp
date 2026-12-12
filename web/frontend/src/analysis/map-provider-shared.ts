@@ -6,7 +6,7 @@
  */
 
 import {
-  circularMeanWind, ellipsoidDistance, calculatePointMetrics,
+  combineWindEstimates, ellipsoidDistance, calculatePointMetrics,
   calculateOptimizedTaskLine,
   resolveTurnpointSequence, getEffectiveSSSIndex,
   type IGCFix, type FlightEvent, type XCTask, type Turnpoint,
@@ -236,10 +236,12 @@ export function findLastThermalData(
   const withWind = selected.filter(c => c.speed != null && c.direction != null);
   let wind: { speed: number; direction: number } | null = null;
   if (withWind.length > 0) {
-    // The vector mean, as the task analysis takes it: two circles drifting
-    // opposite ways cancel rather than average to a strong wind.
-    const mean = circularMeanWind(withWind.map(c => ({ speed: c.speed!, direction: c.direction! })))!;
-    wind = { speed: mean.speed, direction: mean.direction };
+    // The engine's one combining policy, as every wind the task analysis
+    // reports: direction from the vector mean, speed the median of the
+    // circles' estimates. So the map never prints a different wind for the
+    // same circles.
+    const combined = combineWindEstimates(withWind.map(c => ({ speed: c.speed!, direction: c.direction! })))!;
+    wind = { speed: combined.speed, direction: combined.direction };
   }
 
   return { wind, maxAltitude: maxAlt, maxAltitudeTime: maxAltTime, circleCount: selected.length };

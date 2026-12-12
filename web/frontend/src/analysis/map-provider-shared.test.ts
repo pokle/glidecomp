@@ -19,16 +19,21 @@ const circle = (startIndex: number, endIndex: number, windSpeed: number, windDir
   }) as unknown as FlightEvent;
 
 describe('findLastThermalData', () => {
-  it("takes the vector mean of the circles' wind", () => {
+  it("combines the circles' wind as the task analysis does", () => {
+    // Direction from the vector mean, speed the median estimate.
     const data = findLastThermalData([circle(0, 9, 5, 0), circle(10, 19, 5, 90)], fixes, 30);
     expect(data?.wind?.direction).toBeCloseTo(45, 6);
-    // Two 5 m/s winds a right angle apart: 5·cos 45°, not 5.
-    expect(data?.wind?.speed).toBeCloseTo(5 * Math.SQRT1_2, 6);
+    expect(data?.wind?.speed).toBeCloseTo(5, 6);
   });
 
-  it('finds no wind in circles drifting opposite ways', () => {
-    const data = findLastThermalData([circle(0, 9, 5, 0), circle(10, 19, 5, 180)], fixes, 30);
-    expect(data?.wind?.speed).toBeCloseTo(0, 6);
+  it('takes the median speed, not the mean', () => {
+    const data = findLastThermalData(
+      [circle(0, 9, 4, 10), circle(10, 19, 5, 10), circle(20, 29, 30, 10)],
+      fixes,
+      40,
+    );
+    expect(data?.wind?.speed).toBeCloseTo(5, 6);
+    expect(data?.wind?.direction).toBeCloseTo(10, 6);
   });
 
   it('reports the highest fix of the circles', () => {
