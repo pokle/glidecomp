@@ -179,7 +179,7 @@ export function PilotForm({
       }}
       onSuccess={async (res) => {
         if (res) {
-          const saved = (await res.json()) as unknown as CompPilot;
+          const saved = await res.json();
           toast.success(`Saved ${saved.name}`);
         }
         finish();

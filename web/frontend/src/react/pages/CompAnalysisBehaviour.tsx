@@ -101,7 +101,7 @@ export function CompAnalysisBehaviour() {
   const fieldSize = aggregate.pilots.length;
   // The class's own tasks, parallel to its labels; an older body has none,
   // and its rows then name the task by label alone and link nowhere.
-  const byId = new Map(data!.tasks.map((t) => [t.task_id, t]));
+  const byId = new Map((data?.tasks ?? []).map((t) => [t.task_id, t]));
   const tasks = (active.tasks ?? []).map((t) => byId.get(t.task_id));
 
   return (

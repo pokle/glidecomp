@@ -75,7 +75,7 @@ export function Onboarding() {
           name: name.trim(),
           civl_id: civlId.trim() === "" ? null : civlId.trim(),
           safa_id: safaId.trim() === "" ? null : safaId.trim(),
-        } as never,
+        },
       });
       if (!res.ok) {
         const err = (await res.json()) as { error?: string };

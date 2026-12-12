@@ -40,6 +40,7 @@ import { underTaskRoute } from "../lib/crumbs";
 import { formatTaskDate } from "../lib/format";
 import { taskRouteCopyPath } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
+import { readJson } from "../lib/read-json";
 
 const TITLE = "Copy a route";
 /** The sentence the ⋯ row on the route page says; the title is its short form. */
@@ -146,7 +147,7 @@ function CopyRoute({ editor }: { editor: RouteEditorState }) {
       { key: source.task_id, fallback: `Could not read the route of ${source.task_name}.` }
     );
     if (!res) return;
-    const body = (await res.json()) as unknown as { task_date: string; xctsk: XCTask | null };
+    const body = await readJson<{ task_date: string; xctsk: XCTask | null }>(res);
     if (!body.xctsk) {
       action.refuse(`${source.task_name} has no saved route any more.`);
       return;

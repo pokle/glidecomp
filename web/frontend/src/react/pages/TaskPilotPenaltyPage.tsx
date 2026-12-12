@@ -84,7 +84,7 @@ export function TaskPilotPenaltyPage() {
           setTrackState("error");
           return;
         }
-        const { tracks } = (await res.json()) as unknown as { tracks: TrackInfo[] };
+        const { tracks } = await res.json();
         setTrack(tracks.find((t) => t.comp_pilot_id === compPilotId && t.active) ?? null);
         setTrackState("ok");
       } catch {

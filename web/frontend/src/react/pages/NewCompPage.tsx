@@ -92,12 +92,7 @@ export function NewCompPage() {
         })
       }
       onSuccess={async (res) => {
-        const created = (await res!.json()) as {
-          comp_id: string;
-          name: string;
-          test: boolean;
-          share_key?: string | null;
-        };
+        const created = await res.json();
         // A new comp starts hidden: open it on the URL that carries its
         // share key, so the organiser's address bar is the link to share
         // from the first page they see.

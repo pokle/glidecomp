@@ -28,7 +28,7 @@ import {
   refusal,
   useAction,
   type Refusal,
-  type SubmitResponse,
+  type Answer,
 } from "@/react/rac/form";
 import { NavActionRow, NavList, NavRow, navRowClass } from "@/react/rac/nav-list";
 import { Page, PageBar } from "@/react/rac/page-bar";
@@ -42,6 +42,7 @@ import { useConfirm } from "../lib/confirm";
 import { underSettings, type Crumb } from "../lib/crumbs";
 import { NotFound } from "../components/NotFound";
 import { FormPage } from "@/react/rac/form-page";
+import { readJson } from "../lib/read-json";
 import { SettingsPage } from "../components/SettingsPage";
 import { useGoToSignIn, useUser } from "../lib/user";
 import { type ThemePreference, useTheme } from "../lib/theme";
@@ -527,11 +528,11 @@ function ProfilePage() {
       const value = values[field.key].trim();
       payload[field.key] = value === "" ? null : value;
     }
-    return api.api.comp.pilot.$patch({ json: payload as never });
+    return api.api.comp.pilot.$patch({ json: payload });
   }
 
-  async function saved(res: SubmitResponse | undefined) {
-    const stored = (await res!.json()) as Record<string, string | null>;
+  async function saved(res: Answer<Awaited<ReturnType<typeof save>>>) {
+    const stored = await res.json();
     // What the server stored (trimmed) becomes the new baseline, so the
     // form is clean again and the Save button disables.
     const normalized = Object.fromEntries(
@@ -902,7 +903,7 @@ export function NewApiKeyPage() {
       shapeRefusal={keyLabelRefusal}
       fallback="Failed to create the key. Please try again."
       onSuccess={async (res) => {
-        const data = (await res!.json()) as { key: string };
+        const data = await readJson<{ key: string }>(res);
         setKeyName("");
         setCopied(false);
         setCreatedKey(data.key);

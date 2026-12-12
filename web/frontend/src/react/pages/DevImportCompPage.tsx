@@ -253,11 +253,7 @@ function Ask() {
         });
       }}
       onSuccess={async (res) => {
-        const found = (await res!.json()) as Omit<Pending, "verifier" | "state"> & {
-          authorization_endpoint: string;
-          resource: string;
-          scope: string;
-        };
+        const found = await res.json();
         const pending: Pending = {
           origin: found.origin,
           host: found.host,

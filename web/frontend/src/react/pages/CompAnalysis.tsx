@@ -80,10 +80,10 @@ export function CompAnalysis() {
   );
 
   const classes = data?.classes ?? [];
+  const wanted = searchParams.get("class");
   const selectedClass =
-    searchParams.get("class") &&
-    classes.some((c) => c.pilot_class === searchParams.get("class"))
-      ? searchParams.get("class")!
+    wanted && classes.some((c) => c.pilot_class === wanted)
+      ? wanted
       : (classes[0]?.pilot_class ?? "");
   const active = classes.find((c) => c.pilot_class === selectedClass);
 

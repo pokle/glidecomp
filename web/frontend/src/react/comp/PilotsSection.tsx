@@ -110,7 +110,7 @@ export function useRoster(compId: string) {
         setLoadError(true);
         return;
       }
-      const data = (await res.json()) as unknown as { pilots: CompPilot[] };
+      const data = await res.json();
       setPilots(data.pilots);
       setLoadError(false);
     } catch {
@@ -232,7 +232,7 @@ export function PilotsSection({
       })
     );
     if (!res) return;
-    replaceRoster(((await res.json()) as unknown as { pilots: CompPilot[] }).pilots);
+    replaceRoster((await res.json()).pilots);
   }
 
   function exportCsv() {

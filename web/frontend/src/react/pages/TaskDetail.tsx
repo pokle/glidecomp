@@ -18,36 +18,20 @@
  * track" first, then sharing and the other views of the task, then the
  * organisers' tools. Nothing on the page itself is a manage button.
  */
-import { useEffect, useId, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
-import { Form } from "react-aria-components";
 import { isOpenDistanceTask, type WaypointFileRecord, type XCTask } from "@glidecomp/engine";
 import { Badge } from "@/react/rac/badge";
 import { Loading } from "@/react/rac/progress";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { ActionErrorBanner, useAction } from "@/react/rac/form";
-import {
-  Dialog,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Modal,
-} from "@/react/rac/dialog";
-import { TextField, Label, Description } from "@/react/rac/field";
-import { Checkbox, CheckboxGroup } from "@/react/rac/checkbox";
 import { Tag, TagGroup } from "@/react/rac/tag-group";
-import { DatePicker, TimePicker } from "@/react/rac/date-picker";
-import { CheckboxField } from "../comp/fields";
 import { api } from "../../comp/api";
 import {
   formatInstant,
-  utcISOToZonedDateTimeLocal,
-  zonedDateTimeLocalToUtcISO,
-  zoneLabel,
 } from "../lib/time";
 import { toast } from "../lib/toast";
-import { useConfirm } from "../lib/confirm";
 import { useAdminView, useUser } from "../lib/user";
 import { formatTaskDate, todayInZone } from "../lib/format";
 import { SectionHeader } from "../components/SectionHeader";
@@ -89,10 +73,10 @@ import {
 } from "lucide-react";
 import { submitTrackAction } from "../comp/submit-track";
 import { underComp, taskSiblings, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
-import { compUrlId, idFromSegment, compPath, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
+import { compUrlId, idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
 import { useTaskPage } from "../lib/use-task-page";
-import { cn } from "../lib/utils";
 import { Card } from "@/react/rac/card";
+import { readJson } from "../lib/read-json";
 
 export function TaskDetail() {
   const { compId: compParam, taskId: taskParam } = useParams<{ compId: string; taskId: string }>();
@@ -186,7 +170,7 @@ export function TaskDetail() {
           api.api.comp[":comp_id"].waypoints.$get({ param: { comp_id: compId } })
         );
         if (cancelled || !res.ok) return;
-        const body = (await res.json()) as unknown as { waypoints: WaypointFileRecord[] };
+        const body = await readJson<{ waypoints: WaypointFileRecord[] }>(res);
         if (!cancelled) setLandmarks(body.waypoints);
       } catch {
         // No landmarks; the launch and the rings still draw.
@@ -238,11 +222,7 @@ export function TaskDetail() {
       { fallback: "Failed to clone the task." }
     );
     if (!res) return;
-    const made = (await res.json()) as unknown as {
-      task_id: string;
-      name: string;
-      task_date: string;
-    };
+    const made = await res.json();
     toast.success(`Cloned as ${made.name}, ${formatTaskDate(made.task_date)}`);
     // The comp's task list (the title's menu) has to hold the clone too.
     setRefresh((n) => n + 1);

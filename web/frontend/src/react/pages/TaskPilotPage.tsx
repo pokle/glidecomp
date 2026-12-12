@@ -24,7 +24,7 @@ import { useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { OrganisersOnly } from "@/react/components/OrganisersOnly";
 import { Card } from "@/react/rac/card";
-import { ActionErrorBanner, useAction } from "@/react/rac/form";
+import { ActionErrorBanner, useAction, type SubmitResponse } from "@/react/rac/form";
 import { NavActionRow, NavFileRow, NavList, NavRow } from "@/react/rac/nav-list";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
@@ -257,7 +257,8 @@ function PilotActions({
     const param = { comp_id: compId, task_id: taskId, comp_pilot_id: row.compPilotId };
     const endpoint =
       api.api.comp[":comp_id"].task[":task_id"]["pilot-status"][":comp_pilot_id"];
-    const res = await action.run(() =>
+    // Two routes, one answer read: only whether it was ok.
+    const res = await action.run<SubmitResponse>(() =>
       next === ""
         ? endpoint.$delete({ param })
         : endpoint.$put({

@@ -6,6 +6,8 @@
  */
 import type { AltitudeLimits, Turnpoint, TurnpointType, UnitPreferences, XCTask } from "@glidecomp/engine";
 import { formatDistance, toXctskJSON } from "@glidecomp/engine";
+import type { InferRequestType } from "hono/client";
+import type { api } from "../../comp/api";
 import { csvEscape } from "./csv";
 
 // ---------------------------------------------------------------------------
@@ -442,7 +444,12 @@ export function addMinutes(hhmm: string, minutes: number): string {
  * the export/download shape, kept because the stored task and a downloaded
  * file want different things.
  */
-export function xctskForPatch(task: XCTask): Record<string, unknown> {
+/** The `xctsk` a task PATCH carries, as the API's strict schema types it. */
+export type XctskPatch = NonNullable<
+  InferRequestType<(typeof api.api.comp)[":comp_id"]["task"][":task_id"]["$patch"]>["json"]["xctsk"]
+>;
+
+export function xctskForPatch(task: XCTask): XctskPatch {
   const json = toXctskJSON(task);
 
   // The export normalises the task type/version to a spec-compliant v1 file;
@@ -487,7 +494,9 @@ export function xctskForPatch(task: XCTask): Record<string, unknown> {
     (json.goal as Record<string, unknown>).type = task.goal.type ?? "CYLINDER";
   }
 
-  return json;
+  // The engine's export is untyped JSON; the shaping above makes it the
+  // schema's, and the server's validator checks that it is.
+  return json as XctskPatch;
 }
 
 // ---------------------------------------------------------------------------

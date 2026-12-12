@@ -66,7 +66,7 @@ export function CompPilotPage() {
           setRosterError(true);
           return;
         }
-        setRoster(((await res.json()) as unknown as { pilots: CompPilot[] }).pilots);
+        setRoster((await res.json()).pilots);
       } catch {
         if (!cancelled) setRosterError(true);
       }

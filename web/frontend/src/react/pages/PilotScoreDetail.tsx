@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useInView } from "../lib/use-in-view";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import {
   parseIGC,
   type IGCFix,
@@ -53,7 +53,6 @@ import {
 } from "../lib/slug";
 import { useAdminView } from "../lib/user";
 import { LinkButton } from "@/react/rac/button";
-import { Card } from "@/react/rac/card";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { Timestamp } from "../components/Timestamp";
 import { NotFound } from "../components/NotFound";
@@ -92,6 +91,7 @@ import {
   type ReportCard,
 } from "../score-detail/report-card";
 import type { PilotScoreLoaderData } from "../loaders";
+import { readJson } from "../lib/read-json";
 
 // Lazy so mapbox (and its CSS) loads only with this page's map.
 const ScoreDetailMap = lazy(() => import("../comp/ScoreDetailMap"));
@@ -194,10 +194,10 @@ async function loadDetail(
   if (!analysisRes.ok)
     throw new Error("The analysis of the pilot's track is not available");
 
-  const comp = (await compRes.json()) as unknown as CompDetailData;
-  const task = (await taskRes.json()) as unknown as TaskDetailData;
-  const score = (await scoreRes.json()) as unknown as TaskScoreData;
-  const analysis = (await analysisRes.json()) as unknown as PilotAnalysisData;
+  const comp = await readJson<CompDetailData>(compRes);
+  const task = await readJson<TaskDetailData>(taskRes);
+  const score = await readJson<TaskScoreData>(scoreRes);
+  const analysis = await analysisRes.json();
 
   return buildDetailData(comp, task, score, analysis, pilotId);
 }

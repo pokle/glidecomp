@@ -144,6 +144,7 @@ import {
 import { DraftNotices } from "./DraftNotices";
 import { RouteMapPane, useRouteGeometry } from "./RouteMapPane";
 import { RouteGoalSettings, RouteStartSettings } from "./RouteSettings";
+import { readJson } from "../lib/read-json";
 
 /** The whole task the draft describes, or the problems that stop it being one. */
 function assemble(editor: RouteEditorState, d: RouteDraft) {
@@ -440,7 +441,7 @@ export function RouteEditor({
         "Could not read the competition’s waypoints, so nothing was saved. Try again."
       );
     }
-    const base = ((await res.json()) as unknown as { waypoints: WaypointFileRecord[] })
+    const base = (await readJson<{ waypoints: WaypointFileRecord[] }>(res))
       .waypoints;
     const put = await api.api.comp[":comp_id"].waypoints.$put({
       param: { comp_id: editor.compId },
@@ -465,8 +466,7 @@ export function RouteEditor({
     saving.current = { turnpoints: task.turnpoints.length, newWaypoints: pending.length };
     return api.api.comp[":comp_id"].task[":task_id"].$patch({
       param: { comp_id: editor.compId, task_id: taskId },
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      json: { xctsk: xctskForPatch(task) as any },
+      json: { xctsk: xctskForPatch(task) },
     });
   }
 

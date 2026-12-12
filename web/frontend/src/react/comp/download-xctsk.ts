@@ -29,7 +29,7 @@ export async function downloadTaskXctsk(
     param: { comp_id: compId, task_id: taskId },
   });
   if (!res.ok) throw new Error("Task not available");
-  const data = (await res.json()) as unknown as { xctsk: XCTask | null };
+  const data = await res.json();
   if (!data.xctsk) throw new Error("No route defined for this task yet");
   downloadXctskFile(taskName, data.xctsk);
 }

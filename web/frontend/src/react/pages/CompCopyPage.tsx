@@ -149,11 +149,7 @@ function CopyForm({ compId, comp }: { compId: string; comp: CompDetailData }) {
         })
       }
       onSuccess={async (res) => {
-        const created = (await res!.json()) as {
-          comp_id: string;
-          name: string;
-          share_key: string | null;
-        };
+        const created = await res.json();
         // Hidden: open it on the URL that carries its share key, so the
         // address bar is the link to share from the first page. Replace:
         // see the note at the top.

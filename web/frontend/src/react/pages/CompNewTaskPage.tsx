@@ -108,7 +108,7 @@ function NewTaskForm({ compId, comp }: { compId: string; comp: CompDetailData })
         })
       }
       onSuccess={async (res) => {
-        const task = (await res!.json()) as { task_id: string; name: string };
+        const task = await res.json();
         // Replace, not push: see the note at the top.
         navigate(taskPath(compId, comp.name, task.task_id, task.name), { replace: true });
       }}

@@ -77,6 +77,7 @@ import { useMounted } from "../lib/use-mounted";
 import type { CompDetailLoaderData, CompScores } from "../loaders";
 import { LinkifiedText } from "../components/LinkifiedText";
 import { useCompPage } from "../lib/use-comp-page";
+import { readJson } from "../lib/read-json";
 
 export function CompDetail() {
   const { compId: compParam } = useParams<{ compId: string }>();
@@ -113,7 +114,7 @@ export function CompDetail() {
       );
       // Untyped on purpose, as useSeededResource reads it: the client's
       // inferred body and CompDetailData name the same JSON two ways.
-      if (res.ok) setData((await res.json()) as unknown as CompDetailData);
+      if (res.ok) setData(await readJson<CompDetailData>(res));
     } catch {
       // Every retry was dropped.
     }
