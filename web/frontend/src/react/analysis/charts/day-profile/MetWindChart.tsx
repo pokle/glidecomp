@@ -40,6 +40,7 @@ import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } fro
 import { flyingHeightLabel, windReading } from "./met-readout";
 import { degToCompass, windArrowPath, windArrowTransform } from "./shared";
 import { linearScale, niceTicks } from "@/react/charts/scale";
+import { countOf } from "../../../lib/format";
 
 const HOUR_MS = 3_600_000;
 
@@ -230,7 +231,7 @@ export function MetWindChart({
         className="h-auto w-full select-none"
         role="group"
         aria-label={
-          `Modelled wind by hour across ${points.length} hour${points.length === 1 ? "" : "s"}: ` +
+          `Modelled wind by hour across ${countOf(points.length, "hour")}: ` +
           (hasLevels
             ? `wind at flying height (${levelLabel}) with the 10 metre surface wind beneath it. `
             : `10 metre surface wind only — this dataset carries no upper-level wind. `) +

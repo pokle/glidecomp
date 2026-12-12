@@ -57,6 +57,7 @@ import { approxTextWidth, truncateToWidth } from "@/react/charts/text-width";
 import { nearestPoint } from "@/react/charts/nearest";
 import { focusMark, nearestPointerProps } from "@/react/charts/use-nearest-pointer";
 import { extent, linearScale, niceTicks, spreadLabels } from "@/react/charts/scale";
+import { countOf } from "../../lib/format";
 
 const W = 560;
 /** The plot's viewBox width — the unit `minHeight` is expressed in, so a
@@ -104,7 +105,7 @@ export function captionText(
     // with doing well (units.ts, shownRho). The sentences below still decide
     // on the engine's sign.
     parts.push(
-      `Strength ${formatShownRho(c.rho)} (${verdictWords(c.verdict)}, ${c.n} pilot${c.n === 1 ? "" : "s"}).`
+      `Strength ${formatShownRho(c.rho)} (${verdictWords(c.verdict)}, ${countOf(c.n, "pilot")}).`
     );
     if (metric.direction === "neutral") {
       parts.push(

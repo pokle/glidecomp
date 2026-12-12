@@ -16,6 +16,7 @@
  * on one.
  */
 import { cn } from "../lib/utils";
+import { countOf } from "../lib/format";
 
 export const EXCLUDED_PILOTS_ID = "excluded-pilots";
 export const METHOD_NOTE_ID = "method-note";
@@ -93,7 +94,7 @@ export function ExcludedPilots({
     <Footnote
       id={EXCLUDED_PILOTS_ID}
       level={level}
-      title={`${excluded.length} pilot${excluded.length === 1 ? "" : "s"} in the scores but not in this analysis`}
+      title={`${countOf(excluded.length, "pilot")} in the scores but not in this analysis`}
     >
       <ul className="space-y-0.5">
         {excluded.map((e, i) => (

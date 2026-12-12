@@ -58,6 +58,7 @@ import {
 } from "./pilot-edit";
 import { TeamField } from "./TeamField";
 import { matchTeam, teamKey, type RosterTeam } from "./team-names";
+import { countOf } from "../lib/format";
 
 /** The sporting-body IDs in the "Other IDs" group, in the CSV's order. */
 const OTHER_IDS = [
@@ -428,7 +429,7 @@ function RemovePilot({
     const n = pilot.track_count;
     const ok = await confirm({
       title: `Remove ${pilot.name}?`,
-      message: n > 0 ? `Their ${n} track${n === 1 ? "" : "s"} will be deleted too.` : undefined,
+      message: n > 0 ? `Their ${countOf(n, "track")} will be deleted too.` : undefined,
       confirmLabel: "Remove",
       destructive: true,
     });

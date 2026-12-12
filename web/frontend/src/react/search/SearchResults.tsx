@@ -16,7 +16,7 @@ import { Loading } from "@/react/rac/progress";
 import { cardSurface } from "@/react/rac/card";
 import { cn } from "@/react/lib/utils";
 import { compPath, compPilotsPath, pilotPath, taskPath } from "../lib/slug";
-import { categoryLabel, formatDate, scoringFormatLabel } from "../lib/format";
+import { categoryLabel, countOf, formatDate, scoringFormatLabel } from "../lib/format";
 import type { SearchComp, SearchState, SearchTask } from "./use-site-search";
 
 export function SearchResults({ state, query }: { state: SearchState; query: string }) {
@@ -82,7 +82,7 @@ function CompResult({ comp }: { comp: SearchComp }) {
   const meta = [
     categoryLabel(comp.category),
     scoringFormatLabel(comp.scoring_format),
-    `${comp.task_count} task${comp.task_count === 1 ? "" : "s"}`,
+    countOf(comp.task_count, "task"),
   ].join(" · ");
 
   return (
@@ -183,7 +183,7 @@ function TaskResult({ comp, task }: { comp: SearchComp; task: SearchTask }) {
         </ul>
       ) : task.pilot_count > 0 ? (
         <p className="mt-0.5 text-sm text-muted-foreground">
-          {task.pilot_count} pilot{task.pilot_count === 1 ? "" : "s"}
+          {countOf(task.pilot_count, "pilot")}
         </p>
       ) : null}
     </div>

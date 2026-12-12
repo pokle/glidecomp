@@ -70,6 +70,7 @@ import {
   type ImportPlan,
   type ProblemRows,
 } from "./roster-import";
+import { countOf } from "../lib/format";
 
 /**
  * A CSV file chosen for import and not yet applied: what the review page
@@ -158,7 +159,7 @@ export function ImportCsvPicker({
 
 /** "3 tracks", for a pilot about to be removed. Nothing for none. */
 function tracksNote(n: number): string | null {
-  return n > 0 ? `${n} track${n === 1 ? "" : "s"}` : null;
+  return n > 0 ? countOf(n, "track") : null;
 }
 
 export function ImportReview({
@@ -504,8 +505,8 @@ async function planCivlFill(compId: string, roster: CompPilot[]): Promise<FillPl
 
   const noId = ranks.rows.filter((r) => !r.civl_id).length;
   const outcome =
-    `${ids.filled} CIVL ID${ids.filled === 1 ? "" : "s"} and ` +
-    `${ranks.filled} WPRS score${ranks.filled === 1 ? "" : "s"} filled in.` +
+    `${countOf(ids.filled, "CIVL ID")} and ` +
+    `${countOf(ranks.filled, "WPRS score")} filled in.` +
     (ranks.already_set > 0
       ? ` ${ranks.already_set} already had a score and ` +
         `${ranks.already_set === 1 ? "was" : "were"} left alone — clear one ` +

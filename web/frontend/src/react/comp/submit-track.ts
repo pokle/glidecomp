@@ -17,6 +17,7 @@ import {
   type FlightSummaryWire,
   type UnitPreferences,
 } from "@glidecomp/engine";
+import { countOf } from "../lib/format";
 
 /** How the submitter names themselves. Mirrors the worker's kind union. */
 export type IdentifierKind =
@@ -766,7 +767,7 @@ export function formatRetryAfter(seconds: number): string {
   const minutes = Math.ceil(seconds / 60);
   if (minutes < 90) return `in about ${minutes} minutes`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `in about ${hours} hour${hours === 1 ? "" : "s"}`;
+  if (hours < 24) return `in about ${countOf(hours, "hour")}`;
   return "tomorrow";
 }
 

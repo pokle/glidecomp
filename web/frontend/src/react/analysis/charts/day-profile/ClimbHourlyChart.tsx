@@ -38,6 +38,7 @@ import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
 import { approxTextWidth } from "./met-shared";
 import { linearScale, niceTicks } from "@/react/charts/scale";
+import { countOf } from "../../../lib/format";
 
 const HOUR_MS = 3_600_000;
 
@@ -98,7 +99,7 @@ export function ClimbHourlyChart({
     label:
       `${hourRange(h.tMs, timeZone, mounted)} — median ${fmtClimb(h.median)} ${climb.unit} ` +
       `(middle half ${fmtClimb(h.p25)}–${fmtClimb(h.p75)}, middle 80% ${fmtClimb(h.p10)}–${fmtClimb(h.p90)}), ` +
-      `${h.n} climb${h.n === 1 ? "" : "s"}`,
+      countOf(h.n, "climb"),
   }));
   const pointer = useHourPointer(frame, axis, columns, onSelect);
 
@@ -231,7 +232,7 @@ export function ClimbHourlyChart({
         role="group"
         aria-label={
           `Climb by hour: median climb rate, with bands for the middle half and the middle 80% of climbs, across ` +
-          `${hours.length} hour${hours.length === 1 ? "" : "s"}, medians ${fmtClimb(Math.min(...medians))} ` +
+          `${countOf(hours.length, "hour")}, medians ${fmtClimb(Math.min(...medians))} ` +
           `to ${fmtClimb(Math.max(...medians))} ${climb.unit}, plus takeoff times and the task clock. ` +
           `The exact numbers are in the Climb by hour and Day timing tables, under “${METRIC_DETAILS_LABEL}”.`
         }

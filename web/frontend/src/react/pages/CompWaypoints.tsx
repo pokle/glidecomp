@@ -153,6 +153,7 @@ import { useLeave } from "../lib/leave";
 import { parseCoords } from "../comp/coords";
 import { HazardsSection } from "../comp/HazardsSection";
 import { useAddFromMap, useHiddenLayers, useMapFocus } from "../comp/use-waypoints-page";
+import { countOf } from "../lib/format";
 
 const RouteMap = lazy(() => import("../comp/RouteMap"));
 
@@ -297,7 +298,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
       editor.update((d) => replaceAll(d, cleaned));
       setFitNonce((n) => n + 1);
       toast.success(
-        `Loaded ${cleaned.length} waypoint${cleaned.length === 1 ? "" : "s"} (${format}) from ${file.name}`
+        `Loaded ${countOf(cleaned.length, "waypoint")} (${format}) from ${file.name}`
       );
       const note = describeCodeChanges(changes);
       if (note) toast.warning(note);
@@ -480,7 +481,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
       ? undefined
       : compWaypointsMapPath(urlId, compName) + hideQuery;
   const countLine = isAdmin
-    ? `${rows.length} waypoint${rows.length === 1 ? "" : "s"}${
+    ? `${countOf(rows.length, "waypoint")}${
         invalidCount > 0 ? ` · ${invalidCount} need valid coordinates` : ""
       }`
     : `${rows.length} waypoints`;
@@ -586,7 +587,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             </div>
           ) : null}
           <p className="shrink-0 border-t border-border px-gutter-safe py-2 text-xs text-muted-foreground">
-            {rows.length} waypoint{rows.length === 1 ? "" : "s"} · nothing is saved until you
+            {countOf(rows.length, "waypoint")} · nothing is saved until you
             press Save
           </p>
         </>
@@ -701,7 +702,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             if (!res) return;
             const waypoints = saving.current;
             editor.markSaved(waypoints);
-            toast.success(`Saved ${waypoints.length} waypoint${waypoints.length === 1 ? "" : "s"}`);
+            toast.success(`Saved ${countOf(waypoints.length, "waypoint")}`);
           }}
         >
           <PageBar

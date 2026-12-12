@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  countOf,
   formatDate,
   relativeTime,
   formatRankedScore,
@@ -143,5 +144,17 @@ describe("relativeTime", () => {
     expect(relativeTime(ago(30 * DAY), { dateAfterDays: 30 })).toBe(
       formatDate("2026-09-24T12:00:00Z")
     );
+  });
+});
+
+describe("countOf", () => {
+  it("puts the noun in the plural for any count but one", () => {
+    expect(countOf(1, "pilot")).toBe("1 pilot");
+    expect(countOf(0, "pilot")).toBe("0 pilots");
+    expect(countOf(3, "tracklog file")).toBe("3 tracklog files");
+  });
+
+  it("takes an irregular plural", () => {
+    expect(countOf(2, "entry", "entries")).toBe("2 entries");
   });
 });

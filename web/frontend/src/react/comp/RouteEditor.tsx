@@ -100,7 +100,7 @@ import {
 import { useLeave } from "../lib/leave";
 import { toast } from "../lib/toast";
 import { useConfirm } from "../lib/confirm";
-import { downloadFile } from "../lib/format";
+import { countOf, downloadFile } from "../lib/format";
 import { slugify } from "./csv";
 import { underTask, underTaskRoute } from "../lib/crumbs";
 import {
@@ -347,7 +347,7 @@ export function RouteEditor({
       });
       const missed = targets.length - filled;
       toast.success(
-        `Filled ${filled} altitude${filled === 1 ? "" : "s"} from the map terrain` +
+        `Filled ${countOf(filled, "altitude")} from the map terrain` +
           (missed > 0 ? ` (${missed} unavailable)` : "")
       );
     } catch {
@@ -444,7 +444,7 @@ export function RouteEditor({
       label: fillingAlts
         ? "Filling altitudes…"
         : fillableAltCount > 0
-          ? `Fill ${fillableAltCount} altitude${fillableAltCount === 1 ? "" : "s"} from the map`
+          ? `Fill ${countOf(fillableAltCount, "altitude")} from the map`
           : "Fill altitudes from the map",
       onAction: () => void fillAltitudes(),
     },
@@ -539,7 +539,7 @@ export function RouteEditor({
             className="shrink-0 border-t border-border px-gutter-safe py-2 text-sm text-muted-foreground"
           >
             {mapNote ||
-              `${turnpointCount} turnpoint${turnpointCount === 1 ? "" : "s"}. Tap a waypoint to add it to the route.`}
+              `${countOf(turnpointCount, "turnpoint")}. Tap a waypoint to add it to the route.`}
             {editor.dirty ? " Unsaved: Save is on Route." : ""}
           </p>
         }
@@ -778,7 +778,7 @@ export function RouteEditor({
           <p role="status" className="text-sm text-muted-foreground">
             {mapNote ||
               (pendingCount > 0
-                ? `${pendingCount} new waypoint${pendingCount === 1 ? "" : "s"}, saved to the competition with the route.`
+                ? `${countOf(pendingCount, "new waypoint")}, saved to the competition with the route.`
                 : "Tap a waypoint to add it to the route.")}
           </p>
         </section>

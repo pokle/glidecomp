@@ -49,11 +49,12 @@ import {
   updateRow,
   type AltitudeReviewEntry,
 } from "../comp/waypoints-draft";
+import { countOf } from "../lib/format";
 
 /** "Took the map altitude for …", for an accept of any size. */
 function tookToast(n: number) {
   toast.success(
-    `Took the map altitude for ${n} waypoint${n === 1 ? "" : "s"}` +
+    `Took the map altitude for ${countOf(n, "waypoint")}` +
       " · nothing is saved until you press Save"
   );
 }
@@ -162,7 +163,7 @@ export function CompAltitudeReviewPage() {
         });
         if (converted > 0) {
           toast.success(
-            `Converted ${converted} altitude${converted === 1 ? "" : "s"} from feet to metres` +
+            `Converted ${countOf(converted, "altitude")} from feet to metres` +
               " · nothing is saved until you press Save"
           );
         }

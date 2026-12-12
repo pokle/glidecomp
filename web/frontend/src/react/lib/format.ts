@@ -156,6 +156,14 @@ export function formatTaskDateRange(first: string, last: string): string {
   return `${formatTaskDate(first, { month: "short", day: "numeric" })} – ${formatTaskDate(last, short)}`;
 }
 
+/**
+ * A count with its noun: "1 pilot", "3 pilots". The plural is the noun
+ * with an "s" unless `many` says otherwise ("1 entry", "2 entries").
+ */
+export function countOf(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
 export function scoringFormatLabel(format: string | undefined): string {
   return format === "open_distance" ? "Open distance" : "GAP";
 }

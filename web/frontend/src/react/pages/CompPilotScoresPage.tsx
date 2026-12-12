@@ -30,7 +30,7 @@ import { underCompScores } from "../lib/crumbs";
 import { compPilotScoresPath, idFromSegment, pilotPath } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { useInitialData } from "../lib/initial-data";
-import { formatDuration, formatRankedScore, formatTaskDate, ordinal } from "../lib/format";
+import { countOf, formatDuration, formatRankedScore, formatTaskDate, ordinal } from "../lib/format";
 import { formatDistance, useUnits } from "../lib/units";
 import { useCompScores } from "../comp/CompScoresSection";
 import { Points, ScoreLinkRow, ScoreList, ScoreStaticRow } from "../comp/score-rows";
@@ -161,7 +161,7 @@ export function CompPilotScoresPage() {
           </div>
           <div className="flex flex-col-reverse">
             <dt className="text-sm text-muted-foreground">
-              points, {flown} task{flown === 1 ? "" : "s"}
+              points, {countOf(flown, "task")}
             </dt>
             <dd className="text-2xl font-semibold tabular-nums">
               {formatRankedScore(pilot.total_score, comp.scoring_format)}
