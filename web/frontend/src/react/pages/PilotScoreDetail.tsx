@@ -484,7 +484,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     ) : (
       <PageBar
         title={ready?.entry.pilot_name ?? "Pilot"}
-        trail={underTask(compId, ready?.comp.name, taskId, ready?.task.name)}
+        trail={underTask(urlId, ready?.comp.name, taskId, ready?.task.name)}
         related={
           // One row for every other pilot, which opens a page with a search
           // field. The menu listed them all, one row each: 43 on the sample
@@ -554,7 +554,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
             </Loading>
           )}
           <p className="mt-4">
-            <LinkButton variant="outline" href={taskPath(compId, null, taskId, null)}>
+            <LinkButton variant="outline" href={taskPath(urlId, ready?.comp.name, taskId, ready?.task.name)}>
               Go to the task
             </LinkButton>
           </p>

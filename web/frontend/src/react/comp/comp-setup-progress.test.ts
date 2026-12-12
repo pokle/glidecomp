@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveSetupSteps } from "./CompSetupProgress";
+import { deriveSetupSteps, setupStepHref } from "./CompSetupProgress";
 import type { CompDetailData, TaskSummary } from "./types";
 
 function comp(overrides: Partial<CompDetailData> = {}): CompDetailData {
@@ -151,5 +151,26 @@ describe("deriveSetupSteps", () => {
       })
     );
     expect(steps.every((s) => s.complete)).toBe(true);
+  });
+});
+
+describe("setupStepHref", () => {
+  const hrefs = (c: CompDetailData, urlId: string) =>
+    Object.fromEntries(deriveSetupSteps(c).map((s) => [s.key, setupStepHref(s, urlId, c)]));
+
+  it("carries a hidden comp's share key into every link", () => {
+    const c = comp({ test: true, tasks: [task({ task_id: "t9", name: "Day 1" })] });
+    expect(hrefs(c, "abc_key")).toEqual({
+      create: null,
+      settings: "/comp/fresh-comp-abc_key/settings",
+      waypoints: "/comp/fresh-comp-abc_key/waypoints",
+      pilots: "/comp/fresh-comp-abc_key/pilots",
+      task: "/comp/fresh-comp-abc_key/task/day-1-t9/route",
+      public: "/comp/fresh-comp-abc_key/settings/access",
+    });
+  });
+
+  it("sends a comp with no task to the page that creates one", () => {
+    expect(hrefs(comp(), "abc").task).toBe("/comp/fresh-comp-abc/task/new");
   });
 });

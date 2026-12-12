@@ -415,11 +415,7 @@ function CompDetailView({
       {/* Admin-only, so absent from SSR markup and the first client paint —
           it pops in after auth resolves, like the organiser's rows of ⋯. */}
       {isAdmin ? (
-        <CompSetupProgress
-          compId={compId}
-          comp={comp}
-          newTaskHref={newTaskHref}
-        />
+        <CompSetupProgress urlId={urlId} comp={comp} />
       ) : null}
       {/* The other end of the same idea: after the close date, the next job
           is keeping the results record. Admin-only and client-only too. */}

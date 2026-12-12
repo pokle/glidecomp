@@ -12,7 +12,7 @@ import { formatTimeInZone } from "../lib/time";
 import { formatDistance, useUnits } from "../lib/units";
 import { ScoreFreshness } from "./ScoreFreshness";
 import { hasScoredPilots, useTaskScore } from "./use-task-score";
-import { pilotPath } from "../lib/slug";
+import { compScoresPath, pilotPath } from "../lib/slug";
 import { useCompName } from "./comp-name-context";
 import { Points, ScoreLinkRow, ScoreList } from "./score-rows";
 import { penaltyFigures, penaltyKind } from "./ruling-strings";
@@ -56,6 +56,7 @@ export function ScoresSection({
   // Fetched through useTaskScore: retried through a blip, and an answer for
   // a task the tab has moved on from is not shown under this one.
   const published = useTaskScore({ compId, taskId, refresh, seed: initialScore ?? null });
+  const compName = useCompName();
   const state: ScoresState =
     published.state === "ok"
       ? published.score
@@ -82,7 +83,7 @@ export function ScoresSection({
               {" "}
               <Link
                 className="text-sm font-normal underline underline-offset-4"
-                to={`/comp/${encodeURIComponent(compId)}#scores`}
+                to={compScoresPath(compId, compName)}
               >
                 Full competition scores →
               </Link>

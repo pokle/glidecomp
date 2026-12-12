@@ -73,7 +73,7 @@ import {
 } from "lucide-react";
 import { submitTrackAction } from "../comp/submit-track";
 import { underComp, taskSiblings, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
-import { compUrlId, idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
+import { idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
 import { useTaskPage } from "../lib/use-task-page";
 import { Card } from "@/react/rac/card";
 import { readJson } from "../lib/read-json";
@@ -99,7 +99,7 @@ export function TaskDetail() {
   // address for good. The address is settled once both are this URL's own.
   // The task is the page: a dead task id is a dead URL, and a competition
   // that never came costs the organisers' tools, not the page.
-  const { comp, task, taskNotFound: notFound } = useTaskPage({
+  const { comp, task, urlId, taskNotFound: notFound } = useTaskPage({
     compId,
     taskId,
     seed: initial ? { comp: initial.comp, task: initial.task } : null,
@@ -131,16 +131,16 @@ export function TaskDetail() {
   // which is also what makes it disappear from the address bar on arrival.
   useEffect(() => {
     if (location.hash !== "#edit-route" || !isAdmin || !task || !comp) return;
-    navigate(taskRoutePath(compId, comp.name, taskId, task.name), {
+    navigate(taskRoutePath(urlId, comp.name, taskId, task.name), {
       replace: true,
     });
-  }, [location.hash, isAdmin, task, comp, compId, taskId, navigate]);
+  }, [location.hash, isAdmin, task, comp, urlId, taskId, navigate]);
 
   // Submitting is a page of its own (/submit), not a dialog over this one:
   // see the overlays rule in docs/interaction-guide.md. The comp and task go in the URL — a
   // hidden comp's share key with the comp — so a reload or a shared link
   // lands on the same form, and Back comes back here.
-  const submitHref = submitTrackPath(compUrlId(comp, compId), taskId);
+  const submitHref = submitTrackPath(urlId, taskId);
 
   // Fetched ONCE here and handed down, rather than in each consumer: the
   // weather section and the route views both want it, and the endpoint can
@@ -199,7 +199,7 @@ export function TaskDetail() {
   // is complete with the straight lines. A failure keeps the straight lines
   // (use-open-distance-tracks.ts).
   const openDistanceTracks = useOpenDistanceTracks({
-    compUrlId: compUrlId(comp, compId),
+    compUrlId: urlId,
     taskId,
     enabled: openDistance && openDistanceFlights.length > 0,
     revision: openDistanceFlights.map((f) => `${f.id}:${f.distanceM}`).join(","),
@@ -227,7 +227,7 @@ export function TaskDetail() {
     // The comp's task list (the title's menu) has to hold the clone too.
     setRefresh((n) => n + 1);
     // Pushed, so Back returns to the task it was cloned from.
-    navigate(taskPath(compUrlId(comp, compId), comp.name, made.task_id, made.name));
+    navigate(taskPath(urlId, comp.name, made.task_id, made.name));
   }
 
   if (notFound || !compId || !taskId) {
@@ -276,7 +276,7 @@ export function TaskDetail() {
           id: "qr",
           label: "QR code",
           icon: QrCodeIcon,
-          to: taskQrPath(compUrlId(comp, compId), comp?.name, taskId, task.name),
+          to: taskQrPath(urlId, comp?.name, taskId, task.name),
         },
         // The analysis page and the replay are separate entries, not SPA
         // routes: the router bridge loads them for real (rac/router.tsx).
@@ -308,7 +308,7 @@ export function TaskDetail() {
         id: "analysis",
         label: TASK_ANALYSIS_LABEL,
         icon: ChartColumnIcon,
-        to: taskAnalysisPath(compId, comp.name, taskId, task.name),
+        to: taskAnalysisPath(urlId, comp.name, taskId, task.name),
       });
     }
 
@@ -322,19 +322,19 @@ export function TaskDetail() {
           id: "route",
           icon: RouteIcon,
           label: hasRoute ? "Edit route" : "Create route",
-          to: taskRoutePath(compId, comp.name, taskId, task.name),
+          to: taskRoutePath(urlId, comp.name, taskId, task.name),
         },
         {
           id: "settings",
           icon: SettingsIcon,
           label: "Task settings",
-          to: taskSettingsPath(compId, comp.name, taskId, task.name),
+          to: taskSettingsPath(urlId, comp.name, taskId, task.name),
         },
         {
           id: "notes",
           icon: NotebookPenIcon,
           label: task.weather_notes.trim().length > 0 ? "Edit notes" : "Add notes",
-          to: taskWeatherPath(compId, comp.name, taskId, task.name),
+          to: taskWeatherPath(urlId, comp.name, taskId, task.name),
         },
         {
           id: "clone",
@@ -352,7 +352,7 @@ export function TaskDetail() {
           id: "igc",
           icon: FlaskConicalIcon,
           label: "Create test IGC",
-          to: taskTestIgcPath(compUrlId(comp, compId), comp.name, taskId, task.name),
+          to: taskTestIgcPath(urlId, comp.name, taskId, task.name),
         });
       }
     }
@@ -367,8 +367,8 @@ export function TaskDetail() {
   const bar = (
     <PageBar
       title={task?.name ?? "Task"}
-      trail={underComp(compId, comp?.name)}
-      related={taskSiblings(compId, comp?.name, comp?.tasks, taskId)}
+      trail={underComp(urlId, comp?.name)}
+      related={taskSiblings(urlId, comp?.name, comp?.tasks, taskId)}
       actions={actions}
       primary={canSubmit ? submitTrackAction(submitHref) : undefined}
     />
