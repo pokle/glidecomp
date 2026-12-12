@@ -2122,7 +2122,7 @@ export function createMapBoxProvider(
           // Update indicator position
           indicator.style.left = `${fraction * 100}%`;
 
-          // Update glider marker and camera target (momentum loop handles animation)
+          // Move the glider marker, and move the camera by the same step
           updateGliderMarker(fixIndex);
           setCameraTarget(fixIndex);
           updatePresetBearing();
@@ -2651,7 +2651,7 @@ export function createMapBoxProvider(
             cameraPresetControl?.updateActive('side');
             createCompass();
 
-            // Fly camera to initial drone position, then start momentum loop
+            // Fly the camera to the drone position, then follow the glider from there
             const cam = computeDroneCamera(0, true);
             map.flyTo({ ...cam, duration: 2000 });
             map.once('moveend', () => {

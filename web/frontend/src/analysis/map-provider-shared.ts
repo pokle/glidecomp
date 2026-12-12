@@ -6,8 +6,8 @@
  */
 
 import {
-  ellipsoidDistance, calculatePointMetrics,
-  calculateOptimizedTaskLine, getOptimizedSegmentDistances,
+  circularMeanWind, ellipsoidDistance, calculatePointMetrics,
+  calculateOptimizedTaskLine,
   resolveTurnpointSequence, getEffectiveSSSIndex,
   type IGCFix, type FlightEvent, type XCTask, type Turnpoint,
   type GlideContext, type GlideMarker, type TurnpointSequenceResult,
@@ -16,8 +16,6 @@ import { formatRadius, formatAltitude, formatSpeed, formatAltitudeChange } from 
 import { config } from './config';
 import { html, nothing, renderInto, type TemplateResult } from '../render-html';
 import {
-  calculateAltitudeRange,
-  getAltitudeColorNormalized,
   formatTurnpointLabel as formatTurnpointLabelIn,
   computeSegmentLabels as computeSegmentLabelsIn,
   type SegmentLabelData,
@@ -31,62 +29,6 @@ export const GLIDE_LABEL_TEXT_SHADOW = '0 0 4px rgba(255,255,255,0.9), 0 0 4px r
 export const GLIDE_LABEL_SPARSE_MIN_ZOOM = 10;
 export const GLIDE_LABEL_SPEED_MIN_ZOOM = 11;
 export const GLIDE_LABEL_DETAILS_MIN_ZOOM = 13;
-
-/**
- * Calculate altitude gradient stops based on line progress.
- * Returns [progress, color] pairs for MapBox line-gradient or similar interpolation.
- */
-export function calculateAltitudeGradient(fixes: IGCFix[]): [number, string][] {
-  if (fixes.length < 2) return [[0, '#3b82f6'], [1, '#3b82f6']];
-
-  const { minAlt, altRange } = calculateAltitudeRange(fixes);
-
-  const distances: number[] = [0];
-  let totalDistance = 0;
-  for (let i = 1; i < fixes.length; i++) {
-    const dist = ellipsoidDistance(
-      fixes[i - 1].latitude, fixes[i - 1].longitude,
-      fixes[i].latitude, fixes[i].longitude
-    );
-    totalDistance += dist;
-    distances.push(totalDistance);
-  }
-
-  if (totalDistance === 0) return [[0, '#3b82f6'], [1, '#3b82f6']];
-
-  const stops: [number, string][] = [];
-  // Limit gradient stops to ~100 for performance (MapBox has 256 stop limit)
-  const MAX_GRADIENT_STOPS = 100;
-  const sampleInterval = Math.max(1, Math.floor(fixes.length / MAX_GRADIENT_STOPS));
-
-  const firstNormalizedAlt = altRange > 0 ? (fixes[0].gnssAltitude - minAlt) / altRange : 0;
-  stops.push([0, getAltitudeColorNormalized(firstNormalizedAlt)]);
-
-  let lastProgress = 0;
-  const minProgressIncrement = 0.001;
-
-  for (let i = sampleInterval; i < fixes.length; i += sampleInterval) {
-    const progress = distances[i] / totalDistance;
-    if (progress > lastProgress + minProgressIncrement) {
-      const normalizedAlt = altRange > 0 ? (fixes[i].gnssAltitude - minAlt) / altRange : 0;
-      const color = getAltitudeColorNormalized(normalizedAlt);
-      stops.push([progress, color]);
-      lastProgress = progress;
-    }
-  }
-
-  if (lastProgress < 1 - minProgressIncrement) {
-    const lastFix = fixes[fixes.length - 1];
-    const normalizedAlt = altRange > 0 ? (lastFix.gnssAltitude - minAlt) / altRange : 0;
-    stops.push([1, getAltitudeColorNormalized(normalizedAlt)]);
-  } else {
-    const lastFix = fixes[fixes.length - 1];
-    const normalizedAlt = altRange > 0 ? (lastFix.gnssAltitude - minAlt) / altRange : 0;
-    stops[stops.length - 1] = [1, getAltitudeColorNormalized(normalizedAlt)];
-  }
-
-  return stops;
-}
 
 // The pure geometry lives in map-geometry.ts.
 export {
@@ -202,82 +144,6 @@ export function showGlideLegend(element: HTMLElement | null, show: boolean): voi
   }
 }
 
-// ── Circular mean helper ─────────────────────────────────────────────────
-
-/**
- * Compute the circular (angular) mean of a set of directions in degrees.
- * Returns a value in the range [0, 360).
- */
-function circularMeanDirection(directions: number[]): number {
-  let sumSin = 0;
-  let sumCos = 0;
-  for (const dir of directions) {
-    const rad = (dir * Math.PI) / 180;
-    sumSin += Math.sin(rad);
-    sumCos += Math.cos(rad);
-  }
-  let avg = (Math.atan2(sumSin / directions.length, sumCos / directions.length) * 180) / Math.PI;
-  if (avg < 0) avg += 360;
-  return avg;
-}
-
-// ── Wind estimation from nearby circles ─────────────────────────────────
-
-export interface NearbyWindEstimate {
-  speed: number;      // m/s
-  direction: number;  // degrees, direction wind is FROM (0-360)
-  count: number;      // number of circles averaged
-}
-
-/**
- * Estimate wind from up to 3 nearest circle_complete events to a fix index.
- * Averages their ground-speed wind estimates using circular mean for direction.
- */
-export function estimateWindFromNearbyCircles(
-  events: FlightEvent[],
-  fixIndex: number,
-  maxCircles: number = 3,
-): NearbyWindEstimate | null {
-  // Collect circles that have wind data, with their distance to fixIndex
-  const circlesWithWind: { dist: number; speed: number; direction: number }[] = [];
-
-  for (const e of events) {
-    if (e.type !== 'circle_complete' || !e.segment) continue;
-    const details = e.details as Record<string, unknown> | undefined;
-    if (!details) continue;
-
-    // Prefer ground-speed wind; fall back to drift wind
-    let speed = details.windSpeed as number | undefined;
-    let dir = details.windDirection as number | undefined;
-    if (speed == null || dir == null) {
-      speed = details.driftWindSpeed as number | undefined;
-      dir = details.driftWindDirection as number | undefined;
-    }
-    if (speed == null || dir == null) continue;
-
-    // Distance = closest segment boundary to fixIndex
-    const midIndex = Math.round((e.segment.startIndex + e.segment.endIndex) / 2);
-    const dist = Math.abs(midIndex - fixIndex);
-    circlesWithWind.push({ dist, speed, direction: dir });
-  }
-
-  if (circlesWithWind.length === 0) return null;
-
-  // Sort by distance and take nearest N
-  circlesWithWind.sort((a, b) => a.dist - b.dist);
-  const nearest = circlesWithWind.slice(0, maxCircles);
-
-  // Average speed (arithmetic) and direction (circular mean)
-  let sumSpeed = 0;
-  for (const c of nearest) {
-    sumSpeed += c.speed;
-  }
-  const avgSpeed = sumSpeed / nearest.length;
-  const avgDirection = circularMeanDirection(nearest.map(c => c.direction));
-
-  return { speed: avgSpeed, direction: avgDirection, count: nearest.length };
-}
-
 // ── Crosshair SVG ───────────────────────────────────────────────────────
 
 /** Crosshair SVG for the map marker (white with drop-shadow for visibility) */
@@ -366,17 +232,14 @@ export function findLastThermalData(
     }
   }
 
-  // Average wind using circular mean (only from circles that have wind data)
+  // Average wind (only from circles that have wind data)
   const withWind = selected.filter(c => c.speed != null && c.direction != null);
   let wind: { speed: number; direction: number } | null = null;
   if (withWind.length > 0) {
-    let sumSpeed = 0;
-    for (const c of withWind) {
-      sumSpeed += c.speed!;
-    }
-    const avgSpeed = sumSpeed / withWind.length;
-    const avgDirection = circularMeanDirection(withWind.map(c => c.direction!));
-    wind = { speed: avgSpeed, direction: avgDirection };
+    // The vector mean, as the task analysis takes it: two circles drifting
+    // opposite ways cancel rather than average to a strong wind.
+    const mean = circularMeanWind(withWind.map(c => ({ speed: c.speed!, direction: c.direction! })))!;
+    wind = { speed: mean.speed, direction: mean.direction };
   }
 
   return { wind, maxAltitude: maxAlt, maxAltitudeTime: maxAltTime, circleCount: selected.length };

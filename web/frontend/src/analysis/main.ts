@@ -517,7 +517,6 @@ async function init(): Promise<void> {
 
     function applyShadow(shadow: string): void {
       document.querySelectorAll<HTMLElement>('[data-glide-label]').forEach(el => el.style.textShadow = shadow);
-      document.querySelectorAll<HTMLElement>('[data-glide-chevron] span').forEach(el => el.style.textShadow = shadow);
       displays.output.value = `text-shadow: ${shadow}`;
     }
 
