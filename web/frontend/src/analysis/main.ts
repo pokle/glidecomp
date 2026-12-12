@@ -25,7 +25,7 @@ import { loadCorryongWaypoints } from './waypoint-loader';
 import { config } from './config';
 import { formatAltitude, formatDistance, onUnitsChanged } from './units-browser';
 import { storage, AuthRequiredError, QuotaExceededError, gunzipResponse } from './storage';
-import { fetchAirScoreTask, fetchAirScoreTrack } from './airscore-client';
+import { fetchAirScoreTask, fetchAirScoreTrack, parseAirScoreUrl } from './airscore-client';
 import { downloadTask } from './task-editor';
 
 // Import styles
@@ -1739,33 +1739,6 @@ async function init(): Promise<void> {
     } catch (err) {
       console.error('Failed to load stored task:', err);
       showStatus(`Failed to load stored task: ${err}`, 'error');
-    }
-  }
-
-  /**
-   * Parse AirScore URL and extract parameters
-   * Supports URLs like: https://xc.highcloud.net/tracklog_map.html?trackid=43826&comPk=466&tasPk=2030
-   */
-  function parseAirScoreUrl(url: string): { trackId: string; comPk: number; tasPk: number } | null {
-    try {
-      const parsed = new URL(url);
-      const params = parsed.searchParams;
-
-      const trackId = params.get('trackid') || params.get('trackId');
-      const comPk = params.get('comPk') || params.get('compk');
-      const tasPk = params.get('tasPk') || params.get('taspk');
-
-      if (!trackId || !comPk || !tasPk) {
-        return null;
-      }
-
-      return {
-        trackId,
-        comPk: parseInt(comPk, 10),
-        tasPk: parseInt(tasPk, 10),
-      };
-    } catch {
-      return null;
     }
   }
 
