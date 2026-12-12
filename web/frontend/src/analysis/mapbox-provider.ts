@@ -11,7 +11,8 @@
 import * as mapboxgl from 'mapbox-gl';
 import type { Threebox } from 'threebox-plugin';
 import { taskMapFeatures, trackLineFeatures } from './map-geometry';
-import { areaFeatureAnchor, getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, calculateBearing, localEastNorth, metresPerDegree, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult, type AreaFeatureCollection } from '@glidecomp/engine';
+import { CAMERA_PITCH, FOLLOW_ZOOM, PRESET_EASE_MS, trackBearingAt } from './map-camera';
+import { areaFeatureAnchor, getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, localEastNorth, metresPerDegree, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult, type AreaFeatureCollection } from '@glidecomp/engine';
 import type { TrackStanding } from './field-scores';
 import type { MapProvider, MapBounds, MapCamera, MapPickDetails, LoadedTrack, OpenDistanceLine, BestProgressRoute } from './map-provider';
 import { config } from './config';
@@ -1862,9 +1863,9 @@ export function createMapBoxProvider(
         const fix = currentFixes[fixIndex];
         const cam: { center: [number, number]; pitch: number; zoom?: number } = {
           center: [fix.longitude, fix.latitude],
-          pitch: 75,
+          pitch: CAMERA_PITCH,
         };
-        if (includeZoom) cam.zoom = 14.5;
+        if (includeZoom) cam.zoom = FOLLOW_ZOOM;
         return cam;
       }
 
@@ -1872,21 +1873,7 @@ export function createMapBoxProvider(
        * Get track bearing at the given fix index (degrees, clockwise from north)
        */
       function getTrackBearing(fixIndex: number): number {
-        const fixes = currentFixes;
-        const lookAhead = Math.min(20, fixes.length - 1 - fixIndex);
-        if (lookAhead > 0) {
-          return calculateBearing(
-            fixes[fixIndex].latitude, fixes[fixIndex].longitude,
-            fixes[fixIndex + lookAhead].latitude, fixes[fixIndex + lookAhead].longitude,
-          );
-        }
-        if (fixIndex > 0) {
-          return calculateBearing(
-            fixes[fixIndex - 1].latitude, fixes[fixIndex - 1].longitude,
-            fixes[fixIndex].latitude, fixes[fixIndex].longitude,
-          );
-        }
-        return 0;
+        return trackBearingAt(currentFixes, fixIndex);
       }
 
       /**
@@ -1901,7 +1888,7 @@ export function createMapBoxProvider(
         switch (preset) {
           case 'side':
             bearing = trackBearing - 90;
-            pitch = 75;
+            pitch = CAMERA_PITCH;
             break;
           case 'top':
             bearing = map.getBearing(); // keep current bearing
@@ -1909,14 +1896,14 @@ export function createMapBoxProvider(
             break;
           case 'behind':
             bearing = trackBearing;
-            pitch = 75;
+            pitch = CAMERA_PITCH;
             break;
           case 'front':
             bearing = trackBearing + 180;
-            pitch = 75;
+            pitch = CAMERA_PITCH;
             break;
         }
-        map.easeTo({ bearing, pitch, duration: 800 });
+        map.easeTo({ bearing, pitch, duration: PRESET_EASE_MS });
       }
 
       /**
