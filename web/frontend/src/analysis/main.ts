@@ -10,7 +10,7 @@
  * - Event detection and display
  */
 
-import { parseIGC, parseXCTask, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, parseThresholdInput, formatThresholdForDisplay, DEFAULT_THRESHOLDS, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type WaypointRecord, type DetectionThresholds, type PartialThresholds, type ThresholdDimension, type PilotFlight, type TaskScoreResult, type GAPParameters, DEFAULT_GAP_PARAMETERS } from '@glidecomp/engine';
+import { parseIGC, parseXCTask, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type WaypointRecord, type PilotFlight, type TaskScoreResult, type GAPParameters, DEFAULT_GAP_PARAMETERS } from '@glidecomp/engine';
 import { SAMPLE_COMPS } from '@glidecomp/samples';
 import { getCurrentUserOnce, needsOnboarding } from '../auth/client';
 import { fetchTaskByCodeWithRaw } from './xctsk-fetch';
@@ -22,19 +22,20 @@ import { bestPublishedDistance, fieldScoreMode, localStandings, pairPublishedFie
 import { fetchScoreBody, type ScoreFetch } from '../published-scores';
 import { pilotPath } from '../react/lib/slug';
 import { loadCorryongWaypoints } from './waypoint-loader';
-import { config, type UnitPreferences } from './config';
+import { config } from './config';
 import { formatAltitude, formatDistance, onUnitsChanged } from './units-browser';
 import { storage, AuthRequiredError, QuotaExceededError, gunzipResponse } from './storage';
-import { fetchAirScoreTask, fetchAirScoreTrack } from './airscore-client';
+import { fetchAirScoreTask, fetchAirScoreTrack, parseAirScoreUrl } from './airscore-client';
 import { downloadTask } from './task-editor';
 
 // Import styles
 import '../analysis.css';
 
 // Command palette behavior (vanilla, local)
-import { compTrail, followPanel, MY_FLIGHTS, pulse, setPageMode, setPressed, setTrail, setupBarMenus } from './page-bar';
+import { setupSettingsDialog } from './settings-dialog';
+import { setupSidebar } from './sidebar';
+import { byId, compTrail, MY_FLIGHTS, pulse, setPageMode, setPressed, setTrail, setupBarMenus } from './page-bar';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
-import { html, renderInto } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
 import { clearSharedFiles, readSharedFiles } from '../share-target';
 import { registerServiceWorker } from '../register-sw';
@@ -233,35 +234,28 @@ async function init(): Promise<void> {
     return;
   }
 
-  const mapContainer = document.getElementById('map');
-  const eventPanelContainer = document.getElementById('event-panel-container');
-  const igcFileInput = document.getElementById('igc-file') as HTMLInputElement;
-  const dropZone = document.getElementById('drop-zone');
-  const importTaskDialog = document.getElementById('import-task-dialog') as HTMLDialogElement | null;
-  const importTaskInput = document.getElementById('import-task-input') as HTMLInputElement | null;
-  const importAirscoreDialog = document.getElementById('import-airscore-dialog') as HTMLDialogElement | null;
-  const importAirscoreInput = document.getElementById('import-airscore-input') as HTMLInputElement | null;
+  const mapContainer = byId('map');
+  const eventPanelContainer = byId('event-panel-container');
+  const igcFileInput = byId<HTMLInputElement>('igc-file');
+  const dropZone = byId('drop-zone');
+  const importTaskDialog = byId<HTMLDialogElement>('import-task-dialog');
+  const importTaskInput = byId<HTMLInputElement>('import-task-input');
+  const importAirscoreDialog = byId<HTMLDialogElement>('import-airscore-dialog');
+  const importAirscoreInput = byId<HTMLInputElement>('import-airscore-input');
 
   // Menu items
-  const menuFeedback = document.getElementById('menu-feedback');
-  const menuOpenIgc = document.getElementById('menu-open-igc');
-  const menuImportTask = document.getElementById('menu-import-task');
-  const menuImportAirscore = document.getElementById('menu-import-airscore');
-  const menuDownloadTask = document.getElementById('menu-download-task');
+  const menuFeedback = byId('menu-feedback');
+  const menuOpenIgc = byId('menu-open-igc');
+  const menuImportTask = byId('menu-import-task');
+  const menuImportAirscore = byId('menu-import-airscore');
+  const menuDownloadTask = byId('menu-download-task');
 
   // Settings dialog
-  const menuConfigureSettings = document.getElementById('menu-configure-settings');
-  const menuClearSession = document.getElementById('menu-clear-session');
-  const settingsDialog = document.getElementById('settings-dialog') as HTMLDialogElement | null;
-  const settingsForm = document.getElementById('settings-form') as HTMLFormElement | null;
-  const unitSpeedSelect = document.getElementById('unit-speed-select') as HTMLSelectElement | null;
-  const unitAltitudeSelect = document.getElementById('unit-altitude-select') as HTMLSelectElement | null;
-  const unitDistanceSelect = document.getElementById('unit-distance-select') as HTMLSelectElement | null;
-  const unitClimbRateSelect = document.getElementById('unit-climbrate-select') as HTMLSelectElement | null;
+  const menuConfigureSettings = byId('menu-configure-settings');
+  const menuClearSession = byId('menu-clear-session');
 
   // Sidebar elements
-  const sidebar = document.getElementById('waypoint-sidebar');
-  const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+  const sidebar = byId('waypoint-sidebar');
 
   if (!mapContainer || !eventPanelContainer) {
     console.error('Required containers not found');
@@ -272,9 +266,13 @@ async function init(): Promise<void> {
   // a competition task says otherwise (loadCompTask).
   const barMenus = setupBarMenus();
   setTrail([MY_FLIGHTS]);
-  // A debug tool for the map's label style, for development only.
+  // A debug tool for the map's label style, for development only: a
+  // production build has neither the menu row nor the tuner's chunk.
   if (import.meta.env.DEV) {
     for (const el of document.querySelectorAll('[data-dev-only]')) el.classList.remove('hidden');
+    byId('menu-text-shadow-tuner')?.addEventListener('click', () => {
+      void import('./text-shadow-tuner').then((m) => m.openTextShadowTuner());
+    });
   }
   wireCloseControls();
 
@@ -404,7 +402,7 @@ async function init(): Promise<void> {
   ];
 
   for (const toggle of featureToggles) {
-    const menuEl = document.getElementById(toggle.menuId);
+    const menuEl = byId(toggle.menuId);
 
     // If the feature requires provider support and it's missing, hide the menu item
     if (toggle.isSupported && !toggle.isSupported(mapRenderer)) {
@@ -456,7 +454,7 @@ async function init(): Promise<void> {
   }
 
   // Annotation mode toggle
-  const annotateRow = document.getElementById('menu-annotate');
+  const annotateRow = byId('menu-annotate');
 
   function toggleAnnotation() {
     const layer = mapRenderer?.getAnnotationLayer();
@@ -475,124 +473,12 @@ async function init(): Promise<void> {
     toggleAnnotation();
   });
 
-  // Text Shadow Tuner (debug tool for label styling)
-  document.getElementById('menu-text-shadow-tuner')?.addEventListener('click', () => {
-    // Remove existing tuner if re-opened
-    document.getElementById('ts-tuner-panel')?.remove();
 
-    const panel = document.createElement('div');
-    panel.id = 'ts-tuner-panel';
-    renderInto(panel, html`
-      <div style="position:fixed;top:10px;right:10px;z-index:99999;background:#1e1e1e;color:#eee;padding:12px;border-radius:8px;font-family:monospace;font-size:13px;min-width:260px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <span style="font-weight:bold;">text-shadow tuner</span>
-          <button id="ts-close" style="background:none;border:none;color:#eee;cursor:pointer;font-size:16px;" title="Close">\u00d7</button>
-        </div>
-        <label>blur <input id="ts-blur" type="range" min="0" max="10" step="0.5" value="0" style="width:120px;vertical-align:middle;"></label> <span id="ts-blur-v">0</span>px<br>
-        <label>spread <input id="ts-spread" type="range" min="0" max="4" step="0.5" value="1" style="width:120px;vertical-align:middle;"></label> <span id="ts-spread-v">1</span>px<br>
-        <label>color <input id="ts-color" type="color" value="#ffffff" style="vertical-align:middle;"></label><br>
-        <label>opacity <input id="ts-opacity" type="range" min="0" max="1" step="0.05" value="1" style="width:120px;vertical-align:middle;"></label> <span id="ts-opacity-v">1</span><br>
-        <div style="margin-top:8px;display:flex;gap:4px;">
-          <button id="ts-preset-outline" style="padding:2px 6px;cursor:pointer;">outline</button>
-          <button id="ts-preset-glow" style="padding:2px 6px;cursor:pointer;">glow</button>
-          <button id="ts-preset-heavy" style="padding:2px 6px;cursor:pointer;">heavy</button>
-          <button id="ts-preset-none" style="padding:2px 6px;cursor:pointer;">none</button>
-        </div>
-        <textarea id="ts-output" readonly style="margin-top:8px;padding:4px;background:#333;color:#eee;border:none;border-radius:4px;font-size:11px;font-family:monospace;width:240px;height:48px;resize:none;overflow:auto;word-wrap:break-word;"></textarea>
-      </div>`);
-    document.body.appendChild(panel);
-
-    const inputs = {
-      blur: panel.querySelector('#ts-blur') as HTMLInputElement,
-      spread: panel.querySelector('#ts-spread') as HTMLInputElement,
-      color: panel.querySelector('#ts-color') as HTMLInputElement,
-      opacity: panel.querySelector('#ts-opacity') as HTMLInputElement,
-    };
-    const displays = {
-      blur: panel.querySelector('#ts-blur-v') as HTMLElement,
-      spread: panel.querySelector('#ts-spread-v') as HTMLElement,
-      opacity: panel.querySelector('#ts-opacity-v') as HTMLElement,
-      output: panel.querySelector('#ts-output') as HTMLTextAreaElement,
-    };
-
-    function applyShadow(shadow: string): void {
-      document.querySelectorAll<HTMLElement>('[data-glide-label]').forEach(el => el.style.textShadow = shadow);
-      document.querySelectorAll<HTMLElement>('[data-glide-chevron] span').forEach(el => el.style.textShadow = shadow);
-      displays.output.value = `text-shadow: ${shadow}`;
-    }
-
-    function apply(): void {
-      const { blur, spread, color, opacity } = inputs;
-      displays.blur.textContent = blur.value;
-      displays.spread.textContent = spread.value;
-      displays.opacity.textContent = opacity.value;
-      const r = parseInt(color.value.slice(1, 3), 16);
-      const g = parseInt(color.value.slice(3, 5), 16);
-      const b = parseInt(color.value.slice(5, 7), 16);
-      const c = `rgba(${r},${g},${b},${opacity.value})`;
-      const s = parseFloat(spread.value);
-      const bl = parseFloat(blur.value);
-      const shadow = [
-        `${-s}px ${-s}px ${bl}px ${c}`, `${s}px ${-s}px ${bl}px ${c}`,
-        `${-s}px ${s}px ${bl}px ${c}`, `${s}px ${s}px ${bl}px ${c}`,
-        `0 0 ${bl + 2}px ${c}`,
-      ].join(', ');
-      applyShadow(shadow);
-    }
-
-    function setPreset(blur: string, spread: string, opacity: string, color = '#ffffff'): void {
-      inputs.blur.value = blur;
-      inputs.spread.value = spread;
-      inputs.opacity.value = opacity;
-      inputs.color.value = color;
-      apply();
-    }
-
-    for (const input of Object.values(inputs)) {
-      input.addEventListener('input', apply);
-    }
-
-    panel.querySelector('#ts-close')!.addEventListener('click', () => panel.remove());
-    panel.querySelector('#ts-preset-outline')!.addEventListener('click', () => setPreset('0', '1', '1'));
-    panel.querySelector('#ts-preset-glow')!.addEventListener('click', () => setPreset('4', '0', '0.9'));
-    panel.querySelector('#ts-preset-heavy')!.addEventListener('click', () => setPreset('2', '2', '1'));
-    panel.querySelector('#ts-preset-none')!.addEventListener('click', () => applyShadow('none'));
-
-    apply();
-  });
-
-  // Settings dialog handlers
-  const populateSettingsDialog = () => {
-    // Populate unit selects
-    const units = config.getUnits();
-    if (unitSpeedSelect) unitSpeedSelect.value = units.speed;
-    if (unitAltitudeSelect) unitAltitudeSelect.value = units.altitude;
-    if (unitDistanceSelect) unitDistanceSelect.value = units.distance;
-    if (unitClimbRateSelect) unitClimbRateSelect.value = units.climbRate;
-
-    // Populate threshold inputs
-    const thresholds = config.getThresholds();
-    const inputs = settingsForm?.querySelectorAll<HTMLInputElement>('.threshold-input');
-    inputs?.forEach(input => {
-      const group = input.dataset.group as keyof DetectionThresholds;
-      const key = input.dataset.key as string;
-      const dimension = input.dataset.dimension as ThresholdDimension;
-      if (group && key && dimension) {
-        const valueSI = (thresholds[group] as unknown as Record<string, number>)[key];
-        input.value = formatThresholdForDisplay(valueSI, dimension, units);
-        // Clear any previous error state
-        input.classList.remove('border-destructive');
-        const errorEl = input.parentElement?.querySelector('.threshold-error');
-        if (errorEl) errorEl.remove();
-      }
-    });
-  };
+  // The settings dialog: units and detection thresholds (settings-dialog.ts).
+  const settings = setupSettingsDialog();
 
   // Open settings dialog
-  menuConfigureSettings?.addEventListener('click', () => {
-    populateSettingsDialog();
-    settingsDialog?.showModal();
-  });
+  menuConfigureSettings?.addEventListener('click', () => settings.open());
 
   // Clear current task and track (reset to initial state)
   menuClearSession?.addEventListener('click', () => {
@@ -624,7 +510,7 @@ async function init(): Promise<void> {
     // Reset speed overlay state (must call setSpeedOverlay to clear provider flag)
     featureState['speed'] = false;
     mapRenderer?.setSpeedOverlay(false);
-    setPressed(document.getElementById('menu-show-speed'), false);
+    setPressed(byId('menu-show-speed'), false);
     updateUrlParam('speed', null);
 
     // Clear analysis panel
@@ -638,127 +524,6 @@ async function init(): Promise<void> {
     analysisPanel?.setFieldScore(null);
   });
 
-  // Handle threshold reset buttons
-  settingsForm?.addEventListener('click', (e) => {
-    const target = e.target as HTMLElement;
-    const resetBtn = target.closest('.threshold-reset-btn') as HTMLButtonElement | null;
-    if (!resetBtn) return;
-    e.preventDefault();
-    e.stopPropagation();
-
-    const group = resetBtn.dataset.group as keyof DetectionThresholds;
-    if (!group) return;
-
-    // Reset inputs in this group to defaults
-    const units = config.getUnits();
-    const defaults = DEFAULT_THRESHOLDS[group] as unknown as Record<string, number>;
-    const inputs = settingsForm.querySelectorAll<HTMLInputElement>(`.threshold-input[data-group="${group}"]`);
-    inputs.forEach(input => {
-      const key = input.dataset.key as string;
-      const dimension = input.dataset.dimension as ThresholdDimension;
-      if (key && dimension && defaults[key] !== undefined) {
-        input.value = formatThresholdForDisplay((defaults as Record<string, number>)[key], dimension, units);
-        input.classList.remove('border-destructive');
-        const errorEl = input.parentElement?.querySelector('.threshold-error');
-        if (errorEl) errorEl.remove();
-      }
-    });
-  });
-
-  // Handle units reset button
-  document.getElementById('units-reset-btn')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    if (unitSpeedSelect) unitSpeedSelect.value = 'km/h';
-    if (unitAltitudeSelect) unitAltitudeSelect.value = 'm';
-    if (unitDistanceSelect) unitDistanceSelect.value = 'km';
-    if (unitClimbRateSelect) unitClimbRateSelect.value = 'm/s';
-  });
-
-  // Select all on focus for threshold inputs
-  settingsForm?.addEventListener('focus', (e) => {
-    const input = e.target as HTMLInputElement;
-    if (input.classList?.contains('threshold-input')) {
-      input.select();
-    }
-  }, true);
-
-  // Handle settings form submission
-  settingsForm?.addEventListener('submit', (e) => {
-    e.preventDefault();
-
-    // Parse and validate all threshold inputs
-    const inputs = settingsForm?.querySelectorAll<HTMLInputElement>('.threshold-input');
-    let hasError = false;
-    const errorState = { firstError: null as HTMLElement | null };
-
-    const thresholdUpdates: PartialThresholds = {};
-
-    inputs?.forEach(input => {
-      const group = input.dataset.group as keyof DetectionThresholds;
-      const key = input.dataset.key as string;
-      const dimension = input.dataset.dimension as ThresholdDimension;
-      const min = parseFloat(input.dataset.min || '-Infinity');
-      const max = parseFloat(input.dataset.max || 'Infinity');
-
-      // Clear previous error
-      input.classList.remove('border-destructive');
-      const prevError = input.parentElement?.querySelector('.threshold-error');
-      if (prevError) prevError.remove();
-
-      if (!group || !key || !dimension) return;
-
-      const parsed = parseThresholdInput(input.value, dimension);
-      if (!parsed) {
-        input.classList.add('border-destructive');
-        const errorEl = document.createElement('p');
-        errorEl.className = 'threshold-error text-xs text-danger mt-0.5';
-        errorEl.textContent = 'Invalid value';
-        input.parentElement?.appendChild(errorEl);
-        hasError = true;
-        if (!errorState.firstError) errorState.firstError = input;
-        return;
-      }
-
-      if (parsed.valueSI < min || parsed.valueSI > max) {
-        input.classList.add('border-destructive');
-        const errorEl = document.createElement('p');
-        errorEl.className = 'threshold-error text-xs text-danger mt-0.5';
-        errorEl.textContent = `Must be between ${min} and ${max} (SI units)`;
-        input.parentElement?.appendChild(errorEl);
-        hasError = true;
-        if (!errorState.firstError) errorState.firstError = input;
-        return;
-      }
-
-      // Accumulate the update
-      if (!thresholdUpdates[group]) {
-        thresholdUpdates[group] = {};
-      }
-      (thresholdUpdates[group] as Record<string, number>)[key] = parsed.valueSI;
-    });
-
-    if (hasError) {
-      errorState.firstError?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-
-    // Save units
-    const newUnits: Partial<UnitPreferences> = {};
-    if (unitSpeedSelect) newUnits.speed = unitSpeedSelect.value as UnitPreferences['speed'];
-    if (unitAltitudeSelect) newUnits.altitude = unitAltitudeSelect.value as UnitPreferences['altitude'];
-    if (unitDistanceSelect) newUnits.distance = unitDistanceSelect.value as UnitPreferences['distance'];
-    if (unitClimbRateSelect) newUnits.climbRate = unitClimbRateSelect.value as UnitPreferences['climbRate'];
-
-    // Check if thresholds differ from defaults — only store overrides
-    const hasThresholdOverrides = Object.keys(thresholdUpdates).length > 0;
-
-    config.setPreferences({
-      units: newUnits as UnitPreferences,
-      thresholds: hasThresholdOverrides ? thresholdUpdates : undefined,
-    });
-    settingsDialog?.close();
-  });
-
   // Subscribe to unit changes for reactive updates
   onUnitsChanged(() => {
     redetectEvents();
@@ -770,132 +535,8 @@ async function init(): Promise<void> {
     }
   });
 
-  // ── Sidebar width management ──
-  // Width presets as fractions: 3/4, 1/2, 1/3, collapsed (0)
-  const SIDEBAR_STORAGE_KEY = 'glidecomp-sidebar-width';
-  const WIDTH_PRESETS = [1/2, 1/3, 0];
-  const DEFAULT_SIDEBAR_WIDTH = 320; // px, default open width
-
-  /** Open the sidebar to a given pixel width (0 = collapsed) */
-  function openSidebar(width?: number): void {
-    if (!sidebar) return;
-    const w = width ?? (parseInt(localStorage.getItem(SIDEBAR_STORAGE_KEY) || '', 10) || DEFAULT_SIDEBAR_WIDTH);
-    sidebar.style.width = w + 'px';
-    sidebar.setAttribute('aria-hidden', 'false');
-    if (window.innerWidth < 768) sidebarBackdrop?.classList.remove('hidden');
-    syncHandlePosition();
-    mapRenderer?.invalidateSize();
-  }
-
-  /** Collapse the sidebar to 0 width */
-  function closeSidebar(): void {
-    if (!sidebar) return;
-    sidebar.style.width = '0px';
-    sidebar.setAttribute('aria-hidden', 'true');
-    sidebarBackdrop?.classList.add('hidden');
-    syncHandlePosition();
-    mapRenderer?.invalidateSize();
-  }
-
-  const resizeHandle = document.getElementById('sidebar-resize-handle');
-
-  /** Keep the drag handle pinned to the sidebar's left edge */
-  function syncHandlePosition(): void {
-    if (!sidebar) return;
-    // The bar keeps clear of the panel, and its Analysis button says whether it is open.
-    followPanel(sidebar.style.width, sidebar.getAttribute('aria-hidden') === 'false');
-    if (resizeHandle) resizeHandle.style.right = sidebar.style.width;
-  }
-
-  // The bar follows the panel only on a wide screen: re-check when the width changes.
-  window.addEventListener('resize', syncHandlePosition);
-
-  // Set up sidebar toggle for mobile
-  if (sidebar && sidebarBackdrop) {
-    sidebarBackdrop.addEventListener('click', () => closeSidebar());
-    document.addEventListener('glidecomp:sidebar', ((e: CustomEvent) => {
-      const detail = e.detail || {};
-      if (detail.id && detail.id !== 'waypoint-sidebar') return;
-      const isOpen = sidebar.getAttribute('aria-hidden') === 'false';
-      if (detail.action === 'close' || (detail.action === undefined && isOpen)) {
-        closeSidebar();
-      } else {
-        openSidebar();
-      }
-    }) as EventListener);
-  }
-
-  // Sidebar resize handle (drag + click-to-cycle)
-  if (sidebar && resizeHandle) {
-    let isDragging = false;
-    let dragStartX = 0;
-    let dragStartWidth = 0;
-    let wasClick = true;
-
-    // Restore saved width on load (sidebar starts collapsed until opened)
-    syncHandlePosition();
-
-    resizeHandle.addEventListener('pointerdown', (e: PointerEvent) => {
-      isDragging = true;
-      wasClick = true;
-      dragStartX = e.clientX;
-      dragStartWidth = sidebar.offsetWidth;
-      resizeHandle.setPointerCapture(e.pointerId);
-      sidebar.style.transition = 'none';
-      resizeHandle.style.transition = 'none';
-      e.preventDefault();
-    });
-
-    resizeHandle.addEventListener('pointermove', (e: PointerEvent) => {
-      if (!isDragging) return;
-      const dx = dragStartX - e.clientX;
-      if (Math.abs(dx) > 3) wasClick = false;
-      const newWidth = Math.max(0, Math.min(window.innerWidth * 0.9, dragStartWidth + dx));
-      sidebar.style.width = newWidth + 'px';
-      syncHandlePosition();
-      mapRenderer?.invalidateSize();
-    });
-
-    resizeHandle.addEventListener('pointerup', () => {
-      if (!isDragging) return;
-      isDragging = false;
-      sidebar.style.transition = '';
-      resizeHandle.style.transition = '';
-
-      if (wasClick) {
-        // Cycle to the next smaller preset, wrapping back to largest
-        const currentFraction = sidebar.offsetWidth / window.innerWidth;
-        let nextPreset = WIDTH_PRESETS[0]; // default: wrap to largest
-        for (let i = 0; i < WIDTH_PRESETS.length; i++) {
-          if (currentFraction > WIDTH_PRESETS[i] + 0.03) {
-            nextPreset = WIDTH_PRESETS[i];
-            break;
-          }
-        }
-
-        if (nextPreset === 0) {
-          closeSidebar();
-        } else {
-          const newWidth = Math.round(window.innerWidth * nextPreset);
-          sidebar.setAttribute('aria-hidden', 'false');
-          sidebar.style.width = newWidth + 'px';
-          localStorage.setItem(SIDEBAR_STORAGE_KEY, String(newWidth));
-          syncHandlePosition();
-        }
-      } else {
-        // Save dragged width
-        const w = sidebar.offsetWidth;
-        if (w < 50) {
-          closeSidebar();
-        } else {
-          sidebar.setAttribute('aria-hidden', w > 0 ? 'false' : 'true');
-          localStorage.setItem(SIDEBAR_STORAGE_KEY, String(w));
-        }
-        syncHandlePosition();
-      }
-      mapRenderer?.invalidateSize();
-    });
-  }
+  // The analysis panel's sidebar: open, close, drag and click-to-cycle (sidebar.ts).
+  const sidebarPanel = setupSidebar(() => mapRenderer?.invalidateSize());
 
   // Handle event click
   const handleEventClick = (event: FlightEvent, options?: { skipPan?: boolean }) => {
@@ -950,11 +591,11 @@ async function init(): Promise<void> {
     onTaskEdited: handleTaskEdited,
     onMapClickModeRequest: handleMapClickModeRequest,
     onToggle: handlePanelToggle,
-    onHide: () => closeSidebar(),
-    onShow: () => openSidebar(),
+    onHide: () => sidebarPanel.close(),
+    onShow: () => sidebarPanel.open(),
     onLoadSampleFlight: () => {
       // Click the first sample flight button in the command menu
-      const firstSampleBtn = document.getElementById('sample-tushar');
+      const firstSampleBtn = byId('sample-tushar');
       if (firstSampleBtn) {
         firstSampleBtn.click();
       }
@@ -990,20 +631,20 @@ async function init(): Promise<void> {
   });
 
   // The bar's Analysis button opens and closes the side panel
-  document.getElementById('analysis-toggle')?.addEventListener('click', () => {
+  byId('analysis-toggle')?.addEventListener('click', () => {
     if (analysisPanel?.isHidden()) analysisPanel.show();
     else analysisPanel?.hide();
   });
 
   // Close button inside the sidebar panel
-  document.getElementById('sidebar-close')?.addEventListener('click', () => {
+  byId('sidebar-close')?.addEventListener('click', () => {
     analysisPanel?.hide();
   });
 
   // First-visit tooltip on Analysis button
   if (!localStorage.getItem('glidecomp-seen-analysis-hint')) {
     // Under the bar's Analysis button
-    const panelToggleContainer = document.getElementById('analysis-toggle');
+    const panelToggleContainer = byId('analysis-toggle');
     if (panelToggleContainer) {
       (panelToggleContainer as HTMLElement).style.position = 'relative';
       const tooltip = document.createElement('div');
@@ -1204,8 +845,7 @@ async function init(): Promise<void> {
     // Cmd+, (or Ctrl+,) opens settings
     if ((e.metaKey || e.ctrlKey) && e.key === ',') {
       e.preventDefault();
-      populateSettingsDialog();
-      settingsDialog?.showModal();
+      settings.open();
       return;
     }
 
@@ -1354,7 +994,7 @@ async function init(): Promise<void> {
     analysisPanel?.setAltitudes(igcFile.fixes.map(f => f.gnssAltitude), igcFile.fixes.map(f => f.time));
 
     // Pulse the Analysis button to draw attention to the newly available data
-    pulse(document.getElementById('analysis-toggle'));
+    pulse(byId('analysis-toggle'));
   }
 
   /**
@@ -2103,33 +1743,6 @@ async function init(): Promise<void> {
   }
 
   /**
-   * Parse AirScore URL and extract parameters
-   * Supports URLs like: https://xc.highcloud.net/tracklog_map.html?trackid=43826&comPk=466&tasPk=2030
-   */
-  function parseAirScoreUrl(url: string): { trackId: string; comPk: number; tasPk: number } | null {
-    try {
-      const parsed = new URL(url);
-      const params = parsed.searchParams;
-
-      const trackId = params.get('trackid') || params.get('trackId');
-      const comPk = params.get('comPk') || params.get('compk');
-      const tasPk = params.get('tasPk') || params.get('taspk');
-
-      if (!trackId || !comPk || !tasPk) {
-        return null;
-      }
-
-      return {
-        trackId,
-        comPk: parseInt(comPk, 10),
-        tasPk: parseInt(tasPk, 10),
-      };
-    } catch {
-      return null;
-    }
-  }
-
-  /**
    * Load task and track from AirScore URL
    */
   async function loadAirScoreFromUrl(url: string): Promise<void> {
@@ -2152,11 +1765,6 @@ async function init(): Promise<void> {
       const igcContent = await fetchAirScoreTrack(params.trackId, params.comPk, params.tasPk);
       const igcFile = parseIGC(igcContent);
       applyTrack(igcFile);
-
-      // Build a descriptive filename
-      const pilotName = taskData.pilots.find(p => p.trackId === params.trackId)?.name || 'Unknown';
-      const taskName = taskData.competition.taskName || `Task ${params.tasPk}`;
-
     } catch (err) {
       console.error('Failed to load from AirScore:', err);
       showStatus(`Failed to load from AirScore: ${err}`, 'error');
@@ -2219,8 +1827,8 @@ async function init(): Promise<void> {
    * Show status message
    */
   function showStatus(message: string, variant: 'info' | 'success' | 'warning' | 'error'): void {
-    const statusEl = document.getElementById('status');
-    const statusMessageEl = document.getElementById('status-message');
+    const statusEl = byId('status');
+    const statusMessageEl = byId('status-message');
 
     if (!statusEl || !statusMessageEl) return;
 
@@ -2250,7 +1858,7 @@ async function init(): Promise<void> {
 
   /** Take the status message down. */
   function hideStatus(): void {
-    document.getElementById('status')?.classList.add('hidden');
+    byId('status')?.classList.add('hidden');
   }
 
   /**
@@ -2311,11 +1919,11 @@ async function init(): Promise<void> {
   };
 
   Object.entries(sampleFiles).forEach(([id, filename]) => {
-    document.getElementById(id)?.addEventListener('click', () => loadSampleFile(filename));
+    byId(id)?.addEventListener('click', () => loadSampleFile(filename));
   });
 
   // Sample competition buttons
-  document.getElementById('sample-comp-corryong')?.addEventListener('click', () => {
+  byId('sample-comp-corryong')?.addEventListener('click', () => {
     const params = new URLSearchParams(window.location.search);
     params.set('sampleComp', 'corryong-cup-2026-open-t1');
     params.delete('task');

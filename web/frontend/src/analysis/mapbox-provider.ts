@@ -9,15 +9,20 @@
  */
 
 import * as mapboxgl from 'mapbox-gl';
-import type { Threebox } from 'threebox-plugin';
+import type { Object3D } from 'three';
+import { addOverlayLine, createThreeboxHost } from './mapbox-3d';
+import { createCompassControl } from './map-compass';
+import { installFraming } from './map-framing';
+import { addCustomLayers, AREA_FEATURE_HIT_LAYERS } from './mapbox-layers';
 import { taskMapFeatures, trackLineFeatures } from './map-geometry';
-import { areaFeatureAnchor, getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, calculateBearing, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult, type AreaFeatureCollection } from '@glidecomp/engine';
+import { CAMERA_PITCH, FOLLOW_ZOOM, PRESET_EASE_MS, trackBearingAt } from './map-camera';
+import { areaFeatureAnchor, getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, localEastNorth, metresPerDegree, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult, type AreaFeatureCollection } from '@glidecomp/engine';
 import type { TrackStanding } from './field-scores';
 import type { MapProvider, MapBounds, MapCamera, MapPickDetails, LoadedTrack, OpenDistanceLine, BestProgressRoute } from './map-provider';
 import { config } from './config';
 import { createCameraSaver } from './camera-saver';
 import {
-  MAP_FONT_FAMILY, GLIDE_LABEL_TEXT_SHADOW, GLIDE_LABEL_SPARSE_MIN_ZOOM, GLIDE_LABEL_SPEED_MIN_ZOOM,
+  MAP_FONT_FAMILY, GLIDE_LABEL_TEXT_SHADOW,
   KEY_EVENT_TYPES, getAltitudeColorNormalized,
   findNearestFixIndex as sharedFindNearestFixIndex,
   createGlideLegend, showGlideLegend as sharedShowGlideLegend,
@@ -27,24 +32,18 @@ import {
   formatGlideLabel, setGlideLabelContent, updateGlideLabelElement, computeOccludedLabels,
   calculateAltitudeRange,
 } from './map-provider-shared';
-import { formatAltitude, formatDistance } from './units-browser';
+import { formatDistance } from './units-browser';
 import { createMapAnnotationLayer, type MapAnnotationLayer } from './map-annotations';
 import { html, renderInto, type TemplateResult } from '../render-html';
 import { createCoordinateCopyRow } from './coordinate-copy';
 import { attachPointCoordinates } from './point-coordinates';
 import { findNearbyLabels } from './map-labels';
-import { clockMinutesOfDay, formatClock } from './clock';
-import { makeMapSlider } from './map-slider';
-import { formatDuration } from '../react/lib/format';
+import { formatClock } from './clock';
+import {
+  createAltitudeScrubber, createMultiTrackScrubberStrip, getRankColor, nearestFixIndexAt, type TrackAlignment,
+} from './map-scrubber';
 
 const MAPBOX_ACCESS_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
-
-/** A hazard or area of interest drawn with no colour of its own: amber. */
-const AREA_FEATURE_COLOUR = '#b45309';
-/** Its layers, top first (the order `addCustomLayers` removes them in). */
-const AREA_FEATURE_LAYERS = ['area-labels', 'area-points', 'area-line', 'area-line-casing', 'area-outline', 'area-fill'];
-/** The ones a tap can land on. */
-const AREA_FEATURE_HIT_LAYERS = ['area-points', 'area-line', 'area-fill'];
 
 /** A popup's content as DOM — `Popup.setHTML` would be a string sink. */
 function popupContent(content: TemplateResult): DocumentFragment {
@@ -131,83 +130,12 @@ export function createMapBoxProvider(
         localFontFamily: MAP_FONT_FAMILY,
       });
 
-      // What an embedded map is framed on, for `invalidateSize({ keepView })`.
-      // A fit is remembered until the reader moves the map themselves or the
-      // page flies it to a point: until then, "the same view" at a new size
-      // means the same fit, landed at once. Re-fitting is right even while
-      // the first fit is still animating, which is when a reader who taps a
-      // small map straight away resizes it.
-      type Fit = { bounds: mapboxgl.LngLatBoundsLike; options?: mapboxgl.EasingOptions };
-      let framedOn: Fit | null = null;
-      // The last fit, kept after the reader has moved off it, so the map can
-      // be put back on what it was showing (`refit`). Told to whoever asked
-      // (`onFramingChange`) each time the map goes on or off its fit.
-      let lastFit: Fit | null = null;
-      let framingCallback: ((framed: boolean) => void) | null = null;
-      const setFramedOn = (fit: Fit | null) => {
-        const was = framedOn != null;
-        framedOn = fit;
-        if (fit) lastFit = fit;
-        if (was !== (fit != null)) framingCallback?.(fit != null);
-      };
-      let framedSide = 0;
-      // Mapbox makes an animated fit BY flying, through the public method,
-      // so a flight inside a fit is the fit and not a flight to a point.
-      let fitting = false;
-      const rawFitBounds = map.fitBounds.bind(map);
-      map.fitBounds = ((bounds, options, eventData) => {
-        fitting = true;
-        try {
-          return rawFitBounds(bounds, options, eventData);
-        } finally {
-          fitting = false;
-          setFramedOn({ bounds, options });
-        }
-      }) as typeof map.fitBounds;
-      const rawFlyTo = map.flyTo.bind(map);
-      // A flight to a point that is under way: where it is going, and the
-      // zoom it left from. A resize in mid-flight has to send it again,
-      // because Mapbox aims a flight at the centre of the box as it was when
-      // the flight began.
-      let flight: { options: mapboxgl.EasingOptions; fromZoom: number } | null = null;
-      map.flyTo = ((options, eventData) => {
-        if (!fitting) {
-          setFramedOn(null);
-          flight = { options, fromZoom: map.getZoom() };
-        }
-        return rawFlyTo(options, eventData);
-      }) as typeof map.flyTo;
-      map.on('moveend', () => {
-        if (!map.isMoving()) flight = null;
-      });
-      map.on('movestart', (e) => {
-        const cause = (e as { originalEvent?: { type?: string } }).originalEvent;
-        // Mapbox's own handler for a window resize reports the window's
-        // event as the cause. That is not the reader moving the map.
-        if (cause && cause.type !== 'resize' && cause.type !== 'orientationchange') {
-          setFramedOn(null);
-          flight = null;
-        }
-      });
-      // A map this small is a picture. The route's labels are sized for a
-      // map a reader can pan, and at this size one clipped name covers the
-      // flight, so they are painted out until the box is large again.
-      const COMPACT_BELOW_PX = 240;
-      const applyCompact = () => {
-        // Only a map that is resized with `keepView` has a size on record.
-        // Every other map in the app is left exactly as it was.
-        if (framedSide <= 0) return;
-        const opacity = framedSide > 0 && framedSide < COMPACT_BELOW_PX ? 0 : 1;
-        for (const id of ['task-labels', 'task-segment-labels']) {
-          if (!map.getLayer(id)) continue;
-          if ((map.getPaintProperty(id, 'text-opacity') ?? 1) !== opacity) {
-            map.setPaintProperty(id, 'text-opacity', opacity);
-          }
-        }
-      };
-      // The layers arrive after the first resize; `idle` follows them.
-      map.on('idle', applyCompact);
+      // Fits and flights remembered, so a resize can keep the view (map-framing.ts).
+      const framing = installFraming(map);
 
+
+      // The 3D view's compass: tilts and turns with the camera.
+      const compass = createCompassControl(map);
 
       // State
       let boundsChangeCallback: (() => void) | null = null;
@@ -227,21 +155,19 @@ export function createMapBoxProvider(
       let trackScrubMarker: mapboxgl.Marker | null = null;
       let trackScrubRaf: number | null = null;
 
-      // 3D rendering state. `tb` stays null until something is first drawn in
-      // 3D: `whenThreeboxReady()` then imports threebox-plugin, creates the
-      // instance and adds its custom layer.
-      let tb: Threebox | null = null;
-      let ThreeboxCtor: typeof Threebox | null = null;
-      let threeboxLoad: Promise<typeof Threebox> | null = null;
-      let mapDestroyed = false;
+      // False until the map's first load; a style load after it is a change
+      // of style, which has to put the data back.
+      let isInitialLoad = true;
+      // 3D rendering state. `three.tb` stays null until something is first
+      // drawn in 3D (mapbox-3d.ts).
+      const three = createThreeboxHost(map, () => !isInitialLoad);
       let is3DMode = false;
-      let threeDObjects: unknown[] = [];
+      let threeDObjects: Object3D[] = [];
 
       // Drone follow camera state
-      let gliderMarker: unknown = null;
+      let gliderMarker: Object3D | null = null;
       let currentFixIndex = 0;
       let scrubberElement: HTMLElement | null = null;
-      let compassElement: HTMLElement | null = null;
 
       // Camera follow state — tracks previous target to compute translation delta
       let cameraPrevLng = 0;
@@ -264,7 +190,6 @@ export function createMapBoxProvider(
 
       // Multi-track state
       let multiTrackData: LoadedTrack[] = [];
-      let multiTrackStandings: TrackStanding[] = [];
       // Open-distance scored lines (take-off exit → furthest fix, per pilot)
       let openDistanceLineData: OpenDistanceLine[] = [];
       // Landed-out routed distance-to-goal line (best-progress → TPs → goal)
@@ -275,8 +200,8 @@ export function createMapBoxProvider(
       // multi-track view does; the scrubber's position markers are rebuilt on
       // every scrub. They are kept apart so a scrub can clear its own markers
       // without taking the tracks with them.
-      let multiTrack3DObjects: unknown[] = [];
-      let multiTrackMarkerObjects: unknown[] = [];
+      let multiTrack3DObjects: Object3D[] = [];
+      let multiTrackMarkerObjects: Object3D[] = [];
       let speedOverlayMarkers: mapboxgl.Marker[] = [];
 
       // HUD crosshair marker (separate from activeMarkers so segment markers aren't cleared)
@@ -620,558 +545,6 @@ export function createMapBoxProvider(
       }
 
       /**
-       * Add custom sources and layers for track/task visualization
-       */
-      function addCustomLayers(): void {
-        // Remove existing custom layers to ensure correct ordering
-        const customLayers = [
-          'waypoint-labels',
-          'waypoints',
-          ...AREA_FEATURE_LAYERS,
-          'multi-track-name-labels',
-          'open-distance-labels',
-          'open-distance-line',
-          'task-segment-labels',
-          'task-labels',
-          'task-points',
-          'highlight-segment',
-          'speed-fastest-segment',
-          'track-line',
-          'track-line-outline',
-          'task-goal-line',
-          'task-exit-arrows',
-          'task-cylinders-stroke',
-          'task-cylinders-fill',
-          'task-line-arrows',
-          'task-line',
-        ];
-        for (const layerId of customLayers) {
-          if (map.getLayer(layerId)) {
-            map.removeLayer(layerId);
-          }
-        }
-
-        // Add sources (only if they don't exist)
-        // Track source with minimal simplification for visibility at all zoom levels
-        if (!map.getSource('track')) {
-          map.addSource('track', {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-            tolerance: 0.1, // Minimal simplification
-          });
-        }
-
-        // Multi-track source (used when multiple tracks are loaded in 'all' view)
-        if (!map.getSource('multi-track')) {
-          map.addSource('multi-track', {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-            tolerance: 0.1,
-          });
-        }
-
-        // Other sources with default simplification
-        const sourcesToAdd = ['task-line', 'task-points', 'task-cylinders', 'task-exit-arrows', 'task-goal-line', 'task-segment-labels', 'highlight-segment', 'speed-fastest-segment', 'open-distance-lines', 'best-progress-route', 'multi-track-names', 'waypoints', 'area-features', 'area-feature-labels'];
-        for (const sourceId of sourcesToAdd) {
-          if (!map.getSource(sourceId)) {
-            map.addSource(sourceId, {
-              type: 'geojson',
-              data: { type: 'FeatureCollection', features: [] },
-            });
-          }
-        }
-
-        // Add layers in order from bottom to top
-        const width_mul = 0.7;
-
-        // 1. Task line (dashed route with directional arrows)
-        map.addLayer({
-          id: 'task-line',
-          type: 'line',
-          source: 'task-line',
-          layout: {
-            'line-join': 'round',
-            'line-cap': 'round',
-          },
-          paint: {
-            'line-color': '#f97316',
-            'line-width': 2,
-            'line-dasharray': [4, 4],
-            'line-opacity': 0.8,
-          },
-        });
-
-        // 1b. Arrow icons along task line to show direction
-        if (!map.hasImage('task-arrow')) {
-          const size = 20;
-          const canvas = document.createElement('canvas');
-          canvas.width = size;
-          canvas.height = size;
-          const ctx = canvas.getContext('2d')!;
-          // Orange arrow matching the optimized route line color
-          ctx.beginPath();
-          ctx.moveTo(size, size / 2);     // right tip
-          ctx.lineTo(1, 1);               // top-left
-          ctx.lineTo(1, size - 1);        // bottom-left
-          ctx.closePath();
-          ctx.fillStyle = '#f97316';
-          ctx.globalAlpha = 0.8;
-          ctx.fill();
-          const imageData = ctx.getImageData(0, 0, size, size);
-          map.addImage('task-arrow', { width: size, height: size, data: new Uint8Array(imageData.data.buffer) });
-        }
-
-        map.addLayer({
-          id: 'task-line-arrows',
-          type: 'symbol',
-          source: 'task-line',
-          layout: {
-            'symbol-placement': 'line',
-            'symbol-spacing': 40,
-            'icon-image': 'task-arrow',
-            'icon-size': 0.55,
-            'icon-allow-overlap': true,
-            'icon-rotation-alignment': 'map',
-          },
-        });
-
-        // 2. Task cylinders fill
-        map.addLayer({
-          id: 'task-cylinders-fill',
-          type: 'fill',
-          source: 'task-cylinders',
-          paint: {
-            'fill-color': [
-              'case',
-              ['==', ['get', 'type'], 'SSS'], '#22c55e',
-              ['==', ['get', 'type'], 'ESS'], '#eab308',
-              ['==', ['get', 'type'], 'TAKEOFF'], '#3b82f6',
-              '#a855f7',
-            ],
-            'fill-opacity': 0.15,
-          },
-        });
-
-        // 3. Task cylinders stroke
-        map.addLayer({
-          id: 'task-cylinders-stroke',
-          type: 'line',
-          source: 'task-cylinders',
-          paint: {
-            'line-color': [
-              'case',
-              ['==', ['get', 'type'], 'SSS'], '#22c55e',
-              ['==', ['get', 'type'], 'ESS'], '#eab308',
-              ['==', ['get', 'type'], 'TAKEOFF'], '#3b82f6',
-              '#a855f7',
-            ],
-            'line-width': 2,
-            'line-opacity': 0.8,
-          },
-        });
-
-        // 3a-bis. Exit-turnpoint arrowheads: solid outward-pointing
-        // triangles on the rings of inferred exit cylinders (see
-        // exitTurnpointArrowFeatures / mapbox-interactions-spec.md).
-        map.addLayer({
-          id: 'task-exit-arrows',
-          type: 'fill',
-          source: 'task-exit-arrows',
-          paint: {
-            'fill-color': '#a855f7',
-            'fill-opacity': 0.9,
-          },
-        });
-
-        // 3b. Goal line (LINE goals only): the line the pilot must cross,
-        // drawn heavier than a cylinder stroke; its control semicircle is a
-        // regular task-cylinders feature behind it.
-        map.addLayer({
-          id: 'task-goal-line',
-          type: 'line',
-          source: 'task-goal-line',
-          layout: {
-            'line-cap': 'round',
-          },
-          paint: {
-            'line-color': '#a855f7',
-            'line-width': 4,
-            'line-opacity': 0.9,
-          },
-        });
-
-        // 4. Track outline (shadow for visibility)
-        map.addLayer({
-          id: 'track-line-outline',
-          type: 'line',
-          source: 'track',
-          layout: {
-            'line-join': 'round',
-            'line-cap': 'round',
-          },
-          paint: {
-            'line-color': '#000000',
-            // Altitude-adaptive width: wider at high altitude for depth effect
-            'line-width': [
-              'interpolate', ['linear'], ['zoom'],
-              3, ['interpolate', ['linear'], ['get', 'normalizedAlt'], 0, 4 * width_mul, 1, 12 * width_mul],
-              8, ['interpolate', ['linear'], ['get', 'normalizedAlt'], 0, 6 * width_mul, 1, 18 * width_mul],
-              12, ['interpolate', ['linear'], ['get', 'normalizedAlt'], 0, 5 * width_mul, 1, 16 * width_mul],
-            ],
-            'line-opacity': 0.6,
-          },
-        });
-
-        // 5. Track line with altitude-based colors and width
-        map.addLayer({
-          id: 'track-line',
-          type: 'line',
-          source: 'track',
-          layout: {
-            'line-join': 'round',
-            'line-cap': 'round',
-          },
-          paint: {
-            // Altitude-based coloring: brown (low) → green → cyan → sky blue (high)
-            'line-color': [
-              'interpolate', ['linear'], ['get', 'normalizedAlt'],
-              0, '#8B5A2B',
-              0.25, '#43A047',
-              0.5, '#039BE5',
-              0.75, '#29B6F6',
-              1, '#4FC3F7',
-            ],
-            'line-width': [
-              'interpolate', ['linear'], ['zoom'],
-              3, ['interpolate', ['linear'], ['get', 'normalizedAlt'], 0, 2 * width_mul, 1, 6 * width_mul],
-              8, ['interpolate', ['linear'], ['get', 'normalizedAlt'], 0, 3 * width_mul, 1, 9 * width_mul],
-              12, ['interpolate', ['linear'], ['get', 'normalizedAlt'], 0, 3 * width_mul, 1, 9 * width_mul],
-            ],
-            'line-opacity': 0.95,
-          },
-        });
-
-        // 5a-multi. Multi-track outline layer
-        map.addLayer({
-          id: 'multi-track-outline',
-          type: 'line',
-          source: 'multi-track',
-          layout: {
-            'line-join': 'round',
-            'line-cap': 'round',
-            'visibility': 'none',
-          },
-          paint: {
-            'line-color': '#000000',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 3, 4, 8, 6, 12, 5],
-            'line-opacity': 0.4,
-          },
-        });
-
-        // 5a-multi. Multi-track colored line layer
-        map.addLayer({
-          id: 'multi-track-line',
-          type: 'line',
-          source: 'multi-track',
-          layout: {
-            'line-join': 'round',
-            'line-cap': 'round',
-            'visibility': 'none',
-          },
-          paint: {
-            'line-color': ['get', 'color'],
-            'line-width': ['interpolate', ['linear'], ['zoom'], 3, 2, 8, 4, 12, 4],
-            'line-opacity': 0.9,
-          },
-        });
-
-        // 5b. Highlight segment (for selected events)
-        map.addLayer({
-          id: 'highlight-segment',
-          type: 'line',
-          source: 'highlight-segment',
-          layout: {
-            'line-join': 'round',
-            'line-cap': 'round',
-          },
-          paint: {
-            'line-color': '#00ffff',
-            'line-width': 6,
-            'line-opacity': 0.9,
-          },
-        });
-
-        // 5c. Speed fastest segment (red overlay for fastest speed segment)
-        map.addLayer({
-          id: 'speed-fastest-segment',
-          type: 'line',
-          source: 'speed-fastest-segment',
-          layout: {
-            'line-join': 'round',
-            'line-cap': 'round',
-          },
-          paint: {
-            'line-color': '#ef4444',
-            'line-width': 6,
-            'line-opacity': 0.9,
-          },
-        });
-
-        // 6. Task points (turnpoint circles)
-        map.addLayer({
-          id: 'task-points',
-          type: 'circle',
-          source: 'task-points',
-          paint: {
-            'circle-radius': 6,
-            'circle-color': [
-              'case',
-              ['==', ['get', 'type'], 'SSS'], '#22c55e',
-              ['==', ['get', 'type'], 'ESS'], '#eab308',
-              ['==', ['get', 'type'], 'TAKEOFF'], '#3b82f6',
-              '#a855f7',
-            ],
-            'circle-stroke-width': 2,
-            'circle-stroke-color': '#ffffff',
-          },
-        });
-
-        // 7. Task point labels
-        map.addLayer({
-          id: 'task-labels',
-          type: 'symbol',
-          source: 'task-points',
-          layout: {
-            'text-field': ['get', 'name'],
-            'text-size': 20,
-            'text-offset': [0, 1.5],
-            'text-anchor': 'top',
-          },
-          paint: {
-            'text-color': '#1e293b',
-            'text-halo-color': '#ffffff',
-            'text-halo-width': 2,
-          },
-        });
-
-        // 7a. A competition's hazards and areas of interest, in the colours
-        // their author drew them in: filled areas, lines on a white casing so
-        // they hold on any imagery, and points. Draped on the terrain like
-        // every layer here, so a line down a hill is drawn down the hill.
-        // Under the waypoints: a waypoint inside a paddock stays visible.
-        const areaColour: mapboxgl.ExpressionSpecification = ['coalesce', ['get', 'colour'], AREA_FEATURE_COLOUR];
-        map.addLayer({
-          id: 'area-fill',
-          type: 'fill',
-          source: 'area-features',
-          filter: ['==', ['geometry-type'], 'Polygon'],
-          paint: { 'fill-color': areaColour, 'fill-opacity': 0.22 },
-        });
-        map.addLayer({
-          id: 'area-outline',
-          type: 'line',
-          source: 'area-features',
-          filter: ['==', ['geometry-type'], 'Polygon'],
-          layout: { 'line-join': 'round' },
-          paint: { 'line-color': areaColour, 'line-width': 2 },
-        });
-        map.addLayer({
-          id: 'area-line-casing',
-          type: 'line',
-          source: 'area-features',
-          filter: ['==', ['geometry-type'], 'LineString'],
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.9 },
-        });
-        map.addLayer({
-          id: 'area-line',
-          type: 'line',
-          source: 'area-features',
-          filter: ['==', ['geometry-type'], 'LineString'],
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': areaColour, 'line-width': 3.5 },
-        });
-        map.addLayer({
-          id: 'area-points',
-          type: 'circle',
-          source: 'area-features',
-          filter: ['==', ['geometry-type'], 'Point'],
-          paint: {
-            'circle-radius': 6,
-            'circle-color': areaColour,
-            'circle-stroke-width': 2,
-            'circle-stroke-color': '#ffffff',
-          },
-        });
-        // Names, once there is room for them. One label a feature, at its
-        // anchor (a source of points: a symbol on a line would repeat).
-        map.addLayer({
-          id: 'area-labels',
-          type: 'symbol',
-          source: 'area-feature-labels',
-          minzoom: 11,
-          layout: {
-            'text-field': ['get', 'name'],
-            'text-size': 12,
-            'text-max-width': 9,
-            'text-offset': [0, 0.9],
-            'text-anchor': 'top',
-            'text-allow-overlap': false,
-          },
-          paint: {
-            'text-color': '#1e293b',
-            'text-halo-color': '#ffffff',
-            'text-halo-width': 1.8,
-          },
-        });
-
-        // 7b. Pickable waypoint markers (task route editor) — loaded from a
-        // waypoint file, drawn as secondary slate dots the user can click to
-        // add as turnpoints. Labels appear only when zoomed in, to avoid
-        // clutter when a whole regional database is on screen.
-        map.addLayer({
-          id: 'waypoints',
-          type: 'circle',
-          source: 'waypoints',
-          paint: {
-            'circle-radius': 5,
-            'circle-color': '#64748b',
-            'circle-stroke-width': 1.5,
-            'circle-stroke-color': '#ffffff',
-            'circle-opacity': 0.9,
-          },
-        });
-        map.addLayer({
-          id: 'waypoint-labels',
-          type: 'symbol',
-          source: 'waypoints',
-          minzoom: 10,
-          layout: {
-            'text-field': ['get', 'code'],
-            'text-size': 11,
-            'text-offset': [0, 1.1],
-            'text-anchor': 'top',
-            'text-allow-overlap': false,
-          },
-          paint: {
-            'text-color': '#475569',
-            'text-halo-color': '#ffffff',
-            'text-halo-width': 1.5,
-          },
-        });
-
-        // 8. Task segment distance labels
-        map.addLayer({
-          id: 'task-segment-labels',
-          type: 'symbol',
-          source: 'task-segment-labels',
-          layout: {
-            'text-field': ['get', 'distance'],
-            'text-size': 16,
-            'text-rotate': ['get', 'bearing'],
-            'text-rotation-alignment': 'map',
-            'text-offset': [0, 0],
-            'text-anchor': 'center',
-          },
-          paint: {
-            'text-color': '#f97316',
-            'text-halo-color': '#eeeeee',
-            'text-halo-width': 2,
-          },
-        });
-
-        // 9. Open-distance scored lines (take-off exit → furthest fix, per pilot)
-        map.addLayer({
-          id: 'open-distance-line',
-          type: 'line',
-          source: 'open-distance-lines',
-          layout: {
-            'line-join': 'round',
-            'line-cap': 'round',
-          },
-          paint: {
-            'line-color': '#f97316',
-            'line-width': 2,
-            'line-dasharray': [4, 4],
-            'line-opacity': 0.8,
-          },
-        });
-
-        // 9b. Distance label riding along each open-distance line
-        map.addLayer({
-          id: 'open-distance-labels',
-          type: 'symbol',
-          source: 'open-distance-lines',
-          layout: {
-            'symbol-placement': 'line-center',
-            'text-field': ['get', 'label'],
-            'text-size': 16,
-            'text-offset': [0, -0.8],
-          },
-          paint: {
-            'text-color': '#f97316',
-            'text-halo-color': '#eeeeee',
-            'text-halo-width': 2,
-          },
-        });
-
-        // 9c. Landed-out routed distance-to-goal line (best-progress point →
-        // un-reached turnpoints → goal). Solid amber so it reads as distinct
-        // from the dashed orange task line it runs alongside.
-        map.addLayer({
-          id: 'best-progress-route-line',
-          type: 'line',
-          source: 'best-progress-route',
-          layout: {
-            'line-join': 'round',
-            'line-cap': 'round',
-          },
-          paint: {
-            'line-color': '#f59e0b',
-            'line-width': 2.5,
-            'line-opacity': 0.9,
-          },
-        });
-
-        // 9d. Remaining-distance label riding along the best-progress route
-        map.addLayer({
-          id: 'best-progress-route-label',
-          type: 'symbol',
-          source: 'best-progress-route',
-          layout: {
-            'symbol-placement': 'line-center',
-            'text-field': ['get', 'label'],
-            'text-size': 15,
-            'text-offset': [0, -0.8],
-          },
-          paint: {
-            'text-color': '#b45309',
-            'text-halo-color': '#ffffff',
-            'text-halo-width': 2,
-          },
-        });
-
-        // 10. Pilot name at each track's landing point (multi-track mode) so
-        // tracks are attributable when the whole field is on screen
-        map.addLayer({
-          id: 'multi-track-name-labels',
-          type: 'symbol',
-          source: 'multi-track-names',
-          layout: {
-            'text-field': ['get', 'name'],
-            'text-size': 13,
-            'text-anchor': 'left',
-            'text-offset': [0.6, 0],
-          },
-          paint: {
-            'text-color': ['get', 'color'],
-            'text-halo-color': '#ffffff',
-            'text-halo-width': 2,
-          },
-        });
-      }
-
-      /**
        * Restore data after style change
        */
       function restoreData(): void {
@@ -1274,7 +647,7 @@ export function createMapBoxProvider(
       // embedding page provides its own expand/restore control (the native
       // FullscreenControl self-hides on iOS, where the Fullscreen API is
       // unavailable).
-      if (appControls) createCompass();
+      if (appControls) compass.create();
 
       // Interaction mode — controls which click/hover handlers are active
       type MapInteractionMode = import('./map-provider').MapInteractionMode;
@@ -1399,7 +772,6 @@ export function createMapBoxProvider(
       cameraPresetControl = new CameraPresetControl();
 
       // Handle style changes
-      let isInitialLoad = true;
       map.on('style.load', () => {
         // Add 3D terrain
         if (!map.getSource('mapbox-dem')) {
@@ -1425,20 +797,11 @@ export function createMapBoxProvider(
           });
         }
 
-        addCustomLayers();
+        addCustomLayers(map);
 
-        // Recreate Threebox after style changes — setStyle() removes all layers
-        // and may trigger a WebGL context loss/restore cycle.
-        // IMPORTANT: Do NOT call tb.dispose() — it crashes on a lost WebGL context
-        // and corrupts the shared GL state, breaking the entire map.
-        // Until something has been drawn in 3D, tb is null and there is nothing
-        // to recreate; whenThreeboxReady() creates it on first use.
-        if (tb) {
-          // Abandon old instance (GC will clean it up) and clear stale references
-          tb = null;
-          threeDObjects = [];
-          if (ThreeboxCtor) createThreebox(ThreeboxCtor);
-        }
+        // setStyle() removes every layer, Threebox's too: a fresh instance
+        // (see recreate()), and the old one's objects are gone with it.
+        if (three.recreate()) threeDObjects = [];
 
         if (!isInitialLoad) {
           restoreData();
@@ -1634,7 +997,7 @@ export function createMapBoxProvider(
       });
 
       // Keep compass in sync with camera bearing/pitch
-      map.on('move', updateCompassTransform);
+      map.on('move', compass.update);
 
       // Track bounds changes and persist map location
       // Debounced to avoid excessive localStorage writes during animations.
@@ -1656,68 +1019,12 @@ export function createMapBoxProvider(
       });
 
       /**
-       * Create the Threebox instance and the custom layer it renders through.
-       * Mapbox GL JS v3 uses WebGL2; pass the matching context so Threebox
-       * shares it rather than relying on Three.js fallback behaviour.
-       */
-      function createThreebox(Ctor: typeof Threebox): void {
-        const gl = map.getCanvas().getContext('webgl2') || map.getCanvas().getContext('webgl');
-        tb = new Ctor(map, gl, { defaultLights: true });
-
-        map.addLayer({
-          id: 'threebox-layer',
-          type: 'custom',
-          renderingMode: '3d',
-          onAdd: function () {
-            // Layer added
-          },
-          render: function () {
-            if (!tb) return;
-            try {
-              tb.update();
-            } catch {
-              // Ignore errors during WebGL context loss transitions
-            }
-          },
-        });
-      }
-
-      /**
-       * Run `draw` once Threebox exists. The first call imports threebox-plugin
-       * and, once the map has loaded, creates the instance; `draw` runs after
-       * that, so it must re-check the state it draws (the reader may have left
-       * 3D mode or loaded another track while the chunk downloaded).
-       */
-      function whenThreeboxReady(draw: () => void): void {
-        if (!threeboxLoad) {
-          threeboxLoad = import('./threebox').then((m) => {
-            ThreeboxCtor = m.Threebox;
-            return m.Threebox;
-          });
-          // Let a failed download (offline, or a stale deploy) be tried again.
-          threeboxLoad.catch(() => { threeboxLoad = null; });
-        }
-        threeboxLoad.then(
-          (Ctor) => {
-            const run = () => {
-              if (mapDestroyed) return;
-              if (!tb) createThreebox(Ctor);
-              draw();
-            };
-            if (isInitialLoad) map.once('load', run);
-            else run();
-          },
-          (err: unknown) => console.error('Could not load the 3D renderer', err),
-        );
-      }
-
-      /**
        * Clear all 3D objects from the scene
        */
       function clear3DTrack(): void {
-        if (!tb) return;
+        if (!three.tb) return;
         for (const obj of threeDObjects) {
-          tb.remove(obj);
+          three.tb.remove(obj);
         }
         threeDObjects = [];
       }
@@ -1727,8 +1034,8 @@ export function createMapBoxProvider(
        */
       function render3DTrack(fixes: IGCFix[]): void {
         if (fixes.length < 2) return;
-        if (!tb) {
-          whenThreeboxReady(() => {
+        if (!three.tb) {
+          three.whenReady(() => {
             if (is3DMode && isTrackVisible && fixes === currentFixes) render3DTrack(fixes);
           });
           return;
@@ -1753,7 +1060,7 @@ export function createMapBoxProvider(
 
           // Create a line segment between consecutive points
           // Threebox uses [longitude, latitude, altitude] format
-          const lineSegment = tb.line({
+          const lineSegment = addOverlayLine(three.tb, {
             geometry: [
               [prev.longitude, prev.latitude, prev.gnssAltitude * TERRAIN_EXAGGERATION],
               [curr.longitude, curr.latitude, curr.gnssAltitude * TERRAIN_EXAGGERATION],
@@ -1762,32 +1069,27 @@ export function createMapBoxProvider(
             width: 3,
             opacity: 0.9,
           });
-          // Disable depth testing so the track renders on top of terrain
-          // (prevents z-fighting when viewed from directly above)
-          const lsMat = (lineSegment as { material?: { depthTest: boolean } }).material;
-          if (lsMat) lsMat.depthTest = false;
-          tb.add(lineSegment);
           threeDObjects.push(lineSegment);
         }
 
         // Add vertical "drop lines" once per km for depth perception
         if (SHOW_DROP_LINES) {
           const DROP_LINE_INTERVAL_M = 1000;
-          const DEG_TO_RAD = Math.PI / 180;
-          const R = 6371000; // Earth radius in meters
           let distAccum = 0;
           for (let i = 0; i < fixes.length; i++) {
             if (i > 0) {
-              // Fast equirectangular approximation — accurate enough for 1km spacing
-              const dLat = (fixes[i].latitude - fixes[i - 1].latitude) * DEG_TO_RAD;
-              const dLon = (fixes[i].longitude - fixes[i - 1].longitude) * DEG_TO_RAD;
-              const cosLat = Math.cos((fixes[i - 1].latitude + fixes[i].latitude) * 0.5 * DEG_TO_RAD);
-              distAccum += R * Math.sqrt(dLat * dLat + (dLon * cosLat) * (dLon * cosLat));
+              // A local flat frame: plenty for a step between two fixes, and
+              // cheaper than the ellipsoid for every fix of the track.
+              const { east, north } = localEastNorth(
+                fixes[i - 1].latitude, fixes[i - 1].longitude,
+                fixes[i].latitude, fixes[i].longitude,
+              );
+              distAccum += Math.hypot(east, north);
             }
             if (i === 0 || distAccum >= DROP_LINE_INTERVAL_M) {
               distAccum = 0;
               const fix = fixes[i];
-              const dropLine = tb.line({
+              const dropLine = three.tb.line({
                 geometry: [
                   [fix.longitude, fix.latitude, fix.gnssAltitude * TERRAIN_EXAGGERATION],
                   [fix.longitude, fix.latitude, 0],
@@ -1798,7 +1100,7 @@ export function createMapBoxProvider(
               });
               // Keep depthTest enabled — vertical lines don't z-fight with terrain,
               // and disabling it makes far-side lines bleed through on rotation
-              tb.add(dropLine);
+              three.tb.add(dropLine);
               threeDObjects.push(dropLine);
             }
           }
@@ -1813,8 +1115,8 @@ export function createMapBoxProvider(
        */
       function updateGliderMarker(fixIndex: number): void {
         if (currentFixes.length === 0) return;
-        if (!tb) {
-          whenThreeboxReady(() => {
+        if (!three.tb) {
+          three.whenReady(() => {
             if (is3DMode && currentFixes.length > 0) updateGliderMarker(currentFixIndex);
           });
           return;
@@ -1822,7 +1124,7 @@ export function createMapBoxProvider(
 
         // Remove old marker
         if (gliderMarker) {
-          tb.remove(gliderMarker);
+          three.tb.remove(gliderMarker);
           gliderMarker = null;
         }
 
@@ -1830,7 +1132,7 @@ export function createMapBoxProvider(
         const alt = fix.gnssAltitude * TERRAIN_EXAGGERATION;
 
         // Create a short vertical spike as the glider marker
-        gliderMarker = tb.line({
+        gliderMarker = addOverlayLine(three.tb, {
           geometry: [
             [fix.longitude, fix.latitude, alt],
             [fix.longitude, fix.latitude, alt + 30],
@@ -1839,9 +1141,6 @@ export function createMapBoxProvider(
           width: 8,
           opacity: 1.0,
         });
-        const mat = (gliderMarker as { material?: { depthTest: boolean } }).material;
-        if (mat) mat.depthTest = false;
-        tb.add(gliderMarker);
         map.triggerRepaint();
       }
 
@@ -1849,8 +1148,8 @@ export function createMapBoxProvider(
        * Remove the glider marker from the scene
        */
       function clearGliderMarker(): void {
-        if (!tb || !gliderMarker) return;
-        tb.remove(gliderMarker);
+        if (!three.tb || !gliderMarker) return;
+        three.tb.remove(gliderMarker);
         gliderMarker = null;
       }
 
@@ -1862,9 +1161,9 @@ export function createMapBoxProvider(
         const fix = currentFixes[fixIndex];
         const cam: { center: [number, number]; pitch: number; zoom?: number } = {
           center: [fix.longitude, fix.latitude],
-          pitch: 75,
+          pitch: CAMERA_PITCH,
         };
-        if (includeZoom) cam.zoom = 14.5;
+        if (includeZoom) cam.zoom = FOLLOW_ZOOM;
         return cam;
       }
 
@@ -1872,21 +1171,7 @@ export function createMapBoxProvider(
        * Get track bearing at the given fix index (degrees, clockwise from north)
        */
       function getTrackBearing(fixIndex: number): number {
-        const fixes = currentFixes;
-        const lookAhead = Math.min(20, fixes.length - 1 - fixIndex);
-        if (lookAhead > 0) {
-          return calculateBearing(
-            fixes[fixIndex].latitude, fixes[fixIndex].longitude,
-            fixes[fixIndex + lookAhead].latitude, fixes[fixIndex + lookAhead].longitude,
-          );
-        }
-        if (fixIndex > 0) {
-          return calculateBearing(
-            fixes[fixIndex - 1].latitude, fixes[fixIndex - 1].longitude,
-            fixes[fixIndex].latitude, fixes[fixIndex].longitude,
-          );
-        }
-        return 0;
+        return trackBearingAt(currentFixes, fixIndex);
       }
 
       /**
@@ -1901,7 +1186,7 @@ export function createMapBoxProvider(
         switch (preset) {
           case 'side':
             bearing = trackBearing - 90;
-            pitch = 75;
+            pitch = CAMERA_PITCH;
             break;
           case 'top':
             bearing = map.getBearing(); // keep current bearing
@@ -1909,14 +1194,14 @@ export function createMapBoxProvider(
             break;
           case 'behind':
             bearing = trackBearing;
-            pitch = 75;
+            pitch = CAMERA_PITCH;
             break;
           case 'front':
             bearing = trackBearing + 180;
-            pitch = 75;
+            pitch = CAMERA_PITCH;
             break;
         }
-        map.easeTo({ bearing, pitch, duration: 800 });
+        map.easeTo({ bearing, pitch, duration: PRESET_EASE_MS });
       }
 
       /**
@@ -1980,223 +1265,14 @@ export function createMapBoxProvider(
         cameraPrevAlt = fix.gnssAltitude * TERRAIN_EXAGGERATION;
       }
 
-      /**
-       * Create the altitude scrubber overlay
-       */
-      function createAltitudeScrubber(fixes: IGCFix[]): HTMLElement {
-        // Layout constants for axis padding
-        const Y_AXIS_WIDTH = 40; // px, left padding for altitude labels
-        const X_AXIS_HEIGHT = 16; // px, bottom padding for time labels
-
-        const wrapper = document.createElement('div');
-        wrapper.style.cssText = 'position:absolute;bottom:0;left:0;right:0;height:15%;z-index:10;background:rgba(0,0,0,0.65);cursor:crosshair;touch-action:none;';
-
-        const { minAlt, altRange } = calculateAltitudeRange(fixes);
-        const maxAlt = minAlt + altRange;
-
-        // Chart area (inset from axes)
-        const chartArea = document.createElement('div');
-        chartArea.style.cssText = `position:absolute;top:0;left:${Y_AXIS_WIDTH}px;right:0;bottom:${X_AXIS_HEIGHT}px;`;
-
-        // Create SVG altitude profile
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '100%');
-        svg.setAttribute('height', '100%');
-        svg.setAttribute('preserveAspectRatio', 'none');
-        svg.setAttribute('viewBox', `0 0 ${fixes.length} 100`);
-        svg.style.cssText = 'display:block;width:100%;height:100%;';
-
-        // Build filled area polygon
-        let pathD = `M 0 100 `;
-        for (let i = 0; i < fixes.length; i++) {
-          const y = altRange > 0 ? 100 - ((fixes[i].gnssAltitude - minAlt) / altRange) * 95 : 50;
-          pathD += `L ${i} ${y} `;
-        }
-        pathD += `L ${fixes.length - 1} 100 Z`;
-
-        // Create gradient definition
-        const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-        const gradient = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
-        gradient.setAttribute('id', 'scrubber-grad');
-        gradient.setAttribute('x1', '0');
-        gradient.setAttribute('y1', '0');
-        gradient.setAttribute('x2', '1');
-        gradient.setAttribute('y2', '0');
-
-        const numStops = Math.min(50, fixes.length);
-        for (let i = 0; i < numStops; i++) {
-          const idx = Math.round((i / (numStops - 1)) * (fixes.length - 1));
-          const normalizedAlt = altRange > 0 ? (fixes[idx].gnssAltitude - minAlt) / altRange : 0.5;
-          const stop = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
-          stop.setAttribute('offset', `${(i / (numStops - 1)) * 100}%`);
-          stop.setAttribute('stop-color', getAltitudeColorNormalized(normalizedAlt));
-          gradient.appendChild(stop);
-        }
-        defs.appendChild(gradient);
-        svg.appendChild(defs);
-
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', pathD);
-        path.setAttribute('fill', 'url(#scrubber-grad)');
-        path.setAttribute('opacity', '0.8');
-        svg.appendChild(path);
-
-        // Altitude profile outline
-        let outlineD = '';
-        for (let i = 0; i < fixes.length; i++) {
-          const y = altRange > 0 ? 100 - ((fixes[i].gnssAltitude - minAlt) / altRange) * 95 : 50;
-          outlineD += (i === 0 ? 'M ' : 'L ') + `${i} ${y} `;
-        }
-        const outline = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        outline.setAttribute('d', outlineD);
-        outline.setAttribute('fill', 'none');
-        outline.setAttribute('stroke', 'rgba(255,255,255,0.5)');
-        outline.setAttribute('stroke-width', '0.5');
-        outline.setAttribute('vector-effect', 'non-scaling-stroke');
-        svg.appendChild(outline);
-
-        chartArea.appendChild(svg);
-
-        // Position indicator line (within chart area)
-        const indicator = document.createElement('div');
-        indicator.style.cssText = 'position:absolute;top:0;bottom:0;width:2px;background:#ff8c00;pointer-events:none;left:0;';
-        chartArea.appendChild(indicator);
-
-        wrapper.appendChild(chartArea);
-
-        // ── Y-axis (altitude) labels ──
-        const yAxis = document.createElement('div');
-        yAxis.style.cssText = `position:absolute;top:0;left:0;width:${Y_AXIS_WIDTH}px;bottom:${X_AXIS_HEIGHT}px;pointer-events:none;`;
-
-        if (altRange > 0) {
-          const niceStep = niceAltitudeStep(altRange, 3);
-          const firstTick = Math.ceil(minAlt / niceStep) * niceStep;
-          for (let val = firstTick; val <= maxAlt; val += niceStep) {
-            const pct = ((val - minAlt) / altRange) * 100;
-            const label = document.createElement('div');
-            label.style.cssText = `position:absolute;right:2px;bottom:${pct}%;transform:translateY(50%);font-size:11px;line-height:1;color:rgba(255,255,255,0.7);display:flex;align-items:center;gap:1px;white-space:nowrap;`;
-            const fv = formatAltitude(val);
-            renderInto(label, html`<span>${fv.formatted}</span><span style="width:4px;height:1px;background:rgba(255,255,255,0.4);display:inline-block;flex-shrink:0;"></span>`);
-            yAxis.appendChild(label);
-          }
-        }
-        wrapper.appendChild(yAxis);
-
-        // ── X-axis (time) labels ──
-        const xAxis = document.createElement('div');
-        xAxis.style.cssText = `position:absolute;left:${Y_AXIS_WIDTH}px;right:0;bottom:0;height:${X_AXIS_HEIGHT}px;pointer-events:none;`;
-
-        if (fixes.length >= 2) {
-          const startMs = fixes[0].time.getTime();
-          const endMs = fixes[fixes.length - 1].time.getTime();
-          const durationMs = endMs - startMs;
-          if (durationMs > 0) {
-            const durationMin = durationMs / 60000;
-            const stepMin = niceTimeStep(durationMin, 5);
-            const stepMs = stepMin * 60000;
-
-            // Snap first tick to next multiple of stepMin
-            const startMinOfDay = clockMinutesOfDay(fixes[0].time);
-            const firstTickMin = Math.ceil(startMinOfDay / stepMin) * stepMin;
-            const firstTickMs = fixes[0].time.getTime() - startMinOfDay * 60000 + firstTickMin * 60000;
-
-            for (let tickMs = firstTickMs; tickMs <= endMs; tickMs += stepMs) {
-              if (tickMs < startMs) continue;
-              const pct = ((tickMs - startMs) / durationMs) * 100;
-              const label = document.createElement('div');
-              label.style.cssText = `position:absolute;left:${pct}%;top:0;transform:translateX(-50%);font-size:11px;line-height:1;color:rgba(255,255,255,0.7);display:flex;flex-direction:column;align-items:center;`;
-              const hhmm = formatClock(new Date(tickMs), { seconds: false });
-              renderInto(label, html`<span style="width:1px;height:4px;background:rgba(255,255,255,0.4);display:block;"></span><span>${hhmm}</span>`);
-              xAxis.appendChild(label);
-            }
-          }
-        }
-        wrapper.appendChild(xAxis);
-
-        // Scrub interaction — uses chartArea for position calculations. A drag
-        // and the keyboard both land in scrubTo.
-        const lastFix = Math.max(0, fixes.length - 1);
-        function scrubTo(fixIndex: number, fraction = lastFix > 0 ? fixIndex / lastFix : 0): void {
-          currentFixIndex = fixIndex;
-
-          // Update indicator position
-          indicator.style.left = `${fraction * 100}%`;
-
-          // Update glider marker and camera target (momentum loop handles animation)
-          updateGliderMarker(fixIndex);
-          setCameraTarget(fixIndex);
-          updatePresetBearing();
-
-          // Update HUD for this fix
-          updateScrubberHUD(fixIndex);
-          slider.update(fixIndex);
-        }
-
-        function scrubToX(clientX: number): void {
-          const rect = chartArea.getBoundingClientRect();
-          const fraction = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-          scrubTo(Math.round(fraction * lastFix), fraction);
-        }
-
-        // WCAG 2.1.1: the strip is a slider from the keyboard too.
-        const slider = makeMapSlider(wrapper, {
-          label: 'Flight time',
-          range: {
-            min: 0,
-            max: lastFix,
-            step: Math.max(1, Math.round(lastFix / 100)),
-            page: Math.max(1, Math.round(lastFix / 10)),
-          },
-          value: 0,
-          onChange: (fixIndex) => scrubTo(fixIndex),
-          valueText: (fixIndex) => {
-            const fix = fixes[fixIndex];
-            return fix ? `${formatClock(fix.time)}, ${formatAltitude(fix.gnssAltitude).withUnit}` : '';
-          },
-        });
-
-        wrapper.addEventListener('pointerdown', (e: PointerEvent) => {
-          wrapper.setPointerCapture(e.pointerId);
-          scrubToX(e.clientX);
-        });
-        wrapper.addEventListener('pointermove', (e: PointerEvent) => {
-          if (wrapper.hasPointerCapture(e.pointerId)) {
-            scrubToX(e.clientX);
-          }
-        });
-
-        container.appendChild(wrapper);
-        return wrapper;
-      }
-
-      /**
-       * Compute a nice round step for altitude axis
-       */
-      function niceAltitudeStep(range: number, targetTicks: number): number {
-        const rough = range / targetTicks;
-        const fv = formatAltitude(rough);
-        const unitValue = fv.value;
-        const magnitude = Math.pow(10, Math.floor(Math.log10(unitValue)));
-        const residual = unitValue / magnitude;
-        let nice: number;
-        if (residual <= 1.5) nice = 1;
-        else if (residual <= 3.5) nice = 2;
-        else if (residual <= 7.5) nice = 5;
-        else nice = 10;
-        const niceUnitValue = nice * magnitude;
-        return (niceUnitValue / unitValue) * rough;
-      }
-
-      /**
-       * Compute a nice time step in minutes
-       */
-      function niceTimeStep(durationMinutes: number, targetTicks: number): number {
-        const rough = durationMinutes / targetTicks;
-        const steps = [5, 10, 15, 20, 30, 60, 120, 180, 240];
-        for (const s of steps) {
-          if (s >= rough) return s;
-        }
-        return 240;
+      /** The altitude scrubber picked a fix: the glider, the camera and the HUD follow. */
+      function scrubTo(fixIndex: number): void {
+        currentFixIndex = fixIndex;
+        // Move the glider marker, and move the camera by the same step
+        updateGliderMarker(fixIndex);
+        setCameraTarget(fixIndex);
+        updatePresetBearing();
+        updateScrubberHUD(fixIndex);
       }
 
       /**
@@ -2228,31 +1304,20 @@ export function createMapBoxProvider(
 
       // ── Multi-track helpers ──
 
-      /** Get a color for a ranked pilot: bright orange for #1, grey for last */
-      function getRankColor(rank: number, totalPilots: number): string {
-        if (totalPilots <= 1) return '#ff8c00';
-        const t = (rank - 1) / (totalPilots - 1); // 0 = leader, 1 = last
-        // Interpolate from orange (#ff8c00) to grey (#888888)
-        const r = Math.round(255 * (1 - t) + 136 * t);
-        const g = Math.round(140 * (1 - t) + 136 * t);
-        const b = Math.round(0 * (1 - t) + 136 * t);
-        return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
-      }
-
       /** Remove the scrubber's position markers. Runs on every scrub. */
       function clearMultiTrackMarkers(): void {
-        if (tb) {
+        if (three.tb) {
           for (const obj of multiTrackMarkerObjects) {
-            tb.remove(obj);
+            three.tb.remove(obj);
           }
         }
         multiTrackMarkerObjects = [];
       }
 
       function clearMulti3DTracks(): void {
-        if (tb) {
+        if (three.tb) {
           for (const obj of multiTrack3DObjects) {
-            tb.remove(obj);
+            three.tb.remove(obj);
           }
         }
         multiTrack3DObjects = [];
@@ -2263,8 +1328,8 @@ export function createMapBoxProvider(
       }
 
       function renderMulti3DTracks(tracks: LoadedTrack[]): void {
-        if (!tb) {
-          whenThreeboxReady(() => {
+        if (!three.tb) {
+          three.whenReady(() => {
             if (is3DMode && isMultiTrackMode && tracks === multiTrackData) renderMulti3DTracks(tracks);
           });
           return;
@@ -2289,141 +1354,17 @@ export function createMapBoxProvider(
             (fix) => [fix.longitude, fix.latitude, fix.gnssAltitude * TERRAIN_EXAGGERATION],
           );
 
-          const trackLine = tb.line({ geometry, color, width: 3, opacity: 0.85 });
-          const lsMat = (trackLine as { material?: { depthTest: boolean } }).material;
-          if (lsMat) lsMat.depthTest = false;
-          tb.add(trackLine);
-          multiTrack3DObjects.push(trackLine);
+          multiTrack3DObjects.push(addOverlayLine(three.tb, { geometry, color, width: 3, opacity: 0.85 }));
         }
         map.triggerRepaint();
       }
 
-      /** Create a multi-track scrubber that aligns tracks by SSS crossing time */
+      /** Show the multi-track scrubber, in place of the altitude scrubber. */
       function createMultiTrackScrubber(tracks: LoadedTrack[], standings: TrackStanding[]): void {
         removeAltitudeScrubber();
-
-        const Y_AXIS_WIDTH = 40;
-        const X_AXIS_HEIGHT = 16;
-
-        const wrapper = document.createElement('div');
-        wrapper.style.cssText = 'position:absolute;bottom:0;left:0;right:0;height:15%;z-index:10;background:rgba(0,0,0,0.65);cursor:crosshair;touch-action:none;';
-
-        const chartArea = document.createElement('div');
-        chartArea.style.cssText = `position:absolute;top:0;left:${Y_AXIS_WIDTH}px;right:0;bottom:${X_AXIS_HEIGHT}px;`;
-
-        // Find SSS crossing times for alignment (fallback to first fix)
-        const trackAlignments = tracks.map((track, ti) => {
-          // The scorer's start time when the standings carry one (a score
-          // computed in the browser); else the track's own start event.
-          const standing = standings.find(s => s.trackKey === track.filename);
-          const sssTime: number | null = standing?.sssTime
-            ?? track.events.find(e => e.type === 'start_reaching')?.time.getTime()
-            ?? null;
-          const startTime = sssTime ?? track.fixes[0]?.time.getTime() ?? 0;
-          const endTime = track.fixes[track.fixes.length - 1]?.time.getTime() ?? 0;
-          return { track, startTime, endTime, duration: endTime - startTime, trackIndex: ti };
-        });
-
-        // Max duration for x-axis
-        const maxDuration = Math.max(...trackAlignments.map(a => a.duration), 1);
-
-        // Create SVG with all track profiles
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '100%');
-        svg.setAttribute('height', '100%');
-        svg.setAttribute('preserveAspectRatio', 'none');
-        svg.setAttribute('viewBox', `0 0 1000 100`);
-        svg.style.cssText = 'display:block;width:100%;height:100%;';
-
-        // Find global alt range
-        let globalMinAlt = Infinity, globalMaxAlt = -Infinity;
-        for (const track of tracks) {
-          for (const fix of track.fixes) {
-            if (fix.gnssAltitude < globalMinAlt) globalMinAlt = fix.gnssAltitude;
-            if (fix.gnssAltitude > globalMaxAlt) globalMaxAlt = fix.gnssAltitude;
-          }
-        }
-        const altRange = globalMaxAlt - globalMinAlt || 1;
-
-        // Draw each track as a squiggly line
-        for (let ti = 0; ti < trackAlignments.length; ti++) {
-          const alignment = trackAlignments[ti];
-          const { track } = alignment;
-          // Color by position in the visible set, not original rank
-          const color = getRankColor(ti + 1, tracks.length);
-
-          let pathD = '';
-          for (let i = 0; i < track.fixes.length; i++) {
-            const fix = track.fixes[i];
-            const elapsed = fix.time.getTime() - alignment.startTime;
-            const x = (elapsed / maxDuration) * 1000;
-            const y = 100 - ((fix.gnssAltitude - globalMinAlt) / altRange) * 90;
-            pathD += (i === 0 ? 'M ' : 'L ') + `${x.toFixed(1)} ${y.toFixed(1)} `;
-          }
-
-          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-          path.setAttribute('d', pathD);
-          path.setAttribute('fill', 'none');
-          path.setAttribute('stroke', color);
-          path.setAttribute('stroke-width', '1.5');
-          path.setAttribute('vector-effect', 'non-scaling-stroke');
-          path.setAttribute('opacity', '0.85');
-          svg.appendChild(path);
-        }
-
-        chartArea.appendChild(svg);
-
-        // Position indicator
-        const indicator = document.createElement('div');
-        indicator.style.cssText = 'position:absolute;top:0;bottom:0;width:2px;background:#ff8c00;pointer-events:none;left:0;';
-        chartArea.appendChild(indicator);
-
-        wrapper.appendChild(chartArea);
-
-        // Top-3 pilot labels container (positioned above scrubber)
-        const labelsContainer = document.createElement('div');
-        labelsContainer.id = 'multi-scrubber-labels';
-        labelsContainer.style.cssText = 'position:absolute;top:-80px;left:0;right:0;height:80px;pointer-events:none;z-index:11;';
-        wrapper.appendChild(labelsContainer);
-
-        // Scrub interaction. A drag and the keyboard both land in scrubTo.
-        let scrubbing = false;
-
-        function scrubTo(fraction: number): void {
-          indicator.style.left = `${fraction * 100}%`;
-
-          // Update top-3 markers on the map
-          updateMultiTrackMarkers(fraction, trackAlignments, standings, labelsContainer);
-          slider.update(Math.round(fraction * 1000));
-        }
-
-        function scrubToX(clientX: number): void {
-          const rect = chartArea.getBoundingClientRect();
-          scrubTo(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)));
-        }
-
-        // WCAG 2.1.1: a slider from the keyboard too, in thousandths of the
-        // longest flight from its start.
-        const slider = makeMapSlider(chartArea, {
-          label: 'Time from start',
-          range: { min: 0, max: 1000, step: 10, page: 100 },
-          value: 0,
-          onChange: (perMille) => scrubTo(perMille / 1000),
-          valueText: (perMille) => formatDuration(Math.round(((perMille / 1000) * maxDuration) / 1000)),
-        });
-
-        chartArea.addEventListener('pointerdown', (e) => {
-          scrubbing = true;
-          chartArea.setPointerCapture(e.pointerId);
-          scrubToX(e.clientX);
-        });
-        chartArea.addEventListener('pointermove', (e) => {
-          if (scrubbing) scrubToX(e.clientX);
-        });
-        chartArea.addEventListener('pointerup', () => { scrubbing = false; });
-
-        container.appendChild(wrapper);
-        scrubberElement = wrapper;
+        scrubberElement = createMultiTrackScrubberStrip(container, tracks, standings, (fraction, alignments, labels) =>
+          updateMultiTrackMarkers(fraction, alignments, standings, labels),
+        );
 
         // Shift HUD up to avoid overlap
         if (hudElement) {
@@ -2434,7 +1375,7 @@ export function createMapBoxProvider(
       /** Update the top-3 ranked pilot 3D markers at the current scrub position */
       function updateMultiTrackMarkers(
         fraction: number,
-        trackAlignments: Array<{ track: LoadedTrack; startTime: number; duration: number; trackIndex: number }>,
+        trackAlignments: TrackAlignment[],
         standings: TrackStanding[],
         labelsContainer: HTMLElement,
       ): void {
@@ -2454,19 +1395,7 @@ export function createMapBoxProvider(
           const alignment = trackAlignments.find(a => a.track.filename === ps.trackKey);
           if (!alignment) continue;
 
-          const targetTime = alignment.startTime + currentElapsed;
-          // Find the closest fix
-          let bestIdx = 0;
-          let bestDiff = Infinity;
-          for (let i = 0; i < alignment.track.fixes.length; i++) {
-            const diff = Math.abs(alignment.track.fixes[i].time.getTime() - targetTime);
-            if (diff < bestDiff) {
-              bestDiff = diff;
-              bestIdx = i;
-            }
-          }
-
-          const fix = alignment.track.fixes[bestIdx];
+          const fix = alignment.track.fixes[nearestFixIndexAt(alignment.track.fixes, alignment.startTime + currentElapsed)];
           if (!fix) continue;
 
           // Project to screen coordinates and show label
@@ -2477,9 +1406,9 @@ export function createMapBoxProvider(
           labelsContainer.appendChild(label);
 
           // If in 3D mode, also add a marker
-          if (tb) {
+          if (three.tb) {
             const color = getRankColor(mi + 1, top3.length);
-            const marker = tb.line({
+            const marker = three.tb.line({
               geometry: [
                 [fix.longitude, fix.latitude, fix.gnssAltitude * TERRAIN_EXAGGERATION],
                 [fix.longitude, fix.latitude, fix.gnssAltitude * TERRAIN_EXAGGERATION + 50],
@@ -2488,104 +1417,12 @@ export function createMapBoxProvider(
               width: 8,
               opacity: 1,
             });
-            tb.add(marker);
+            three.tb.add(marker);
             multiTrackMarkerObjects.push(marker);
           }
         }
       }
 
-      function createCompass(): void {
-        if (compassElement) return;
-        const wrapper = document.createElement('div');
-        Object.assign(wrapper.style, {
-          position: 'absolute',
-          bottom: 'calc(15% + 8px)',
-          right: '8px',
-          width: '160px',
-          height: '160px',
-          pointerEvents: 'auto',
-          perspective: '300px',
-          zIndex: '10',
-          cursor: 'grab',
-          touchAction: 'none',
-        });
-        const img = document.createElement('img');
-        img.src = '/compass.svg';
-        img.draggable = false;
-        Object.assign(img.style, {
-          width: '100%',
-          height: '100%',
-          transformOrigin: 'center center',
-        });
-        wrapper.appendChild(img);
-        map.getContainer().appendChild(wrapper);
-        compassElement = wrapper;
-        updateCompassTransform();
-
-        // Drag support
-        let dragging = false;
-        let offsetX = 0;
-        let offsetY = 0;
-
-        function onPointerDown(e: PointerEvent) {
-          dragging = true;
-          offsetX = e.clientX - wrapper.getBoundingClientRect().left;
-          offsetY = e.clientY - wrapper.getBoundingClientRect().top;
-          wrapper.setPointerCapture(e.pointerId);
-          wrapper.style.cursor = 'grabbing';
-          // Clear anchored positioning so left/top take effect
-          wrapper.style.right = '';
-          wrapper.style.bottom = '';
-          const rect = wrapper.getBoundingClientRect();
-          const containerRect = map.getContainer().getBoundingClientRect();
-          wrapper.style.left = `${rect.left - containerRect.left}px`;
-          wrapper.style.top = `${rect.top - containerRect.top}px`;
-          e.preventDefault();
-          e.stopPropagation();
-        }
-
-        function onPointerMove(e: PointerEvent) {
-          if (!dragging) return;
-          const containerRect = map.getContainer().getBoundingClientRect();
-          let newLeft = e.clientX - containerRect.left - offsetX;
-          let newTop = e.clientY - containerRect.top - offsetY;
-          // Clamp within container
-          newLeft = Math.max(0, Math.min(newLeft, containerRect.width - wrapper.offsetWidth));
-          newTop = Math.max(0, Math.min(newTop, containerRect.height - wrapper.offsetHeight));
-          wrapper.style.left = `${newLeft}px`;
-          wrapper.style.top = `${newTop}px`;
-          e.preventDefault();
-          e.stopPropagation();
-        }
-
-        function onPointerUp(e: PointerEvent) {
-          if (!dragging) return;
-          dragging = false;
-          wrapper.releasePointerCapture(e.pointerId);
-          wrapper.style.cursor = 'grab';
-          e.stopPropagation();
-        }
-
-        wrapper.addEventListener('pointerdown', onPointerDown);
-        wrapper.addEventListener('pointermove', onPointerMove);
-        wrapper.addEventListener('pointerup', onPointerUp);
-      }
-
-      function updateCompassTransform(): void {
-        if (!compassElement) return;
-        const img = compassElement.querySelector('img') as HTMLImageElement;
-        if (!img) return;
-        const bearing = map.getBearing();
-        const pitch = map.getPitch();
-        img.style.transform = `rotateX(${pitch * 0.8}deg) rotateZ(${-bearing}deg)`;
-      }
-
-      function removeCompass(): void {
-        if (compassElement) {
-          compassElement.remove();
-          compassElement = null;
-        }
-      }
 
       // Altitude color functions and gradient calculation are imported from map-provider-shared
 
@@ -2640,7 +1477,7 @@ export function createMapBoxProvider(
 
           if (enabled && currentFixes.length > 0) {
             // Create scrubber and set up drone follow camera
-            scrubberElement = createAltitudeScrubber(currentFixes);
+            scrubberElement = createAltitudeScrubber(container, currentFixes, scrubTo);
             currentFixIndex = 0;
             activeCameraPreset = 'side';
             updateGliderMarker(0);
@@ -2649,9 +1486,9 @@ export function createMapBoxProvider(
             // Show camera preset control and compass
             cameraPresetControl?.create();
             cameraPresetControl?.updateActive('side');
-            createCompass();
+            compass.create();
 
-            // Fly camera to initial drone position, then start momentum loop
+            // Fly the camera to the drone position, then follow the glider from there
             const cam = computeDroneCamera(0, true);
             map.flyTo({ ...cam, duration: 2000 });
             map.once('moveend', () => {
@@ -2766,7 +1603,7 @@ export function createMapBoxProvider(
             // Recreate drone follow scrubber/marker for the new track
             removeAltitudeScrubber();
             clearGliderMarker();
-            scrubberElement = createAltitudeScrubber(fixes);
+            scrubberElement = createAltitudeScrubber(container, fixes, scrubTo);
             currentFixIndex = 0;
             updateGliderMarker(0);
             const cam = computeDroneCamera(0, true);
@@ -2789,7 +1626,7 @@ export function createMapBoxProvider(
           clear3DTrack();
           cameraPresetControl?.remove();
           removeAltitudeScrubber();
-          removeCompass();
+          compass.remove();
           clearGliderMarker();
         },
 
@@ -3118,7 +1955,7 @@ export function createMapBoxProvider(
         },
 
         destroy() {
-          mapDestroyed = true;
+          three.destroy();
           // Neither may outlive the map. A pending camera save runs now, while
           // the map can still be read, so a pan just before leaving is kept.
           // (A map with persistCamera off never has one.)
@@ -3133,53 +1970,15 @@ export function createMapBoxProvider(
         },
 
         refit() {
-          if (!lastFit) return;
-          map.fitBounds(lastFit.bounds, { ...lastFit.options, duration: 500 });
+          framing.refit();
         },
 
         onFramingChange(callback: (framed: boolean) => void) {
-          framingCallback = callback;
+          framing.onFramingChange(callback);
         },
 
         invalidateSize(options?: { keepView?: boolean }) {
-          if (!options?.keepView) {
-            map.resize();
-            return;
-          }
-          // Mapbox keeps the centre and the ZOOM across a resize, so a
-          // container that shrinks shows a crop of what it showed.
-          const flying = map.isMoving();
-          map.resize();
-          const box = map.getContainer();
-          const side = Math.min(box.clientWidth, box.clientHeight);
-          // Our own record of the last size: Mapbox may have resized the
-          // canvas itself already (it follows the window), and then the
-          // canvas no longer says what the size WAS.
-          const before = framedSide;
-          framedSide = side;
-          if (side <= 0) return;
-          applyCompact();
-          if (framedOn) {
-            // Still framed on a fit: make the same fit, for this size.
-            // Through the wrapper, which knows a fit's own flight from a
-            // flight to a point and so keeps the fit remembered.
-            map.fitBounds(framedOn.bounds, { ...framedOn.options, duration: 0 });
-            return;
-          }
-          // The reader's own view, or a flight to a point. Scaling the zoom
-          // by the shorter side keeps the same ground in view and is undone
-          // exactly by the resize back.
-          if (before <= 0 || side === before) return;
-          const scale = Math.log2(side / before);
-          if (flight) {
-            // In mid-flight: send it again, aimed at this box's centre, to
-            // the zoom it was going to as this box would show it.
-            const { options, fromZoom } = flight;
-            map.stop();
-            map.flyTo({ ...options, zoom: (options.zoom ?? fromZoom) + scale });
-          } else if (!flying) {
-            map.setZoom(map.getZoom() + scale);
-          }
+          framing.invalidateSize(options);
         },
 
         onTrackClick(callback: (fixIndex: number) => void) {
@@ -3328,7 +2127,6 @@ export function createMapBoxProvider(
 
         setMultiTrack(tracks: LoadedTrack[], standings: TrackStanding[]) {
           multiTrackData = tracks;
-          multiTrackStandings = standings;
           isMultiTrackMode = true;
 
           // Hide single-track layers
@@ -3405,7 +2203,6 @@ export function createMapBoxProvider(
         clearMultiTrack() {
           isMultiTrackMode = false;
           multiTrackData = [];
-          multiTrackStandings = [];
           updateGeoJSONSource(map, 'multi-track', []);
           updateGeoJSONSource(map, 'multi-track-names', []);
           if (map.getLayer('multi-track-line')) map.setLayoutProperty('multi-track-line', 'visibility', 'none');
@@ -3448,10 +2245,9 @@ export function createMapBoxProvider(
             }
             const takeoff = currentTask?.turnpoints[0];
             if (takeoff) {
-              const latD = takeoff.radius / 111_320;
-              const lonD =
-                takeoff.radius /
-                (111_320 * Math.cos((takeoff.waypoint.lat * Math.PI) / 180));
+              const { mPerDegLat, mPerDegLon } = metresPerDegree(takeoff.waypoint.lat);
+              const latD = takeoff.radius / mPerDegLat;
+              const lonD = takeoff.radius / mPerDegLon;
               bounds.extend([takeoff.waypoint.lon - lonD, takeoff.waypoint.lat - latD]);
               bounds.extend([takeoff.waypoint.lon + lonD, takeoff.waypoint.lat + latD]);
             }

@@ -7,17 +7,22 @@
  * restore rule.
  */
 
-import { getEventStyle, getOptimizedSegmentDistances, resolveTurnpointSequence, sinksFromGlides, resolveLeadingTimeRatio, type FlightEvent, type FlightEventType, type FlightSegments, type XCTask, type TurnpointType, type Turnpoint, type TurnpointSequenceResult, type FixIndexDetails, type GlideEventDetails, type WaypointRecord, type TaskScoreResult, type GapTaskScoreResult, type OpenDistanceTaskScoreResult, type GAPParameters } from '@glidecomp/engine';
+import { getEventStyle, getOptimizedSegmentDistances, sinksFromGlides, type FlightEvent, type FlightEventType, type FlightSegments, type XCTask, type TurnpointSequenceResult, type FixIndexDetails, type GlideEventDetails, type WaypointRecord, type TaskScoreResult, type GapTaskScoreResult, type OpenDistanceTaskScoreResult } from '@glidecomp/engine';
 import { formatAltitude, formatSpeed, formatDistance, formatClimbRate } from './units-browser';
 import { config } from './config';
-import { createTaskEditor, type TaskEditor } from './task-editor';
+import { createTaskEditor } from './task-editor';
 import { html, nothing, renderInto, type TemplateResult } from '../render-html';
+import {
+  docLink, formatHMS, gapHelpRow, gapSummaryBoxes, pts, STICKY_NAME, STICKY_RANK, STICKY_TICK,
+} from './panel-score-tables';
+import { findNearestSegmentEvent } from './segment-pick';
 import { restorePanelTab, type PanelTabType } from './panel-tab';
 import type { FieldTrack, PublishedClass, PublishedField, PublishedRow } from './field-scores';
 import { formatRankedScore } from '../react/lib/format';
 import { revealTab, watchTabOverflow } from './tab-overflow';
 import { penaltyFigures } from '../react/comp/ruling-strings';
-import { clockMinutesOfDay, formatClock } from './clock';
+import { formatClock } from './clock';
+import { altitudeTicks, timeTicks } from './chart-axis';
 
 export type { PanelTabType };
 
@@ -245,26 +250,6 @@ function formatDuration(seconds: number): string {
 }
 
 /**
- * Unified metadata for turnpoint types.
- * Each entry provides the display label and CSS class for a given turnpoint type.
- */
-const TURNPOINT_METADATA: Record<string, { label: string; cssClass: string }> = {
-  TAKEOFF: { label: 'Takeoff', cssClass: 'text-link' },
-  SSS: { label: 'Start (SSS)', cssClass: 'text-positive' },
-  ESS: { label: 'ESS', cssClass: 'text-caution' },
-};
-
-const DEFAULT_TURNPOINT_METADATA = { label: 'Turnpoint', cssClass: 'text-link' };
-
-function getTurnpointTypeLabel(type: string): string {
-  return TURNPOINT_METADATA[type]?.label || DEFAULT_TURNPOINT_METADATA.label;
-}
-
-function getTurnpointTypeClass(type: string): string {
-  return TURNPOINT_METADATA[type]?.cssClass || DEFAULT_TURNPOINT_METADATA.cssClass;
-}
-
-/**
  * Generate an SVG altitude sparkline (area chart) from an array of altitude values.
  * Returns an SVG string with a vertical gradient fill matching the track altitude colors.
  */
@@ -442,7 +427,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   // A stored tab is only as good as the tab still existing — see panel-tab.ts.
   let currentTab: PanelTabType = restorePanelTab(localStorage.getItem(TAB_STORAGE_KEY));
   let selectedSegment: { startIndex: number; endIndex: number } | null = null;
-  let selectedTurnpointIndex: number | null = null;
   let currentScore: TurnpointSequenceResult | null = null;
   let sparklineDataUri = '';
   let fixCount = 0;
@@ -455,7 +439,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       options.onTaskEdited?.(task);
     },
     onTurnpointClick: (index) => {
-      selectedTurnpointIndex = index;
       options.onTurnpointClick?.(index);
     },
     onMapClickModeRequest: (enabled) => {
@@ -479,10 +462,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
     if (range <= 0) return;
 
     // Pick 2-3 nice round values between min and max
-    const niceStep = niceAxisStep(range, 3);
-    const firstTick = Math.ceil(minAlt / niceStep) * niceStep;
-
-    for (let val = firstTick; val <= maxAlt; val += niceStep) {
+    for (const val of altitudeTicks(minAlt, maxAlt, 3)) {
       const pct = ((val - minAlt) / range) * 100;
       // pct=0 is bottom, pct=100 is top; CSS bottom percentage
       const label = document.createElement('div');
@@ -506,17 +486,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
     if (durationMs <= 0) return;
 
     // Pick ~3-5 evenly-spaced time ticks at nice intervals
-    const durationMin = durationMs / 60000;
-    const stepMin = niceTimeStep(durationMin, 4);
-    const stepMs = stepMin * 60000;
-
-    // Snap first tick to next multiple of stepMin from start (clock zone)
-    const startMinOfDay = clockMinutesOfDay(timestamps[0]);
-    const firstTickMin = Math.ceil(startMinOfDay / stepMin) * stepMin;
-    const firstTickMs = timestamps[0].getTime() - startMinOfDay * 60000 + firstTickMin * 60000;
-
-    for (let tickMs = firstTickMs; tickMs <= endMs; tickMs += stepMs) {
-      if (tickMs < startMs) continue;
+    for (const tickMs of timeTicks(timestamps[0], endMs, 4)) {
       const pct = ((tickMs - startMs) / durationMs) * 100;
       const label = document.createElement('div');
       label.style.cssText = `position: absolute; left: ${pct}%; top: 0; transform: translateX(-50%); font-size: 11px; line-height: 1; color: var(--color-muted-foreground); display: flex; flex-direction: column; align-items: center;`;
@@ -524,38 +494,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       renderInto(label, html`<span style="width: 1px; height: 4px; background: var(--color-muted-foreground); display: block;"></span><span>${formatTimeShort(tickDate)}</span>`);
       sparklineXAxis.appendChild(label);
     }
-  }
-
-  /**
-   * Compute a nice round step for altitude axis given range and desired ~count ticks
-   */
-  function niceAxisStep(range: number, targetTicks: number): number {
-    const rough = range / targetTicks;
-    // Convert to current altitude unit for nice rounding, then back
-    const fv = formatAltitude(rough);
-    const unitValue = fv.value;
-    const magnitude = Math.pow(10, Math.floor(Math.log10(unitValue)));
-    const residual = unitValue / magnitude;
-    let nice: number;
-    if (residual <= 1.5) nice = 1;
-    else if (residual <= 3.5) nice = 2;
-    else if (residual <= 7.5) nice = 5;
-    else nice = 10;
-    const niceUnitValue = nice * magnitude;
-    // Convert back to meters: niceUnitValue / fv.value * rough
-    return (niceUnitValue / unitValue) * rough;
-  }
-
-  /**
-   * Compute a nice time step in minutes for ~targetTicks ticks
-   */
-  function niceTimeStep(durationMinutes: number, targetTicks: number): number {
-    const rough = durationMinutes / targetTicks;
-    const steps = [5, 10, 15, 20, 30, 60, 120, 180, 240];
-    for (const s of steps) {
-      if (s >= rough) return s;
-    }
-    return 240;
   }
 
   /**
@@ -990,16 +928,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   }
 
   /**
-   * Format seconds as HH:MM:SS
-   */
-  function formatHMS(seconds: number): string {
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  }
-
-  /**
    * Get human-readable label for a turnpoint by task index
    */
   function getTurnpointLabel(taskIndex: number): string {
@@ -1238,35 +1166,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   }
 
   /**
-   * Find the nearest segment-based event to a fix index from a list of candidates.
-   * Checks containment first, then finds the closest segment start/end.
-   */
-  function findNearestSegmentEvent(fixIndex: number, candidates: { segment: { startIndex: number; endIndex: number }; sourceEvent: FlightEvent }[]): FlightEvent | null {
-    if (candidates.length === 0) return null;
-
-    // First check if fixIndex falls inside any segment
-    for (const c of candidates) {
-      if (fixIndex >= c.segment.startIndex && fixIndex <= c.segment.endIndex) {
-        return c.sourceEvent;
-      }
-    }
-
-    // Otherwise find the segment whose start or end is closest
-    let best: FlightEvent | null = null;
-    let bestDist = Infinity;
-    for (const c of candidates) {
-      const distToStart = Math.abs(fixIndex - c.segment.startIndex);
-      const distToEnd = Math.abs(fixIndex - c.segment.endIndex);
-      const dist = Math.min(distToStart, distToEnd);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = c.sourceEvent;
-      }
-    }
-    return best;
-  }
-
-  /**
    * Select the nearest event for the current tab at the given fix index.
    * Stays on the current tab rather than switching.
    */
@@ -1477,136 +1376,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   }
 
   // ── Whole-field score tables ──
-
-  /** A link into the GAP scoring page, for a term a reader may not know. */
-  const docLink = (anchor: string, text: string): TemplateResult =>
-    html`<a href="/scoring-gap.html#${anchor}" target="_blank" rel="noopener noreferrer" class="touch-target underline decoration-dotted hover:text-foreground">${text}</a>`;
-  const pct1 = (n: number): string => `${(n * 100).toFixed(1)}%`;
-  const wPct = (n: number): string => `${Math.round(n * 100)}%`;
-  /** A points figure, or a dash where a stored score does not carry one. */
-  const pts = (n: unknown): string => (typeof n === 'number' && isFinite(n) ? n.toFixed(1) : '—');
-
-  /** The way out of the table for a reader who does not know GAP. */
-  const gapHelpRow = html`<div class="flex justify-end gap-3"><a href="/scoring-gap.html" target="_blank" rel="noopener noreferrer" class="touch-target flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>How GAP works</a></div>`;
-
-  /**
-   * The numbers above a GAP table: the parameters in effect, the validity
-   * factors, the available points and the field's stats. One shape for a
-   * score computed here and for a published class, so the two read alike.
-   * A published score stored before a field existed does not carry it:
-   * `params`, `weights` and `stats` are then null, and what needs them is
-   * left out rather than guessed.
-   */
-  interface GapSummary {
-    params: GAPParameters | null;
-    validity: { launch: number; distance: number; time: number; task: number; stopped?: number };
-    available: { distance: number; time: number; leading: number; arrival: number; total: number };
-    weights: { distance: number; time: number; leading: number; arrival: number } | null;
-    stats: {
-      numPresent: number;
-      numFlying: number;
-      numInGoal: number;
-      numReachedESS: number;
-      goalRatio: number;
-      taskDistance: number;
-      bestDistance: number;
-      bestTime: number | null;
-    } | null;
-    /** Scored here, from tracklogs only: "Pilots" then counts tracklogs. */
-    fromTracklogs: boolean;
-  }
-
-  function gapSummaryBoxes(summary: GapSummary): TemplateResult {
-    const { params, validity, available, weights, stats } = summary;
-    const hg = params?.scoring === 'HG';
-
-    // Scoring configuration in effect (so scores are reproducible). Scored
-    // under FAI S7F 2026 — nominal launch/goal and the formula generations
-    // are fixed by that edition, so only the real knobs are listed.
-    const configBox = params ? html`
-      <div class="rounded-lg border border-border bg-muted/30 p-3">
-        <div class="text-xs text-muted-foreground mb-1">${docLink('what-is-gap', 'Scoring configuration')} — FAI S7F 2026</div>
-        <div class="flex gap-x-3 gap-y-1 text-sm flex-wrap">
-          <span>Sport: ${params.scoring}</span>
-          <span title="Nominal distance">Nom dist: ${formatDistance(params.nominalDistance).withUnit}</span>
-          <span title="Nominal task time">Nom time: ${Math.round(params.nominalTime / 60)} min</span>
-          <span>Min dist: ${formatDistance(params.minimumDistance).withUnit}</span>
-          <span>${docLink('leading-points', 'Leading')}: ${params.useLeading ? `on (ratio ${Math.round(resolveLeadingTimeRatio(params) * 100)}%)` : 'off'}</span>
-          ${hg ? html`<span>${docLink('arrival-points', 'Arrival')}: ${params.useArrival ? 'on' : 'off'}</span>` : nothing}
-          <span title="Where scored distance begins (take-off vs start cylinder)">${docLink('distance-origin', 'Dist origin')}: ${params.distanceOrigin}</span>
-          ${hg ? html`<span>${docLink('distance-difficulty', 'Difficulty')}: ${params.useDistanceDifficulty ? 'on' : 'off'}</span>` : nothing}
-        </div>
-      </div>
-    ` : nothing;
-
-    // Task validity (with the inputs that drive each component as tooltips)
-    const launchTitle = stats ? `Pilots flying ${stats.numFlying} of ${stats.numPresent} present; nominal launch 96%` : nothing;
-    const distTitle = stats && params ? `Best distance ${formatDistance(stats.bestDistance).withUnit} vs nominal ${formatDistance(params.nominalDistance).withUnit}` : nothing;
-    const timeTitle = stats && params ? `Best time ${stats.bestTime ? formatHMS(stats.bestTime) : '—'} vs nominal ${Math.round(params.nominalTime / 60)} min` : nothing;
-    const stopped = typeof validity.stopped === 'number';
-    const validityBox = html`
-      <div class="rounded-lg border border-border bg-muted/30 p-3">
-        <div class="text-xs text-muted-foreground mb-1">${docLink('task-validity', 'Task Validity')}</div>
-        <div class="flex gap-3 text-sm flex-wrap">
-          <span title=${launchTitle}>Launch: ${pct1(validity.launch)}</span>
-          <span title=${distTitle}>Dist: ${pct1(validity.distance)}</span>
-          <span title=${timeTitle}>Time: ${pct1(validity.time)}</span>
-          ${stopped ? html`<span>Stopped: ${pct1(validity.stopped!)}</span>` : nothing}
-          <span class="font-medium" title=${stopped ? 'Launch × Distance × Time × Stopped' : 'Launch × Distance × Time'}>Task: ${pct1(validity.task)}</span>
-        </div>
-      </div>
-    `;
-
-    // Available points + the weight fraction that produced each
-    const offer = (label: string, points: number, weight: number | undefined): TemplateResult =>
-      weight === undefined
-        ? html`<span>${label}: ${points.toFixed(0)}</span>`
-        : html`<span title="${label} weight ${wPct(weight)}">${label}: ${points.toFixed(0)} <span class="text-muted-foreground">(${wPct(weight)})</span></span>`;
-    const pointsBox = html`
-      <div class="rounded-lg border border-border bg-muted/30 p-3">
-        <div class="text-xs text-muted-foreground mb-1">${docLink('scoring-components', `Available Points (${available.total.toFixed(0)})`)}</div>
-        <div class="flex gap-3 text-sm flex-wrap">
-          ${offer('Distance', available.distance, weights?.distance)}
-          ${offer('Time', available.time, weights?.time)}
-          ${offer('Leading', available.leading, weights?.leading)}
-          ${hg ? offer('Arrival', available.arrival, weights?.arrival) : nothing}
-        </div>
-        ${
-          // FAI S7F §11 (HG): nobody reached ESS, so the time and arrival
-          // offers are zero and nothing replaces them — say why, or the row
-          // above visibly fails to add up to the total.
-          hg && stats?.numReachedESS === 0 && available.total > 0
-            ? html`<div class="text-xs text-muted-foreground mt-1">Nobody reached ESS, so no time or arrival points were available (FAI S7F §12) — only ${(available.distance + available.leading).toFixed(0)} points could be won.</div>`
-            : nothing
-        }
-      </div>
-    `;
-
-    // Stats
-    const absent = stats ? stats.numPresent !== stats.numFlying : false;
-    const statsBox = stats ? html`
-      <div class="rounded-lg border border-border bg-muted/30 p-3">
-        <div class="text-xs text-muted-foreground mb-1">Stats</div>
-        <div class="flex gap-3 text-sm flex-wrap">
-          <span title=${summary.fromTracklogs ? `Pilots with a tracklog${absent ? ` (of ${stats.numPresent} present)` : ''}` : nothing}>Pilots: ${stats.numFlying}${absent ? ` / ${stats.numPresent}` : ''}</span>
-          <span>In goal: ${stats.numInGoal}</span>
-          <span>ESS: ${stats.numReachedESS}</span>
-          <span title="Pilots in goal ÷ pilots flying (drives the point weights)">Goal ratio: ${pct1(stats.goalRatio)}</span>
-          <span title="Optimized task distance">Task dist: ${formatDistance(stats.taskDistance).withUnit}</span>
-          <span>Best dist: ${formatDistance(stats.bestDistance).withUnit}</span>
-          ${stats.bestTime ? html`<span>Best time: ${formatHMS(stats.bestTime)}</span>` : nothing}
-        </div>
-      </div>
-    ` : nothing;
-
-    return html`${configBox}${validityBox}${pointsBox}${statsBox}`;
-  }
-
-  // The three sticky cells every score table starts with: the tick that
-  // shows a pilot's track on the map, their rank, and their name.
-  const STICKY_TICK = 'px-2 py-1.5 sticky left-0 z-10';
-  const STICKY_RANK = 'px-2 py-1.5 text-right font-medium sticky left-[28px] z-10';
-  const STICKY_NAME = 'px-2 py-1.5 sticky left-[52px] z-10 after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-border';
 
   /** The tick for a pilot's track. A pilot scored without a track here (a
    *  manual flight) has nothing to show on the map, so gets an empty cell. */
@@ -2148,8 +1917,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       if (!currentTask || turnpointIndex < 0 || turnpointIndex >= currentTask.turnpoints.length) {
         return;
       }
-
-      selectedTurnpointIndex = turnpointIndex;
 
       // Switch to task tab if not already there
       if (currentTab !== 'task') {
