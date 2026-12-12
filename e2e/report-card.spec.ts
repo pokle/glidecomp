@@ -667,7 +667,17 @@ test.describe("the pilot report card", () => {
       context,
     }) => {
       const mapbox = await installMapbox(context);
+      // The card's own map asks for its style (Outdoors) as soon as the page
+      // loads. Let it finish before the test leaves the card, so its requests
+      // are the same on every run and all of them are recorded. Left to race
+      // the navigation below, a faster build sends them and a slower one
+      // does not.
+      const cardMapStyle = page.waitForResponse((r) =>
+        r.url().includes("/styles/v1/mapbox/outdoors-v12")
+      );
       await page.goto(cardUrl);
+      await cardMapStyle;
+      await page.waitForLoadState("networkidle");
 
       // The action is the first row of the bar's ⋯ menu, for a reader with no
       // session too — and no longer a button over the map.

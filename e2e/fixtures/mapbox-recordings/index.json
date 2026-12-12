@@ -6,6 +6,20 @@
     "file": "search-geocode-v6-forward_5fe52fd2bfa9.json",
     "bytes": 1913
   },
+  "GET api.mapbox.com/styles/v1/mapbox/outdoors-v12": {
+    "url": "https://api.mapbox.com/styles/v1/mapbox/outdoors-v12",
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "file": "styles-v1-mapbox-outdoors-v12_bb0709e22554.json",
+    "bytes": 101040
+  },
+  "GET api.mapbox.com/styles/v1/mapbox/outdoors-v12/iconset.pbf": {
+    "url": "https://api.mapbox.com/styles/v1/mapbox/outdoors-v12/iconset.pbf",
+    "status": 200,
+    "contentType": "application/x-protobuf",
+    "file": "styles-v1-mapbox-outdoors-v12-iconset-pbf_13612fb12ff8.pbf",
+    "bytes": 149482
+  },
   "GET api.mapbox.com/styles/v1/mapbox/standard/7ixcpyhbhz67em71mmpln1klo/iconset.pbf": {
     "url": "https://api.mapbox.com/styles/v1/mapbox/standard/7ixcpyhbhz67em71mmpln1klo/iconset.pbf",
     "status": 200,
