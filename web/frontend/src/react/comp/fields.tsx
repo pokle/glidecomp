@@ -5,7 +5,15 @@
  * last Base UI pieces (the two selects) converted with the CompDetail page.
  */
 import { PILOT_CLASS_EXAMPLES } from "./comp-fields";
-import { parseCoords, unwrapCoords } from "./route-editor";
+import {
+  LAT_HINT,
+  LON_HINT,
+  joinCoords,
+  lonFieldName,
+  pairIn,
+  partProblem,
+  splitCoords,
+} from "./coords";
 import { useId, useState } from "react";
 import {
   Button as AriaButton,
@@ -34,82 +42,8 @@ import {
 
 export { SimpleSelect } from "@/react/rac/select";
 
-/** What is wrong with a latitude: missing, not a number, or out of range. */
-export const LAT_HINT = "Enter a latitude between -90 and 90.";
-/** What is wrong with a longitude: missing, not a number, or out of range. */
-export const LON_HINT = "Enter a longitude between -180 and 180.";
 /** Under both halves of a {@link CoordsField}: how to keep pasting a pair. */
 export const COORDS_PASTE_HINT = 'Paste a "lat, lon" pair into either field to fill both.';
-
-/** The `name` of a {@link CoordsField}'s longitude, beside `name` for its latitude. */
-export function lonFieldName(name: string): string {
-  return `${name}_lon`;
-}
-
-/** A plain decimal number, as `parseCoords` reads each half of a pair. */
-const DECIMAL = /^[+-]?\d+(\.\d+)?$/;
-
-function partProblem(text: string, limit: number, hint: string): string | null {
-  const t = text.trim();
-  if (!DECIMAL.test(t)) return hint;
-  return Math.abs(Number(t)) <= limit ? null : hint;
-}
-
-/**
- * The two halves of a stored "lat, lon": split at the first comma, which is
- * how {@link joinCoords} writes them, so a half typed so far ("-36.5, ")
- * comes back where it was. A pair separated only by a space ("-36.5 147.9")
- * is read too. Anything else is all latitude.
- */
-export function splitCoords(text: string): { lat: string; lon: string } {
-  const t = String(text ?? "").trim();
-  const comma = t.indexOf(",");
-  if (comma >= 0) return { lat: t.slice(0, comma).trim(), lon: t.slice(comma + 1).trim() };
-  const words = t.split(/\s+/);
-  if (words.length === 2) return { lat: words[0], lon: words[1] };
-  return { lat: t, lon: "" };
-}
-
-/** The stored "lat, lon" for two halves; blank when both are. */
-export function joinCoords(lat: string, lon: string): string {
-  const a = lat.trim();
-  const b = lon.trim();
-  return a === "" && b === "" ? "" : `${a}, ${b}`;
-}
-
-/**
- * The two numbers in a pasted or typed pair ("-36.55, 147.89", with only a
- * space between them, or in parentheses as Google Maps copies it:
- * "(-36.55,147.89)"), as written — not reformatted, so a pasted coordinate
- * keeps every digit it came with. Null when it is not a pair.
- */
-function pairIn(text: string): { lat: string; lon: string } | null {
-  if (!parseCoords(text)) return null;
-  const [lat, lon] = unwrapCoords(text).split(/[,\s]+/);
-  return { lat, lon };
-}
-
-/**
- * The problems with `text` as coordinates, keyed by the field each belongs
- * under — a {@link CoordsField} named `name` — for a kit form's `validate`,
- * which is what refuses a submit. Blank is fine unless the form needs them;
- * half a pair never is. {@link CoordsField} shows a malformed half live as
- * well.
- */
-export function coordsProblems(
-  name: string,
-  text: string,
-  required = false
-): Record<string, string | null> {
-  const { lat, lon } = splitCoords(text);
-  if (lat === "" && lon === "") {
-    return required ? { [name]: LAT_HINT, [lonFieldName(name)]: LON_HINT } : {};
-  }
-  return {
-    [name]: partProblem(lat, 90, LAT_HINT),
-    [lonFieldName(name)]: partProblem(lon, 180, LON_HINT),
-  };
-}
 
 /**
  * A point's coordinates — the waypoint, the turnpoint, a new waypoint, the

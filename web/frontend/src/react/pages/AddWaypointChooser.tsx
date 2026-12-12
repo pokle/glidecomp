@@ -28,10 +28,10 @@ import {
   type ManagedComp,
 } from "../../analysis/map-add-waypoint";
 import { readNewWaypointSeed } from "../comp/AddWaypointForm";
-import { parseCoords } from "../comp/route-editor";
 import { formatTaskDate } from "../lib/format";
 import { useLeave } from "../lib/leave";
 import { useGoToSignIn, useUser } from "../lib/user";
+import { parseCoords } from "../comp/coords";
 
 /** The bar has one line: the short name there, the sentence in its menu. */
 const TITLE = "Add waypoint";

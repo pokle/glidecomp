@@ -42,7 +42,7 @@ import {
   manualOpenDistanceGeometry,
 } from "@glidecomp/engine";
 import { NumberField } from "@/react/rac/field";
-import { CoordsField, coordsProblems, lonFieldName } from "./fields";
+import { CoordsField } from "./fields";
 import { ChoiceList } from "@/react/rac/choice-list";
 import { FormPage } from "@/react/rac/form-page";
 import { underPilot } from "../lib/crumbs";
@@ -50,9 +50,9 @@ import { taskPath } from "../lib/slug";
 import { api } from "../../comp/api";
 import { toast } from "../lib/toast";
 import { formatDistance, useUnits } from "../lib/units";
-import { parseCoords, formatCoords } from "./route-editor";
 import type { DistanceOriginValue } from "./types";
 import type { ManualFlightEntry } from "./types";
+import { coordsProblems, formatCoords, lonFieldName, parseCoords } from "./coords";
 
 /** Human label for a turnpoint dropdown option. */
 function turnpointLabel(task: XCTask, i: number): string {

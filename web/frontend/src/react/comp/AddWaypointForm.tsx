@@ -33,14 +33,13 @@ import { FormPage } from "@/react/rac/form-page";
 import type { Crumb } from "../lib/crumbs";
 import { toast } from "../lib/toast";
 import { useUnits } from "../lib/units";
-import { AltitudeField, CoordsField, coordsProblems } from "./fields";
+import { AltitudeField, CoordsField } from "./fields";
 import {
-  formatCoords,
   formatSnapDistance,
-  parseCoords,
   peakSnapMode,
   suggestWaypointCode,
 } from "./route-editor";
+import { coordsProblems, formatCoords, parseCoords } from "./coords";
 
 /** Radius (m) a freshly added waypoint gets until the admin changes it. */
 const DEFAULT_RADIUS = 400;

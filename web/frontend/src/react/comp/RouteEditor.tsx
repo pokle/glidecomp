@@ -112,7 +112,6 @@ import {
   taskRouteXContestPath,
 } from "../lib/slug";
 import {
-  parseCoords,
   startConfigSummary,
   turnpointsToCSV,
 } from "./route-editor";
@@ -138,6 +137,7 @@ import { DraftNotices } from "./DraftNotices";
 import { RouteMapPane, useRouteGeometry } from "./RouteMapPane";
 import { RouteGoalSettings, RouteStartSettings } from "./RouteSettings";
 import { assembleDraft, useSaveRoute } from "./use-save-route";
+import { parseCoords } from "./coords";
 
 /**
  * The name the map's window is remembered under: its place, its size and

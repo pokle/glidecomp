@@ -44,8 +44,8 @@ import {
   type DraftModel,
   type DraftResolution,
 } from "../lib/draft-editor";
-import { formatCoords, parseCoords } from "./route-editor";
 import { feetToMetres, needsReview, reviewSortKey, type AltitudePair } from "./altitude-check";
+import { formatCoords, parseCoords } from "./coords";
 
 /** One editable waypoint. Every field is text, as typed. */
 export interface WpRow {
