@@ -1,5 +1,5 @@
 /**
- * The analysis page's bar (#869): the app's three slots
+ * The analysis page's bar (#869), and the 3D replay's: the app's three slots
  * (react/rac/page-bar.tsx) in plain markup, analysis.html `#page-bar`.
  *
  *   leading   Back to the page above: a pilot's report card, a task, or
@@ -75,6 +75,14 @@ const PAGE_NAMES: Record<PageMode, { title: string; panel: string }> = {
 let pageName = PAGE_NAMES.one.title;
 /** The trail last drawn, so a change of name can redraw it. */
 let lastTrail: BarCrumb[] = [];
+
+/**
+ * Name a page that is not the analysis page, for the hidden breadcrumb the
+ * trail draws (the 3D replay). Its markup names it everywhere else.
+ */
+export function setPageName(name: string): void {
+  pageName = name;
+}
 
 /** Name the page for what it shows: the title, its <h1>, the tab, the panel button. */
 export function setPageMode(mode: PageMode): void {

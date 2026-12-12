@@ -45,7 +45,7 @@ import { sceneFrame } from './scene-frame';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
 import { html, renderElement, renderInto } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
-import { compPath, taskPath } from '../react/lib/slug';
+import { compTrail, setPageName, setTrail, setupBarMenus } from '../analysis/page-bar';
 
 // Before anything can create a map: Mapbox GL's own HTML and worker URL go
 // through the default Trusted Types policy (src/trusted-types.ts).
@@ -133,82 +133,6 @@ async function fetchThermalShapes(): Promise<ThermalShapeSummary[] | null> {
   return null;
 }
 
-/** A page above this one: its name in the bar and the menu, and its link. */
-type BarCrumb = { label: string; href: string };
-
-/** The title-menu indent: 12 px, and 14 px more for each level down (the app's bar). */
-const barIndent = (depth: number): string => `padding-left:${12 + depth * 14}px`;
-
-/**
- * Draw the page bar's links (#869) for the pages above this one. The markup
- * holds the sample's trail (Home), so this only runs for a real task.
- */
-function renderPageBar(trail: BarCrumb[]): void {
-  const parent = trail[trail.length - 1];
-  const back = $<HTMLAnchorElement>('barBack');
-  back.href = parent.href;
-  back.setAttribute('aria-label', `Back to ${parent.label}`);
-
-  // A phone has room for the parent; a wider screen for the whole trail.
-  const more = trail.length > 1 ? ` +${trail.length - 1} more` : '';
-  renderInto(
-    $('barTrail'),
-    html`<span class="sm:hidden">${parent.label}${more}</span><span class="max-sm:hidden">${trail
-      .map((c) => c.label)
-      .join(' › ')}</span>`,
-  );
-
-  // "You are here": the trail, then this page, one level further in.
-  const here = $('barHere');
-  const current = $('barCurrent');
-  for (const li of Array.from(here.children)) if (li !== current) li.remove();
-  for (const [i, c] of trail.entries()) {
-    here.insertBefore(
-      renderElement(html`<li><a href=${c.href} class="bar-row" style=${barIndent(i)}>${c.label}</a></li>`),
-      current,
-    );
-  }
-  current.querySelector<HTMLElement>('.bar-row')?.setAttribute('style', barIndent(trail.length));
-  // "Elsewhere" holds what the trail does not.
-  $('barElsewhereComps').hidden = trail.some((c) => c.href === '/comp');
-
-  // The same trail as real links with the menu closed.
-  renderInto(
-    $('crumbs'),
-    html`${trail.map((c) => html`<li><a href=${c.href} tabindex="-1">${c.label}</a></li>`)}
-      <li><span aria-current="page">3D replay</span></li>`,
-  );
-}
-
-/**
- * The page bar's title menu is a native <details>, so it opens with no
- * script. This adds what a disclosure does not do by itself (the content
- * pages' bar does the same in public/site-header.js): Escape closes it and
- * gives focus back to the title; a click elsewhere or focus going elsewhere
- * closes it. A click, not a pointerdown, so a tap on the scene that closes
- * the menu is still seen as "menu open" by the scene's play/pause toggle.
- */
-function setupBarMenu(): void {
-  const menu = $<HTMLDetailsElement>('barMenu');
-  menu.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !menu.open) return;
-    e.preventDefault();
-    e.stopPropagation(); // the drawer and the shortcuts popover keep their state
-    menu.open = false;
-    $('barTitle').focus();
-  });
-  menu.addEventListener('focusout', () => {
-    // focusout fires before the new element takes focus: look on the next tick.
-    setTimeout(() => {
-      const active = document.activeElement;
-      if (active && active !== document.body && !menu.contains(active)) menu.open = false;
-    }, 0);
-  });
-  document.addEventListener('click', (e) => {
-    if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
-  });
-}
-
 /**
  * Fill the page bar for a real task (?comp=&task=). The links work at once,
  * under generic names; one public comp-detail fetch then names them. A
@@ -216,17 +140,13 @@ function setupBarMenu(): void {
  * sample (no ?comp/?task) keeps the markup's trail: Home.
  */
 async function setupPageBar(): Promise<void> {
-  setupBarMenu();
+  setupBarMenus();
+  setPageName('3D replay');
   const q = new URLSearchParams(location.search);
   const comp = q.get('comp');
   const task = q.get('task');
   if (!comp || !task) return;
-  const trail = (compName: string | null, taskName: string | null): BarCrumb[] => [
-    { label: 'Competitions', href: '/comp' },
-    { label: compName || 'Competition', href: compPath(comp, compName) },
-    { label: taskName || 'Task', href: taskPath(comp, compName, task, taskName) },
-  ];
-  renderPageBar(trail(null, null));
+  setTrail(compTrail(comp, null, task, null));
   try {
     const res = await fetch(`/api/comp/${encodeURIComponent(comp)}`);
     if (!res.ok) return;
@@ -235,7 +155,7 @@ async function setupPageBar(): Promise<void> {
       tasks?: Array<{ task_id: string; name: string }>;
     };
     const taskName = detail.tasks?.find((t) => t.task_id === task)?.name ?? null;
-    renderPageBar(trail(detail.name, taskName));
+    setTrail(compTrail(comp, detail.name, task, taskName));
   } catch {
     // Offline / API hiccup — the generic names still link to the right pages.
   }
@@ -789,7 +709,7 @@ async function main(): Promise<void> {
       const panelOpen =
         $('menuPanel').classList.contains('open') ||
         !$('kbdPanel').classList.contains('hidden') ||
-        $<HTMLDetailsElement>('barMenu').open;
+        $<HTMLDetailsElement>('bar-title-menu').open;
       if (!panelOpen) viewer.togglePlay();
       return;
     }
