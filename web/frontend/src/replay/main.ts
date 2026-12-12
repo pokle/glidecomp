@@ -47,7 +47,7 @@ import { createClimbGauge } from './gauge';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
 import { html, renderElement, renderInto } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
-import { compTrail, setPageName, setTrail, setupBarMenus } from '../analysis/page-bar';
+import { byId, compTrail, setPageName, setTrail, setupBarMenus } from '../analysis/page-bar';
 
 // Before anything can create a map: Mapbox GL's own HTML and worker URL go
 // through the default Trusted Types policy (src/trusted-types.ts).
@@ -163,8 +163,16 @@ async function setupPageBar(): Promise<void> {
   }
 }
 
-const $ = <T = HTMLElement>(id: string): T =>
-  document.getElementById(id) as unknown as T;
+/**
+ * An element replay.html always has. A missing one is a broken page, so this
+ * says which id at once rather than leaving a null to fail somewhere later.
+ * A lookup that may find nothing uses page-bar.ts's nullable byId().
+ */
+const $ = <T = HTMLElement>(id: string): T => {
+  const found = byId<T>(id);
+  if (!found) throw new Error(`replay.html has no #${id}`);
+  return found;
+};
 
 /**
  * Format absolute UTC seconds as HH:MM:SS in `timeZone` (the comp's IANA zone
@@ -201,9 +209,9 @@ function zoneLabel(refDate: Date, timeZone?: string): string {
  * outside the panel dismisses it too. Inputs inside the panel never close it.
  */
 function setupPanels(): { escape(): void } | null {
-  const toggle = document.getElementById('menuToggle');
-  const panel = document.getElementById('menuPanel');
-  const close = document.getElementById('menuClose');
+  const toggle = byId('menuToggle');
+  const panel = byId('menuPanel');
+  const close = byId('menuClose');
   if (!toggle || !panel) return null;
 
   /**
