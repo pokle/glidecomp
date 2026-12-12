@@ -340,8 +340,8 @@ export interface MapProviderOptions {
     camera?: MapCamera;
 
     /**
-     * Open framed on this ground, `[[west, south], [east, north]]`, with the
-     * padding the fits use, flat north-up at the default tilt. A map that
+     * Open framed on this ground, `[[west, south], [east, north]]`, as a fit
+     * frames it: 50 px padding, north up, looking straight down. A map that
      * knows what it will show passes it, so it does not open on the whole
      * world (or wherever the last map was left) and then fly in: the tiles
      * for that first view are about a megabyte nobody looks at. `camera`

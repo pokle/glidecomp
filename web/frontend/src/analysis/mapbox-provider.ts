@@ -128,7 +128,8 @@ export function createMapBoxProvider(
             bearing: handover.bearing,
           }
         : options.bounds
-          ? { bounds: options.bounds, fitBoundsOptions: { padding: 50 }, pitch: 45, bearing: 0 }
+          ? // Flat and north up, as every fit (fitBounds) leaves the map.
+            { bounds: options.bounds, fitBoundsOptions: { padding: 50 } }
           : {
               center: savedLocation?.center,
               zoom: savedLocation?.zoom ?? 2,

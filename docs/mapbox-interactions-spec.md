@@ -513,7 +513,8 @@ The analysis page does not pass the option, and behaves as Mapbox does.
 ## Where an embedded map opens
 
 A map that knows what it will show opens on it: the provider's `bounds`
-option frames that box at the fits' 50 px padding, north up, at a 45° tilt.
+option frames that box as a fit does: 50 px padding, north up, looking
+straight down.
 Without it a map opens on the last map's view, or on the whole world, then
 flies to the data, and downloads every tile of the view it leaves.
 
