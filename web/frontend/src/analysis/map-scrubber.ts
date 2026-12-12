@@ -1,5 +1,6 @@
 /**
- * The 3D view's altitude scrubber (mapbox-provider.ts).
+ * The map's scrubbers (mapbox-provider.ts): the 3D view's altitude strip,
+ * and the multi-track view's strip of every track against time from its start.
  */
 import type { IGCFix } from '@glidecomp/engine';
 import { calculateAltitudeRange, getAltitudeColorNormalized } from './map-provider-shared';
@@ -8,6 +9,9 @@ import { formatClock } from './clock';
 import { altitudeTicks, timeTicks } from './chart-axis';
 import { makeMapSlider } from './map-slider';
 import { html, renderInto } from '../render-html';
+import { formatDuration } from '../react/lib/format';
+import type { LoadedTrack } from './map-provider';
+import type { TrackStanding } from './field-scores';
 
 /**
  * The 3D view's altitude scrubber: the flight's altitude profile across
@@ -179,6 +183,185 @@ export function createAltitudeScrubber(
       scrubToX(e.clientX);
     }
   });
+
+  container.appendChild(wrapper);
+  return wrapper;
+}
+
+/** A ranked pilot's colour: bright orange for #1, fading to grey for last. */
+export function getRankColor(rank: number, totalPilots: number): string {
+  if (totalPilots <= 1) return '#ff8c00';
+  const t = (rank - 1) / (totalPilots - 1); // 0 = leader, 1 = last
+  // Interpolate from orange (#ff8c00) to grey (#888888)
+  const r = Math.round(255 * (1 - t) + 136 * t);
+  const g = Math.round(140 * (1 - t) + 136 * t);
+  const b = Math.round(0 * (1 - t) + 136 * t);
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
+/** A track placed on the multi-track scrubber's time axis. */
+export interface TrackAlignment {
+  track: LoadedTrack;
+  /** When its flight starts (ms): its start crossing, else its first fix. */
+  startTime: number;
+  endTime: number;
+  duration: number;
+  trackIndex: number;
+}
+
+/**
+ * Line the tracks up by their start: the scorer's start time when the
+ * standings carry one (a score computed in the browser), else the track's
+ * own start event, else its first fix.
+ */
+export function alignTracks(tracks: LoadedTrack[], standings: TrackStanding[]): TrackAlignment[] {
+  return tracks.map((track, ti) => {
+    const standing = standings.find(s => s.trackKey === track.filename);
+    const sssTime: number | null = standing?.sssTime
+      ?? track.events.find(e => e.type === 'start_reaching')?.time.getTime()
+      ?? null;
+    const startTime = sssTime ?? track.fixes[0]?.time.getTime() ?? 0;
+    const endTime = track.fixes[track.fixes.length - 1]?.time.getTime() ?? 0;
+    return { track, startTime, endTime, duration: endTime - startTime, trackIndex: ti };
+  });
+}
+
+/** The fix closest in time to `time` (ms); the first of a tie; 0 for no fixes. */
+export function nearestFixIndexAt(fixes: readonly IGCFix[], time: number): number {
+  let bestIdx = 0;
+  let bestDiff = Infinity;
+  for (let i = 0; i < fixes.length; i++) {
+    const diff = Math.abs(fixes[i].time.getTime() - time);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+/**
+ * The multi-track scrubber: every track's altitude against time from its
+ * start, the longest flight across the strip. A drag or the keyboard
+ * picks a time, which `onScrub` is told as a fraction of the longest
+ * flight, with the alignments and a box above the strip for labels.
+ * Returns the strip, already in `container`.
+ */
+export function createMultiTrackScrubberStrip(
+  container: HTMLElement,
+  tracks: LoadedTrack[],
+  standings: TrackStanding[],
+  onScrub: (fraction: number, alignments: TrackAlignment[], labels: HTMLElement) => void,
+): HTMLElement {
+
+  const Y_AXIS_WIDTH = 40;
+  const X_AXIS_HEIGHT = 16;
+
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText = 'position:absolute;bottom:0;left:0;right:0;height:15%;z-index:10;background:rgba(0,0,0,0.65);cursor:crosshair;touch-action:none;';
+
+  const chartArea = document.createElement('div');
+  chartArea.style.cssText = `position:absolute;top:0;left:${Y_AXIS_WIDTH}px;right:0;bottom:${X_AXIS_HEIGHT}px;`;
+
+  const trackAlignments = alignTracks(tracks, standings);
+
+  // Max duration for x-axis
+  const maxDuration = Math.max(...trackAlignments.map(a => a.duration), 1);
+
+  // Create SVG with all track profiles
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '100%');
+  svg.setAttribute('height', '100%');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('viewBox', `0 0 1000 100`);
+  svg.style.cssText = 'display:block;width:100%;height:100%;';
+
+  // Find global alt range
+  let globalMinAlt = Infinity, globalMaxAlt = -Infinity;
+  for (const track of tracks) {
+    for (const fix of track.fixes) {
+      if (fix.gnssAltitude < globalMinAlt) globalMinAlt = fix.gnssAltitude;
+      if (fix.gnssAltitude > globalMaxAlt) globalMaxAlt = fix.gnssAltitude;
+    }
+  }
+  const altRange = globalMaxAlt - globalMinAlt || 1;
+
+  // Draw each track as a squiggly line
+  for (let ti = 0; ti < trackAlignments.length; ti++) {
+    const alignment = trackAlignments[ti];
+    const { track } = alignment;
+    // Color by position in the visible set, not original rank
+    const color = getRankColor(ti + 1, tracks.length);
+
+    let pathD = '';
+    for (let i = 0; i < track.fixes.length; i++) {
+      const fix = track.fixes[i];
+      const elapsed = fix.time.getTime() - alignment.startTime;
+      const x = (elapsed / maxDuration) * 1000;
+      const y = 100 - ((fix.gnssAltitude - globalMinAlt) / altRange) * 90;
+      pathD += (i === 0 ? 'M ' : 'L ') + `${x.toFixed(1)} ${y.toFixed(1)} `;
+    }
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', pathD);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', color);
+    path.setAttribute('stroke-width', '1.5');
+    path.setAttribute('vector-effect', 'non-scaling-stroke');
+    path.setAttribute('opacity', '0.85');
+    svg.appendChild(path);
+  }
+
+  chartArea.appendChild(svg);
+
+  // Position indicator
+  const indicator = document.createElement('div');
+  indicator.style.cssText = 'position:absolute;top:0;bottom:0;width:2px;background:#ff8c00;pointer-events:none;left:0;';
+  chartArea.appendChild(indicator);
+
+  wrapper.appendChild(chartArea);
+
+  // Top-3 pilot labels container (positioned above scrubber)
+  const labelsContainer = document.createElement('div');
+  labelsContainer.id = 'multi-scrubber-labels';
+  labelsContainer.style.cssText = 'position:absolute;top:-80px;left:0;right:0;height:80px;pointer-events:none;z-index:11;';
+  wrapper.appendChild(labelsContainer);
+
+  // Scrub interaction. A drag and the keyboard both land in scrubTo.
+  let scrubbing = false;
+
+  function scrubTo(fraction: number): void {
+    indicator.style.left = `${fraction * 100}%`;
+
+    // Update top-3 markers on the map
+    onScrub(fraction, trackAlignments, labelsContainer);
+    slider.update(Math.round(fraction * 1000));
+  }
+
+  function scrubToX(clientX: number): void {
+    const rect = chartArea.getBoundingClientRect();
+    scrubTo(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)));
+  }
+
+  // WCAG 2.1.1: a slider from the keyboard too, in thousandths of the
+  // longest flight from its start.
+  const slider = makeMapSlider(chartArea, {
+    label: 'Time from start',
+    range: { min: 0, max: 1000, step: 10, page: 100 },
+    value: 0,
+    onChange: (perMille) => scrubTo(perMille / 1000),
+    valueText: (perMille) => formatDuration(Math.round(((perMille / 1000) * maxDuration) / 1000)),
+  });
+
+  chartArea.addEventListener('pointerdown', (e) => {
+    scrubbing = true;
+    chartArea.setPointerCapture(e.pointerId);
+    scrubToX(e.clientX);
+  });
+  chartArea.addEventListener('pointermove', (e) => {
+    if (scrubbing) scrubToX(e.clientX);
+  });
+  chartArea.addEventListener('pointerup', () => { scrubbing = false; });
 
   container.appendChild(wrapper);
   return wrapper;
