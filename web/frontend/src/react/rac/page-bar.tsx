@@ -102,7 +102,7 @@ export interface BarAction {
   /** Draw a rule above this row: the start of a new group. */
   group?: boolean;
   /** Shown, but not available just now. */
-  disabled?: boolean;
+  isDisabled?: boolean;
   /** A group of actions behind this row, opened as a second menu. */
   children?: BarAction[];
   /**
@@ -306,7 +306,7 @@ function Bar({
           buttonVariants({ variant: "ghost", size: "icon" }),
           ICON,
           GLASS,
-          "hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          "hover:bg-muted focus-visible:border-ring focus-visible:focus-ring"
         )}
       >
         <ChevronLeftIcon className="size-5" aria-hidden />
@@ -344,7 +344,7 @@ function Bar({
           <MenuTrigger>
             <AriaButton
               aria-label={`${fullTitle ?? title}: go to another page`}
-              className="absolute -inset-px rounded-full outline-none data-focus-visible:ring-3 data-focus-visible:ring-ring/50 data-pressed:bg-foreground/5"
+              className="absolute -inset-px rounded-full outline-none data-focus-visible:focus-ring data-pressed:bg-foreground/5"
             />
             <Menu placement="bottom" className={cn(MENU, "min-w-64")}>
               <MenuSection>
@@ -487,7 +487,7 @@ function Bar({
     </div>
   );
 
-  const linkActions = flatten(actions).filter((a) => a.to && !a.disabled);
+  const linkActions = flatten(actions).filter((a) => a.to && !a.isDisabled);
   const headerRef = useKeepOnScreen();
 
   return (
@@ -650,7 +650,7 @@ function menuItems(actions: BarAction[]): ReactNode[] {
         target={a.target}
         rel={a.target ? "noopener noreferrer" : undefined}
         onAction={a.onAction}
-        isDisabled={a.disabled}
+        isDisabled={a.isDisabled}
         className={cn(ROW, a.destructive && "text-danger data-focused:text-danger")}
       >
         {slot ? <RowIcon icon={a.icon} destructive={a.destructive} /> : null}

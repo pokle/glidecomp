@@ -20,7 +20,6 @@ import type { WindHourlySeries } from "../../types";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
-import { linearScale, niceTicks } from "../chart-utils";
 import type { TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
 import { TimeGridColumns, TimeTickLabels } from "./TimeAxisParts";
@@ -29,6 +28,8 @@ import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
 import { degToCompass, windArrowPath, windArrowTransform } from "./shared";
 import { useMounted } from "@/react/lib/use-mounted";
+import { linearScale, niceTicks } from "@/react/charts/scale";
+import { countOf } from "../../../lib/format";
 
 const HOUR_MS = 3_600_000;
 
@@ -70,7 +71,7 @@ export function WindHourlyChart({
     const tMs = new Date(h.t).getTime();
     return { ...h, speed: h.speedKmh * wind.factor, tMs, cx: axis.x(tMs + HOUR_MS / 2) };
   });
-  const circles = (n: number) => `${n} circle estimate${n === 1 ? "" : "s"}`;
+  const circles = (n: number) => countOf(n, "circle estimate");
   const columns: HourColumn[] = points.map((p) => ({
     tMs: p.tMs,
     label:

@@ -24,6 +24,7 @@ import { ChevronLeftIcon } from "lucide-react";
 import { Button, LinkButton } from "@/react/rac/button";
 import { Loading } from "@/react/rac/progress";
 import { isChunkLoadError, reloadForNewDeploy } from "@/react/lib/stale-deploy";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 interface State {
   error: unknown;
@@ -64,8 +65,8 @@ class Boundary extends Component<{ resetKey: string; children: ReactNode }, Stat
  */
 function ErrorScreen() {
   const heading = useRef<HTMLHeadingElement>(null);
+  useDocumentTitle("Something went wrong");
   useEffect(() => {
-    document.title = "GlideComp - Something went wrong";
     heading.current?.focus();
   }, []);
 
@@ -79,7 +80,7 @@ function ErrorScreen() {
           <a
             href="/"
             aria-label="Back to the home page"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card shadow-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card shadow-card outline-none focus-visible:focus-ring"
           >
             <ChevronLeftIcon className="size-5" aria-hidden />
           </a>

@@ -92,7 +92,7 @@ export function CompScoresPage() {
         label: "Recompute scores",
         group: true,
         // One recompute at a time: the bar's spinner says it is under way.
-        disabled: rescoring.pending,
+        isDisabled: rescoring.pending,
         onAction: () => void rescore(),
       });
     }

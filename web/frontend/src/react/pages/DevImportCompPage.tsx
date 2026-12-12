@@ -34,6 +34,8 @@ import { compCrumbs } from "../lib/crumbs";
 import { useLeave } from "../lib/leave";
 import { compPath, compUrlId } from "../lib/slug";
 import { useGoToSignIn, useUser } from "../lib/user";
+import { countOf } from "../lib/format";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 const PATH = "/dev/import-comp";
 const TITLE = "Import a competition";
@@ -117,10 +119,6 @@ function megabytes(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0)} MB`;
 }
 
-function count(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 interface Returned {
   code: string | null;
   state: string | null;
@@ -200,9 +198,7 @@ export function DevImportCompPage() {
   const goToSignIn = useGoToSignIn();
   const [returned] = useState(readReturn);
 
-  useEffect(() => {
-    document.title = `GlideComp - ${TITLE}`;
-  }, []);
+  useDocumentTitle(TITLE);
 
   if (loading || !user) {
     return (
@@ -339,7 +335,7 @@ function Review({ returned }: { returned: Returned }) {
     // Files first: until the rows go in, the competition that is here now is
     // untouched, so a copy that stops half way has changed nothing.
     for (const batch of preview.batches) {
-      doing(`Copying ${count(batch.count, "tracklog")} of ${batch.task_name}`);
+      doing(`Copying ${countOf(batch.count, "tracklog")} of ${batch.task_name}`);
       const res = await post("tracks", { ...source, path: batch.path, comp_id: preview.comp_id, nonce: preview.nonce });
       if (!res.ok) return res;
       done++;
@@ -474,10 +470,10 @@ function Done({ imported }: { imported: Imported }) {
       <div role="status">
         <h2 className="text-lg font-semibold">{imported.name} is here</h2>
         <p className="text-sm text-muted-foreground">
-          {count(imported.counts.tasks, "task")}, {count(imported.counts.pilots, "pilot")} and{" "}
-          {count(imported.counts.tracks, "tracklog")} copied. You are one of its organisers on this instance.
+          {countOf(imported.counts.tasks, "task")}, {countOf(imported.counts.pilots, "pilot")} and{" "}
+          {countOf(imported.counts.tracks, "tracklog")} copied. You are one of its organisers on this instance.
           {imported.counts.accounts_created > 0
-            ? ` ${count(imported.counts.accounts_created, "account")} that organisers or pilots use ${
+            ? ` ${countOf(imported.counts.accounts_created, "account")} that organisers or pilots use ${
                 imported.counts.accounts_created === 1 ? "was" : "were"
               } created here, with a name and an email only.`
             : ""}
@@ -485,7 +481,7 @@ function Done({ imported }: { imported: Imported }) {
       </div>
       {imported.missing.length > 0 ? (
         <Alert variant="destructive">
-          <AlertTitle>{count(imported.missing.length, "tracklog file")} did not arrive</AlertTitle>
+          <AlertTitle>{countOf(imported.missing.length, "tracklog file")} did not arrive</AlertTitle>
           <AlertDescription>
             <p>The source's records name these files, but they were not copied:</p>
             <ul className="list-disc pl-5">

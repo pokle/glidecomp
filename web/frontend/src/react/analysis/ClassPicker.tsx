@@ -27,7 +27,7 @@ export function ClassPicker({
   const options = classes.map((c) => ({ value: c, label: c }));
   return classes.length <= MAX_SEGMENTS ? (
     <SegmentedControl
-      ariaLabel="Pilot class"
+      aria-label="Pilot class"
       value={value}
       onChange={onChange}
       options={options}
@@ -39,7 +39,7 @@ export function ClassPicker({
     />
   ) : (
     <SimpleSelect
-      ariaLabel="Pilot class"
+      aria-label="Pilot class"
       value={value}
       onChange={onChange}
       options={options}

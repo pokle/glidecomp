@@ -18,19 +18,17 @@
  * `loadCompScores` plus a 404 for a pilot the standings do not name), so the
  * two can never disagree and nothing new is fetched or stored.
  */
-import { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { cardSurface } from "@/react/rac/card";
 import { cn } from "@/react/lib/utils";
-import { api } from "../../comp/api";
 import { underCompScores } from "../lib/crumbs";
 import { compPilotScoresPath, idFromSegment, pilotPath } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { useInitialData } from "../lib/initial-data";
-import { formatDuration, formatRankedScore, formatTaskDate, ordinal } from "../lib/format";
+import { countOf, formatDuration, formatRankedScore, formatTaskDate, ordinal } from "../lib/format";
 import { formatDistance, useUnits } from "../lib/units";
 import { useCompScores } from "../comp/CompScoresSection";
 import { Points, ScoreLinkRow, ScoreList, ScoreStaticRow } from "../comp/score-rows";
@@ -39,6 +37,7 @@ import type { ScoringFormat } from "../comp/types";
 import type { CompScoresLoaderData } from "../loaders";
 import type { CompPilotScore, PilotTaskEntry, TaskInfo } from "../../scores-views";
 import { useCompPage } from "../lib/use-comp-page";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 /** "Mon 5 Jan": the year is the competition's. */
 const shortDate = (date: string) =>
@@ -91,9 +90,7 @@ export function CompPilotScoresPage() {
       ? compPilotScoresPath(urlId, comp.name, pilotId, pilotName)
       : null
   );
-  useEffect(() => {
-    if (comp && pilotName) document.title = `GlideComp - ${pilotName} - ${comp.name}`;
-  }, [comp, pilotName]);
+  useDocumentTitle(comp && pilotName ? `${pilotName} - ${comp.name}` : null);
 
   // The standings answered and do not name this pilot: a dead link.
   if (notFound || (scores && !pilot)) {
@@ -161,7 +158,7 @@ export function CompPilotScoresPage() {
           </div>
           <div className="flex flex-col-reverse">
             <dt className="text-sm text-muted-foreground">
-              points, {flown} task{flown === 1 ? "" : "s"}
+              points, {countOf(flown, "task")}
             </dt>
             <dd className="text-2xl font-semibold tabular-nums">
               {formatRankedScore(pilot.total_score, comp.scoring_format)}

@@ -58,7 +58,7 @@ export interface Choice {
 const rowClass =
   "flex min-h-11 w-full cursor-default items-center gap-3 px-4 py-2.5 text-left text-sm outline-none " +
   "data-hovered:bg-muted/50 data-pressed:bg-muted data-disabled:opacity-50 " +
-  "data-focus-visible:ring-2 data-focus-visible:ring-ring/50 data-focus-visible:ring-inset";
+  "data-focus-visible:focus-ring data-focus-visible:ring-inset";
 
 export function ChoiceList({
   label,
@@ -66,7 +66,7 @@ export function ChoiceList({
   value,
   onChange,
   options,
-  ariaLabel,
+  "aria-label": ariaLabel,
   name,
   className,
 }: {
@@ -76,7 +76,7 @@ export function ChoiceList({
   onChange: (value: string) => void;
   options: Choice[];
   /** Use when there is no visible `label` to name the group. */
-  ariaLabel?: string;
+  "aria-label"?: string;
   /** The field's name in a kit form, where its error is shown under it. */
   name?: string;
   className?: string;
@@ -315,7 +315,7 @@ export function CheckList({
   value,
   onChange,
   options,
-  ariaLabel,
+  "aria-label": ariaLabel,
   name,
   className,
 }: {
@@ -326,7 +326,7 @@ export function CheckList({
   onChange: (value: string[]) => void;
   options: Choice[];
   /** Use when there is no visible `label` to name the group. */
-  ariaLabel?: string;
+  "aria-label"?: string;
   /** The field's name in a kit form, where its error is shown under it. */
   name?: string;
   className?: string;

@@ -21,9 +21,9 @@ import { useUser } from "../lib/user";
 import { toast } from "../lib/toast";
 
 /** What a signed-in visitor is told, once, as they land on the public page. */
-export const ORGANISERS_ONLY = "That page is for the competition’s organisers.";
+const ORGANISERS_ONLY = "That page is for the competition’s organisers.";
 /** And a signed-out one, who may be an organiser in a browser not signed in. */
-export const ORGANISERS_ONLY_SIGN_IN =
+const ORGANISERS_ONLY_SIGN_IN =
   "That page is for the competition’s organisers. Sign in if you are one.";
 
 export function OrganisersOnly({ to }: { to: string }) {

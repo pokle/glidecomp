@@ -46,6 +46,7 @@ import {
 import { fetchWithRetry, type ScoringFormat, type TaskSummary } from "./types";
 // Single source of truth for the /scores response shape, shared with the loader.
 import type { CompScores } from "../loaders";
+import { useSetSearchParam } from "../lib/use-set-search-param";
 
 export type CompScoresState =
   | { kind: "loading" }
@@ -230,7 +231,7 @@ const shortDate = (date: string) =>
  * on its own it opens the scores by task on that task.
  */
 function useScoresQuery() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const rawView = params.get("view");
   const task = params.get("task");
   const view: ScoresView = VIEWS.includes(rawView as ScoresView)
@@ -238,14 +239,7 @@ function useScoresQuery() {
     : task
       ? "bytask"
       : "overall";
-  const set = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(params);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null) next.delete(key);
-      else next.set(key, value);
-    }
-    setParams(next, { replace: true, preventScrollReset: true });
-  };
+  const set = useSetSearchParam({ preventScrollReset: true });
   return { view, cls: params.get("class"), task, set };
 }
 

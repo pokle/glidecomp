@@ -31,6 +31,7 @@ import { fetchWithRetry } from "../lib/retry";
 import { needsOnboarding } from "../../auth/client";
 import { Tree, TreeItem, TreeItemContent, TreeChevron } from "../rac/tree";
 import { storageUsage } from "../../auth/account";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 /**
  * How to add a file, under each list, or in its place while it is empty.
@@ -72,8 +73,8 @@ export function Dashboard() {
   // Auth guards mirror the vanilla dashboard: anonymous → sign-in redirect,
   // not yet onboarded → onboarding, /u/me → the user's own page. A superadmin
   // previewing the signed-out view gets the sign-in card instead of OAuth.
+  useDocumentTitle("My Flights");
   useEffect(() => {
-    document.title = "GlideComp - My Flights";
     if (loading) return;
     if (!user) {
       if (!previewingSignedOut) goToSignIn(window.location.pathname);

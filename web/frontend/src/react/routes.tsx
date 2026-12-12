@@ -14,7 +14,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { ConfirmProvider } from "./rac/confirm";
 import { UserProvider } from "./lib/user";
@@ -55,6 +55,7 @@ import { CompAnalysisBehaviour } from "./pages/CompAnalysisBehaviour";
 import { TaskAnalysis } from "./pages/TaskAnalysis";
 import { TaskAnalysisSection } from "./pages/TaskAnalysisSection";
 import { TaskAnalysisMetricChart } from "./pages/TaskAnalysisMetricChart";
+import { lazyNamed } from "./lib/lazy-named";
 
 /*
  * Everything else is signed-in, admin-only or otherwise never server-rendered,
@@ -62,176 +63,82 @@ import { TaskAnalysisMetricChart } from "./pages/TaskAnalysisMetricChart";
  * scoreboard. Splitting these keeps the dashboard, settings, onboarding, the
  * admin screens and the pilots roster editor out of the entry chunk.
  */
-const Dashboard = lazy(() =>
-  import("./pages/Dashboard").then((m) => ({ default: m.Dashboard }))
-);
-const Onboarding = lazy(() =>
-  import("./pages/Onboarding").then((m) => ({ default: m.Onboarding }))
-);
+const Dashboard = lazyNamed(() => import("./pages/Dashboard"), "Dashboard");
+const Onboarding = lazyNamed(() => import("./pages/Onboarding"), "Onboarding");
 // An MCP client asking to act as the organiser (docs/2026-10-24-mcp-oauth-plan.md §8).
-const OAuthConsent = lazy(() =>
-  import("./pages/OAuthConsent").then((m) => ({ default: m.OAuthConsent }))
-);
-const SignIn = lazy(() =>
-  import("./pages/SignIn").then((m) => ({ default: m.SignIn }))
-);
+const OAuthConsent = lazyNamed(() => import("./pages/OAuthConsent"), "OAuthConsent");
+const SignIn = lazyNamed(() => import("./pages/SignIn"), "SignIn");
 // The kit form's test bench, for e2e/forms.spec.ts. Development builds and the
 // e2e suite's build (`vite build --mode e2e`, web/scripts/e2e-frontend.sh)
 // only: in the production build both conditions are constant false, so neither
 // the route nor the page is in it.
 const KitFormFixture = import.meta.env.DEV || import.meta.env.MODE === "e2e"
-  ? lazy(() => import("./pages/KitFormFixture").then((m) => ({ default: m.KitFormFixture })))
+  ? lazyNamed(() => import("./pages/KitFormFixture"), "KitFormFixture")
   : null;
 // Bringing a competition in from another GlideComp instance
 // (docs/comp-transfer.md). Development and e2e builds only, as above: the API
 // it calls exists only in the dev-router, which is never deployed.
 const DevImportCompPage = import.meta.env.DEV || import.meta.env.MODE === "e2e"
-  ? lazy(() => import("./pages/DevImportCompPage").then((m) => ({ default: m.DevImportCompPage })))
+  ? lazyNamed(() => import("./pages/DevImportCompPage"), "DevImportCompPage")
   : null;
 // Starting a competition — signed-in only, a noindex shell in the SSR Function.
 // Choosing which competition a map point goes into (analysis/map-add-waypoint.ts).
-const AddWaypointChooser = lazy(() =>
-  import("./pages/AddWaypointChooser").then((m) => ({ default: m.AddWaypointChooser }))
-);
-const NewCompPage = lazy(() =>
-  import("./pages/NewCompPage").then((m) => ({ default: m.NewCompPage }))
-);
-const CompPilotsPage = lazy(() =>
-  import("./pages/CompPilotsPage").then((m) => ({ default: m.CompPilotsPage }))
-);
-const CompSettingsPage = lazy(() =>
-  import("./pages/CompSettingsPage").then((m) => ({ default: m.CompSettingsPage }))
-);
-const CompPilotPage = lazy(() =>
-  import("./pages/CompPilotPage").then((m) => ({ default: m.CompPilotPage }))
-);
+const AddWaypointChooser = lazyNamed(() => import("./pages/AddWaypointChooser"), "AddWaypointChooser");
+const NewCompPage = lazyNamed(() => import("./pages/NewCompPage"), "NewCompPage");
+const CompPilotsPage = lazyNamed(() => import("./pages/CompPilotsPage"), "CompPilotsPage");
+const CompSettingsPage = lazyNamed(() => import("./pages/CompSettingsPage"), "CompSettingsPage");
+const CompPilotPage = lazyNamed(() => import("./pages/CompPilotPage"), "CompPilotPage");
 // Starting the next competition from this one, copying another roster in,
 // and choosing a route to copy: admin-only pages, noindex shells.
-const CompCopyPage = lazy(() =>
-  import("./pages/CompCopyPage").then((m) => ({ default: m.CompCopyPage }))
-);
-const CompPilotsCopyPage = lazy(() =>
-  import("./pages/CompPilotsCopyPage").then((m) => ({ default: m.CompPilotsCopyPage }))
-);
-const TaskRouteCopyPage = lazy(() =>
-  import("./pages/TaskRouteCopyPage").then((m) => ({ default: m.TaskRouteCopyPage }))
-);
-const CompRosterImportPage = lazy(() =>
-  import("./pages/CompRosterImportPage").then((m) => ({ default: m.CompRosterImportPage }))
-);
-const CompCivlFillPage = lazy(() =>
-  import("./pages/CompCivlFillPage").then((m) => ({ default: m.CompCivlFillPage }))
-);
+const CompCopyPage = lazyNamed(() => import("./pages/CompCopyPage"), "CompCopyPage");
+const CompPilotsCopyPage = lazyNamed(() => import("./pages/CompPilotsCopyPage"), "CompPilotsCopyPage");
+const TaskRouteCopyPage = lazyNamed(() => import("./pages/TaskRouteCopyPage"), "TaskRouteCopyPage");
+const CompRosterImportPage = lazyNamed(() => import("./pages/CompRosterImportPage"), "CompRosterImportPage");
+const CompCivlFillPage = lazyNamed(() => import("./pages/CompCivlFillPage"), "CompCivlFillPage");
 // The waypoints editor's pages (#811): one waypoint, Add waypoint, the map at
 // full size and the altitude review. The list itself is SSR'd (above).
-const CompWaypointPage = lazy(() =>
-  import("./pages/CompWaypointPage").then((m) => ({ default: m.CompWaypointPage }))
-);
-const CompWaypointNewPage = lazy(() =>
-  import("./pages/CompWaypointNewPage").then((m) => ({ default: m.CompWaypointNewPage }))
-);
-const CompAltitudeReviewPage = lazy(() =>
-  import("./pages/CompAltitudeReviewPage").then((m) => ({ default: m.CompAltitudeReviewPage }))
-);
+const CompWaypointPage = lazyNamed(() => import("./pages/CompWaypointPage"), "CompWaypointPage");
+const CompWaypointNewPage = lazyNamed(() => import("./pages/CompWaypointNewPage"), "CompWaypointNewPage");
+const CompAltitudeReviewPage = lazyNamed(() => import("./pages/CompAltitudeReviewPage"), "CompAltitudeReviewPage");
 // Bringing in the hazards and areas of interest (docs/area-features.md).
-const CompHazardsImportPage = lazy(() =>
-  import("./pages/CompHazardsImportPage").then((m) => ({ default: m.CompHazardsImportPage }))
-);
-const CompHazardPage = lazy(() =>
-  import("./pages/CompHazardPage").then((m) => ({ default: m.CompHazardPage }))
-);
-const CompNewTaskPage = lazy(() =>
-  import("./pages/CompNewTaskPage").then((m) => ({ default: m.CompNewTaskPage }))
-);
-const TaskSettingsPage = lazy(() =>
-  import("./pages/TaskSettingsPage").then((m) => ({ default: m.TaskSettingsPage }))
-);
-const TaskRoutePage = lazy(() =>
-  import("./pages/TaskRoutePage").then((m) => ({ default: m.TaskRoutePage }))
-);
+const CompHazardsImportPage = lazyNamed(() => import("./pages/CompHazardsImportPage"), "CompHazardsImportPage");
+const CompHazardPage = lazyNamed(() => import("./pages/CompHazardPage"), "CompHazardPage");
+const CompNewTaskPage = lazyNamed(() => import("./pages/CompNewTaskPage"), "CompNewTaskPage");
+const TaskSettingsPage = lazyNamed(() => import("./pages/TaskSettingsPage"), "TaskSettingsPage");
+const TaskRoutePage = lazyNamed(() => import("./pages/TaskRoutePage"), "TaskRoutePage");
 // The route editor's other pages (#812): one turnpoint, Quick entry, Load
 // from XContest and Add waypoint, where they were sheets and dialogs.
-const TaskRouteTurnpointPage = lazy(() =>
-  import("./pages/TaskRouteTurnpointPage").then((m) => ({ default: m.TaskRouteTurnpointPage }))
-);
-const TaskRouteQuickPage = lazy(() =>
-  import("./pages/TaskRouteQuickPage").then((m) => ({ default: m.TaskRouteQuickPage }))
-);
-const TaskRouteXContestPage = lazy(() =>
-  import("./pages/TaskRouteXContestPage").then((m) => ({ default: m.TaskRouteXContestPage }))
-);
-const TaskRouteAddWaypointPage = lazy(() =>
-  import("./pages/TaskRouteAddWaypointPage").then((m) => ({
-    default: m.TaskRouteAddWaypointPage,
-  }))
-);
-const ManualFlightPage = lazy(() =>
-  import("./pages/ManualFlightPage").then((m) => ({ default: m.ManualFlightPage }))
-);
-const TaskWeatherPage = lazy(() =>
-  import("./pages/TaskWeatherPage").then((m) => ({ default: m.TaskWeatherPage }))
-);
-const TaskTestIgcPage = lazy(() =>
-  import("./pages/TaskTestIgcPage").then((m) => ({ default: m.TaskTestIgcPage }))
-);
+const TaskRouteTurnpointPage = lazyNamed(() => import("./pages/TaskRouteTurnpointPage"), "TaskRouteTurnpointPage");
+const TaskRouteQuickPage = lazyNamed(() => import("./pages/TaskRouteQuickPage"), "TaskRouteQuickPage");
+const TaskRouteXContestPage = lazyNamed(() => import("./pages/TaskRouteXContestPage"), "TaskRouteXContestPage");
+const TaskRouteAddWaypointPage = lazyNamed(() => import("./pages/TaskRouteAddWaypointPage"), "TaskRouteAddWaypointPage");
+const ManualFlightPage = lazyNamed(() => import("./pages/ManualFlightPage"), "ManualFlightPage");
+const TaskWeatherPage = lazyNamed(() => import("./pages/TaskWeatherPage"), "TaskWeatherPage");
+const TaskTestIgcPage = lazyNamed(() => import("./pages/TaskTestIgcPage"), "TaskTestIgcPage");
 // Public, but a noindex shell rather than SSR'd: a QR code is a picture for a
 // camera, with nothing in it for a crawler. Lazy, so `qrcode.react` stays out
 // of the entry bundles.
-const TaskQrPage = lazy(() =>
-  import("./pages/TaskQrPage").then((m) => ({ default: m.TaskQrPage }))
-);
+const TaskQrPage = lazyNamed(() => import("./pages/TaskQrPage"), "TaskQrPage");
 // Client-only (a noindex shell in the SSR Function), and lazy so it costs
 // nothing on the pages that do not open it.
-const TaskPilotsPage = lazy(() =>
-  import("./pages/TaskPilotsPage").then((m) => ({ default: m.TaskPilotsPage }))
-);
-const TaskPilotPenaltyPage = lazy(() =>
-  import("./pages/TaskPilotPenaltyPage").then((m) => ({ default: m.TaskPilotPenaltyPage }))
-);
-const TaskPilotPage = lazy(() =>
-  import("./pages/TaskPilotPage").then((m) => ({ default: m.TaskPilotPage }))
-);
-const TaskPilotSimilarityPair = lazy(() =>
-  import("./pages/TaskPilotSimilarityPair").then((m) => ({
-    default: m.TaskPilotSimilarityPair,
-  }))
-);
+const TaskPilotsPage = lazyNamed(() => import("./pages/TaskPilotsPage"), "TaskPilotsPage");
+const TaskPilotPenaltyPage = lazyNamed(() => import("./pages/TaskPilotPenaltyPage"), "TaskPilotPenaltyPage");
+const TaskPilotPage = lazyNamed(() => import("./pages/TaskPilotPage"), "TaskPilotPage");
+const TaskPilotSimilarityPair = lazyNamed(() => import("./pages/TaskPilotSimilarityPair"), "TaskPilotSimilarityPair");
 // One pilot against the furthest flight of an open-distance task. Client-only,
 // a noindex shell: a closer look at one row of an SSR'd section.
-const TaskAnalysisFurthestPilot = lazy(() =>
-  import("./pages/TaskAnalysisFurthestPilot").then((m) => ({
-    default: m.TaskAnalysisFurthestPilot,
-  }))
-);
-const TaskPilotSimilarity = lazy(() =>
-  import("./pages/TaskPilotSimilarity").then((m) => ({
-    default: m.TaskPilotSimilarity,
-  }))
-);
+const TaskAnalysisFurthestPilot = lazyNamed(() => import("./pages/TaskAnalysisFurthestPilot"), "TaskAnalysisFurthestPilot");
+const TaskPilotSimilarity = lazyNamed(() => import("./pages/TaskPilotSimilarity"), "TaskPilotSimilarity");
 // One thermal's rose and map at the size of the screen (#816). Client-only
 // for the same reason: a noindex shell, and the map in it is browser-only.
-const TaskThermalMap = lazy(() =>
-  import("./pages/TaskThermalMap").then((m) => ({ default: m.TaskThermalMap }))
-);
-const Scores = lazy(() =>
-  import("./pages/Scores").then((m) => ({ default: m.Scores }))
-);
-const Settings = lazy(() =>
-  import("./pages/Settings").then((m) => ({ default: m.Settings }))
-);
+const TaskThermalMap = lazyNamed(() => import("./pages/TaskThermalMap"), "TaskThermalMap");
+const Scores = lazyNamed(() => import("./pages/Scores"), "Scores");
+const Settings = lazyNamed(() => import("./pages/Settings"), "Settings");
 // Account settings are an index and a page per group (#863): one chunk.
-const SettingsGroupPage = lazy(() =>
-  import("./pages/Settings").then((m) => ({ default: m.SettingsGroupPage }))
-);
-const NewApiKeyPage = lazy(() =>
-  import("./pages/Settings").then((m) => ({ default: m.NewApiKeyPage }))
-);
-const AdminUsers = lazy(() =>
-  import("./pages/AdminUsers").then((m) => ({ default: m.AdminUsers }))
-);
-const AdminCache = lazy(() =>
-  import("./pages/AdminCache").then((m) => ({ default: m.AdminCache }))
-);
+const SettingsGroupPage = lazyNamed(() => import("./pages/Settings"), "SettingsGroupPage");
+const NewApiKeyPage = lazyNamed(() => import("./pages/settings/ApiKeysPage"), "NewApiKeyPage");
+const AdminUsers = lazyNamed(() => import("./pages/AdminUsers"), "AdminUsers");
+const AdminCache = lazyNamed(() => import("./pages/AdminCache"), "AdminCache");
 
 /** App-wide context providers. SSR-safe (no portals rendered here).
  *

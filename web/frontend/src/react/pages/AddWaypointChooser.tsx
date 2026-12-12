@@ -32,6 +32,7 @@ import { formatTaskDate } from "../lib/format";
 import { useLeave } from "../lib/leave";
 import { useGoToSignIn, useUser } from "../lib/user";
 import { parseCoords } from "../comp/coords";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 /** The bar has one line: the short name there, the sentence in its menu. */
 const TITLE = "Add waypoint";
@@ -57,9 +58,7 @@ export function AddWaypointChooser() {
   const [query, setQuery] = useState("");
   const { contains } = useFilter({ sensitivity: "base" });
 
-  useEffect(() => {
-    document.title = `GlideComp - ${FULL_TITLE}`;
-  }, []);
+  useDocumentTitle(FULL_TITLE);
 
   useEffect(() => {
     if (loading || !user) return;

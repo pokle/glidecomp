@@ -44,6 +44,7 @@ import {
   type PathIdentity,
   type Suggestion,
 } from "@/react/lib/not-found-search";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 /** Typing pause before a search runs, so a query isn't sent per keystroke. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -77,9 +78,7 @@ export function NotFound({
   const [rankBy, setRankBy] = useState<PathIdentity>(identity);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    document.title = "GlideComp - Page not found";
-  }, []);
+  useDocumentTitle("Page not found");
 
   useEffect(() => {
     const typed = query.trim();

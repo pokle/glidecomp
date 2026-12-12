@@ -38,6 +38,7 @@ import {
   randomExampleRoute,
   suggestionsFor,
 } from "./quick-task";
+import { countOf } from "../lib/format";
 
 const SUGGESTION_LIMIT = 6;
 
@@ -274,9 +275,9 @@ export function QuickTaskField({
           }
         >
           {parsed.unmatched > 0
-            ? `${parsed.unmatched} name${parsed.unmatched === 1 ? "" : "s"} didn't match a competition waypoint — skipped`
+            ? `${countOf(parsed.unmatched, "name")} didn't match a competition waypoint — skipped`
             : parsed.itemCount > 0
-              ? `${matched} turnpoint${matched === 1 ? "" : "s"}`
+              ? countOf(matched, "turnpoint")
               : ""}
         </p>
         {/* Anything the line says about the start that the route can't use.

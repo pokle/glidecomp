@@ -12,7 +12,7 @@
  * functions/comp/[[path]].ts): the server seeds the most-recently-cached
  * report, or a pending placeholder while the first compute runs.
  */
-import { compAnalysisRows, hasAnyCorrelation } from "../analysis/types";
+import { compAnalysisRows } from "../analysis/types";
 import { formatShownRho, verdictWords } from "../analysis/units";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -32,7 +32,6 @@ import { Card } from "@/react/rac/card";
 import { OpenDistanceCompNote } from "../analysis/Footnotes";
 import { formatDistance, useUnits } from "../lib/units";
 import { Explain } from "@/react/rac/explain";
-import { VerdictBadge } from "../analysis/SeparationRanking";
 import {
   AcrossTasksNote,
   AgainstCompScoresNote,
@@ -55,23 +54,19 @@ import {
   taskAnalysisPath,
 } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { usePollWhile } from "../lib/use-poll-while";
-import { api } from "../../comp/api";
 import { ScoreFreshness } from "../comp/ScoreFreshness";
-import { useInitialData } from "../lib/initial-data";
-import type { CompAnalysisLoaderData } from "../loaders";
 import {
   ALL_METRICS,
   metricCopy,
-  type CompAnalysisData,
   type CompMetricAggregate,
 } from "../analysis/types";
 import { useAdminView } from "../lib/user";
-import { fetchWithRetry, type CompDetailData } from "../comp/types";
+import { useSetSearchParam } from "../lib/use-set-search-param";
 
 export function CompAnalysis() {
   const { compId, data, etag, comp, status, analysisUrl, canonicalName } = useCompAnalysis();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const setParams = useSetSearchParam();
 
   // Settle the address bar on the canonical `${slug}-${id}` once a name is
   // known (the analysis body carries comp_name even before the comp fetch).
@@ -171,11 +166,7 @@ export function CompAnalysis() {
   // so gating on it would make the server emit a skeleton instead of the
   // seeded report.
   const ready = status === "ready";
-  const selectClass = (value: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.set("class", value);
-    setSearchParams(next, { replace: true });
-  };
+  const selectClass = (value: string) => setParams({ class: value });
 
   // The bar is there before the report: the competition's other pages are in
   // the title's menu (this one ticked), and the class picker sticks under it —

@@ -44,6 +44,7 @@ import { TimeTickLabels } from "./TimeAxisParts";
 import { ChartHeader } from "./MetSourceTag";
 import type { LegendEntry } from "./MetLegend";
 import { degToCompass, windArrowPath, windArrowTransform, windLabel } from "./shared";
+import { countOf } from "../../../lib/format";
 
 const HOUR_MS = 3_600_000;
 /** Below either of these, a leg's wind is one or two pilots' few minutes and
@@ -137,10 +138,10 @@ export function WindLegsGantt({
 
   /** "4 circles, 1 pilot" — the sample behind a leg's figure, in words. */
   const sampleText = (l: Leg): string => {
-    const circles = `${l.n} circle${l.n === 1 ? "" : "s"}`;
+    const circles = countOf(l.n, "circle");
     return l.pilotsWithEstimates === undefined
       ? circles
-      : `${circles}, ${l.pilotsWithEstimates} pilot${l.pilotsWithEstimates === 1 ? "" : "s"}`;
+      : `${circles}, ${countOf(l.pilotsWithEstimates, "pilot")}`;
   };
   const isThin = (l: Leg): boolean =>
     l.n < THIN_ESTIMATES || (l.pilotsWithEstimates !== undefined && l.pilotsWithEstimates < THIN_PILOTS);
@@ -153,7 +154,7 @@ export function WindLegsGantt({
       flown === null
         ? "no pilot flew the whole leg"
         : `flown ${formatTimeRange(new Date(flown[0]).toISOString(), new Date(flown[1]).toISOString(), timeZone, mounted)}` +
-          (l.pilotsOnLeg ? ` by ${l.pilotsOnLeg} pilot${l.pilotsOnLeg === 1 ? "" : "s"}` : "");
+          (l.pilotsOnLeg ? ` by ${countOf(l.pilotsOnLeg, "pilot")}` : "");
     if (circling === null || l.speedKmh === null || l.directionDeg === null)
       return `${l.label} — ${flownPart}; no circling on it, so no wind estimate`;
     return (

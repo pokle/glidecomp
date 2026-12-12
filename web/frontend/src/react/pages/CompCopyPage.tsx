@@ -39,6 +39,7 @@ import { underComp } from "../lib/crumbs";
 import { compCopyPath, compPath, compUrlId, idFromSegment } from "../lib/slug";
 import { useUser } from "../lib/user";
 import { useCompPage } from "../lib/use-comp-page";
+import { countOf } from "../lib/format";
 
 /** The bar has one line: the short name there, the sentence in its menu. */
 const TITLE = "Copy competition";
@@ -72,10 +73,6 @@ export function CompCopyPage() {
 }
 
 /** "1 pilot", "80 pilots". */
-function count(n: number, noun: string): string {
-  return `${n} ${noun}${n === 1 ? "" : "s"}`;
-}
-
 function CopyForm({ compId, comp }: { compId: string; comp: CompDetailData }) {
   const navigate = useNavigate();
   const { user } = useUser();
@@ -96,7 +93,7 @@ function CopyForm({ compId, comp }: { compId: string; comp: CompDetailData }) {
       value: "waypoints",
       label: "Waypoints",
       description: [
-        comp.waypoint_count > 0 ? count(comp.waypoint_count, "waypoint") : null,
+        comp.waypoint_count > 0 ? countOf(comp.waypoint_count, "waypoint") : null,
         hazards > 0
           ? hazards === 1
             ? "1 hazard or area of interest"
@@ -111,7 +108,7 @@ function CopyForm({ compId, comp }: { compId: string; comp: CompDetailData }) {
     options.push({
       value: "pilots",
       label: "Pilots",
-      description: `${count(comp.pilot_count, "pilot")}, without their WPRS points or start order`,
+      description: `${countOf(comp.pilot_count, "pilot")}, without their WPRS points or start order`,
     });
   }
   if (others.length > 0) {

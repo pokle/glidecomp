@@ -29,7 +29,7 @@ import { cn } from "@/react/lib/utils";
 import { MinusIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
 
 export const inputClass =
-  "h-9 w-full min-w-0 rounded-lg border border-input bg-card px-3 py-1 text-base pointer-coarse:h-11 transition-colors outline-none placeholder:text-muted-foreground data-focused:border-ring data-focused:ring-3 data-focused:ring-ring/50 data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-disabled:bg-input/50 data-disabled:opacity-50 data-invalid:border-destructive data-invalid:ring-destructive/20 md:text-sm dark:bg-input/30";
+  "h-9 w-full min-w-0 rounded-lg border border-input bg-card px-3 py-1 text-base pointer-coarse:h-11 transition-colors outline-none placeholder:text-muted-foreground data-focused:border-ring data-focused:focus-ring data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-disabled:bg-input/50 data-disabled:opacity-50 data-invalid:border-destructive data-invalid:ring-destructive/20 md:text-sm dark:bg-input/30";
 
 export function Label({ className, ...props }: React.ComponentProps<typeof AriaLabel>) {
   return (
@@ -147,7 +147,7 @@ export function NumberField({
           // 44px tall on a coarse pointer (issue #641), which is what makes
           // the steppers beside it a full 44px target rather than a 28×36 sliver.
           "flex h-9 w-full min-w-0 items-stretch overflow-hidden rounded-lg border border-input bg-card transition-colors pointer-coarse:h-11",
-          "data-focus-within:border-ring data-focus-within:ring-3 data-focus-within:ring-ring/50",
+          "data-focus-within:border-ring data-focus-within:focus-ring",
           "data-disabled:pointer-events-none data-disabled:opacity-50 data-invalid:border-destructive dark:bg-input/30"
         )}
       >
@@ -227,7 +227,7 @@ export function SearchField({
         className={cn(
           "flex w-full min-w-0 items-center gap-1.5 border border-input transition-colors",
           SEARCH_GROUP[variant],
-          "data-focus-within:border-ring data-focus-within:ring-3 data-focus-within:ring-ring/50"
+          "data-focus-within:border-ring data-focus-within:focus-ring"
         )}
       >
         <SearchIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -254,7 +254,7 @@ export function SearchField({
         />
         <AriaButton
           className={cn(
-            "flex shrink-0 items-center justify-center text-muted-foreground outline-none group-data-empty:invisible data-hovered:text-foreground data-focus-visible:ring-2 data-focus-visible:ring-ring/50",
+            "flex shrink-0 items-center justify-center text-muted-foreground outline-none group-data-empty:invisible data-hovered:text-foreground data-focus-visible:focus-ring",
             SEARCH_CLEAR[variant]
           )}
         >

@@ -46,16 +46,9 @@ import { usePilotHighlight } from "../PilotHighlightContext";
 import { PilotHighlightMark } from "../PilotHighlightMark";
 import {
   axisTitleFor,
-  extent,
-  linearScale,
   loessTrend,
-  niceTicks,
   polylineExtent,
-  spreadLabels,
 } from "./chart-utils";
-// Re-exported where it grew up, so RankScatter's own tests and any reader
-// that knows it from here are unchanged by the move to chart-utils.
-export { axisTitleFor };
 import { notableExcludedRanks, notableRanksPhrase } from "../exclusions";
 import { XAxisTitle, YAxisTitle } from "@/react/charts/AxisTitle";
 import { CHART_LABEL_PX, useChartLabelSize } from "@/react/charts/use-chart-label-size";
@@ -63,6 +56,8 @@ import { ChartReadout } from "@/react/charts/ChartReadout";
 import { approxTextWidth, truncateToWidth } from "@/react/charts/text-width";
 import { nearestPoint } from "@/react/charts/nearest";
 import { focusMark, nearestPointerProps } from "@/react/charts/use-nearest-pointer";
+import { extent, linearScale, niceTicks, spreadLabels } from "@/react/charts/scale";
+import { countOf } from "../../lib/format";
 
 const W = 560;
 /** The plot's viewBox width — the unit `minHeight` is expressed in, so a
@@ -110,7 +105,7 @@ export function captionText(
     // with doing well (units.ts, shownRho). The sentences below still decide
     // on the engine's sign.
     parts.push(
-      `Strength ${formatShownRho(c.rho)} (${verdictWords(c.verdict)}, ${c.n} pilot${c.n === 1 ? "" : "s"}).`
+      `Strength ${formatShownRho(c.rho)} (${verdictWords(c.verdict)}, ${countOf(c.n, "pilot")}).`
     );
     if (metric.direction === "neutral") {
       parts.push(

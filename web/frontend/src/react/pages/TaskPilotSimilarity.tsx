@@ -36,9 +36,8 @@
  * one reading of the field can be pasted to someone else.
  */
 import { ChartColumnIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { useFilter } from "react-aria-components";
-import { useParams, useSearchParams } from "react-router-dom";
 
 import { Card } from "@/react/rac/card";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
@@ -91,6 +90,9 @@ import {
   FAMILY_LABELS,
   type MetricFamily,
 } from "../analysis/types";
+import { useDocumentTitle } from "../lib/use-document-title";
+import { useSetSearchParam } from "../lib/use-set-search-param";
+import { useStateFor } from "../lib/use-state-for";
 
 /** URL parameters this sheet round-trips its whole state through. */
 const PILOT_PARAM = SIMILARITY_PILOT_PARAM;
@@ -126,7 +128,6 @@ export function TaskPilotSimilarity() {
     compId,
     taskId,
     searchParams,
-    setSearchParams,
     status,
     task,
     comp,
@@ -140,18 +141,13 @@ export function TaskPilotSimilarity() {
     subject,
     similarity,
   } = useSimilarity();
-  const [showAll, setShowAll] = useState(false);
+  const setParams = useSetSearchParam();
 
-  useEffect(() => {
-    if (task) document.title = `GlideComp - Who flew like me: ${task.name}`;
-  }, [task]);
+  useDocumentTitle(task ? `Who flew like me: ${task.name}` : null);
 
   /** Write one parameter; `null` clears it. */
   function setParam(key: string, value: string | null) {
-    const next = new URLSearchParams(searchParams);
-    if (value === null) next.delete(key);
-    else next.set(key, value);
-    setSearchParams(next, { replace: true });
+    setParams({ [key]: value });
   }
 
   const selectedSet = useMemo(() => new Set(selectedMetricIds), [selectedMetricIds]);
@@ -194,15 +190,8 @@ export function TaskPilotSimilarity() {
   // Both `selectedKey` and `inputValue` are controlled per RAC gotcha #12, so
   // the field has to be told when the resolved pilot changes underneath it —
   // on load from a shared link, and on a class switch that lands elsewhere.
-  const [pilotQuery, setPilotQuery] = useState("");
   const subjectName = subject?.pilotName ?? "";
-  const lastSubjectName = useRef<string | null>(null);
-  useEffect(() => {
-    if (lastSubjectName.current !== subjectName) {
-      lastSubjectName.current = subjectName;
-      setPilotQuery(subjectName);
-    }
-  }, [subjectName]);
+  const [pilotQuery, setPilotQuery] = useStateFor(subjectName, subjectName);
 
   // `contains` rather than `startsWith`: pilots are searched by surname at
   // least as often as by given name.
@@ -255,7 +244,11 @@ export function TaskPilotSimilarity() {
     [report, chartMetricId]
   );
 
-  useEffect(() => setShowAll(false), [subject?.trackFile, metricsParam]);
+  // The full list folds again for another pilot or another set of metrics.
+  const [showAll, setShowAll] = useStateFor(
+    `${subject?.trackFile ?? ""}\u0000${metricsParam}`,
+    false
+  );
 
   if (status === "notFound") return <NotFound />;
 
@@ -457,7 +450,7 @@ export function TaskPilotSimilarity() {
                     }
                   >
                     <CheckList
-                      ariaLabel={`${FAMILY_LABELS[f]} behaviours`}
+                      aria-label={`${FAMILY_LABELS[f]} behaviours`}
                       value={chosen.map((m) => m.id)}
                       onChange={(ids) => selectFamilyIds(f, ids)}
                       options={family.map((m) => ({ value: m.id, label: m.label }))}

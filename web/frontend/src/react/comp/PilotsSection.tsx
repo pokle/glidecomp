@@ -277,7 +277,7 @@ export function PilotsSection({
           icon: FlaskConicalIcon,
           label: "Add test pilots",
           group: true,
-          disabled: addTestAction.pending,
+          isDisabled: addTestAction.pending,
           onAction: () => void addTestPilots(),
         },
       ]

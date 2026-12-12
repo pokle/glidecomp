@@ -15,7 +15,6 @@
  * here through use-similarity.ts, so a reload and a shared link open the
  * same page. Client-only, as the results page is.
  */
-import { useEffect } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
 import { Card } from "@/react/rac/card";
 import { LinkButton } from "@/react/rac/button";
@@ -37,6 +36,7 @@ import {
 } from "../analysis/use-similarity";
 import { underTaskAnalysis } from "../lib/crumbs";
 import { taskSimilarityPath } from "../lib/slug";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 export function TaskPilotSimilarityPair() {
   const { compId, taskId, searchParams, status, task, comp, report, subject, similarity } =
@@ -47,11 +47,7 @@ export function TaskPilotSimilarityPair() {
     ? (similarity?.neighbours.find((n) => n.pilotName === withName) ?? null)
     : null;
 
-  useEffect(() => {
-    if (subject && other) {
-      document.title = `GlideComp - ${subject.pilotName} and ${other.pilotName}`;
-    }
-  }, [subject, other]);
+  useDocumentTitle(subject && other ? `${subject.pilotName} and ${other.pilotName}` : null);
 
   // Back to the results as they were: the same subject, class and behaviours.
   const resultsSearch = new URLSearchParams(searchParams);

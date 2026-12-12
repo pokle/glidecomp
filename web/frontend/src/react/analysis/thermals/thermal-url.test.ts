@@ -8,7 +8,7 @@
  * reader straight back where they were.
  */
 import { describe, it, expect } from "vitest";
-import { thermalFromParam } from "./ThermalsPanel";
+import { mostSharedThermal, shownThermal, thermalFromParam } from "./thermal-url";
 
 const shapes = [{ id: 0 }, { id: 1 }, { id: 42 }];
 
@@ -30,5 +30,22 @@ describe("thermalFromParam", () => {
   it("chooses the thermal the value names, id 0 included", () => {
     expect(thermalFromParam("0", shapes)).toBe(shapes[0]);
     expect(thermalFromParam("42", shapes)).toBe(shapes[2]);
+  });
+});
+
+describe("shownThermal", () => {
+  const counted = [
+    { id: 0, pilotCount: 2 },
+    { id: 1, pilotCount: 5 },
+    { id: 2, pilotCount: 5 },
+  ];
+
+  it("is the most-shared thermal, the first of a tie, when nothing is chosen", () => {
+    expect(mostSharedThermal(counted)).toBe(counted[1]);
+    expect(shownThermal(null, counted)).toBe(counted[1]);
+  });
+
+  it("is the chosen thermal when there is one", () => {
+    expect(shownThermal("0", counted)).toBe(counted[0]);
   });
 });

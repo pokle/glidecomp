@@ -22,7 +22,7 @@ import { useUser } from "../lib/user";
 import { formatInstant } from "../lib/time";
 import { useMounted } from "../lib/use-mounted";
 import { formatDistance, useUnits } from "../lib/units";
-import { ordinal } from "../lib/format";
+import { countOf, ordinal } from "../lib/format";
 import { ChevronRightIcon } from "lucide-react";
 import { navRowClass } from "@/react/rac/nav-list";
 import { Points, ScoreLinkRow, ScoreList } from "./score-rows";
@@ -327,7 +327,7 @@ function ClassPodium({
           <li>
             <AriaLink href={moreHref} className={navRowClass}>
               <span className="min-w-0 flex-1 pl-13 text-muted-foreground">
-                + {more} more pilot{more === 1 ? "" : "s"}
+                + {countOf(more, "more pilot")}
               </span>
               <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             </AriaLink>

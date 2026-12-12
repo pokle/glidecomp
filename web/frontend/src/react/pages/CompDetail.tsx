@@ -11,35 +11,19 @@
  */
 import { Fragment, useEffect } from "react";
 import { useLocation, useNavigationType, useParams } from "react-router-dom";
-import {
-  CopyIcon,
-  EyeOffIcon,
-  FileTextIcon,
-  SettingsIcon,
-} from "lucide-react";
+import { CopyIcon, EyeOffIcon, FileTextIcon, SettingsIcon } from "lucide-react";
 import { NotFound } from "@/react/components/NotFound";
-import { LinkButton } from "@/react/rac/button";
 import { Card } from "@/react/rac/card";
-import { cn } from "@/react/lib/utils";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
 import { isSuperAdminEmail } from "../lib/super-admin";
-import {
-  categoryLabel,
-  formatTaskDate,
-  formatTaskDateRange,
-  scoringFormatLabel,
-  todayInZone,
-} from "../lib/format";
-import { Disclosure } from "@/react/rac/disclosure";
+import { categoryLabel, formatTaskDateRange, scoringFormatLabel, todayInZone } from "../lib/format";
 import { NavList, NavRow } from "@/react/rac/nav-list";
-import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
+import { type BarAction, Page, PageBar } from "@/react/rac/page-bar";
 import { COMP_ANALYSIS_LABEL, compCrumbs, compPages } from "../lib/crumbs";
 import { isBackOrForward } from "../lib/scroll-restoration";
 import { submitTrackAction } from "../comp/submit-track";
 import {
-  compUrlId,
-  idFromSegment,
   compAnalysisPath,
   compCopyPath,
   compNewTaskPath,
@@ -48,36 +32,30 @@ import {
   compScoresPath,
   compScoresPdfPath,
   compSettingsPath,
+  compUrlId,
   compWaypointsPath,
+  idFromSegment,
   submitTrackPath,
-  taskPath,
 } from "../lib/slug";
-import { useSeededResource } from "../lib/use-seeded-resource";
 import { SectionHeader } from "../components/SectionHeader";
 import { ActivitySection } from "../comp/ActivitySection";
 import { CompScoresSummary } from "../comp/CompScoresSummary";
 import { CompSetupProgress } from "../comp/CompSetupProgress";
 import { CompWrapUp } from "../comp/CompWrapUp";
-import { TaskDiagram } from "../comp/TaskDiagram";
 import {
+  type CompDetailData,
   fetchWithRetry,
   isPastCloseDate,
-  type CompDetailData,
   type TaskSummary,
 } from "../comp/types";
-import {
-  classRemoval,
-  droppedClassTasks,
-  droppedClassWarning,
-} from "../comp/dropped-classes";
-import { RemoveDroppedClasses } from "../comp/RemoveDroppedClasses";
-import { orderedClasses, tasksByDay } from "../comp/task-list";
 import { useInitialData } from "../lib/initial-data";
 import { useMounted } from "../lib/use-mounted";
 import type { CompDetailLoaderData, CompScores } from "../loaders";
 import { LinkifiedText } from "../components/LinkifiedText";
 import { useCompPage } from "../lib/use-comp-page";
 import { readJson } from "../lib/read-json";
+import { ClassWarnings } from "../comp/ClassWarnings";
+import { TasksList } from "../comp/TasksList";
 
 export function CompDetail() {
   const { compId: compParam } = useParams<{ compId: string }>();
@@ -119,7 +97,6 @@ export function CompDetail() {
       // Every retry was dropped.
     }
   };
-
 
   // Deep links like /comp/:id#scores (the old /scores page redirects there):
   // scroll once the sections exist. Keyed on the history entry as well as the
@@ -473,253 +450,4 @@ function isCompFinished(
     }
   }
   return tasks.every((t) => t.task_date < today);
-}
-
-function ClassWarnings({
-  warnings,
-  tasks,
-  compId,
-  pilotClasses,
-  isAdmin,
-  onChanged,
-}: {
-  warnings: CompDetailData["class_coverage_warnings"];
-  tasks: TaskSummary[];
-  compId: string;
-  pilotClasses: string[];
-  isAdmin: boolean;
-  onChanged: () => Promise<void>;
-}) {
-  // Task-setup warnings: GAP tasks defined without SSS/ESS turnpoint types
-  // still score via engine fallbacks, but it's almost always a mistake.
-  // (LINE goals are scored natively against the goal line, so they get an
-  // informational badge on the task list rather than a warning here.)
-  const setupWarnings = tasks
-    .map((t) => {
-      const parts: string[] = [];
-      if (t.missing_sss) {
-        parts.push("no Start (SSS) turnpoint — scoring treats the first turnpoint as the start");
-      }
-      if (t.missing_ess) {
-        parts.push("no ESS turnpoint — the speed section ends at goal");
-      }
-      return parts.length > 0 ? { name: t.name, text: parts.join("; ") } : null;
-    })
-    .filter((w): w is { name: string; text: string } => w !== null);
-
-  // A task that still scores a class the competition dropped (see
-  // comp/dropped-classes.ts). The scorer reads the task's classes, so these
-  // pilots are still scored and still published: a reader is owed the reason
-  // a class the competition does not list is in its results.
-  const droppedWarnings = droppedClassTasks(tasks, pilotClasses);
-  // What the organiser's button would take off: nothing, when every such task
-  // has no other class to fall back on.
-  const removal = classRemoval(tasks, pilotClasses);
-
-  if (warnings.length === 0 && setupWarnings.length === 0 && droppedWarnings.length === 0) {
-    return null;
-  }
-  const count = warnings.length + setupWarnings.length + droppedWarnings.length;
-  return (
-    // Collapsed by default inside the Tasks section: the count in the trigger
-    // is the signage; the detail is a drawer, not a section competing with the
-    // task list. (Print expands it — the Disclosure component handles that.)
-    <Disclosure
-      className="mt-3 border-t-0 pt-0"
-      title={
-        <span className="text-caution">
-          Task warnings ({count})
-        </span>
-      }
-    >
-      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
-        {warnings.map((w) => {
-          const parts: string[] = [];
-          if (w.missing_classes && w.missing_classes.length > 0) {
-            parts.push(`missing classes: ${w.missing_classes.join(", ")}`);
-          }
-          if (w.inconsistent_groupings) {
-            parts.push("inconsistent task-class groupings");
-          }
-          return (
-            <li key={w.date}>
-              <strong>{formatTaskDate(w.date, { month: "short", day: "numeric" })}</strong> —{" "}
-              {parts.join("; ")}
-            </li>
-          );
-        })}
-        {setupWarnings.map((w) => (
-          <li key={w.name} className="text-caution">
-            <strong>{w.name}</strong> — {w.text}
-          </li>
-        ))}
-        {droppedWarnings.map((w) => (
-          <li key={`dropped:${w.task_id}`} className="text-caution">
-            <strong>{w.name}</strong> — {droppedClassWarning(w.dropped)}
-          </li>
-        ))}
-      </ul>
-      {/* Under the lines it settles, and only for an organiser. */}
-      {isAdmin && removal ? (
-        <RemoveDroppedClasses
-          compId={compId}
-          compClasses={pilotClasses}
-          removal={removal}
-          onRemoved={onChanged}
-        />
-      ) : null}
-    </Disclosure>
-  );
-}
-
-/**
- * The tasks of a competition, grouped by flying day, with ONE row for each
- * task (comp/task-list.ts). Every task is presented alike — whichever one is
- * today's is not singled out, because on a hub a pilot bookmarks and returns
- * to, "which day am I looking at?" is the question the page should answer,
- * not "which day does the page think I want?".
- *
- * The classes a task serves are on its second line. Two classes routinely fly
- * different tasks on the same day, and then the day has a row for each task;
- * a task flown by several classes is still one row, because it is one task.
- * It was a row per class until 5 December 2026, and two rows that opened the
- * same page read as two tasks.
- *
- * Each day is the kit's NavList — the grouped list a phone uses for its
- * settings, and the shape the comp settings index already has: the date is
- * the group's heading and every task under it is ONE row that is the link,
- * edge to edge and at least 44px tall. The rows used to be text links 32px
- * tall in a row twice that height, with the route glyph as a second target
- * beside them and the day's fold chevron as a third; on a phone a reader had
- * to aim at the words.
- *
- * It is NOT a RAC Tree, which was the first cut and fit badly: a `treegrid`
- * is one tab stop, so Tab skipped every task on the page, and its rows read
- * as data cells rather than as navigation. These are links with headings over
- * them, so each is in the tab order where a reader expects to find it. And a
- * day does not fold: every day was open anyway, and a control that hides two
- * rows costs more than scrolling past them.
- *
- * The route glyph is the row's picture, not a link of its own — enough to
- * tell one day's task from another's at a glance. The readable route is on
- * the task page the row opens, with every other action (submit, share,
- * replay, map).
- */
-function TasksList({
-  tasks,
-  pilotClasses,
-  compId,
-  compName,
-  isAdmin,
-  newTaskHref,
-}: {
-  tasks: TaskSummary[];
-  /** The comp's declared classes, in the order the organizers listed them —
-   *  used to order a day's tasks, and each task's classes. */
-  pilotClasses: string[];
-  compId: string;
-  compName: string;
-  isAdmin: boolean;
-  /** Where "New task" goes: the page that creates one. */
-  newTaskHref: string;
-}) {
-  if (tasks.length === 0) {
-    // Role-aware empty state: visitors get an explanation, admins also get
-    // the section's CTA in the body (not just the header corner).
-    return (
-      <div className="mt-2 text-muted-foreground">
-        <p>The organisers haven't published any tasks yet.</p>
-        {isAdmin ? (
-          <LinkButton variant="outline" size="sm" className="mt-3" href={newTaskHref}>
-            New task
-          </LinkButton>
-        ) : null}
-      </div>
-    );
-  }
-
-  const days = tasksByDay(tasks, pilotClasses);
-  // The glyph column is reserved only when some task has a route to draw. A
-  // task without one then keeps an empty frame, so the names still line up;
-  // a comp with no routes at all (or a comp-api that predates the `route`
-  // field) gets no column, which would otherwise be dead space on every row.
-  const showGlyphs = tasks.some((task) => task.route);
-
-  return (
-    <div className="flex flex-col gap-5">
-      {days.map((day) => (
-        <NavList key={day.date} label={formatTaskDate(day.date)} labelAs="h3">
-          {day.tasks.map((task) => (
-            <NavRow
-              key={task.task_id}
-              to={taskPath(compId, compName, task.task_id, task.name)}
-              label={task.name}
-              icon={showGlyphs ? <TaskGlyph task={task} /> : undefined}
-              description={taskRowFacts(task, pilotClasses)}
-            />
-          ))}
-        </NavList>
-      ))}
-    </div>
-  );
-}
-
-/**
- * The route, as the row's picture. Decorative: the row's link already names
- * the task, and at this size the shape is all the drawing can carry.
- */
-function TaskGlyph({ task }: { task: TaskSummary }) {
-  return (
-    // `text-foreground`: the row's icon slot is muted, which suits an icon and
-    // would grey out a drawing whose lines are already hairlines.
-    <span className="flex h-11 w-14 items-center justify-center text-foreground">
-      {task.route ? (
-        <TaskDiagram task={task.route} size="xs" label={null} className="h-auto w-full" />
-      ) : (
-        <span className="size-full rounded-md border border-dashed" />
-      )}
-    </span>
-  );
-}
-
-const taskBadgeClass =
-  "ml-1.5 inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium";
-
-/** The row's second line: the classes, then anything the task's setup lacks. */
-function taskRowFacts(task: TaskSummary, pilotClasses: string[]) {
-  const classes = orderedClasses(task.pilot_classes, pilotClasses).join(", ");
-  const facts = [classes || null, task.has_xctsk ? null : "Route not set yet"].filter(
-    (fact): fact is string => fact != null
-  );
-  const badged = task.missing_sss || task.missing_ess || task.line_goal;
-  if (facts.length === 0 && !badged) return null;
-  return (
-    <>
-      {facts.join(" · ")}
-      {task.missing_sss ? (
-        <span
-          className={cn(taskBadgeClass, "bg-warning/10 text-caution")}
-          title="Scoring falls back — see Task warnings above"
-        >
-          No SSS
-        </span>
-      ) : null}
-      {task.missing_ess ? (
-        <span
-          className={cn(taskBadgeClass, "bg-warning/10 text-caution")}
-          title="Scoring falls back — see Task warnings above"
-        >
-          No ESS
-        </span>
-      ) : null}
-      {task.line_goal ? (
-        <span
-          className={cn(taskBadgeClass, "bg-primary/10 text-link")}
-          title="This task ends at a goal line perpendicular to the final leg"
-        >
-          Goal line
-        </span>
-      ) : null}
-    </>
-  );
 }

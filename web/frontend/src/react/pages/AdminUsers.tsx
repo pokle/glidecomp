@@ -8,6 +8,7 @@ import { Cell, Column, Row, Table, TableBody, TableHeader } from "@/react/rac/ta
 import { underSettings } from "../lib/crumbs";
 import { formatDate, viewerTimeZone } from "../lib/format";
 import { useGoToSignIn, useUser } from "../lib/user";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 interface AdminUser {
   id: string;
@@ -32,9 +33,7 @@ export function AdminUsers() {
     | { kind: "ready"; users: AdminUser[] }
   >({ kind: "loading" });
 
-  useEffect(() => {
-    document.title = "GlideComp - Admin: Users";
-  }, []);
+  useDocumentTitle("Admin: Users");
 
   useEffect(() => {
     if (userLoading) return;

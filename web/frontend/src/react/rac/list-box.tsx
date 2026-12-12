@@ -20,7 +20,7 @@ export function ListBox<T extends object>({
   return (
     <AriaListBox
       className={cn(
-        "overflow-y-auto rounded border border-border p-0.5 outline-none data-focus-visible:ring-2 data-focus-visible:ring-ring/50",
+        "overflow-y-auto rounded border border-border p-0.5 outline-none data-focus-visible:focus-ring",
         className
       )}
       {...props}

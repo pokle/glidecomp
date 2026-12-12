@@ -345,9 +345,9 @@ function PilotActions({
             { value: "absent", label: "Absent" },
             { value: "dnf", label: "Did Not Fly" },
           ]}
-          disabled={busy || isClosed}
+          isDisabled={busy || isClosed}
           // Names the pilot: the heading above says only "Status".
-          ariaLabel={`Status for ${row.name}`}
+          aria-label={`Status for ${row.name}`}
           className="w-full"
           triggerClassName="h-11 text-base"
         />

@@ -13,6 +13,7 @@ import { fetchWithRetry } from "./types";
 import { assembleRouteTask, xctskForPatch } from "./route-editor";
 import type { RouteDraft } from "./route-draft";
 import type { RouteEditorState } from "./use-route-editor";
+import { countOf } from "../lib/format";
 
 /** The whole task the draft describes, or the problems that stop it being one. */
 export function assembleDraft(
@@ -37,9 +38,9 @@ export function assembleDraft(
 export function routeSavedMessage(turnpoints: number, newWaypoints: number): string {
   const wpNote =
     newWaypoints > 0
-      ? ` · ${newWaypoints} new waypoint${newWaypoints === 1 ? "" : "s"} added to the competition`
+      ? ` · ${countOf(newWaypoints, "new waypoint")} added to the competition`
       : "";
-  return `Route saved: ${turnpoints} turnpoint${turnpoints === 1 ? "" : "s"}${wpNote} — scores will recompute`;
+  return `Route saved: ${countOf(turnpoints, "turnpoint")}${wpNote} — scores will recompute`;
 }
 
 /**

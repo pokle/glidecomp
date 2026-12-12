@@ -1,17 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  axisTitleFor,
   directionAdjustedPercentile,
-  extent,
   formatTickValue,
-  linearScale,
   loessTrend,
-  niceTicks,
   percentileRank,
   polylineExtent,
   quantileSorted,
-  spreadLabels,
   staggerRows,
 } from "./chart-utils";
+import { extent, linearScale, niceTicks, spreadLabels } from "@/react/charts/scale";
 
 describe("percentileRank", () => {
   it("ranks by share of field below, midrank for ties", () => {
@@ -342,5 +340,31 @@ describe("loessTrend", () => {
       return xs.reduce((s, x, i) => s + Math.abs((yAt.get(x) ?? NaN) - ys[i]), 0) / xs.length;
     };
     expect(mae(quad)).toBeLessThan(mae(linear) * 0.5);
+  });
+});
+
+describe("axisTitleFor", () => {
+  // The x axis names the metric AND the unit it is measured in — the caption
+  // used to be the only place either was stated.
+  it("names the metric and spells its unit out in words", () => {
+    expect(axisTitleFor({ label: "Gliding speed between climbs", unit: "km/h" })).toBe(
+      "Gliding speed between climbs (kilometres per hour)"
+    );
+  });
+  it("converted display units come through as themselves", () => {
+    expect(axisTitleFor({ label: "Climb rate", unit: "fpm" })).toBe(
+      "Climb rate (feet per minute)"
+    );
+  });
+  // 'count' and 'ratio' are the engine's two unitless tokens — formatTickValue
+  // leaves their ticks bare for the same reason, and "(count)" would be noise
+  // dressed as information.
+  it("unitless metrics get no parenthetical", () => {
+    expect(axisTitleFor({ label: "Thermals connected with", unit: "count" })).toBe(
+      "Thermals connected with"
+    );
+    expect(axisTitleFor({ label: "Track efficiency", unit: "ratio" })).toBe(
+      "Track efficiency"
+    );
   });
 });

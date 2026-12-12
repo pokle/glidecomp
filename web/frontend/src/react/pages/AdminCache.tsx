@@ -8,6 +8,7 @@ import { toast } from "../lib/toast";
 import { useGoToSignIn, useUser } from "../lib/user";
 import { Card } from "@/react/rac/card";
 import { RefreshCwIcon, Trash2Icon } from "lucide-react";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 interface NamespaceStats {
   name: string;
@@ -51,9 +52,7 @@ export function AdminCache() {
   const [clearing, setClearing] = useState(false);
   const [reindexing, setReindexing] = useState(false);
 
-  useEffect(() => {
-    document.title = "GlideComp - Admin: Cache";
-  }, []);
+  useDocumentTitle("Admin: Cache");
 
   useEffect(() => {
     if (userLoading) return;
@@ -159,7 +158,7 @@ export function AdminCache() {
             icon: RefreshCwIcon,
             label: "Rebuild search index",
             onAction: () => void handleReindex(),
-            disabled: busy,
+            isDisabled: busy,
           },
           {
             id: "clear",
@@ -168,7 +167,7 @@ export function AdminCache() {
             onAction: () => void handleClear(),
             destructive: true,
             group: true,
-            disabled: busy,
+            isDisabled: busy,
           },
         ]
       : [];

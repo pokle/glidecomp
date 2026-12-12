@@ -38,11 +38,8 @@ import { useTaskThermals } from "../analysis/use-task-thermals";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
 import { Loading } from "@/react/rac/progress";
 import { findTaskAnalysisSection } from "../analysis/sections";
-import {
-  NoThermalsNote,
-  ThermalMapView,
-  shownThermal,
-} from "../analysis/thermals/ThermalsPanel";
+import { NoThermalsNote, ThermalMapView } from "../analysis/thermals/ThermalsPanel";
+import { shownThermal } from "../analysis/thermals/thermal-url";
 import { compUrlId, taskThermalMapPath } from "../lib/slug";
 import { formatTimeOfDay } from "../lib/time";
 import { useCanonicalPath } from "../lib/use-canonical-path";
