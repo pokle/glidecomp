@@ -1503,7 +1503,13 @@ async function main(): Promise<void> {
   // start paused at t=0; user presses play
   viewer.setTime(0);
 
-  window.addEventListener('beforeunload', () => viewer.dispose());
+  // Free the GPU resources only when the page is really going. A page kept in
+  // the back/forward cache (`persisted`) comes back as it was, and a
+  // beforeunload listener both disposed the scene it comes back to and kept
+  // some browsers from caching the page at all.
+  window.addEventListener('pagehide', (e) => {
+    if (!e.persisted) viewer.dispose();
+  });
 }
 
 main();
