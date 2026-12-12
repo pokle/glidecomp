@@ -42,6 +42,7 @@ import {
 import type { GaggleResult } from './gaggles';
 import { requiredGlideToTarget, type TrackManifest, type ThermalShapeSummary } from '@glidecomp/engine';
 import { sceneFrame } from './scene-frame';
+import { playbackKeyFor } from './playback-keys';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
 import { html, renderElement, renderInto } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
@@ -198,11 +199,11 @@ function zoneLabel(refDate: Date, timeZone?: string): string {
  * toggles it, the ✕ header button and Escape close it, and a click on the map
  * outside the panel dismisses it too. Inputs inside the panel never close it.
  */
-function setupPanels(): void {
+function setupPanels(): { escape(): void } | null {
   const toggle = document.getElementById('menuToggle');
   const panel = document.getElementById('menuPanel');
   const close = document.getElementById('menuClose');
-  if (!toggle || !panel) return;
+  if (!toggle || !panel) return null;
 
   /**
    * `focus`: move focus with the drawer — into it on open, back to ⋯ on close
@@ -231,12 +232,12 @@ function setupPanels(): void {
       setOpen(false);
     }
   });
-  // Esc closes the drawer, and gives focus back to ⋯ if it was in the drawer.
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && panel.classList.contains('open')) {
-      setOpen(false, panel.contains(document.activeElement));
-    }
-  });
+  return {
+    // Esc closes the drawer, and gives focus back to ⋯ if it was in the drawer.
+    escape() {
+      if (panel.classList.contains('open')) setOpen(false, panel.contains(document.activeElement));
+    },
+  };
 }
 
 // colour-scale gradients for the trail colour legend (module scope — used by
@@ -390,15 +391,14 @@ async function main(): Promise<void> {
   onTime(0);
 
   // --- panel chrome (desktop collapse / mobile bottom sheets) ---
-  setupPanels();
+  const drawer = setupPanels();
 
   // --- playback controls ---
   $('playPause').addEventListener('click', () => viewer.togglePlay());
   const speedSel = $<HTMLSelectElement>('speed');
   speedSel.addEventListener('change', () => viewer.setSpeed(Number(speedSel.value)));
 
-  // --- keyboard shortcuts (documented in the ⌨ popover) ---
-  const ARROW_STEP_S = 30; // track seconds per ←/→ press; ⇧ makes it ×10 (5 min)
+  // --- keyboard shortcuts (documented in the ⌨ popover; playback-keys.ts) ---
 
   /** Move the playback-speed <select> one step and apply it (↓ slower, ↑ faster). */
   function stepSpeed(dir: 1 | -1): void {
@@ -407,53 +407,6 @@ async function main(): Promise<void> {
     speedSel.selectedIndex = next;
     viewer.setSpeed(Number(speedSel.value));
   }
-
-  document.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return; // browser/system chords stay theirs
-    const t = e.target as HTMLElement;
-    // Inputs/selects own their keys (arrows move sliders and selects); on a
-    // focused button only Space is theirs (it re-clicks the button). Range
-    // inputs are the exception for Space: a range ignores Space natively, and
-    // clicking the scrubber focuses it — swallowing Space there would leave
-    // play/pause dead until the user clicked elsewhere.
-    const spaceOnRange = e.key === ' ' && t instanceof HTMLInputElement && t.type === 'range';
-    if (
-      !spaceOnRange &&
-      (t instanceof HTMLInputElement ||
-        t instanceof HTMLSelectElement ||
-        t instanceof HTMLTextAreaElement ||
-        // …as it is on the page bar's title (a <summary>): it opens the menu
-        (e.key === ' ' && (t instanceof HTMLButtonElement || t.tagName === 'SUMMARY')))
-    )
-      return;
-    switch (e.key) {
-      case ' ':
-        e.preventDefault(); // don't scroll the page
-        viewer.togglePlay();
-        break;
-      case 'ArrowLeft':
-      case 'ArrowRight': {
-        e.preventDefault();
-        const dir = e.key === 'ArrowRight' ? 1 : -1;
-        // setTime clamps to [0, duration]
-        viewer.setTime(viewer.currentTime + dir * ARROW_STEP_S * (e.shiftKey ? 10 : 1));
-        break;
-      }
-      case 'ArrowUp':
-      case 'ArrowDown':
-        e.preventDefault();
-        stepSpeed(e.key === 'ArrowUp' ? 1 : -1);
-        break;
-      case 'Home':
-        e.preventDefault();
-        viewer.setTime(0);
-        break;
-      case 'End':
-        e.preventDefault();
-        viewer.setTime(duration);
-        break;
-    }
-  });
 
   // ⌨ button toggles the shortcuts popover; Esc and click-outside close it.
   const kbdToggle = $('kbdToggle');
@@ -471,8 +424,35 @@ async function main(): Promise<void> {
       setKbdOpen(false);
     }
   });
+  // The page's one key listener. Escape closes the drawer, then the
+  // shortcuts popover; every other key is playback's, unless the control it
+  // was pressed on owns it.
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') setKbdOpen(false);
+    if (e.key === 'Escape') {
+      drawer?.escape();
+      setKbdOpen(false);
+      return;
+    }
+    const key = playbackKeyFor(e);
+    if (!key) return;
+    e.preventDefault(); // Space must not scroll the page, nor arrows move it
+    switch (key.kind) {
+      case 'toggle':
+        viewer.togglePlay();
+        break;
+      case 'seek':
+        viewer.setTime(viewer.currentTime + key.by); // setTime clamps to [0, duration]
+        break;
+      case 'speed':
+        stepSpeed(key.dir);
+        break;
+      case 'start':
+        viewer.setTime(0);
+        break;
+      case 'end':
+        viewer.setTime(duration);
+        break;
+    }
   });
 
   // --- timeline collapse: down to the bare scrubber bar, no panel ---
