@@ -3,6 +3,7 @@ import {
   formatDate,
   formatRankedScore,
   formatScore,
+  formatSigned,
   formatTaskDate,
   formatTaskDateRange,
   type DateParts,
@@ -91,5 +92,20 @@ describe("formatTaskDate", () => {
     expect(formatTaskDate("")).toBe("");
     expect(formatTaskDate("soon")).toBe("soon");
     expect(formatDate("soon")).toBe("soon");
+  });
+});
+
+describe("formatSigned", () => {
+  it("signs a reading with a true minus", () => {
+    expect(formatSigned(0.79)).toBe("+0.79");
+    expect(formatSigned(-0.55)).toBe("−0.55");
+    expect(formatSigned(1.25, 1)).toBe("+1.3");
+  });
+
+  it("shows a value that rounds to zero without a sign", () => {
+    expect(formatSigned(0)).toBe("0.00");
+    expect(formatSigned(-0.004)).toBe("0.00");
+    expect(formatSigned(0.004)).toBe("0.00");
+    expect(formatSigned(-0.04, 1)).toBe("0.0");
   });
 });

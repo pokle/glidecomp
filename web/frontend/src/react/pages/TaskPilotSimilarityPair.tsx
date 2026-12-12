@@ -22,7 +22,7 @@ import { LinkButton } from "@/react/rac/button";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { READING_AXIS_INSET, ReadingRows } from "@/react/rac/reading-list";
-import { formatSigned } from "@/react/rac/meter";
+import { formatSigned } from "@/react/lib/format";
 import { NotFound } from "../components/NotFound";
 import {
   PairAxis,

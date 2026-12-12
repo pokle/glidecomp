@@ -5,6 +5,7 @@ import {
   displayReport,
   formatShownRho,
   ringDistanceLabel,
+  shortDistanceLabel,
   seriesDistanceLabels,
   shownRho,
   unitDisplay,
@@ -131,6 +132,7 @@ describe("shownRho", () => {
     expect(formatShownRho(-0.79)).toBe("+0.79");
     expect(formatShownRho(0.412)).toBe("−0.41");
     expect(formatShownRho(0)).toBe("0.00");
+    expect(formatShownRho(0.004)).toBe("0.00");
   });
 });
 
@@ -152,6 +154,25 @@ describe("ringDistanceLabel", () => {
     expect(plain(ringDistanceLabel(25_000, METRIC))).toBe("25 km");
     expect(plain(ringDistanceLabel(2_500, METRIC))).toBe("2.5 km");
     expect(plain(ringDistanceLabel(25_000, IMPERIAL))).toBe("15.5 mi");
+  });
+});
+
+describe("shortDistanceLabel", () => {
+  // A thermal's width: a ground distance, in the distance unit, never the
+  // altitude unit.
+  it("states tens to hundreds of metres in the distance unit", () => {
+    expect(shortDistanceLabel(350, METRIC)).toBe("0.35\u00A0km");
+    expect(shortDistanceLabel(350, IMPERIAL)).toBe("0.22\u00A0mi");
+    expect(shortDistanceLabel(350, { ...METRIC, distance: "nmi" })).toBe("0.19\u00A0NM");
+  });
+
+  it("keeps a third decimal under a tenth of the unit", () => {
+    expect(shortDistanceLabel(50, METRIC)).toBe("0.050\u00A0km");
+    expect(shortDistanceLabel(120, IMPERIAL)).toBe("0.075\u00A0mi");
+  });
+
+  it("follows the distance unit even when altitude is in feet", () => {
+    expect(shortDistanceLabel(1200, { ...IMPERIAL, distance: "km" })).toBe("1.20\u00A0km");
   });
 });
 
