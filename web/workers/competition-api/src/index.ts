@@ -11,7 +11,6 @@ import { compCopyRoutes } from "./routes/comp-copy";
 import { compExportRoutes } from "./routes/comp-export";
 import { routeCopyRoutes } from "./routes/route-copy";
 import { lookupRoutes } from "./routes/lookup";
-import { recoverableErrorRoutes } from "./routes/recoverable-error";
 import { searchRoutes } from "./routes/search";
 import { drainSearchIndex, sweepSearchIndex } from "./search-index";
 import { taskRoutes } from "./routes/task";
@@ -153,11 +152,9 @@ const routes = app
   .route("/", pilotRoutes)
   .route("/", pilotStatusRoutes)
   .route("/", manualFlightRoutes)
-  // Ahead of compRoutes: /api/comp/lookup, /api/comp/search,
-  // /api/comp/open-now and /api/comp/recoverable-error must win over
-  // /api/comp/:comp_id.
+  // Ahead of compRoutes: /api/comp/lookup, /api/comp/search and
+  // /api/comp/open-now must win over /api/comp/:comp_id.
   .route("/", lookupRoutes)
-  .route("/", recoverableErrorRoutes)
   .route("/", searchRoutes)
   .route("/", openCompsRoutes)
   // Also ahead of compRoutes: /api/comp/:comp_id/registration/resolve and

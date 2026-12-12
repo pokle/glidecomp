@@ -1,0 +1,55 @@
+# browser-errors — receives the errors that happen in visitors' browsers and
+# writes each one to Workers Logs, where Issues groups them
+# (docs/observability.md, "Errors in visitors' browsers").
+#
+# It stores nothing and binds no database or bucket. Reached only through the
+# Pages Function functions/api/browser-errors.ts over a service binding (and
+# dev-router locally), never at a workers.dev or preview URL. The browser half
+# is web/frontend/src/browser-errors.ts.
+name = "browser-errors"
+main = "src/index.ts"
+compatibility_date = "2025-03-10"
+workers_dev = false
+preview_urls = false
+
+# Workers Logs, traces and Issues — the same block in every deployed worker,
+# held identical by web/scripts/observability-config.test.ts. What is recorded,
+# and why a hidden comp's share key can appear in it: docs/observability.md.
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[observability.issues]
+enabled = true
+
+# Flood limits, counted by Cloudflare with no storage of ours: approximate, and
+# separately in each Cloudflare location (docs/observability.md, "Floods").
+# One request carries up to MAX_REPORTS (src/report.ts) reports, and the
+# browser sends at most one request every few seconds per tab
+# (web/frontend/src/browser-errors.ts), so these only bite on a loop or abuse.
+#
+# Per visitor IP. Generous, because a whole competition can share one IP on
+# the launch's wifi.
+[[ratelimits]]
+name = "PER_VISITOR"
+namespace_id = "1101"
+simple = { limit = 20, period = 60 }
+
+# Every visitor together: a ceiling on what one minute can add to the logs.
+[[ratelimits]]
+name = "ALL_VISITORS"
+namespace_id = "1102"
+simple = { limit = 600, period = 60 }
+
+[dev]
+port = 8792
+inspector_port = 9234

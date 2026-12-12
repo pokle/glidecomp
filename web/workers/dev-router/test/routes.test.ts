@@ -30,6 +30,7 @@ function stubEnv() {
       COMPETITION_API: make("COMPETITION_API"),
       AIRSCORE_API: make("AIRSCORE_API"),
       MCP_API: make("MCP_API"),
+      BROWSER_ERRORS: make("BROWSER_ERRORS"),
     },
   };
 }
@@ -74,6 +75,8 @@ describe("dev-router dispatch", () => {
     ["/.well-known/openid-configuration/api/auth", "AUTH_API"],
     // mcp-api — the MCP endpoint
     ["/mcp", "MCP_API"],
+    // browser-errors — errors from visitors' browsers
+    ["/api/browser-errors", "BROWSER_ERRORS"],
   ];
 
   for (const [path, binding] of cases) {
@@ -119,6 +122,7 @@ describe("dev-router readiness", () => {
       COMPETITION_API: make("COMPETITION_API"),
       AIRSCORE_API: make("AIRSCORE_API"),
       MCP_API: make("MCP_API"),
+      BROWSER_ERRORS: make("BROWSER_ERRORS"),
     };
   }
 
@@ -135,12 +139,18 @@ describe("dev-router readiness", () => {
     expect(status).toBe(200);
     expect(body).toEqual({
       ready: true,
-      workers: { AUTH_API: "ok", COMPETITION_API: "ok", AIRSCORE_API: "ok", MCP_API: "ok" },
+      workers: {
+        AUTH_API: "ok",
+        COMPETITION_API: "ok",
+        AIRSCORE_API: "ok",
+        MCP_API: "ok",
+        BROWSER_ERRORS: "ok",
+      },
     });
   });
 
   it("503s while ANY single Worker is still loading, and names it", async () => {
-    for (const worker of ["AUTH_API", "COMPETITION_API", "AIRSCORE_API", "MCP_API"]) {
+    for (const worker of ["AUTH_API", "COMPETITION_API", "AIRSCORE_API", "MCP_API", "BROWSER_ERRORS"]) {
       const { status, body } = await probe([worker]);
       // 503 matters specifically: Playwright treats 200–403 as "server is up",
       // so anything in that range would end the wait early.
@@ -162,6 +172,8 @@ describe("dev-router readiness", () => {
       },
       // mcp-api 401s an unauthenticated probe, which is a sign of life too.
       MCP_API: { fetch: () => Promise.resolve(new Response("", { status: 401 })) },
+      // browser-errors 405s a GET.
+      BROWSER_ERRORS: { fetch: () => Promise.resolve(new Response(null, { status: 405 })) },
     };
     const res = await router.fetch(
       new Request("http://localhost:8790/__ready"),
@@ -178,6 +190,7 @@ describe("dev-router readiness", () => {
       },
       AIRSCORE_API: { fetch: () => Promise.resolve(new Response("ok")) },
       MCP_API: { fetch: () => Promise.resolve(new Response("ok")) },
+      BROWSER_ERRORS: { fetch: () => Promise.resolve(new Response("ok")) },
     };
     const res = await router.fetch(
       new Request("http://localhost:8790/__ready"),

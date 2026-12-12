@@ -56,7 +56,6 @@ export const STATIC_COMP_SEGMENTS = [
   "lookup",
   "open-now",
   "pilot",
-  "recoverable-error",
   "sample-3dvis",
   "search",
 ] as const;

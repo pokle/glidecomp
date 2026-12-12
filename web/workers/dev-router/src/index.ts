@@ -31,6 +31,7 @@ interface Bindings {
   COMPETITION_API: Fetcher;
   AIRSCORE_API: Fetcher;
   MCP_API: Fetcher;
+  BROWSER_ERRORS: Fetcher;
 }
 
 interface Env extends Bindings {
@@ -105,6 +106,9 @@ const ROUTES: Array<[string, keyof Bindings]> = [
   ["/.well-known/openid-configuration", "AUTH_API"],
   // The MCP endpoint and its server card; functions/mcp/[[path]].ts in production.
   ["/mcp", "MCP_API"],
+  // Errors from the browser (web/frontend/src/browser-errors.ts);
+  // functions/api/browser-errors.ts in production.
+  ["/api/browser-errors", "BROWSER_ERRORS"],
 ];
 
 /**
@@ -135,6 +139,8 @@ async function readiness(env: Env): Promise<Response> {
     ["AIRSCORE_API", "/api/airscore"],
     // 401s an unauthenticated probe, which is a sign of life.
     ["MCP_API", "/mcp"],
+    // 405s a GET, which is a sign of life.
+    ["BROWSER_ERRORS", "/api/browser-errors"],
   ];
 
   const workers = Object.fromEntries(

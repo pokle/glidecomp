@@ -6,17 +6,18 @@ observability platform. You read them in the Cloudflare dashboard, under
 
 ## What is on
 
-The four deployed workers carry the same `[observability]` block in their
+The five deployed workers carry the same `[observability]` block in their
 `wrangler.toml`:
 
 - `airscore-api`
 - `auth-api`
+- `browser-errors` (errors from visitors' browsers, below)
 - `competition-api` (scoring, task analysis, the search index and its crons)
 - `mcp-api`
 
 `web/scripts/observability-config.test.ts` compares the block in each worker
 with one expected value. A worker that drifts fails `bun run test`. To change a
-setting, change it in all four files and in the test, and say why here.
+setting, change it in all five files and in the test, and say why here.
 
 `dev-router` is local only and has no `deploy` script, so the test skips it.
 
@@ -59,32 +60,110 @@ Two rules keep it that way:
 Log lines our own code writes go through `redactShareKeys()` /
 `redactedError()`.
 
-## Errors that React recovers from in a browser
+## Errors in visitors' browsers
 
-A server-rendered page whose first render in the browser differs from the
-server's HTML fails to hydrate (React error #418 and others). React then draws
-the page again in the browser, so the visitor sees a working page and nothing
-else reports it. In 2026-12 every scores page failed this way on an iPhone,
-because Safari formats a date differently from workerd.
+An error in a visitor's browser shows only in that browser's console, which
+nobody reads. In 2026-12 every scores page failed to hydrate on an iPhone,
+because Safari formats a date differently from workerd. The visitor saw a
+working page, and nothing told us.
 
-The SPA reports each such error. `hydrateRoot`'s `onRecoverableError`
-(`web/frontend/src/react/lib/recoverable-errors.ts`) posts it to
-`POST /api/comp/recoverable-error` on `competition-api`, at most three per page
-load. The worker stores nothing. It writes one `console.error` line that starts
-with `[recoverable-error]`, so Issues groups the reports. The line holds:
+So every page reports its errors. `installBrowserErrorReporting()`
+(`web/frontend/src/browser-errors.ts`) runs first in each page bundle: the
+app, the analysis page, the 3D replay and the content pages. It reports:
 
-- the React error message (the minified message names the error number),
-- the page path, without its query,
-- React's component stack,
-- the build (the commit in the page footer), which shows a tab left open from
-  an older deploy,
-- the browser's user agent.
+| Kind | What happened |
+|---|---|
+| `error` | An exception nothing caught (window `error`). |
+| `rejection` | A promise failed and nothing caught it. |
+| `resource` | One of our own scripts or stylesheets failed to load. |
+| `react-caught` | A render error that `AppErrorBoundary` caught. The visitor saw "Something went wrong". |
+| `react-uncaught` | A render error with no boundary to catch it. |
+| `react-recoverable` | React recovered by drawing again, above all a failed hydration (#418). |
 
-Every string goes through `redactShareKeys()`. The route is public, so the body
-is capped at 8 KiB and each field is cut to length.
+It skips what is not ours or carries no detail: errors from browser
+extensions, a cross-origin `Script error.`, the harmless `ResizeObserver loop`
+warning, and a fetch the page aborted on purpose.
+
+### Where to read them
+
+Cloudflare dashboard → **Workers & Pages → browser-errors → Observability**.
+Each report is one `console.error` line. Its first argument names the error,
+`[browser-error] <kind> <name>: <message>`, so Issues groups each bug as one
+Issue. The second argument is JSON:
+
+- `message`, `name`, `stack`, and `componentStack` for React errors;
+- `source`: the file, line and column, when the browser gave them;
+- `page`: the path the error happened on, without its query;
+- `entry`: `app`, `analysis`, `replay` or `content`;
+- `build`: the commit the page was built from. A report can arrive from an
+  older build (a tab left open over a deploy), or from a branch preview: the
+  previews post to the production worker too;
+- `count`, `firstSeen`, `lastSeen`: how many times this browser saw the error
+  before it could send it, and when;
+- `userAgent`.
+
+Stacks are minified. To read one, match the `build` to its commit and build
+that commit locally.
+
+### Buffered in the browser
+
+A report goes into `localStorage` first, then to `POST /api/browser-errors`
+(the Pages Function `functions/api/browser-errors.ts`, which forwards it to the
+worker). It stays in `localStorage` until the server answers. So a report
+survives a dropped connection, a phone with no signal on launch, a closed tab
+or a crash, and goes with the next page load that can send it.
+
+- The first send waits 5 seconds, so errors that come together go together.
+- Offline, nothing is sent until the browser's `online` event.
+- After a failure or a 5xx, it waits 30 seconds, doubling each time up to 30
+  minutes.
+- A 4xx is an answer: that batch is dropped, never retried.
+- When the page is hidden or closed, one batch goes by `sendBeacon`.
+- Tabs share the buffer. A Web Lock lets one tab send at a time, so a report
+  is not sent twice.
+
+### Floods
+
+A render loop can throw thousands of times a second. Both ends limit what it
+can cost.
+
+In the browser (constants at the top of `browser-errors.ts`):
+
+- the same error again adds to its `count`; it is not a new report;
+- one page load captures at most 50 errors, then ignores the rest;
+- the buffer holds at most 30 reports, keeps the oldest, and forgets any
+  older than 7 days;
+- a browser sends at most 100 reports a day;
+- a tab sends at most 10 reports at a time, at most once every 10 seconds;
+- after a 429 the browser sends nothing for 10 minutes, across page loads.
+
+In the worker (`web/workers/browser-errors`):
+
+- only `POST`, and only from our own pages: production, branch previews,
+  localhost and `*.glidecomp.com` dev tunnels, by `Origin` (or `Referer`). A
+  script can fake these headers, so this stops casual noise, not an attacker;
+- two Rate Limiting bindings (`wrangler.toml`): 20 requests a minute per
+  visitor IP, generous because a whole comp can share the launch's wifi, and
+  600 a minute for everyone together. Cloudflare counts these with no
+  storage of ours, separately in each of its locations, and approximately: a
+  burst can pass the limit before the counts catch up. Cloudflare's Workers
+  pricing page (checked 2026-12) lists no charge for the binding; check the
+  first bill after it ships;
+- a body of at most 32 KiB, read no further than that, and at most 10 reports;
+- every field checked, cut to length, and passed through `redactForLog()`
+  (`@glidecomp/worker-kit/redact`), which masks share keys and drops URL
+  queries.
+
+A refused request writes no log line of its own. Its invocation log (path and
+status) is the record, so a flood cannot turn into a flood of log lines. At
+the ceiling, a minute adds at most 6,000 lines.
+
+### Finding a hydration error
 
 To find the text that differs, and to check a page in Safari before a visitor
 does, see [ssr.md](ssr.md#text-the-server-and-the-browser-must-agree-on).
+`web/scripts/safari-hydration-sweep.mjs` reads the buffered
+`react-recoverable` reports in Safari's `localStorage`.
 
 ## What this does not cover
 
@@ -93,6 +172,11 @@ does, see [ssr.md](ssr.md#text-the-server-and-the-browser-must-agree-on).
   only while `wrangler pages deployment tail` runs. Most Functions are one-line
   proxies to a worker, so the worker records the request. The exceptions are
   the SSR comp pages and `/api/csp-report`.
+- **Some browser errors.** An error while a page's bundle is still loading,
+  before `installBrowserErrorReporting()` has run (a syntax error an old
+  browser cannot parse, say), and errors inside the service worker
+  (`public/sw.js`), are not reported. CSP violations go to `/api/csp-report`,
+  a Pages Function, above.
 - **Alerts.** Turning logs on does not send any alert. Alerts are Monitors (a
   SQL query on a schedule, with email or webhook) and Issues automations. Set
   them up in the dashboard.
