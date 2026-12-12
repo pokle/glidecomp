@@ -290,6 +290,14 @@ Several files are several days of one pilot, or one day of several pilots:
   the submitter's own. For an organiser with several, any other file has no
   pilot until they choose one: "Myself" as a default would put a pilot's
   track under the organiser without a word.
+- Whose tracks somebody signed in may submit is asked of the competition
+  (`useOnBehalfRoster()`), and nothing is sent until it is answered. A
+  request still on its way is waited for. A server error is not "nobody":
+  the press is refused with "Could not reach GlideComp…" and the next press
+  asks again. An answer that arrives after the press was drawn, and lets them
+  submit for others, refuses the press with "Choose a pilot." so the cards
+  show whom each file is for first. No answer at all is no connection, and
+  the track is kept on the device as anyone's is.
 
 **The page says little** (owner's decision, 5 December 2026; the rule is the
 interaction guide's, 5.6). It gives no instruction that a control already
@@ -412,7 +420,10 @@ file flown on the linked task's day is that task's, and a file flown on
 another day gets "has no task open for that day". The server takes a track on
 an open task of any past day when the file was flown that day, so the form
 must not refuse what the server would take. A task the organiser has closed is
-not added, but its competition is, so the card can still name it.
+not added, but its competition is, so the card can still name it. A lookup
+that got no answer (a 5xx, or no connection) is not "no such task": the form
+reads the file against the open list meanwhile, and asks again after a pause
+that grows to a minute, and when the browser comes back online.
 
 ### What the browser remembers
 
