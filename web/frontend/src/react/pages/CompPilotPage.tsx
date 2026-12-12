@@ -14,7 +14,7 @@
  * Opened any other way (a bookmark, a reload), it replaces this entry with
  * the list instead, so Back from there does not land on a saved form.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useLeave } from "../lib/leave";
 import { NotFound } from "@/react/components/NotFound";
@@ -31,6 +31,7 @@ import type { CompPilot } from "../comp/csv";
 import { rosterTeams } from "../comp/team-names";
 import { PilotForm } from "../comp/PilotForm";
 import { useCompPage } from "../lib/use-comp-page";
+import { useStateFor } from "../lib/use-state-for";
 
 export function CompPilotPage() {
   const { compId: compParam, pilotId: pilotParam } = useParams<{
@@ -50,8 +51,10 @@ export function CompPilotPage() {
     title: (c) => `GlideComp - ${c.name} pilots`,
   });
 
-  const [roster, setRoster] = useState<CompPilot[] | null>(null);
-  const [rosterError, setRosterError] = useState(false);
+  // This comp's roster: another comp's, loaded before the URL changed, is
+  // never shown as this one's.
+  const [roster, setRoster] = useStateFor<CompPilot[] | null>(compId, null);
+  const [rosterError, setRosterError] = useStateFor(compId, false);
   useEffect(() => {
     if (!compId) return;
     let cancelled = false;
