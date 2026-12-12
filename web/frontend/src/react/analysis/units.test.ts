@@ -171,6 +171,12 @@ describe("shortDistanceLabel", () => {
     expect(shortDistanceLabel(120, IMPERIAL)).toBe("0.075\u00A0mi");
   });
 
+  it("keeps the sign of an offset west or south", () => {
+    // A thermal core's east/north offset can be negative.
+    expect(shortDistanceLabel(-120, METRIC)).toBe("-0.12\u00A0km");
+    expect(shortDistanceLabel(-50, METRIC)).toBe("-0.050\u00A0km");
+  });
+
   it("follows the distance unit even when altitude is in feet", () => {
     expect(shortDistanceLabel(1200, { ...IMPERIAL, distance: "km" })).toBe("1.20\u00A0km");
   });

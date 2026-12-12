@@ -1335,7 +1335,7 @@ export function ThermalsPanel({
               title: "Thermal bands, exact numbers",
               columns: [
                 { header: "Band", align: "left" },
-                { header: "Core offset E/N (m)", align: "right" },
+                { header: "Core offset E/N", align: "right" },
                 { header: "Working radius", align: "right" },
                 { header: "Extent", align: "right" },
                 { header: "Average climb", align: "right" },
@@ -1349,7 +1349,7 @@ export function ThermalsPanel({
                 const mw = model?.bands.find((x) => x.altMid === b.altMid);
                 return [
                   `${altLabel(b.altMin)}–${altWithUnit(b.altMax)}`,
-                  `${Math.round(b.core.east)} / ${Math.round(b.core.north)}`,
+                  `${distanceText(b.core.east)} / ${distanceText(b.core.north)}`,
                   distanceText(b.coreRadius),
                   distanceText(b.extentRadius),
                   signedClimb(b.meanVario, climbText),
