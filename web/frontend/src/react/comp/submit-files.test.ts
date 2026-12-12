@@ -1,7 +1,13 @@
 import { describe, expect, test } from "vitest";
 import {
   MAX_LOGGERS_PER_LOOKUP,
+  SELF,
   addFiles,
+  checkBatch,
+  filePilot,
+  loggerConsensus,
+  notATracklog,
+  pilotClassFor,
   collidingRows,
   decideTask,
   fileKey,
@@ -13,6 +19,7 @@ import {
   withLinkedTask,
   type FileRow,
   type LinkedTask,
+  type LoggerPilot,
   type TaskSelection,
 } from "./submit-files";
 import { submissionRequest, type FlightSummaryWire, type OpenComp } from "./submit-track";
@@ -625,5 +632,146 @@ describe("submitting by the file's logger", () => {
         "x-comp-pilot": "abcd",
       },
     });
+  });
+});
+
+describe("who each file is for", () => {
+  /** A file read, with this logger in its A record. */
+  const logged = (id: string, loggerId: string | null, extra: Partial<FileRow> = {}): FileRow => ({
+    id,
+    file: file(`${id}.igc`),
+    preflight: { isIgc: true, loggerId, pilotName: null, summary: null },
+    handTask: null,
+    handPilot: null,
+    ...extra,
+  });
+  const jane: LoggerPilot = { comp_pilot_id: "p-jane", name: "Jane", pilot_class: "open", via: "comp" };
+  const bob: LoggerPilot = { comp_pilot_id: "p-bob", name: "Bob", pilot_class: "sport", via: "comp" };
+  const known = { L1: jane, L2: jane, L3: bob, L4: null };
+  const roster = [
+    { comp_pilot_id: "p-jane", pilot_class: "open" },
+    { comp_pilot_id: "p-bob", pilot_class: "sport" },
+  ];
+
+  test("a signed-out pilot is proposed only when every file's logger flew for them", () => {
+    expect(loggerConsensus([logged("a", "L1"), logged("b", "L2")], known)).toBe(jane);
+    expect(loggerConsensus([logged("a", "L1"), logged("b", "L3")], known)).toBeNull();
+    expect(loggerConsensus([logged("a", "L1"), logged("b", null)], known)).toBeNull();
+    expect(loggerConsensus([logged("a", "L4")], known)).toBeNull();
+    expect(loggerConsensus([], known)).toBeNull();
+  });
+
+  const ctx = {
+    forOthers: true,
+    ownEntry: "p-me",
+    known,
+    roster,
+    single: false,
+    actsAsAdmin: true,
+  };
+
+  test("someone who submits only for themselves is always Myself", () => {
+    expect(filePilot(logged("a", "L3"), { ...ctx, forOthers: false })).toEqual({
+      value: SELF,
+      fromLogger: false,
+    });
+  });
+
+  test("a pick by hand stands; a pick of the own entry is Myself", () => {
+    expect(filePilot(logged("a", "L1", { handPilot: "p-bob" }), ctx)).toEqual({
+      value: "p-bob",
+      fromLogger: false,
+    });
+    expect(filePilot(logged("a", "L1", { handPilot: "p-me" }), ctx).value).toBe(SELF);
+  });
+
+  test("otherwise the logger chooses, among the pilots on offer", () => {
+    expect(filePilot(logged("a", "L3"), ctx)).toEqual({ value: "p-bob", fromLogger: true });
+    expect(filePilot(logged("a", "L1"), { ...ctx, ownEntry: "p-jane" })).toEqual({
+      value: SELF,
+      fromLogger: false,
+    });
+    expect(filePilot(logged("a", "L3"), { ...ctx, roster: roster.slice(0, 1) }).value).toBe("");
+  });
+
+  test("a file nothing is known about is Myself, unless an organiser files several", () => {
+    expect(filePilot(logged("a", null), ctx).value).toBe("");
+    expect(filePilot(logged("a", null), { ...ctx, single: true }).value).toBe(SELF);
+    expect(filePilot(logged("a", null), { ...ctx, actsAsAdmin: false }).value).toBe(SELF);
+  });
+
+  test("the class is the own entry's for Myself, the roster's for anyone else", () => {
+    expect(pilotClassFor(SELF, "floater", roster)).toBe("floater");
+    expect(pilotClassFor("p-bob", "floater", roster)).toBe("sport");
+    expect(pilotClassFor("p-nobody", "floater", roster)).toBeNull();
+  });
+});
+
+describe("the form's own checks before a press sends anything", () => {
+  const read = (id: string, isIgc: boolean): FileRow => ({
+    id,
+    file: file(`${id}.txt`),
+    preflight: { isIgc, loggerId: null, pilotName: null, summary: null },
+    handTask: null,
+    handPilot: null,
+  });
+  const unread = (name: string): FileRow => ({
+    id: name,
+    file: file(name),
+    preflight: null,
+    handTask: null,
+    handPilot: null,
+  });
+
+  test("a tracklog is known by its contents, or until they are read, its name", () => {
+    expect(notATracklog(read("a", true))).toBe(false);
+    expect(notATracklog(read("a", false))).toBe(true);
+    expect(notATracklog(unread("day1.IGC"))).toBe(false);
+    expect(notATracklog(unread("notes.txt"))).toBe(true);
+  });
+
+  const f = (id: string, taskId: string, pilot = SELF) => ({
+    row: read(id, true),
+    taskId,
+    note: null,
+    pilot,
+  });
+  const ok = { signedIn: true, identified: false, registrationUnchosen: false, compName: "Bright" };
+
+  test("a file with no task or no pilot is said on its own card", () => {
+    const problem = checkBatch(
+      [f("a", ""), f("b", "t1", ""), f("c", "t2"), { ...f("d", ""), note: { kind: "no-task-that-day", day: "2026-12-05" } as const }],
+      ok
+    );
+    expect(problem?.on).toBe("cards");
+    const refusals = problem?.on === "cards" ? problem.refusals : {};
+    expect(Object.keys(refusals)).toEqual(["a", "b", "d"]);
+    expect(refusals.a).toEqual({ message: "Choose a task.", about: "task" });
+    expect(refusals.b).toEqual({ message: "Choose a pilot.", about: "pilot" });
+    expect(refusals.d.about).toBe("task");
+  });
+
+  test("a signed-out pilot must say who the track is for", () => {
+    expect(checkBatch([f("a", "t1")], { ...ok, signedIn: false })).toEqual({
+      on: "form",
+      message: "Tell us who the track is for.",
+      code: "bad_identifier",
+    });
+    expect(checkBatch([f("a", "t1")], { ...ok, signedIn: false, identified: true })).toBeNull();
+  });
+
+  test("two registrations that could be theirs, for a file of their own", () => {
+    expect(checkBatch([f("a", "t1")], { ...ok, registrationUnchosen: true })).toMatchObject({
+      on: "form",
+      code: "identity_ambiguous",
+    });
+    expect(checkBatch([f("a", "t1", "p-bob")], { ...ok, registrationUnchosen: true })).toBeNull();
+  });
+
+  test("two files for one task and one pilot", () => {
+    const problem = checkBatch([f("a", "t1"), f("b", "t1")], ok);
+    expect(problem?.on).toBe("form");
+    expect(problem && "code" in problem ? problem.code : undefined).toBeUndefined();
+    expect(checkBatch([f("a", "t1"), f("b", "t2")], ok)).toBeNull();
   });
 });

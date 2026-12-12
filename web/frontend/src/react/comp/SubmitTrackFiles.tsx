@@ -25,6 +25,8 @@ import { formatTaskDate } from "../lib/format";
 import { useUnits } from "../lib/units";
 import {
   flightDayIn,
+  type FilePilot,
+  type FileRefusal,
   type FileRow,
   type LoggerPilot,
   type TaskNote,
@@ -261,25 +263,6 @@ export function CompetitionLine({
       ) : null}
     </div>
   );
-}
-
-/** One file's pilot, as the form has it. */
-export interface FilePilot {
-  /** A roster entry's id, the form's "myself" value, or "" when nobody is chosen. */
-  value: string;
-  /** True when the file's logger chose the pilot. */
-  fromLogger: boolean;
-}
-
-/**
- * Why a file would not go: the server's refusal, or the form's own check.
- * `about` is the part of the card that can fix it, where the reason is shown.
- */
-export interface FileRefusal {
-  message: string;
-  about: "file" | "task" | "pilot";
-  /** Who to write to, a sign-in, when to try again (RefusalHelp). */
-  help?: React.ReactNode;
 }
 
 /**

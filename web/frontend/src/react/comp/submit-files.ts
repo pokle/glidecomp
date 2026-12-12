@@ -16,7 +16,9 @@
  * hand — is never overruled, only questioned. DOM-free, so the rules are
  * tested directly (submit-files.test.ts) and not through a rendered form.
  */
+import type { ReactNode } from "react";
 import { todayInZone } from "../lib/format";
+import { SUBMIT_STRINGS as S } from "./submit-strings";
 import {
   SUBMIT_FIELD,
   type FlightSummaryWire,
@@ -461,4 +463,181 @@ export function loggerLookups(loggerIds: readonly (string | null | undefined)[])
     groups.push(ids.slice(i, i + MAX_LOGGERS_PER_LOOKUP));
   }
   return groups;
+}
+
+// ── Who each file is for, and what stops a press before anything is sent
+
+/** The pilot picker's value for the submitter's own entry, "Myself". */
+export const SELF = "self";
+
+/** Who a file is for, as its card's pilot picker shows it. */
+export interface FilePilot {
+  /** A roster entry's id, {@link SELF}, or "" when nobody is chosen. */
+  value: string;
+  /** True when the file's logger chose the pilot. */
+  fromLogger: boolean;
+}
+
+/**
+ * Why a file would not go: the server's refusal, or the form's own check.
+ * `about` is the part of the card that can fix it, where the reason is shown.
+ */
+export interface FileRefusal {
+  message: string;
+  about: "file" | "task" | "pilot";
+  /** Who to write to, a sign-in, when to try again (RefusalHelp). */
+  help?: ReactNode;
+}
+
+/**
+ * Signed out: the one pilot EVERY chosen file's logger last flew for, to show
+ * for the submitter to confirm in place of the fields that ask who the track
+ * is for. One file with no logger, or two loggers that flew for two pilots,
+ * and nobody is proposed: the fields ask, as they always did.
+ */
+export function loggerConsensus(
+  rows: readonly FileRow[],
+  known: Readonly<Record<string, LoggerPilot | null>>
+): LoggerPilot | null {
+  let found: LoggerPilot | null = null;
+  for (const row of rows) {
+    const id = row.preflight?.loggerId;
+    const pilot = id ? known[id] : null;
+    if (!pilot || (found && found.comp_pilot_id !== pilot.comp_pilot_id)) return null;
+    found = pilot;
+  }
+  return found;
+}
+
+/**
+ * Who a file is for. A pick by hand stands. Otherwise the file's logger
+ * chooses, and the picker says so; a logger that last flew for the
+ * submitter's own entry is "Myself". A file nothing is known about is the
+ * submitter's own — except for an organiser filing several at once, where
+ * "Myself" would quietly put a pilot's track under the organiser: those are
+ * left to be answered.
+ *
+ * Someone who may submit only for themselves is always {@link SELF}.
+ */
+export function filePilot(
+  row: FileRow,
+  {
+    forOthers,
+    ownEntry,
+    known,
+    roster,
+    single,
+    actsAsAdmin,
+  }: {
+    /** Whether the submitter may submit for other pilots of the comp. */
+    forOthers: boolean;
+    /** The roster entry the submitter's account is linked to, if any. */
+    ownEntry: string | null;
+    known: Readonly<Record<string, LoggerPilot | null>>;
+    /** The pilots they may submit for. */
+    roster: readonly { comp_pilot_id: string }[];
+    /** One file chosen. */
+    single: boolean;
+    actsAsAdmin: boolean;
+  }
+): FilePilot {
+  if (!forOthers) return { value: SELF, fromLogger: false };
+  // The own entry is "Myself", however it was reached: it is not listed
+  // twice, so a pick of it made before the registration answered is SELF.
+  if (row.handPilot !== null) {
+    return { value: row.handPilot === ownEntry ? SELF : row.handPilot, fromLogger: false };
+  }
+  const id = row.preflight?.loggerId;
+  const pilot = id ? known[id] : null;
+  if (pilot && roster.some((p) => p.comp_pilot_id === pilot.comp_pilot_id)) {
+    return pilot.comp_pilot_id === ownEntry
+      ? { value: SELF, fromLogger: false }
+      : { value: pilot.comp_pilot_id, fromLogger: true };
+  }
+  return { value: single || !actsAsAdmin ? SELF : "", fromLogger: false };
+}
+
+/**
+ * The class of the pilot a file is for ({@link filePilot}'s value), which
+ * settles which of two classes' tasks flown the same day is theirs. Null when
+ * it is not known.
+ */
+export function pilotClassFor(
+  pilot: string,
+  ownClass: string | null,
+  roster: readonly { comp_pilot_id: string; pilot_class: string }[]
+): string | null {
+  if (pilot === SELF) return ownClass;
+  return roster.find((p) => p.comp_pilot_id === pilot)?.pilot_class ?? null;
+}
+
+/** What stops a press, said where it can be fixed. */
+export type BatchProblem =
+  /** On the files' own cards. Row id → the reason. */
+  | { on: "cards"; refusals: Record<string, FileRefusal> }
+  /** About no one file: under the field that can fix it, or the banner. */
+  | { on: "form"; message: string; code?: SubmitError["code"] };
+
+/** A file the form knows is not a tracklog: by its contents, or before they are read, its name. */
+export function notATracklog(row: FileRow): boolean {
+  return row.preflight ? !row.preflight.isIgc : !row.file.name.toLowerCase().endsWith(".igc");
+}
+
+/**
+ * The form's own checks on the files as they will be sent, before any is:
+ * each file has a task and a pilot, someone is named, a signed-in pilot with
+ * two possible registrations has said which, and no two files are for one
+ * task and one pilot. The first that fails, in that order; null when none.
+ */
+export function checkBatch(
+  files: readonly { row: FileRow; taskId: string; note: TaskNote | null; pilot: string }[],
+  {
+    signedIn,
+    identified,
+    registrationUnchosen,
+    compName,
+  }: {
+    signedIn: boolean;
+    /** Signed out: a pilot is proposed, or something was typed to say who. */
+    identified: boolean;
+    /** Signed in: two registrations could be theirs, and they have not said which. */
+    registrationUnchosen: boolean;
+    compName: string | null;
+  }
+): BatchProblem | null {
+  // A file with no task, or no pilot, says so on its own card.
+  const unanswered: Record<string, FileRefusal> = {};
+  for (const f of files) {
+    if (!f.taskId) {
+      // A file whose day has no open task has nothing to choose: the card
+      // already says so, and Submit says it again as the refusal.
+      unanswered[f.row.id] = {
+        message:
+          f.note?.kind === "no-task-that-day"
+            ? S.noTaskThatDay(f.note.day, compName)
+            : S.chooseTask,
+        about: "task",
+      };
+    }
+    else if (f.pilot === "") unanswered[f.row.id] = { message: S.choosePilotFirst, about: "pilot" };
+  }
+  if (Object.keys(unanswered).length > 0) return { on: "cards", refusals: unanswered };
+  if (!signedIn && !identified) {
+    return { on: "form", message: "Tell us who the track is for.", code: "bad_identifier" };
+  }
+  // Asked and unanswered. A nicety only — the server refuses to guess either
+  // way (409 identity_ambiguous) — but being stopped before the upload beats
+  // being stopped after it.
+  if (signedIn && registrationUnchosen && files.some((f) => f.pilot === SELF)) {
+    return {
+      on: "form",
+      message:
+        "Tell us which registration is yours, so your track is not filed under a second entry.",
+      code: "identity_ambiguous",
+    };
+  }
+  // Two files for one task and one pilot: only the last sent would stand.
+  const clash = collidingRows(files.map((f) => ({ id: f.row.id, taskId: f.taskId, pilot: f.pilot })));
+  if (clash.size > 0) return { on: "form", message: S.sameTaskTwice };
+  return null;
 }

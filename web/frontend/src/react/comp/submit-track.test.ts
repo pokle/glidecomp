@@ -8,6 +8,7 @@ import {
   NEW_PILOT_SENTINEL,
   describeUploadOutcome,
   formatClockInZone,
+  readRefusalBody,
   tooLargeReason,
   formatDuration,
   formatRetryAfter,
@@ -684,5 +685,30 @@ describe("the submitter's own entry", () => {
 
   test("another pilot's name is", () => {
     expect(sameName("Rohan Holtkamp", "Tushar Pokle")).toBe(false);
+  });
+});
+
+describe("readRefusalBody", () => {
+  const response = (status: number, text: string) => ({
+    ok: false,
+    status,
+    text: async () => text,
+    json: async () => JSON.parse(text) as unknown,
+  });
+
+  test("reads the refusal once, and hands back a response still readable", async () => {
+    const body = JSON.stringify({ error: "Registration is closed.", code: "comp_closed" });
+    const { failure, again } = await readRefusalBody(response(403, body));
+    expect(failure.error).toBe("Registration is closed.");
+    expect(failure.code).toBe("comp_closed");
+    expect(again.status).toBe(403);
+    expect(await again.text()).toBe(body);
+    expect(await again.text()).toBe(body);
+  });
+
+  test("a body that is not JSON is still a refusal", async () => {
+    const { failure, again } = await readRefusalBody(response(502, "<html>"));
+    expect(typeof failure.error).toBe("string");
+    expect(await again.text()).toBe("<html>");
   });
 });

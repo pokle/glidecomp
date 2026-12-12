@@ -12,7 +12,7 @@
  * turns a dropped request into "no competitions", "you are new" or "nobody
  * flies this logger" as a fact the form would then act on.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../comp/api";
 import { KEPT_HEADER } from "../../submit-shell";
 import { fetchWithRetry, type PilotListEntry } from "./types";
@@ -28,6 +28,7 @@ import {
   pickDefaultTask,
   readLastSubmission,
   type IdentifierKind,
+  type LastSubmission,
   type OpenComp,
   type OpenCompsResponse,
   type RegistrationState,
@@ -568,11 +569,6 @@ export function useFileRows(): FileRows {
   const reading = useRef(new Map<string, Promise<void>>());
   const rowCount = useRef(0);
 
-  const update = (change: (rows: FileRow[]) => FileRow[]) => {
-    rowsRef.current = change(rowsRef.current);
-    setRows(rowsRef.current);
-  };
-
   // The reader, fetched while the pilot is still finding their file.
   useEffect(() => {
     void loadPreflight().catch(() => {
@@ -580,58 +576,107 @@ export function useFileRows(): FileRows {
     });
   }, []);
 
-  /** Read one file where it is. What it says arrives on its row. */
-  const readRow = (row: FileRow) => {
-    const done = (async () => {
-      let read: FilePreflight;
-      try {
-        const [{ preflightIgc }, text] = await Promise.all([loadPreflight(), row.file.text()]);
-        read = preflightIgc(row.file.name || null, text);
-      } catch {
-        // The reader did not arrive (no signal), or the browser cannot open
-        // the file. Neither stops it being sent: the server reads it again,
-        // and a file it cannot read is refused there, in its own words.
-        read = {
-          isIgc: /\.igc$/i.test(row.file.name),
-          loggerId: null,
-          pilotName: null,
-          summary: null,
-        };
-      }
-      update((rs) => rs.map((r) => (r.id === row.id ? { ...r, preflight: read } : r)));
-    })();
-    reading.current.set(row.id, done);
-  };
-  const nextRowId = () => `file-${++rowCount.current}`;
+  // Made once: everything they touch is a ref or a state setter, so an
+  // effect may list them without running again on every render.
+  const actions = useMemo(() => {
+    const update = (change: (rows: FileRow[]) => FileRow[]) => {
+      rowsRef.current = change(rowsRef.current);
+      setRows(rowsRef.current);
+    };
 
-  return {
-    rows,
-    current: () => rowsRef.current,
-    update,
-    replace(files) {
-      if (files.length === 0) return;
-      reading.current.clear();
-      const next = addFiles([], files, nextRowId);
-      rowsRef.current = next;
-      setRows(next);
-      next.forEach(readRow);
-    },
-    add(files) {
-      const had = new Set(rowsRef.current.map((r) => r.id));
-      const next = addFiles(rowsRef.current, files, nextRowId);
-      rowsRef.current = next;
-      setRows(next);
-      next.filter((r) => !had.has(r.id)).forEach(readRow);
-    },
-    remove(rowId) {
-      reading.current.delete(rowId);
-      update((rs) => rs.filter((r) => r.id !== rowId));
-    },
-    clear() {
-      reading.current.clear();
-      rowsRef.current = [];
-      setRows([]);
-    },
-    allRead: () => Promise.allSettled([...reading.current.values()]),
+    /** Read one file where it is. What it says arrives on its row. */
+    const readRow = (row: FileRow) => {
+      const done = (async () => {
+        let read: FilePreflight;
+        try {
+          const [{ preflightIgc }, text] = await Promise.all([loadPreflight(), row.file.text()]);
+          read = preflightIgc(row.file.name || null, text);
+        } catch {
+          // The reader did not arrive (no signal), or the browser cannot open
+          // the file. Neither stops it being sent: the server reads it again,
+          // and a file it cannot read is refused there, in its own words.
+          read = {
+            isIgc: /\.igc$/i.test(row.file.name),
+            loggerId: null,
+            pilotName: null,
+            summary: null,
+          };
+        }
+        update((rs) => rs.map((r) => (r.id === row.id ? { ...r, preflight: read } : r)));
+      })();
+      reading.current.set(row.id, done);
+    };
+    const nextRowId = () => `file-${++rowCount.current}`;
+
+    return {
+      current: () => rowsRef.current,
+      update,
+      replace(files: File[]) {
+        if (files.length === 0) return;
+        reading.current.clear();
+        const next = addFiles([], files, nextRowId);
+        rowsRef.current = next;
+        setRows(next);
+        next.forEach(readRow);
+      },
+      add(files: File[]) {
+        const had = new Set(rowsRef.current.map((r) => r.id));
+        const next = addFiles(rowsRef.current, files, nextRowId);
+        rowsRef.current = next;
+        setRows(next);
+        next.filter((r) => !had.has(r.id)).forEach(readRow);
+      },
+      remove(rowId: string) {
+        reading.current.delete(rowId);
+        update((rs) => rs.filter((r) => r.id !== rowId));
+      },
+      clear() {
+        reading.current.clear();
+        rowsRef.current = [];
+        setRows([]);
+      },
+      allRead: () => Promise.allSettled([...reading.current.values()]),
+    };
+  }, []);
+
+  return { rows, ...actions };
+}
+
+/**
+ * Who a track is for, as the fields that ask say it: an identifier's kind and
+ * value, and whether the pilot has typed one. A signed-in pilot's own address
+ * is filled in on each new session, and a signed-out pilot's last answer
+ * (`last`) once; neither once the pilot has typed: what they type is theirs.
+ */
+export function useSubmitIdentity(
+  user: { email?: string | null } | null,
+  last: Pick<LastSubmission, "identifierKind" | "identifierValue"> | null
+) {
+  const [kind, setKind] = useState<IdentifierKind>("email");
+  const [value, setValue] = useState("");
+  const [typed, setTypedState] = useState(false);
+  // Read by the effects below, which run only when the session or `last`
+  // changes: typing must not put the address back.
+  const typedRef = useRef(false);
+  const setTyped = () => {
+    typedRef.current = true;
+    setTypedState(true);
   };
+
+  // A signed-in pilot's own identity.
+  useEffect(() => {
+    if (!user || typedRef.current) return;
+    setKind("email");
+    setValue(user.email ?? "");
+  }, [user]);
+
+  // Remember the last identifier so day two of a comp costs no typing. Only
+  // ever a convenience — the worker re-checks it against the roster.
+  useEffect(() => {
+    if (user || typedRef.current || !last) return;
+    setKind(last.identifierKind);
+    setValue(last.identifierValue);
+  }, [user, last]);
+
+  return { kind, value, typed, setKind, setValue, setTyped };
 }
