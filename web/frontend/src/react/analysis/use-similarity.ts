@@ -10,12 +10,12 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { api } from "../../comp/api";
-import { fetchWithRetry, type CompDetailData, type TaskDetailData } from "../comp/types";
+import { fetchWithRetry } from "../comp/types";
 import { idFromSegment } from "../lib/slug";
 import { useUnits } from "../lib/units";
 import { findSimilarPilots, type TaskAnalysisData } from "./types";
 import { displayReport } from "./units";
+import { useCompTaskMeta } from "./use-comp-task-meta";
 
 export const SIMILARITY_PILOT_PARAM = "pilot";
 export const SIMILARITY_CLASS_PARAM = "class";
@@ -35,8 +35,6 @@ export function useSimilarity() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [data, setData] = useState<TaskAnalysisData | null>(null);
-  const [task, setTask] = useState<TaskDetailData | null>(null);
-  const [comp, setComp] = useState<CompDetailData | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "notFound" | "error">(
     "loading"
   );
@@ -76,29 +74,9 @@ export function useSimilarity() {
     };
   }, [compId, taskId]);
 
-  // Names for the heading and the bar. Cosmetic — the pages work without.
-  useEffect(() => {
-    if (!compId || !taskId) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const [taskRes, compRes] = await Promise.all([
-          api.api.comp[":comp_id"].task[":task_id"].$get({
-            param: { comp_id: compId, task_id: taskId },
-          }),
-          api.api.comp[":comp_id"].$get({ param: { comp_id: compId } }),
-        ]);
-        if (cancelled) return;
-        if (taskRes.ok) setTask((await taskRes.json()) as unknown as TaskDetailData);
-        if (compRes.ok) setComp((await compRes.json()) as unknown as CompDetailData);
-      } catch {
-        // Cosmetic only.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [compId, taskId]);
+  // Names for the heading and the bar, and the comp's zone. Retried; the
+  // pages work without them.
+  const { comp, task } = useCompTaskMeta(compId, taskId, null);
 
   const classes = data?.classes ?? [];
   const classParam = searchParams.get(SIMILARITY_CLASS_PARAM);

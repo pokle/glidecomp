@@ -15,9 +15,9 @@ import { useParams } from "react-router-dom";
 import { idFromSegment } from "../lib/slug";
 import { usePollWhile } from "../lib/use-poll-while";
 import { useInitialData } from "../lib/initial-data";
-import { api } from "../../comp/api";
 import type { CompAnalysisLoaderData } from "../loaders";
-import { fetchWithRetry, type CompDetailData } from "../comp/types";
+import { fetchWithRetry } from "../comp/types";
+import { useCompTaskMeta } from "./use-comp-task-meta";
 import type { CompAnalysisData } from "./types";
 
 export type CompAnalysisStatus = "loading" | "ready" | "notFound" | "forbidden" | "error";
@@ -33,7 +33,6 @@ export function useCompAnalysis() {
     initial?.analysis ?? null
   );
   const [etag, setEtag] = useState<string | null>(initial?.analysisEtag ?? null);
-  const [comp, setComp] = useState<CompDetailData | null>(initial?.comp ?? null);
   const [status, setStatus] = useState<CompAnalysisStatus>(
     initial ? "ready" : "loading"
   );
@@ -107,27 +106,13 @@ export function useCompAnalysis() {
   const pendingTasks = status === "ready" && (data?.pending_task_count ?? 0) > 0;
   usePollWhile(pendingTasks, () => setRefetchTick((t) => t + 1), refetchTick);
 
-  useEffect(() => {
-    if (!compId) return;
-    // SSR already seeded the comp (name + timezone); skip the cosmetic fetch.
-    if (initial?.comp) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await api.api.comp[":comp_id"].$get({ param: { comp_id: compId } });
-        if (!cancelled && res.ok) {
-          setComp((await res.json()) as unknown as CompDetailData);
-        }
-      } catch {
-        // Cosmetic only.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // `initial` is stable for the life of the SSR'd URL.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compId]);
+  // The comp's name and zone, seeded by SSR where it can be. Retried; the
+  // page works without it.
+  const { comp } = useCompTaskMeta(
+    compId,
+    undefined,
+    initial ? { comp: initial.comp, task: null } : null
+  );
 
   return {
     compId,

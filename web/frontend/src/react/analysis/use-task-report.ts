@@ -14,7 +14,6 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { api } from "../../comp/api";
 import { fetchWithRetry, type CompDetailData, type TaskDetailData } from "../comp/types";
 import { useInitialData } from "../lib/initial-data";
 import { toast } from "../lib/toast";
@@ -22,6 +21,7 @@ import { useUnits } from "../lib/units";
 import { useAdminView } from "../lib/user";
 import { bareCompId, idFromSegment } from "../lib/slug";
 import { usePollWhile } from "../lib/use-poll-while";
+import { useCompTaskMeta } from "./use-comp-task-meta";
 import type { TaskAnalysisLoaderData } from "../loaders";
 import { useTaskWeather } from "../weather/use-task-weather";
 import { metricsByFamily } from "./MetricFamilySection";
@@ -99,12 +99,18 @@ export function useTaskAnalysis(): TaskReportBundle {
     initial?.analysis ?? null
   );
   const [etag, setEtag] = useState<string | null>(initial?.analysisEtag ?? null);
-  const [task, setTask] = useState<TaskDetailData | null>(initial?.task ?? null);
-  const [comp, setComp] = useState<CompDetailData | null>(initial?.comp ?? null);
   const [status, setStatus] = useState<TaskReportStatus>(
     initial ? "ready" : "loading"
   );
   const [refreshing, setRefreshing] = useState(false);
+
+  // Task + comp: the names for the headings and breadcrumbs, and the comp's
+  // zone for every time shown. Retried; the page renders without them.
+  const { comp, task } = useCompTaskMeta(
+    compId,
+    taskId,
+    initial ? { comp: initial.comp, task: initial.task } : null
+  );
 
   // What the meteorology says the day did — its own request, its own cache,
   // its own failure mode. A weather-provider outage must never stop the
@@ -208,41 +214,6 @@ export function useTaskAnalysis(): TaskReportBundle {
   // this: the pending response has no stored body to validate against.
   const pending = status === "ready" && data?.pending === true;
   usePollWhile(pending, () => setRefetchTick((t) => t + 1), refetchTick);
-
-  // Task + comp names for the headings and breadcrumbs. Non-critical: every
-  // page here renders fine without them.
-  useEffect(() => {
-    if (!compId || !taskId) return;
-    // SSR already seeded task + comp; skip the cosmetic fetch.
-    if (initial) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const [taskRes, compRes] = await Promise.all([
-          api.api.comp[":comp_id"].task[":task_id"].$get({
-            param: { comp_id: compId, task_id: taskId },
-          }),
-          api.api.comp[":comp_id"].$get({ param: { comp_id: compId } }),
-        ]);
-        if (cancelled) return;
-        if (taskRes.ok) {
-          const t = (await taskRes.json()) as unknown as TaskDetailData;
-          if (!cancelled) setTask(t);
-        }
-        if (compRes.ok) {
-          const c = (await compRes.json()) as unknown as CompDetailData;
-          if (!cancelled) setComp(c);
-        }
-      } catch {
-        // Names are cosmetic — leave them unset.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // `initial` is stable for the life of the SSR'd URL.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compId, taskId]);
 
   const isAdmin = useAdminView(!!comp?.is_admin);
 
