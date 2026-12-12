@@ -330,6 +330,20 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
     hostedUrl,
   });
 
+  // Map markers from the rows with valid coordinates. Memoised on the rows:
+  // RouteMap clears and redraws every marker when this array changes, so a
+  // new one each render would redraw them all on every unrelated update.
+  const mapWaypoints = useMemo(
+    (): MapWaypoint[] =>
+      rows.flatMap((r) => {
+        const c = parseCoords(r.coords);
+        return c
+          ? [{ id: String(r.id), code: r.code || "?", name: r.name || r.code || "?", lat: c.lat, lon: c.lon }]
+          : [];
+      }),
+    [rows]
+  );
+
   if (editor.notFound) return <NotFound title="Competition not found" />;
 
   /** The waypoints are here, and an organiser may edit them. */
@@ -352,13 +366,6 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
       ? `?${new URLSearchParams(hiddenLayers.map((l) => [HIDDEN_LAYER_PARAM, l]))}`
       : "";
 
-  // Map markers from the rows with valid coordinates.
-  const mapWaypoints: MapWaypoint[] = rows.flatMap((r) => {
-    const c = parseCoords(r.coords);
-    return c
-      ? [{ id: String(r.id), code: r.code || "?", name: r.name || r.code || "?", lat: c.lat, lon: c.lon }]
-      : [];
-  });
 
   /** Into one of the editor's pages, marked so it can come back here by Back. */
 
