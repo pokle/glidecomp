@@ -33,7 +33,7 @@ interface PublicClient {
 }
 
 /** What each GlideComp scope lets the client do, as the consent page says it. */
-export const SCOPE_LINES: Record<string, string> = {
+const SCOPE_LINES: Record<string, string> = {
   "comp:read": "See competitions and tasks, including hidden ones you organise",
   "task:write": "Create tasks and change their routes in competitions you organise",
   // Asked for by another GlideComp instance, never by an assistant
@@ -64,7 +64,7 @@ export async function lookUpClient(
 }
 
 /** The host the client's redirect URI returns to — validated by the provider before it sent us here. */
-export function redirectHost(query: URLSearchParams): string | null {
+function redirectHost(query: URLSearchParams): string | null {
   const uri = query.get("redirect_uri");
   if (!uri) return null;
   try {

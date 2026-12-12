@@ -12,7 +12,7 @@ export function tuckSide(side: FloatSide): "left" | "right" {
   return side === "left" ? "left" : "right";
 }
 export type FloatEdge = "top" | "bottom";
-export type FloatSize = "small" | "large";
+type FloatSize = "small" | "large";
 
 export interface FloatState {
   /** The corner it rests in. Tucked, the side its tab is on. */
@@ -40,7 +40,7 @@ export const DEFAULT_FLOAT: FloatState = {
 
 const STORAGE_PREFIX = "glidecomp:float:";
 
-export function floatStorageKey(key: string): string {
+function floatStorageKey(key: string): string {
   return `${STORAGE_PREFIX}${key}`;
 }
 

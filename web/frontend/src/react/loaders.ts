@@ -147,7 +147,7 @@ export async function loadCompPilotScores(
 // ── /comp/:compId/scores.pdf ─────────────────────────────────────────────────
 
 /** One task as the results record shows it: its route and its scores. */
-export interface ResultsRecordTask {
+interface ResultsRecordTask {
   task: TaskDetailData;
   /** null when the task has no route, so nothing was scored. */
   score: TaskScoreData | null;
