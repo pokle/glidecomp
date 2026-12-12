@@ -43,7 +43,7 @@ import {
   detailHiddenClass,
   taskColumnsAt,
 } from "./score-rows";
-import type { ScoringFormat, TaskSummary } from "./types";
+import { fetchWithRetry, type ScoringFormat, type TaskSummary } from "./types";
 // Single source of truth for the /scores response shape, shared with the loader.
 import type { CompScores } from "../loaders";
 
@@ -86,9 +86,12 @@ export function useCompScores(
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/comp/${encodeURIComponent(compId)}/scores`, {
-          credentials: "include",
-        });
+        // Retried: one blip used to leave "Scores not available" for good.
+        const res = await fetchWithRetry(() =>
+          fetch(`/api/comp/${encodeURIComponent(compId)}/scores`, {
+            credentials: "include",
+          })
+        );
         if (cancelled) return;
         if (!res.ok) {
           setState({ kind: "unavailable" });

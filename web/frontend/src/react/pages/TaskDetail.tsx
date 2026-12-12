@@ -57,7 +57,7 @@ import { useTaskWeather } from "../weather/use-task-weather";
 import { taskWindFromWeather, type TaskWind } from "../comp/task-wind";
 import { ShareTaskDialog } from "../comp/TaskExportButtons";
 import { TaskScoresPublic } from "../comp/TaskScoresPublic";
-import type { PublishedScore } from "../comp/task-pilots";
+import { hasScoredPilots, useTaskScore } from "../comp/use-task-score";
 import { CompNameProvider } from "../comp/comp-name-context";
 import { TaskScoresAdmin } from "../comp/TaskScoresAdmin";
 import { TurnpointsTable } from "../comp/TurnpointsTable";
@@ -72,11 +72,7 @@ import {
   type OpenDistanceWaypoint,
 } from "../comp/open-distance-diagram-layout";
 import { goalSummary, startConfigSummary } from "../comp/route";
-import {
-  fetchWithRetry,
-  isPastCloseDate,
-  type TaskScoreData,
-} from "../comp/types";
+import { fetchWithRetry, isPastCloseDate } from "../comp/types";
 import { useInitialData } from "../lib/initial-data";
 import { useMounted } from "../lib/use-mounted";
 import type { TaskDetailLoaderData } from "../loaders";
@@ -129,10 +125,19 @@ export function TaskDetail() {
   });
 
   const [scoresRefresh, setScoresRefresh] = useState(0);
-  // Bumped when the admin manage grid mutates, so the public results (a
-  // separate component with its own score fetch) pick up the change too.
+  // Bumped when the admin manage grid mutates, so the score below is fetched
+  // again for the public results too.
   const [resultsRefresh, setResultsRefresh] = useState(0);
-  const [replayAvailable, setReplayAvailable] = useState(false);
+  // The task's score, fetched ONCE here: the public results read it, the
+  // organisers' list under them reads it, and the open-distance diagram
+  // draws its flights from it.
+  const published = useTaskScore({
+    compId,
+    taskId,
+    refresh: scoresRefresh + resultsRefresh,
+    seed: initial?.score ?? null,
+  });
+  const replayAvailable = hasScoredPilots(published);
 
   const isAdmin = useAdminView(!!comp?.is_admin);
 
@@ -193,18 +198,8 @@ export function TaskDetail() {
     // `initial` is stable for the life of the SSR'd URL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openDistance, compId, refresh]);
-  // The score the results section below is showing, so the diagram draws the
-  // same flights the table lists.
-  const [publishedScore, setPublishedScore] = useState<TaskScoreData | null>(
-    initial?.score ?? null
-  );
-  // The same score with its fetch state, for the organiser's list below the
-  // public scores, so it does not fetch the score a second time.
-  const [scoreForAdmin, setScoreForAdmin] = useState<PublishedScore>(() =>
-    initial?.score
-      ? { state: "ok", score: initial.score, etag: null }
-      : { state: "loading", score: null, etag: null }
-  );
+  // The flights the results section lists, so the diagram draws the same.
+  const publishedScore = published.score;
   // Built by the layout module, which the results record shares, so the
   // paper copy draws the same landmarks and flights as this page.
   const openDistanceWaypoints = useMemo<OpenDistanceWaypoint[]>(
@@ -522,10 +517,7 @@ export function TaskDetail() {
           isAuthenticated={user != null}
           submitHref={canSubmit ? submitHref : undefined}
           refresh={scoresRefresh + resultsRefresh}
-          onReplayAvailable={setReplayAvailable}
-          onScore={setPublishedScore}
-          onScoreState={setScoreForAdmin}
-          initialScore={initial && refresh === 0 ? (initial.score ?? undefined) : undefined}
+          published={published}
           taskDate={task.task_date}
         />
       </CompNameProvider>
@@ -544,7 +536,7 @@ export function TaskDetail() {
           submissionsClosed={task.submissions_closed}
           refresh={scoresRefresh}
           onMutated={() => setResultsRefresh((n) => n + 1)}
-          published={scoreForAdmin}
+          published={published}
         />
         </CompNameProvider>
       ) : null}

@@ -13,7 +13,7 @@
  * seed; the your-submission line mounts after hydration (`mounted` gate),
  * exactly like the old scores table did.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link as AriaLink } from "react-aria-components";
 import { LinkButton } from "@/react/rac/button";
 import { Loading } from "@/react/rac/progress";
@@ -31,7 +31,7 @@ import { useCompName } from "./comp-name-context";
 import { HistoricalRulesNotice, RulesEditionBadge } from "./RulesEdition";
 import { SectionHeader } from "../components/SectionHeader";
 import { ScoreFreshness } from "./ScoreFreshness";
-import type { PublishedScore } from "./task-pilots";
+import type { PublishedScore } from "./use-task-score";
 import { Card } from "@/react/rac/card";
 import type { ClassScore, TaskScoreData } from "./types";
 import { fetchWithRetry } from "./types";
@@ -83,10 +83,7 @@ export function TaskScoresPublic({
   isAuthenticated,
   submitHref,
   refresh,
-  onReplayAvailable,
-  onScore,
-  onScoreState,
-  initialScore,
+  published,
   taskDate = null,
 }: {
   compId: string;
@@ -98,74 +95,21 @@ export function TaskScoresPublic({
   isAuthenticated: boolean;
   /** The /submit form for this task, while this reader may submit to it. */
   submitHref?: string;
-  /** Parent bump to refetch scores (route edits, admin mutations). */
+  /** Parent bump to ask again for the reader's own submission. */
   refresh: number;
-  onReplayAvailable: (available: boolean) => void;
-  /** Fires with each score this fetches, for a page that draws from it too. */
-  onScore?: (score: TaskScoreData) => void;
-  /** Fires with every outcome of a score fetch — loading, no route,
-   * unavailable, or the score and its ETag — for a section of the same page
-   * that reads the score rather than fetching it again (TaskScoresAdmin). */
-  onScoreState?: (published: PublishedScore) => void;
-  /** SSR-seeded score so the podium is in the first paint. */
-  initialScore?: TaskScoreData;
+  /**
+   * The task's score, fetched once by the page (`useTaskScore`) and read by
+   * the organisers' list beneath this too (TaskScoresAdmin).
+   */
+  published: PublishedScore;
   /** The task's ISO date — drives the pre-2026-rules indicative notice. */
   taskDate?: string | null;
 }) {
   const { user } = useUser();
   const mounted = useMounted();
 
-  const [score, setScore] = useState<TaskScoreData | null>(initialScore ?? null);
-  const [scoreState, setScoreState] = useState<
-    "loading" | "no-route" | "unavailable" | "ok"
-  >(initialScore ? "ok" : "loading");
-  const [etag, setEtag] = useState<string | null>(null);
+  const { state: scoreState, score, etag } = published;
   const [mySubmission, setMySubmission] = useState<MySubmission | null>(null);
-
-  const seededRef = useRef(initialScore != null);
-
-  const fetchScore = useCallback(async () => {
-    try {
-      const res = await api.api.comp[":comp_id"].task[":task_id"].score.$get({
-        param: { comp_id: compId, task_id: taskId },
-      });
-      if (res.status === 422) {
-        setScoreState("no-route");
-        onScoreState?.({ state: "no-route", score: null, etag: null });
-        return;
-      }
-      if (!res.ok) {
-        setScoreState("unavailable");
-        onScoreState?.({ state: "unavailable", score: null, etag: null });
-        return;
-      }
-      const data = (await res.json()) as unknown as TaskScoreData;
-      const newEtag = res.headers.get("ETag");
-      setScore(data);
-      onScore?.(data);
-      setEtag(newEtag);
-      setScoreState("ok");
-      onScoreState?.({ state: "ok", score: data, etag: newEtag });
-      onReplayAvailable(data.class_scores.some((c) => c.pilots.length > 0));
-    } catch {
-      setScoreState("unavailable");
-      onScoreState?.({ state: "unavailable", score: null, etag: null });
-    }
-    // onReplayAvailable and onScoreState are stable parent setters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compId, taskId]);
-
-  // Scores: seeded from SSR on first paint; otherwise fetch. Refetch on parent
-  // `refresh` (route edits / admin mutations in the manage section).
-  useEffect(() => {
-    if (seededRef.current && refresh === 0) {
-      seededRef.current = false;
-      onReplayAvailable(initialScore!.class_scores.some((c) => c.pilots.length > 0));
-      return;
-    }
-    void fetchScore();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchScore, refresh]);
 
   // "Your submission" line: the server says whether the signed-in user is on
   // this comp's roster and whether their track for this task is in. It answers
