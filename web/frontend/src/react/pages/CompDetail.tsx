@@ -23,7 +23,6 @@ import { Card } from "@/react/rac/card";
 import { cn } from "@/react/lib/utils";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
-import { useAdminView } from "../lib/user";
 import { isSuperAdminEmail } from "../lib/super-admin";
 import {
   categoryLabel,
@@ -53,7 +52,6 @@ import {
   submitTrackPath,
   taskPath,
 } from "../lib/slug";
-import { useCanonicalPath } from "../lib/use-canonical-path";
 import { useSeededResource } from "../lib/use-seeded-resource";
 import { SectionHeader } from "../components/SectionHeader";
 import { ActivitySection } from "../comp/ActivitySection";
@@ -78,6 +76,7 @@ import { useInitialData } from "../lib/initial-data";
 import { useMounted } from "../lib/use-mounted";
 import type { CompDetailLoaderData, CompScores } from "../loaders";
 import { LinkifiedText } from "../components/LinkifiedText";
+import { useCompPage } from "../lib/use-comp-page";
 
 export function CompDetail() {
   const { compId: compParam } = useParams<{ compId: string }>();
@@ -88,11 +87,19 @@ export function CompDetail() {
   // SSR seed: the server ran loadCompDetail for this URL, so render the comp in
   // the first paint and hydrate the same markup. Null on client boot / SPA nav.
   const initial = useInitialData<CompDetailLoaderData>();
-  const { data: comp, notFound, current, setData } = useSeededResource<CompDetailData>({
-    ids: [compId],
+  // Settles the address bar on the canonical `${slug}-${id}` once the name
+  // loads (for THIS id, not the one the page was on before).
+  const {
+    comp,
+    urlId,
+    notFound,
+    isAdmin,
+    setComp: setData,
+  } = useCompPage({
+    compId,
     seed: initial?.comp ?? null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
     title: (c) => `GlideComp - ${c.name}`,
+    path: (id, c) => compPath(id, c.name),
   });
 
   // Read the competition again after the one change this page makes (the task
@@ -112,9 +119,6 @@ export function CompDetail() {
     }
   };
 
-  // Settle the address bar on the canonical `${slug}-${id}` once the name loads
-  // (for THIS id, not the one the page was on before).
-  useCanonicalPath(comp && current ? compPath(compUrlId(comp, compId), comp.name) : null);
 
   // Deep links like /comp/:id#scores (the old /scores page redirects there):
   // scroll once the sections exist. Keyed on the history entry as well as the
@@ -128,19 +132,16 @@ export function CompDetail() {
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }, [comp, location.hash, location.key, navigationType]);
 
-  const isAdmin = useAdminView(!!comp?.is_admin);
   // This page is server-rendered, so anything clock-dependent has to settle
   // after hydration rather than differ from the server's markup.
   const mounted = useMounted();
 
-  if (notFound || !compId) {
+  if (notFound) {
     return <NotFound title="Competition not found" />;
   }
 
   // The SSR seed ("today" + scores), when the server rendered this URL.
   const seeded = initial;
-  // As it goes in URLs: a hidden comp's share key rides along.
-  const urlId = compUrlId(comp, compId);
 
   // The bar is there before the competition is, under a stand-in name, so
   // the page does not jump when it arrives — and the bar is never remounted,

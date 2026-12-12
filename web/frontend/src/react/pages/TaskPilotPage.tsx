@@ -43,13 +43,10 @@ import { PilotFacts, useTaskPilots, type AuxList, type RowPilot } from "../comp/
 import {
   compressIgc,
   isPastCloseDate,
-  type CompDetailData,
   type PilotStatusEntry,
-  type TaskDetailData,
 } from "../comp/types";
 import { underTask } from "../lib/crumbs";
 import {
-  compUrlId,
   idFromSegment,
   manualFlightPath,
   pilotPath,
@@ -61,8 +58,8 @@ import { RULING_STRINGS } from "../comp/ruling-strings";
 import { penaltyRowWords, trackRuling } from "../comp/track-ruling";
 import { toast } from "../lib/toast";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
 import { useAdminView, useUser } from "../lib/user";
+import { useTaskPage } from "../lib/use-task-page";
 
 export function TaskPilotPage() {
   const {
@@ -75,33 +72,22 @@ export function TaskPilotPage() {
   const compPilotId = idFromSegment(pilotParam ?? "");
   const { loading } = useUser();
 
-  const { data: comp, notFound: compNotFound, current: compCurrent } =
-    useSeededResource<CompDetailData>({
-      ids: [compId],
-      seed: null,
-      load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
-    });
-  const { data: task, notFound: taskNotFound, current: taskCurrent } =
-    useSeededResource<TaskDetailData>({
-      ids: [compId, taskId],
-      seed: null,
-      load: ([comp_id, task_id]) =>
-        api.api.comp[":comp_id"].task[":task_id"].$get({ param: { comp_id, task_id } }),
-    });
+  // No `path`: the canonical path needs the pilot's name, settled below.
+  const { comp, task, urlId, notFound, current } = useTaskPage({ compId, taskId });
 
   const pilots = useTaskPilots({ compId, taskId });
   const row =
     pilots.classes.flatMap((c) => c.rows).find((r) => r.compPilotId === compPilotId) ?? null;
 
   useCanonicalPath(
-    comp && task && row && compCurrent && taskCurrent
-      ? taskPilotPath(compUrlId(comp, compId), comp.name, taskId, task.name, compPilotId, row.name)
+    comp && task && row && current
+      ? taskPilotPath(urlId, comp.name, taskId, task.name, compPilotId, row.name)
       : null
   );
 
   const isAdmin = useAdminView(!!comp?.is_admin);
 
-  if (compNotFound || taskNotFound || !compId || !taskId || !compPilotId) {
+  if (notFound || !compPilotId) {
     return <NotFound title="Task not found" />;
   }
 
@@ -120,7 +106,7 @@ export function TaskPilotPage() {
     );
   }
 
-  const taskHref = taskPath(compUrlId(comp, compId), comp.name, taskId, task.name);
+  const taskHref = taskPath(urlId, comp.name, taskId, task.name);
   if (!isAdmin) return <OrganisersOnly to={taskHref} />;
 
   if (pilots.state === "no-route") {

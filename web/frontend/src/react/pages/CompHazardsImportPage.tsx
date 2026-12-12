@@ -17,15 +17,12 @@ import { OrganisersOnly } from "@/react/components/OrganisersOnly";
 import { SettingsPage } from "@/react/components/SettingsPage";
 import { Alert, AlertDescription } from "@/react/rac/alert";
 import { Loading } from "@/react/rac/progress";
-import { api } from "../../comp/api";
 import { AreaFeaturesImport } from "../comp/AreaFeaturesImport";
-import type { CompDetailData } from "../comp/types";
 import { useAreaFeatures } from "../comp/use-area-features";
 import { underCompWaypoints } from "../lib/crumbs";
-import { compHazardsImportPath, compUrlId, compWaypointsPath, idFromSegment } from "../lib/slug";
-import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
-import { useAdminView, useUser } from "../lib/user";
+import { compHazardsImportPath, compWaypointsPath, idFromSegment } from "../lib/slug";
+import { useUser } from "../lib/user";
+import { useCompPage } from "../lib/use-comp-page";
 
 /** The bar has one line: the short name there, the sentence in its menu. */
 const TITLE = "Import hazards";
@@ -36,19 +33,15 @@ export function CompHazardsImportPage() {
   const compId = idFromSegment(compParam ?? "");
   const { loading } = useUser();
 
-  const { data: comp, notFound, current } = useSeededResource<CompDetailData>({
-    ids: [compId],
-    seed: null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
+  const { comp, urlId, notFound, isAdmin } = useCompPage({
+    compId,
     title: (c) => `GlideComp - Import hazards - ${c.name}`,
+    path: (id, c) => compHazardsImportPath(id, c.name),
   });
-  const urlId = comp ? compUrlId(comp, compId) : compId;
-  useCanonicalPath(comp && current ? compHazardsImportPath(urlId, comp.name) : null);
-  const isAdmin = useAdminView(!!comp?.is_admin);
   const area = useAreaFeatures(compId);
   const crumbs = underCompWaypoints(urlId, comp?.name);
 
-  if (notFound || !compId) return <NotFound title="Competition not found" />;
+  if (notFound) return <NotFound title="Competition not found" />;
   if (!comp || loading || area.status === "loading") {
     // The bar is there before the data, so the page does not jump.
     return (

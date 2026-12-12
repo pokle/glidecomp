@@ -38,10 +38,9 @@ import { api } from "../../comp/api";
 import type { CompDetailData } from "../comp/types";
 import { underComp } from "../lib/crumbs";
 import { todayInZone } from "../lib/format";
-import { compNewTaskPath, compPath, compUrlId, idFromSegment, taskPath } from "../lib/slug";
-import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
-import { useAdminView, useUser } from "../lib/user";
+import { compNewTaskPath, compPath, idFromSegment, taskPath } from "../lib/slug";
+import { useUser } from "../lib/user";
+import { useCompPage } from "../lib/use-comp-page";
 
 const TITLE = "Create task";
 
@@ -50,21 +49,14 @@ export function CompNewTaskPage() {
   const compId = idFromSegment(compParam ?? "");
   const { loading } = useUser();
 
-  const { data: comp, notFound, current } = useSeededResource<CompDetailData>({
-    ids: [compId],
-    seed: null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
+  // `urlId`: the share key rides in every link a hidden comp's page builds.
+  const { comp, urlId, notFound, isAdmin } = useCompPage({
+    compId,
     title: (c) => `GlideComp - ${c.name} new task`,
+    path: (id, c) => compNewTaskPath(id, c.name),
   });
-  // The share key rides in every link a hidden comp's page builds.
-  const urlId = comp ? compUrlId(comp, compId) : compId;
 
-  // Not from a comp still held over from the URL the page was on before.
-  useCanonicalPath(comp && current ? compNewTaskPath(urlId, comp.name) : null);
-
-  const isAdmin = useAdminView(!!comp?.is_admin);
-
-  if (notFound || !compId) return <NotFound title="Competition not found" />;
+  if (notFound) return <NotFound title="Competition not found" />;
   if (!comp || loading) {
     // The bar is there before the data, so the page does not jump.
     return (

@@ -24,11 +24,8 @@ import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { Tabs, TabsContent } from "@/react/rac/tabs";
 import { api } from "../../comp/api";
-import { useAdminView } from "../lib/user";
 import { compPages, underComp } from "../lib/crumbs";
-import { compUrlId, idFromSegment, compPath, compScoresPath } from "../lib/slug";
-import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
+import { idFromSegment, compPath, compScoresPath } from "../lib/slug";
 import {
   ScoresEmptyState,
   useCompScores,
@@ -36,10 +33,10 @@ import {
 } from "../comp/CompScoresSection";
 import { ScoreFreshness } from "../comp/ScoreFreshness";
 import { useScoresDownload } from "../comp/ScoresDownload";
-import type { CompDetailData } from "../comp/types";
 import { useInitialData } from "../lib/initial-data";
 import type { CompScoresLoaderData } from "../loaders";
 import { RefreshCwIcon } from "lucide-react";
+import { useCompPage } from "../lib/use-comp-page";
 
 export function CompScoresPage() {
   const { compId: compParam } = useParams<{ compId: string }>();
@@ -47,18 +44,13 @@ export function CompScoresPage() {
   // SSR seed: the server ran loadCompScores for this URL. Null on client
   // boot / SPA navigations, where the effects below fetch instead.
   const initial = useInitialData<CompScoresLoaderData>();
-  const { data: comp, notFound, current } = useSeededResource<CompDetailData>({
-    ids: [compId],
+  // `urlId` is as it goes in URLs: a hidden comp's share key rides along.
+  const { comp, urlId, notFound, isAdmin } = useCompPage({
+    compId,
     seed: initial?.comp ?? null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
     title: (c) => `GlideComp - ${c.name} scores`,
+    path: (id, c) => compScoresPath(id, c.name),
   });
-
-  // Settle the address bar on the canonical `${slug}-${id}` once the name loads
-  // (for THIS id, not the one the page was on before).
-  useCanonicalPath(
-    comp && current ? compScoresPath(compUrlId(comp, compId), comp.name) : null
-  );
 
   const { state, rescoring, rescore } = useCompScores(
     compId ?? "",
@@ -66,9 +58,6 @@ export function CompScoresPage() {
     initial?.scoresEtag ?? undefined
   );
 
-  const isAdmin = useAdminView(!!comp?.is_admin);
-  // As it goes in URLs: a hidden comp's share key rides along.
-  const urlId = compUrlId(comp, compId);
 
   const download = useScoresDownload({
     compId: urlId,
@@ -89,7 +78,7 @@ export function CompScoresPage() {
     defaultTaskId: null,
   });
 
-  if (notFound || !compId) {
+  if (notFound) {
     return <NotFound title="Competition not found" />;
   }
 

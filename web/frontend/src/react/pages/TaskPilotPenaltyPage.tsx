@@ -36,21 +36,20 @@ import { ChoiceList } from "@/react/rac/choice-list";
 import { useFormAction, useFormState, type SubmitResponse } from "@/react/rac/form";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
-import { fetchWithRetry, type CompDetailData, type TaskDetailData, type TrackInfo } from "../comp/types";
+import { fetchWithRetry, type TrackInfo } from "../comp/types";
 import { underTaskPilot } from "../lib/crumbs";
 import { useLeave } from "../lib/leave";
 import {
-  compUrlId,
   idFromSegment,
   taskPath,
   taskPilotPath,
   taskPilotPenaltyPath,
 } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
 import { useAdminView, useUser } from "../lib/user";
 import { parsePenaltyDraft, type PenaltyKind } from "../comp/penalty-draft";
 import { RULING_STRINGS as S, penaltyKind } from "../comp/ruling-strings";
+import { useTaskPage } from "../lib/use-task-page";
 
 export function TaskPilotPenaltyPage() {
   const {
@@ -63,19 +62,8 @@ export function TaskPilotPenaltyPage() {
   const compPilotId = idFromSegment(pilotParam ?? "");
   const { loading } = useUser();
 
-  const { data: comp, notFound: compNotFound, current: compCurrent } =
-    useSeededResource<CompDetailData>({
-      ids: [compId],
-      seed: null,
-      load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
-    });
-  const { data: task, notFound: taskNotFound, current: taskCurrent } =
-    useSeededResource<TaskDetailData>({
-      ids: [compId, taskId],
-      seed: null,
-      load: ([comp_id, task_id]) =>
-        api.api.comp[":comp_id"].task[":task_id"].$get({ param: { comp_id, task_id } }),
-    });
+  // No `path`: the canonical path needs the pilot's name, settled below.
+  const { comp, task, urlId, notFound, current } = useTaskPage({ compId, taskId });
 
   // The pilot's active track: the penalty is on it. A dropped request is not
   // "no track" (#481), so it goes through fetchWithRetry and a failure says so.
@@ -109,14 +97,14 @@ export function TaskPilotPenaltyPage() {
   }, [compId, taskId, compPilotId]);
 
   useCanonicalPath(
-    comp && task && track && compCurrent && taskCurrent
-      ? taskPilotPenaltyPath(compUrlId(comp, compId), comp.name, taskId, task.name, compPilotId, track.pilot_name)
+    comp && task && track && current
+      ? taskPilotPenaltyPath(urlId, comp.name, taskId, task.name, compPilotId, track.pilot_name)
       : null
   );
 
   const isAdmin = useAdminView(!!comp?.is_admin);
 
-  if (compNotFound || taskNotFound || !compId || !taskId || !compPilotId) {
+  if (notFound || !compPilotId) {
     return <NotFound title="Task not found" />;
   }
 
@@ -131,7 +119,7 @@ export function TaskPilotPenaltyPage() {
   }
 
   if (!isAdmin) {
-    return <OrganisersOnly to={taskPath(compUrlId(comp, compId), comp.name, taskId, task.name)} />;
+    return <OrganisersOnly to={taskPath(urlId, comp.name, taskId, task.name)} />;
   }
   if (trackState === "error") {
     return (

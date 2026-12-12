@@ -37,9 +37,8 @@ import { suggestCopyName } from "../comp/comp-copy";
 import type { CompDetailData } from "../comp/types";
 import { underComp } from "../lib/crumbs";
 import { compCopyPath, compPath, compUrlId, idFromSegment } from "../lib/slug";
-import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
-import { useAdminView, useUser } from "../lib/user";
+import { useUser } from "../lib/user";
+import { useCompPage } from "../lib/use-comp-page";
 
 /** The bar has one line: the short name there, the sentence in its menu. */
 const TITLE = "Copy competition";
@@ -50,17 +49,13 @@ export function CompCopyPage() {
   const compId = idFromSegment(compParam ?? "");
   const { loading } = useUser();
 
-  const { data: comp, notFound, current } = useSeededResource<CompDetailData>({
-    ids: [compId],
-    seed: null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
+  const { comp, urlId, notFound, isAdmin } = useCompPage({
+    compId,
     title: (c) => `GlideComp - Copy ${c.name}`,
+    path: (id, c) => compCopyPath(id, c.name),
   });
-  const urlId = comp ? compUrlId(comp, compId) : compId;
-  useCanonicalPath(comp && current ? compCopyPath(urlId, comp.name) : null);
-  const isAdmin = useAdminView(!!comp?.is_admin);
 
-  if (notFound || !compId) return <NotFound title="Competition not found" />;
+  if (notFound) return <NotFound title="Competition not found" />;
   if (!comp || loading) {
     // The bar is there before the data, so the page does not jump.
     return (
