@@ -3080,6 +3080,13 @@ export function createMapBoxProvider(
 
         destroy() {
           mapDestroyed = true;
+          // Neither may outlive the map: a pending save would write this map's
+          // camera into the app-wide saved location seconds after the page
+          // that showed it (the report card's small map) has gone.
+          if (trackScrubRaf != null) cancelAnimationFrame(trackScrubRaf);
+          trackScrubRaf = null;
+          if (saveLocationTimer) clearTimeout(saveLocationTimer);
+          saveLocationTimer = null;
           annotationLayer?.destroy();
           for (const marker of eventMarkers) {
             marker.remove();
