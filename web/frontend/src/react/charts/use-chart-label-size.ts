@@ -19,10 +19,9 @@
  * — a viewBox size that renders at `targetPx` whatever the chart's width, and
  * that still grows when the reader has asked their browser for larger text.
  *
- * `RankScatter` worked this out first and kept it to itself (its copy already
- * carried the "~6px — unreadable" note); this is that hook promoted, with a
- * target instead of a hardcoded 1rem, so the other fourteen charts can stop
- * being unreadable too.
+ * `RankScatter` worked this out first (its copy carried the "~6px —
+ * unreadable" note); this is that hook promoted, with a target instead of a
+ * hardcoded 1rem, and every chart, `RankScatter` included, now uses it.
  *
  * **SSR-safe by construction.** The initial value is computed with no
  * measurement at all, so the server's markup and the browser's first render
