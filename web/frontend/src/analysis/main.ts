@@ -38,6 +38,7 @@ import { html, renderInto } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
 import { clearSharedFiles, readSharedFiles } from '../share-target';
 import { registerServiceWorker } from '../register-sw';
+import { formatClock, setClockZone } from './clock';
 
 // Before anything can create a map: Mapbox GL's and threebox's own HTML, and
 // Mapbox's worker URL, go through the default Trusted Types policy
@@ -1032,7 +1033,7 @@ async function init(): Promise<void> {
       // Debug: show clicked fix details before any segment lookup
       if (state.fixes.length > 0 && fixIndex >= 0 && fixIndex < state.fixes.length) {
         const fix = state.fixes[fixIndex];
-        const time = fix.time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        const time = formatClock(fix.time);
         const alt = formatAltitude(fix.gnssAltitude).withUnit;
         const inThermal = state.events.some(e => e.type === 'thermal_entry' && e.segment && fixIndex >= e.segment.startIndex && fixIndex <= e.segment.endIndex);
         const inGlide = state.events.some(e => e.type === 'glide_start' && e.segment && fixIndex >= e.segment.startIndex && fixIndex <= e.segment.endIndex);
@@ -1890,6 +1891,7 @@ async function init(): Promise<void> {
     // or the whole field's.
     setPageMode(pilot ? 'one' : 'field');
     setTrail(compTrail(compId, null, taskId, null, pilot));
+    setClockZone(null);
     try {
       showStatus('Loading competition task...', 'info');
       const taskBase = `/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}`;
@@ -1935,8 +1937,12 @@ async function init(): Promise<void> {
         const comp = (await compRes.json()) as {
           name?: string;
           scoring_format?: string | null;
+          timezone?: string | null;
         };
         compName = comp.name ?? null;
+        // Every time of day on the page reads in the competition's zone, as
+        // the replay and the comp pages do (clock.ts).
+        setClockZone(comp.timezone);
         state.compScoringFormat = comp.scoring_format === 'open_distance' ? 'open_distance' : 'gap';
       }
       // The task resolved: name the trail. With a pilot, Back is their report card.

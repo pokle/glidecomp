@@ -32,6 +32,7 @@ import { html, renderInto, type TemplateResult } from '../render-html';
 import { createCoordinateCopyRow } from './coordinate-copy';
 import { attachPointCoordinates } from './point-coordinates';
 import { findNearbyLabels } from './map-labels';
+import { clockMinutesOfDay, formatClock } from './clock';
 
 const MAPBOX_ACCESS_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
 
@@ -2092,7 +2093,7 @@ export function createMapBoxProvider(
             const stepMs = stepMin * 60000;
 
             // Snap first tick to next multiple of stepMin
-            const startMinOfDay = fixes[0].time.getHours() * 60 + fixes[0].time.getMinutes();
+            const startMinOfDay = clockMinutesOfDay(fixes[0].time);
             const firstTickMin = Math.ceil(startMinOfDay / stepMin) * stepMin;
             const firstTickMs = fixes[0].time.getTime() - startMinOfDay * 60000 + firstTickMin * 60000;
 
@@ -2101,10 +2102,8 @@ export function createMapBoxProvider(
               const pct = ((tickMs - startMs) / durationMs) * 100;
               const label = document.createElement('div');
               label.style.cssText = `position:absolute;left:${pct}%;top:0;transform:translateX(-50%);font-size:11px;line-height:1;color:rgba(255,255,255,0.7);display:flex;flex-direction:column;align-items:center;`;
-              const d = new Date(tickMs);
-              const h = d.getHours().toString().padStart(2, '0');
-              const m = d.getMinutes().toString().padStart(2, '0');
-              renderInto(label, html`<span style="width:1px;height:4px;background:rgba(255,255,255,0.4);display:block;"></span><span>${h}:${m}</span>`);
+              const hhmm = formatClock(new Date(tickMs), { seconds: false });
+              renderInto(label, html`<span style="width:1px;height:4px;background:rgba(255,255,255,0.4);display:block;"></span><span>${hhmm}</span>`);
               xAxis.appendChild(label);
             }
           }
@@ -2852,7 +2851,7 @@ export function createMapBoxProvider(
 
             const popupBody = popupContent(html`
               <strong>${event.description}</strong><br>
-              ${event.time.toLocaleTimeString()}
+              ${formatClock(event.time)}
             `);
             popupBody.appendChild(createCoordinateCopyRow(event.latitude, event.longitude));
             const marker = new mapboxgl.Marker({ element: el })

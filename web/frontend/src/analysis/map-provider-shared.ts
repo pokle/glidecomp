@@ -106,6 +106,7 @@ export {
   type SegmentLabelData,
 } from './map-geometry';
 import { createCoordinateCopyRow } from './coordinate-copy';
+import { formatClock } from './clock';
 
 /** Build the display label for a turnpoint: "NAME, R Xkm, A Ym, ROLE" */
 export function formatTurnpointLabel(tp: Turnpoint, index: number): string {
@@ -623,7 +624,7 @@ export function buildTrackPointHUDData(
 
   const speed = formatSpeed(metrics.speedMps).withUnit;
   const pointAlt = formatAltitude(fix.gnssAltitude).withUnit;
-  const pointTime = fix.time.toLocaleTimeString();
+  const pointTime = formatClock(fix.time);
   const altChange = formatAltitudeChange(metrics.altitudeDiff).withUnit;
 
   let req: string | undefined;
@@ -636,7 +637,7 @@ export function buildTrackPointHUDData(
   if (thermalData) {
     thermal = {
       maxAlt: formatAltitude(thermalData.maxAltitude).withUnit,
-      maxAltTime: thermalData.maxAltitudeTime.toLocaleTimeString(),
+      maxAltTime: formatClock(thermalData.maxAltitudeTime),
     };
     if (thermalData.wind) {
       thermal.wind = {

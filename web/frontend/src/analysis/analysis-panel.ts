@@ -17,6 +17,7 @@ import type { FieldTrack, PublishedClass, PublishedField, PublishedRow } from '.
 import { formatRankedScore } from '../react/lib/format';
 import { revealTab, watchTabOverflow } from './tab-overflow';
 import { penaltyFigures } from '../react/comp/ruling-strings';
+import { clockMinutesOfDay, formatClock } from './clock';
 
 export type { PanelTabType };
 
@@ -134,15 +135,10 @@ export interface AnalysisPanel {
 }
 
 /**
- * Format time as HH:MM:SS
+ * Format time as HH:MM:SS, in the page's clock zone (see clock.ts)
  */
 function formatTime(date: Date): string {
-  return date.toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
+  return formatClock(date);
 }
 
 /**
@@ -468,12 +464,10 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   });
 
   /**
-   * Format a time as HH:MM (24h, local timezone to match event list)
+   * Format a time as HH:MM (24h, in the clock zone to match the event list)
    */
   function formatTimeShort(date: Date): string {
-    const h = date.getHours().toString().padStart(2, '0');
-    const m = date.getMinutes().toString().padStart(2, '0');
-    return `${h}:${m}`;
+    return formatClock(date, { seconds: false });
   }
 
   /**
@@ -516,8 +510,8 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
     const stepMin = niceTimeStep(durationMin, 4);
     const stepMs = stepMin * 60000;
 
-    // Snap first tick to next multiple of stepMin from start (local timezone)
-    const startMinOfDay = timestamps[0].getHours() * 60 + timestamps[0].getMinutes();
+    // Snap first tick to next multiple of stepMin from start (clock zone)
+    const startMinOfDay = clockMinutesOfDay(timestamps[0]);
     const firstTickMin = Math.ceil(startMinOfDay / stepMin) * stepMin;
     const firstTickMs = timestamps[0].getTime() - startMinOfDay * 60000 + firstTickMin * 60000;
 

@@ -17,6 +17,7 @@ import {
   type PilotScreenSample,
 } from './replay-viewer';
 import { config } from '../analysis/config';
+import { formatClock } from '../analysis/clock';
 import {
   formatAltitude,
   formatClimbRate,
@@ -248,13 +249,7 @@ const $ = <T = HTMLElement>(id: string): T =>
  * applies the correct DST offset for each fix's date.
  */
 function clockLocal(utcSeconds: number, timeZone?: string): string {
-  return new Date(utcSeconds * 1000).toLocaleTimeString(undefined, {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    timeZone,
-  });
+  return formatClock(new Date(utcSeconds * 1000), { timeZone });
 }
 
 /**
