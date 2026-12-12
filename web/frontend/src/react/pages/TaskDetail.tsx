@@ -57,7 +57,7 @@ import { useTaskWeather } from "../weather/use-task-weather";
 import { taskWindFromWeather, type TaskWind } from "../comp/task-wind";
 import { ShareTaskDialog } from "../comp/TaskExportButtons";
 import { TaskScoresPublic } from "../comp/TaskScoresPublic";
-import type { PublishedScore } from "../comp/task-pilots";
+import { hasScoredPilots, useTaskScore } from "../comp/use-task-score";
 import { CompNameProvider } from "../comp/comp-name-context";
 import { TaskScoresAdmin } from "../comp/TaskScoresAdmin";
 import { TurnpointsTable } from "../comp/TurnpointsTable";
@@ -72,13 +72,7 @@ import {
   type OpenDistanceWaypoint,
 } from "../comp/open-distance-diagram-layout";
 import { goalSummary, startConfigSummary } from "../comp/route";
-import {
-  fetchWithRetry,
-  isPastCloseDate,
-  type CompDetailData,
-  type TaskDetailData,
-  type TaskScoreData,
-} from "../comp/types";
+import { fetchWithRetry, isPastCloseDate } from "../comp/types";
 import { useInitialData } from "../lib/initial-data";
 import { useMounted } from "../lib/use-mounted";
 import type { TaskDetailLoaderData } from "../loaders";
@@ -96,8 +90,7 @@ import {
 import { submitTrackAction } from "../comp/submit-track";
 import { underComp, taskSiblings, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
 import { compUrlId, idFromSegment, compPath, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
-import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
+import { useTaskPage } from "../lib/use-task-page";
 import { cn } from "../lib/utils";
 import { Card } from "@/react/rac/card";
 
@@ -112,74 +105,39 @@ export function TaskDetail() {
   // below) until mounted, so the server markup and first client render agree.
   const mounted = useMounted();
   // SSR seed for the public half of the page (header, route, scores). Null on
-  // client boot / SPA navigations, where the effect below fetches instead.
+  // client boot / SPA navigations, where useTaskPage fetches instead.
   const initial = useInitialData<TaskDetailLoaderData>();
-  const [comp, setComp] = useState<CompDetailData | null>(initial?.comp ?? null);
-  // The comp id `comp` was loaded for — see the canonical path below.
-  const [compLoadedFor, setCompLoadedFor] = useState<string | null>(
-    initial?.comp ? compId : null
-  );
 
   const [refresh, setRefresh] = useState(0);
-  // The task is the page. A dead task id is a dead URL; the comp above is
-  // supporting detail the page degrades without.
-  const { data: task, notFound, current: taskCurrent } = useSeededResource<TaskDetailData>({
-    ids: [compId, taskId],
-    seed: initial?.task ?? null,
-    load: ([comp_id, task_id]) =>
-      api.api.comp[":comp_id"].task[":task_id"].$get({
-        param: { comp_id, task_id },
-      }),
+  // The task and its competition, each through `useSeededResource`: a
+  // dropped request is retried, not left as a page without its comp — which
+  // cost the organisers' tools in ⋯, the analysis link and the canonical
+  // address for good. The address is settled once both are this URL's own.
+  // The task is the page: a dead task id is a dead URL, and a competition
+  // that never came costs the organisers' tools, not the page.
+  const { comp, task, taskNotFound: notFound } = useTaskPage({
+    compId,
+    taskId,
+    seed: initial ? { comp: initial.comp, task: initial.task } : null,
     title: (t) => `GlideComp - ${t.name}`,
+    path: taskPath,
     refresh,
   });
 
-  // Canonicalise once both names are known (comp is a non-critical fetch, so
-  // wait for it rather than 301-ing to a bare comp segment), and only from
-  // what was loaded for THIS URL: while the ids in the path change, both still
-  // hold the previous URL's, and a path built from them would undo the
-  // navigation.
-  useCanonicalPath(
-    comp && task && taskCurrent && compLoadedFor === compId
-      ? taskPath(compUrlId(comp, compId), comp.name, taskId, task.name)
-      : null
-  );
-
   const [scoresRefresh, setScoresRefresh] = useState(0);
-  // Bumped when the admin manage grid mutates, so the public results (a
-  // separate component with its own score fetch) pick up the change too.
+  // Bumped when the admin manage grid mutates, so the score below is fetched
+  // again for the public results too.
   const [resultsRefresh, setResultsRefresh] = useState(0);
-  const [replayAvailable, setReplayAvailable] = useState(false);
-
-  // The comp, for the admin check and the comp name in the trail. Non-critical
-  // and deliberately its own request: it used to run only after the task
-  // resolved, inside the same async block, so a page that works without it
-  // waited for it anyway. A failure here costs the admin controls, not the page.
-  useEffect(() => {
-    if (!compId) return;
-    if (initial?.comp && refresh === 0) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await api.api.comp[":comp_id"].$get({
-          param: { comp_id: compId },
-        });
-        if (!cancelled && res.ok) {
-          const body = (await res.json()) as unknown as CompDetailData;
-          if (cancelled) return;
-          setComp(body);
-          setCompLoadedFor(compId);
-        }
-      } catch {
-        // Degrade gracefully — no admin features.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // `initial` is stable for the life of the SSR'd URL.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compId, refresh]);
+  // The task's score, fetched ONCE here: the public results read it, the
+  // organisers' list under them reads it, and the open-distance diagram
+  // draws its flights from it.
+  const published = useTaskScore({
+    compId,
+    taskId,
+    refresh: scoresRefresh + resultsRefresh,
+    seed: initial?.score ?? null,
+  });
+  const replayAvailable = hasScoredPilots(published);
 
   const isAdmin = useAdminView(!!comp?.is_admin);
 
@@ -240,18 +198,8 @@ export function TaskDetail() {
     // `initial` is stable for the life of the SSR'd URL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openDistance, compId, refresh]);
-  // The score the results section below is showing, so the diagram draws the
-  // same flights the table lists.
-  const [publishedScore, setPublishedScore] = useState<TaskScoreData | null>(
-    initial?.score ?? null
-  );
-  // The same score with its fetch state, for the organiser's list below the
-  // public scores, so it does not fetch the score a second time.
-  const [scoreForAdmin, setScoreForAdmin] = useState<PublishedScore>(() =>
-    initial?.score
-      ? { state: "ok", score: initial.score, etag: null }
-      : { state: "loading", score: null, etag: null }
-  );
+  // The flights the results section lists, so the diagram draws the same.
+  const publishedScore = published.score;
   // Built by the layout module, which the results record shares, so the
   // paper copy draws the same landmarks and flights as this page.
   const openDistanceWaypoints = useMemo<OpenDistanceWaypoint[]>(
@@ -569,10 +517,7 @@ export function TaskDetail() {
           isAuthenticated={user != null}
           submitHref={canSubmit ? submitHref : undefined}
           refresh={scoresRefresh + resultsRefresh}
-          onReplayAvailable={setReplayAvailable}
-          onScore={setPublishedScore}
-          onScoreState={setScoreForAdmin}
-          initialScore={initial && refresh === 0 ? (initial.score ?? undefined) : undefined}
+          published={published}
           taskDate={task.task_date}
         />
       </CompNameProvider>
@@ -591,7 +536,7 @@ export function TaskDetail() {
           submissionsClosed={task.submissions_closed}
           refresh={scoresRefresh}
           onMutated={() => setResultsRefresh((n) => n + 1)}
-          published={scoreForAdmin}
+          published={published}
         />
         </CompNameProvider>
       ) : null}

@@ -30,6 +30,8 @@ const BASE_URL = FRONTEND_URL;
 const COMP_NAME = "Corryong Cup 2026";
 
 let compId: string;
+/** The comp's first task, for the task page and the submit form. */
+let taskId: string;
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(300_000);
@@ -54,6 +56,10 @@ test.beforeAll(async ({ playwright }) => {
   }
   if (!id) throw new Error(`Sample comp "${COMP_NAME}" not found after seeding`);
   compId = id;
+  const compRes = await api.get(`/api/comp/${compId}`);
+  const { tasks } = (await compRes.json()) as { tasks: Array<{ task_id: string }> };
+  if (!tasks[0]) throw new Error(`Sample comp "${COMP_NAME}" has no task`);
+  taskId = tasks[0].task_id;
 
   await api.dispose();
 });
@@ -205,4 +211,74 @@ test("a genuinely missing comp still says so", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Competition not found" })).toBeVisible({
     timeout: 15_000,
   });
+});
+
+test("a dropped comp fetch on the task page still gives the organiser their tools", async ({
+  page,
+}) => {
+  // The task page fetched its comp with a bare call: one failure lost the
+  // organisers' rows in ⋯, the analysis link and the canonical address.
+  const broken = await breakFirst(page, `/api/comp/${compId}`, "drop", 2);
+
+  await page.goto(`/comp/${compId}/task/${taskId}`);
+  await expect(
+    page.getByRole("navigation", { name: "Page actions" }).getByRole("link", { name: "Task settings" })
+  ).toHaveCount(1, { timeout: 20_000 });
+  expect(broken()).toBe(2);
+});
+
+test("a 5xx on the task's score is retried, not 'Scores not available'", async ({ page }) => {
+  const broken = await breakFirst(
+    page,
+    `/api/comp/${compId}/task/${taskId}/score`,
+    "server-error"
+  );
+
+  await page.goto(`/comp/${compId}/task/${taskId}`);
+  const scores = page.locator("#scores");
+  await expect(scores.getByRole("link", { name: "Full scores" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(scores.getByText("Scores not available")).toHaveCount(0);
+  expect(broken()).toBe(1);
+});
+
+test("the activity log says so when it never loads", async ({ page }) => {
+  // A request that failed outright used to leave the section empty: no
+  // entries, no "No activity yet", and no error.
+  await breakFirst(page, `/api/comp/${compId}/audit`, "drop", Number.MAX_SAFE_INTEGER);
+
+  await page.goto(`/comp/${compId}`);
+  await expect(page.getByText("Could not load activity")).toBeVisible({ timeout: 15_000 });
+});
+
+test("an organiser whose roster did not load is not filed as 'Myself'", async ({ page }) => {
+  // The roster failed, and the form still offered the organiser's rights
+  // with an empty roster: the picker held only "Myself", and the track went
+  // in under the organiser. Nothing may be sent while that is unknown.
+  await breakFirst(page, `/api/comp/${compId}/pilot`, "server-error", Number.MAX_SAFE_INTEGER);
+  let uploads = 0;
+  await page.route(
+    (url) => url.pathname.startsWith(`/api/comp/${compId}/task/`) && url.pathname.includes("/igc"),
+    async (route) => {
+      if (route.request().method() === "GET") return route.fallback();
+      uploads++;
+      await route.abort("failed");
+    }
+  );
+
+  await page.goto(`/submit?comp=${compId}&task=${taskId}`);
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: "roster-failed.igc",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(
+      "AXCT0b2c3d4e00004a6b8c9d000000000099\r\nHFDTE010126\r\nB1200003610000S14710000EA0100001000\r\n"
+    ),
+  });
+  await page.getByRole("button", { name: /^Submit(?: \d+ tracks?)?$/ }).first().click();
+
+  await expect(page.getByRole("alert").filter({ hasText: "Could not reach GlideComp" })).toBeVisible({
+    timeout: 20_000,
+  });
+  expect(uploads, "nothing was sent").toBe(0);
 });

@@ -4,14 +4,14 @@
  * row is a link to the pilot's report card, which explains every point; open
  * distance has no goal, so its rows give the distance alone.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/react/rac/badge";
-import { api } from "../../comp/api";
 import { formatDuration } from "../lib/format";
 import { formatTimeInZone } from "../lib/time";
 import { formatDistance, useUnits } from "../lib/units";
 import { ScoreFreshness } from "./ScoreFreshness";
+import { hasScoredPilots, useTaskScore } from "./use-task-score";
 import { pilotPath } from "../lib/slug";
 import { useCompName } from "./comp-name-context";
 import { Points, ScoreLinkRow, ScoreList } from "./score-rows";
@@ -53,50 +53,24 @@ export function ScoresSection({
   /** SSR-seeded task score so the table is in the first paint (task page). */
   initialScore?: TaskScoreData;
 }) {
-  const [state, setState] = useState<ScoresState>(
-    initialScore ? { kind: "loaded", data: initialScore, etag: null } : { kind: "loading" }
-  );
-  const seededRef = useRef(initialScore != null);
+  // Fetched through useTaskScore: retried through a blip, and an answer for
+  // a task the tab has moved on from is not shown under this one.
+  const published = useTaskScore({ compId, taskId, refresh, seed: initialScore ?? null });
+  const state: ScoresState =
+    published.state === "ok"
+      ? published.score
+        ? { kind: "loaded", data: published.score, etag: published.etag }
+        : { kind: "unavailable" }
+      : { kind: published.state };
 
+  // Reveal the 3D replay link once the task has tracks to show (the bundle
+  // endpoint needs an xctsk + at least one track, both implied by a scored
+  // pilot).
   useEffect(() => {
-    // Seeded from SSR — surface the replay link from the seed, skip the fetch.
-    if (seededRef.current) {
-      seededRef.current = false;
-      onReplayAvailable(initialScore!.class_scores.some((cls) => cls.pilots.length > 0));
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await api.api.comp[":comp_id"].task[":task_id"].score.$get({
-          param: { comp_id: compId, task_id: taskId },
-        });
-        if (cancelled) return;
-        if (res.status === 422) {
-          setState({ kind: "no-route" });
-          return;
-        }
-        if (!res.ok) {
-          setState({ kind: "unavailable" });
-          return;
-        }
-        const data = (await res.json()) as unknown as TaskScoreData;
-        if (cancelled) return;
-        setState({ kind: "loaded", data, etag: res.headers.get("ETag") });
-        // Reveal the 3D replay link once the task has tracks to show (the
-        // bundle endpoint needs an xctsk + at least one track, both implied
-        // by a scored pilot).
-        onReplayAvailable(data.class_scores.some((cls) => cls.pilots.length > 0));
-      } catch {
-        if (!cancelled) setState({ kind: "unavailable" });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    if (published.state === "ok") onReplayAvailable(hasScoredPilots(published));
     // onReplayAvailable is a state setter from the parent — stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compId, taskId, refresh]);
+  }, [published]);
 
   return (
     <section>

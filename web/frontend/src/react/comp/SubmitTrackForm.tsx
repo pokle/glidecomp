@@ -64,6 +64,7 @@ import {
   FormErrorBanner,
   FootCommit,
   refusal,
+  UNREACHABLE,
   type Refusal,
   type SubmitResponse,
 } from "@/react/rac/form";
@@ -325,8 +326,11 @@ export function SubmitTrackForm({
   }, [user]);
 
   // Whether this signed-in person may submit for OTHER pilots of the chosen
-  // comp, and the roster they would choose from.
-  const onBehalf = useOnBehalfRoster(user, compId);
+  // comp, and the roster they would choose from. Read only once it is known:
+  // a question that got no answer is not "nobody", and the submit asks again
+  // (upload(), below).
+  const onBehalfAsk = useOnBehalfRoster(user, compId);
+  const onBehalf = onBehalfAsk.answer?.state === "known" ? onBehalfAsk.answer : null;
   useEffect(() => {
     // Another competition is another roster: nobody picked from this one yet.
     fileRows.update((rs) =>
@@ -660,6 +664,30 @@ export function SubmitTrackForm({
     // with no connection the lookup only answers once its retries run out.
     if (prefill?.taskId && linkedNames === null && sending.files.some((f) => !f.taskId)) {
       return refusal(S.stillFindingTask);
+    }
+    // Until the competition has said whose tracks this person may submit,
+    // every file reads as their own, and an organiser's pilot's track would
+    // go in under the organiser. So it is settled first: waited for while it
+    // is on its way, asked again when the last asking got no answer.
+    if (user && navigator.onLine !== false) {
+      const rights = await onBehalfAsk.settle();
+      if (rights?.compId === sending.compId) {
+        // The server answered with an error. Nothing is sent as "Myself" on
+        // the strength of it; the next press asks again.
+        if (rights.state === "failed") return refusal(UNREACHABLE);
+        // The answer came after this press was drawn, and it lets them
+        // submit for others: the cards now ask whom each file is for.
+        if (
+          rights.state === "known" &&
+          onBehalf?.compId !== sending.compId &&
+          (rights.isAdmin ||
+            (rights.openIgcUpload && rights.pilots.some((p) => p.linked_email === user.email)))
+        ) {
+          return refusal(S.choosePilotFirst);
+        }
+      }
+      // No answer at all is no connection. The track is kept on this device
+      // to send later, as anyone's is (docs/interaction-guide.md 5.6).
     }
     // A file with no task, or no pilot, says so on its own card.
     const unanswered: Record<string, FileRefusal> = {};

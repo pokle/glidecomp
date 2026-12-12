@@ -11,6 +11,8 @@ import { Button, buttonVariants } from "@/react/rac/button";
 import { Card } from "@/react/rac/card";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
+import { Alert, AlertDescription } from "@/react/rac/alert";
+import { UNREACHABLE } from "@/react/rac/form";
 import { Tooltip, TooltipTrigger } from "@/react/rac/tooltip";
 import { parseIGC, parseXCTask } from "@glidecomp/engine";
 import {
@@ -25,6 +27,7 @@ import { useGoToSignIn, useUser } from "../lib/user";
 import { downloadFile, formatTaskDate, ordinal, relativeTime } from "../lib/format";
 import { compPath, taskPath, pilotPath } from "../lib/slug";
 import { api } from "../../comp/api";
+import { fetchWithRetry } from "../lib/retry";
 import { needsOnboarding } from "../../auth/client";
 import { Tree, TreeItem, TreeItemContent, TreeChevron } from "../rac/tree";
 import { storageUsage } from "../../auth/account";
@@ -52,6 +55,10 @@ export function Dashboard() {
   const [tracks, setTracks] = useState<StoredTrack[]>([]);
   const [tasks, setTasks] = useState<StoredTask[]>([]);
   const [ready, setReady] = useState(false);
+  // The library did not load. Said, rather than "Loading…" for good.
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Bumped to load again once the browser is back online.
+  const [loadRound, setLoadRound] = useState(0);
   const [tab, setTab] = useState<"tracks" | "tasks">("tracks");
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -81,11 +88,23 @@ export function Dashboard() {
       return;
     }
     (async () => {
-      await storage.init();
-      await refreshLists();
-      setReady(true);
+      try {
+        await storage.init();
+        await refreshLists();
+        setLoadFailed(false);
+        setReady(true);
+      } catch {
+        setLoadFailed(true);
+      }
     })();
-  }, [user, loading, previewingSignedOut, username, navigate, refreshLists, goToSignIn]);
+  }, [user, loading, previewingSignedOut, username, navigate, refreshLists, goToSignIn, loadRound]);
+
+  useEffect(() => {
+    if (!loadFailed) return;
+    const again = () => setLoadRound((n) => n + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [loadFailed]);
 
   const handleFiles = useCallback(
     async (files: FileList | File[]) => {
@@ -174,7 +193,13 @@ export function Dashboard() {
   if (!ready) {
     return (
       <Page bar={<PageBar title="My Flights" />}>
-        <Loading>Loading…</Loading>
+        {loadFailed ? (
+          <Alert variant="destructive">
+            <AlertDescription>{UNREACHABLE}</AlertDescription>
+          </Alert>
+        ) : (
+          <Loading>Loading…</Loading>
+        )}
       </Page>
     );
   }
@@ -438,18 +463,27 @@ type CompFlight = Awaited<
  */
 function CompetitionFlightsSection() {
   const [flights, setFlights] = useState<CompFlight[]>([]);
+  // The flights did not load. Hiding the section then looked the same as
+  // having none.
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await api.api.comp.pilot.flights.$get();
+        const res = await fetchWithRetry(() => api.api.comp.pilot.flights.$get());
+        if (cancelled) return;
+        // A 4xx is an answer: nothing to list here.
+        if (res.status >= 500) {
+          setFailed(true);
+          return;
+        }
         if (!res.ok) return;
         const data = await res.json();
         if (!cancelled) setFlights(data.flights);
       } catch {
-        // Network hiccup — the section just stays hidden; the local library
-        // below is unaffected.
+        // Every retry dropped. The library below is unaffected.
+        if (!cancelled) setFailed(true);
       }
     })();
     return () => {
@@ -475,6 +509,16 @@ function CompetitionFlightsSection() {
     return [...byComp.values()];
   }, [flights]);
 
+  if (failed) {
+    return (
+      <Card>
+        <h2 className="text-lg font-bold">Competition flights</h2>
+        <Alert variant="destructive">
+          <AlertDescription>{UNREACHABLE}</AlertDescription>
+        </Alert>
+      </Card>
+    );
+  }
   if (flights.length === 0) return null;
 
   return (

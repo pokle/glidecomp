@@ -30,6 +30,12 @@ export interface TaskPage {
   /** Either id named nothing that resolves: a dead URL. */
   notFound: boolean;
   /**
+   * The task id named nothing that resolves. For the task page, whose task is
+   * the page and whose competition is supporting detail: it keeps the task it
+   * has when only the competition did not come.
+   */
+  taskNotFound: boolean;
+  /**
    * Both resources were loaded for the ids the page names now, not for the
    * URL it was on before (see `useSeededResource`'s `current`).
    */
@@ -87,6 +93,7 @@ export function useTaskPage({
     task,
     urlId,
     notFound: compNotFound || taskNotFound || !compId || !taskId,
+    taskNotFound: taskNotFound || !compId || !taskId,
     current,
   };
 }
