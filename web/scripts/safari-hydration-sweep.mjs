@@ -18,9 +18,10 @@
  *   VERBOSE  set to print the text differences for clean pages too
  *
  * How a failure is seen: Safari's WebDriver cannot read the console. But a
- * page that fails to hydrate posts to /api/comp/recoverable-error
- * (lib/recoverable-errors.ts), and that request is in the page's resource
- * timings. The script then fetches the server's HTML again and prints the
+ * page that fails to hydrate reports it (src/browser-errors.ts), and the
+ * report waits in localStorage for SEND_DELAY_MS (5 s) before it is sent. The
+ * probe runs before then and looks there for a "react-recoverable" report of
+ * its own page. The script then fetches the server's HTML again and prints the
  * text that only the server or only the browser has, which names the
  * mismatch. Text the page adds after mount (zone abbreviations, client-only
  * sections) shows there too, so read the differences only for a page that
@@ -58,7 +59,11 @@ const S = `/session/${session.sessionId}`;
 // Runs in the page. `arguments[arguments.length - 1]` is WebDriver's callback.
 const PROBE = `const done = arguments[arguments.length - 1];
 (async () => {
-  const reported = performance.getEntriesByType("resource").filter((e) => e.name.includes("recoverable-error")).length;
+  let reported = 0;
+  try {
+    const buffered = JSON.parse(localStorage.getItem("glidecomp.browser-errors") ?? "{}").reports ?? [];
+    reported = buffered.filter((r) => r.kind === "react-recoverable" && r.page === location.pathname).length;
+  } catch {}
   const texts = (root) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const out = [];
@@ -97,7 +102,7 @@ try {
     if (seen.has(path)) continue;
     seen.add(path);
     await call("POST", `${S}/url`, { url: ORIGIN + path });
-    await sleep(3500); // hydration, then the report's POST
+    await sleep(3500); // hydration and its report, before the report is sent (5 s)
     const r = await call("POST", `${S}/execute/async`, { script: PROBE, args: [] });
     if (r?.reported) failed++;
     console.log(`${r?.reported ? "HYDRATION ERROR" : "ok             "} ${path}${r?.error ? ` (probe failed: ${r.error})` : ""}`);

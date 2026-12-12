@@ -47,9 +47,15 @@ import { paintChoice, setupBackdropControls } from './backdrop-controls';
 import { $ } from './dom';
 import { isLightTheme, savedThemeMode, THEME_COLOUR, type ThemeMode } from './theme';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
+import { installBrowserErrorReporting } from '../browser-errors';
 import { html, renderElement } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
 import { byId, compTrail, setPageName, setTrail, setupBarMenus } from '../analysis/page-bar';
+
+declare const __GIT_SHA__: string;
+
+// Every error in this page from here on goes to our logs (src/browser-errors.ts).
+installBrowserErrorReporting({ entry: 'replay', build: __GIT_SHA__.slice(0, 7) });
 
 // Before anything can create a map: Mapbox GL's own HTML and worker URL go
 // through the default Trusted Types policy (src/trusted-types.ts).

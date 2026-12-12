@@ -34,7 +34,7 @@ describe("worker observability config", () => {
   const workers = deployedWorkers();
 
   test("finds the deployed workers", () => {
-    expect(workers).toEqual(expect.arrayContaining(["airscore-api", "auth-api", "competition-api", "mcp-api"]));
+    expect(workers).toEqual(expect.arrayContaining(["airscore-api", "auth-api", "browser-errors", "competition-api", "mcp-api"]));
     expect(workers).not.toContain("dev-router");
   });
 

@@ -632,7 +632,9 @@ stack.
 | `DELETE` | `/api/admin/cache` | Drop cached scores and analyses |
 | `POST` | `/api/admin/search/reindex` | Drain the search-index queue by hand |
 | `POST` | `/api/admin/logger-ids/scan` | Run one pass of the logger-ID backfill now, and report how many tracks are still unread |
-| `POST` | `/api/comp/recoverable-error` | **Browser.** The SPA's report of an error React recovered from, such as a page that failed to hydrate. Public. Logged with share keys masked, never stored, and always answered `204` (or `400`/`413` for a body it cannot read) — see [observability.md](observability.md) |
+| `POST` | `/api/browser-errors` | **Browser.** Errors from visitors' browsers, sent by every page (the browser-errors worker). Public, rate-limited, from our own pages only. Logged with share keys and URL queries masked, never stored. Answers `204`, or `400`/`403`/`413`/`429` — see [observability.md](observability.md) |
+| `POST` | `/api/reports` | **Browser.** The reports a browser writes itself: CSP and Permissions-Policy violations and crashes, from the Reporting API or CSP's `report-uri` (the browser-errors worker). Public, rate-limited; only reports about our own pages are logged — see [observability.md](observability.md) |
+| `POST` | `/api/csp-report` | **Browser.** The old address of `/api/reports`, still used by tabs opened before the change, and read the same way |
 | `GET` | `/api/comp/:comp_id/export` | **Organisers.** Every stored row of one competition, for another GlideComp instance to copy ([comp-transfer.md](comp-transfer.md)). An OAuth grant needs `comp:export`. No fixed format: rows follow the database on the day |
 | `GET` | `/api/comp/:comp_id/export/tracks/:task_id` | **Organisers.** One task's tracklog files as one stream, for the same copy |
 | `GET` | `/internal/cache/stats` | **Internal.** Worker-to-worker cache stats |

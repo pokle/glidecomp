@@ -19,6 +19,12 @@ service = "competition-api"
 binding = "MCP_API"
 service = "mcp-api"
 
+# Errors from visitors' browsers (/api/browser-errors), into Workers Logs —
+# available in Pages Functions as env.BROWSER_ERRORS
+[[services]]
+binding = "BROWSER_ERRORS"
+service = "browser-errors"
+
 # The results record's base map (docs/results-record.md, "The base map"): our
 # copy of OpenStreetMap (osm/, refreshed monthly by .github/workflows/base-map.yml)
 # and the terrain tile cache (terrain/, deleted by a 30-day lifecycle rule).
