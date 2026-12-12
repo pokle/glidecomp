@@ -350,6 +350,14 @@ export interface MapProviderOptions {
     bounds?: [[number, number], [number, number]];
 
     /**
+     * Draw the ground in 3D, over elevation tiles, with a sky. Default true.
+     * False draws it flat, and Outdoors becomes Mapbox's own Outdoors, which
+     * shades relief from vector tiles. For a map read from straight above,
+     * where 3D shows nothing: the report card's. Its 3D mode is not for it.
+     */
+    terrain?: boolean;
+
+    /**
      * Save this map's camera as the place every map opens next (debounced by
      * seconds, and once more on destroy). Default true. A map that shows one
      * thing in passing, such as the report card's, passes false so it never

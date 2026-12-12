@@ -57,14 +57,47 @@ function popupContent(content: TemplateResult): DocumentFragment {
 const TERRAIN_EXAGGERATION = 1.5;
 const SHOW_DROP_LINES = true; // Toggle vertical drop lines from track to ground
 
-// MapBox style options
-const MAPBOX_STYLES = [
-  { id: 'outdoors', name: 'Outdoors', style: 'mapbox://styles/poklet/cmkceyuoc00ha01svg6lb767k' },
+// MapBox style options. `flat` is the style a map without 3D terrain uses
+// instead (`terrain: false`). Ours draws its hillshade from the terrain's
+// elevation tiles, about 1.8 MB for one flight's view; Mapbox's own Outdoors
+// shades relief from vector tiles and settles in a quarter of the time.
+type MapboxStyle = { id: string; name: string; style: string; flat?: string };
+const MAPBOX_STYLES: MapboxStyle[] = [
+  {
+    id: 'outdoors',
+    name: 'Outdoors',
+    style: 'mapbox://styles/poklet/cmkceyuoc00ha01svg6lb767k',
+    flat: 'mapbox://styles/mapbox/outdoors-v12',
+  },
   { id: 'satellite', name: 'Satellite', style: 'mapbox://styles/mapbox/satellite-streets-v12' },
   { id: 'streets', name: 'Streets', style: 'mapbox://styles/mapbox/streets-v12' },
   { id: 'light', name: 'Light', style: 'mapbox://styles/mapbox/light-v11' },
   { id: 'dark', name: 'Dark', style: 'mapbox://styles/mapbox/dark-v11' },
 ];
+
+/** The DEM-backed 3D ground, exaggerated, and an atmosphere above it. */
+function addTerrainAndSky(map: mapboxgl.Map): void {
+  if (!map.getSource('mapbox-dem')) {
+    map.addSource('mapbox-dem', {
+      type: 'raster-dem',
+      url: 'mapbox://mapbox.mapbox-terrain-dem-v1',
+      tileSize: 512,
+      maxzoom: 14,
+    });
+  }
+  map.setTerrain({ source: 'mapbox-dem', exaggeration: TERRAIN_EXAGGERATION });
+  if (!map.getLayer('sky')) {
+    map.addLayer({
+      id: 'sky',
+      type: 'sky',
+      paint: {
+        'sky-type': 'atmosphere',
+        'sky-atmosphere-sun': [0.0, 90.0],
+        'sky-atmosphere-sun-intensity': 15,
+      },
+    });
+  }
+}
 
 /** Helper: set GeoJSON data on a named source, guarding against missing sources. */
 function updateGeoJSONSource(
@@ -106,6 +139,9 @@ export function createMapBoxProvider(
   const appControls = options.appControls ?? true;
   const pointCoordinates = options.pointCoordinates ?? true;
   const persistCamera = options.persistCamera ?? true;
+  const terrain = options.terrain ?? true;
+  /** The style to draw: a flat map takes the style's flat version, if it has one. */
+  const styleUrl = (s: MapboxStyle) => (terrain ? undefined : s.flat) ?? s.style;
   return new Promise((resolve, reject) => {
     try {
       // Get saved or default style
@@ -139,7 +175,7 @@ export function createMapBoxProvider(
       const map = new mapboxgl.Map({
         container,
         accessToken: MAPBOX_ACCESS_TOKEN,
-        style: initialStyle.style,
+        style: styleUrl(initialStyle),
         ...opening,
         maxPitch: 85,
         localFontFamily: MAP_FONT_FAMILY,
@@ -706,7 +742,7 @@ export function createMapBoxProvider(
           select.addEventListener('change', () => {
             const selectedStyle = MAPBOX_STYLES.find(s => s.id === select.value);
             if (selectedStyle) {
-              map.setStyle(selectedStyle.style);
+              map.setStyle(styleUrl(selectedStyle));
               config.setPreferences({ mapStyle: selectedStyle.id });
             }
           });
@@ -788,29 +824,10 @@ export function createMapBoxProvider(
 
       // Handle style changes
       map.on('style.load', () => {
-        // Add 3D terrain
-        if (!map.getSource('mapbox-dem')) {
-          map.addSource('mapbox-dem', {
-            type: 'raster-dem',
-            url: 'mapbox://mapbox.mapbox-terrain-dem-v1',
-            tileSize: 512,
-            maxzoom: 14,
-          });
-        }
-        map.setTerrain({ source: 'mapbox-dem', exaggeration: TERRAIN_EXAGGERATION });
-
-        // Add sky layer for atmosphere effect
-        if (!map.getLayer('sky')) {
-          map.addLayer({
-            id: 'sky',
-            type: 'sky',
-            paint: {
-              'sky-type': 'atmosphere',
-              'sky-atmosphere-sun': [0.0, 90.0],
-              'sky-atmosphere-sun-intensity': 15,
-            },
-          });
-        }
+        // 3D terrain and its sky; a map drawn flat has none, even from a
+        // style that brings its own.
+        if (terrain) addTerrainAndSky(map);
+        else map.setTerrain(null);
 
         addCustomLayers(map);
 

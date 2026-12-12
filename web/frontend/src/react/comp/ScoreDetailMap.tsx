@@ -116,6 +116,9 @@ export default function ScoreDetailMap({
       appControls: false,
       addWaypoint,
       persistCamera: false,
+      // Read from straight above, where 3D terrain shows nothing, and the
+      // flat style is a quarter of the download (#1009).
+      terrain: false,
       bounds: openingBounds(openingRef.current.task, openingRef.current.fixes),
     })
       .then((p) => {
