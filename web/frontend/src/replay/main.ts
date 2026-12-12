@@ -27,7 +27,7 @@ import {
   type UnitPreferences,
 } from '../analysis/units-browser';
 import { GaggleUI } from './gaggle-ui';
-import { signedFigure } from './readout';
+import { fmtGlide, nextTurnpointTarget, signedFigure } from './readout';
 import { parseThermalParam } from './thermal-link';
 import {
   applyPublishedScores,
@@ -889,53 +889,18 @@ async function main(): Promise<void> {
     }
   }
 
-  /** Glide ratio for display: '—' when not gliding, '∞' when level/climbing. */
-  function fmtGlide(speed: number, climb: number): string {
-    if (speed < 1) return '—';
-    if (climb > -0.05) return '∞';
-    const r = speed / -climb;
-    return r > 40 ? '∞' : r.toFixed(1);
-  }
-
   // --- required glide to the next turnpoint (same reading as the 2D analysis
   // map's HUD) — only when the bundle carries task geometry with altitudes ---
   const reqGlideAvailable = !!manifest.task?.turnpoints.some((tp) => tp.alt != null);
   if (reqGlideAvailable) coReqRow.classList.remove('hidden');
 
   /** ENU metres → WGS84 degrees (inverse of the packer's tangent-plane projection). */
-  const { latOfZ, lonOfX } = sceneFrame(manifest);
-
-  /**
-   * The pilot's next turnpoint at replay time `tRel`, resolved from the packed
-   * per-pilot reach times (before anything is reached, the start is next).
-   * Aims at the optimised-line tagging point when available, like the 2D map.
-   */
-  function nextTurnpointTarget(
-    i: number,
-    tRel: number,
-  ): { name: string; lat: number; lon: number; altitude: number } | null {
-    const task = manifest.task;
-    if (!task) return null;
-    let next = task.sssIndex ?? -1;
-    for (const r of manifest.pilots[i].reached ?? []) {
-      if (r.t > tRel) break;
-      next = r.tp + 1;
-    }
-    if (next < 0 || next >= task.turnpoints.length) return null;
-    const tp = task.turnpoints[next];
-    if (tp.alt == null) return null;
-    const opt = task.optimizedPath?.[next];
-    return {
-      name: tp.name || `TP${next + 1}`,
-      lat: opt ? latOfZ(opt.z) : tp.lat,
-      lon: opt ? lonOfX(opt.x) : tp.lon,
-      altitude: tp.alt,
-    };
-  }
+  const frame = sceneFrame(manifest);
+  const { latOfZ, lonOfX } = frame;
 
   /** "8.4:1 → Goal", "— → Goal" when below the target, '—' when task done/no data. */
   function fmtReqGlide(i: number, s: PilotScreenSample): string {
-    const target = nextTurnpointTarget(i, viewer.currentTime);
+    const target = nextTurnpointTarget(manifest, frame, i, viewer.currentTime);
     if (!target) return '—';
     const ratio = requiredGlideToTarget(latOfZ(s.worldZ), lonOfX(s.worldX), s.altMsl, target);
     if (ratio === undefined) return `— → ${target.name}`;
