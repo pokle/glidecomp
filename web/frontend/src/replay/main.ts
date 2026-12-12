@@ -26,7 +26,6 @@ import {
   onUnitsChanged,
   type UnitPreferences,
 } from '../analysis/units-browser';
-import { MAP_STYLES, DEFAULT_MAP_STYLE } from './map-styles';
 import { GaggleUI } from './gaggle-ui';
 import { signedFigure } from './readout';
 import { parseThermalParam } from './thermal-link';
@@ -44,9 +43,11 @@ import { sceneFrame } from './scene-frame';
 import { playbackKeyFor } from './playback-keys';
 import { createClimbGauge } from './gauge';
 import { colourLegend, scaleBarFor } from './legend-scale';
+import { paintChoice, setupBackdropControls } from './backdrop-controls';
+import { $ } from './dom';
 import { isLightTheme, savedThemeMode, THEME_COLOUR, type ThemeMode } from './theme';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
-import { html, renderElement, renderInto } from '../render-html';
+import { html, renderElement } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
 import { byId, compTrail, setPageName, setTrail, setupBarMenus } from '../analysis/page-bar';
 
@@ -164,16 +165,6 @@ async function setupPageBar(): Promise<void> {
   }
 }
 
-/**
- * An element replay.html always has. A missing one is a broken page, so this
- * says which id at once rather than leaving a null to fail somewhere later.
- * A lookup that may find nothing uses page-bar.ts's nullable byId().
- */
-const $ = <T = HTMLElement>(id: string): T => {
-  const found = byId<T>(id);
-  if (!found) throw new Error(`replay.html has no #${id}`);
-  return found;
-};
 
 /**
  * Format absolute UTC seconds as HH:MM:SS in `timeZone` (the comp's IANA zone
@@ -526,65 +517,8 @@ async function main(): Promise<void> {
   });
 
   // --- backdrop (abstract / terrain) ---
-  const bdAbstract = $<HTMLButtonElement>('bdAbstract');
-  const bdTerrain = $<HTMLButtonElement>('bdTerrain');
-  const setActive = (btn: HTMLButtonElement, on: boolean): void => {
-    btn.classList.toggle('bg-lime-500', on);
-    btn.classList.toggle('text-slate-900', on);
-    btn.classList.toggle('bg-slate-800', !on);
-    btn.classList.toggle('text-slate-300', !on);
-    btn.classList.toggle('hover:bg-slate-700', !on);
-  };
-  function paintBackdrop(active: 'abstract' | 'terrain'): void {
-    setActive(bdAbstract, active === 'abstract');
-    setActive(bdTerrain, active === 'terrain');
-  }
-  if (!import.meta.env.VITE_MAPBOX_TOKEN) {
-    bdTerrain.disabled = true;
-    bdTerrain.classList.add('opacity-40', 'cursor-not-allowed');
-    bdTerrain.title = 'Set VITE_MAPBOX_TOKEN to enable the map backdrop';
-  }
-  // map style picker (terrain only)
-  const mapStyleRow = $('mapStyleRow');
-  const mapStyleSel = $<HTMLSelectElement>('mapStyle');
-  renderInto(
-    mapStyleSel,
-    MAP_STYLES.map((s) => html`<option value=${s.url}>${s.name}</option>`),
-  );
-  mapStyleSel.value = DEFAULT_MAP_STYLE.url;
-  mapStyleSel.addEventListener('change', () => viewer.setMapStyle(mapStyleSel.value));
-
-  const mapDesaturate = $<HTMLInputElement>('mapDesaturate');
-  mapDesaturate.addEventListener('input', () => {
-    const v = Number(mapDesaturate.value);
-    viewer.setMapDesaturate(v);
-    $('mapDesaturateVal').textContent = `${Math.round(v * 100)}%`;
-  });
-
-  const mapFadeWhite = $<HTMLInputElement>('mapFadeWhite');
-  mapFadeWhite.addEventListener('input', () => {
-    const v = Number(mapFadeWhite.value);
-    viewer.setMapFadeWhite(v);
-    $('mapFadeWhiteVal').textContent = `${Math.round(v * 100)}%`;
-  });
-
-  async function switchBackdrop(mode: 'abstract' | 'terrain'): Promise<void> {
-    if (mode === viewer.currentBackdrop) return;
-    bdAbstract.disabled = bdTerrain.disabled = true;
-    try {
-      await viewer.setBackdrop(mode);
-      paintBackdrop(mode);
-      mapStyleRow.classList.toggle('hidden', mode !== 'terrain');
-    } catch (err) {
-      console.error(err);
-      paintBackdrop(viewer.currentBackdrop);
-    } finally {
-      bdAbstract.disabled = false;
-      bdTerrain.disabled = !import.meta.env.VITE_MAPBOX_TOKEN;
-    }
-  }
-  bdAbstract.addEventListener('click', () => switchBackdrop('abstract'));
-  bdTerrain.addEventListener('click', () => switchBackdrop('terrain'));
+  // The backdrop (abstract or terrain) and the map's own settings (backdrop-controls.ts).
+  setupBackdropControls(viewer);
 
   // --- pilot legend (ordered by published result) ---
   function pilotRgb(i: number): string {
@@ -1165,7 +1099,7 @@ async function main(): Promise<void> {
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute('content', light ? THEME_COLOUR.light : THEME_COLOUR.dark);
     (Object.keys(themeButtons) as ThemeMode[]).forEach((m) =>
-      setActive(themeButtons[m], m === themeMode),
+      paintChoice(themeButtons[m], m === themeMode),
     );
     gauge.refreshTheme();
     updateLegend($<HTMLSelectElement>('colorMode').value as ColorMode);
