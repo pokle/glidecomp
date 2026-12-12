@@ -9,9 +9,8 @@
  */
 
 import * as mapboxgl from 'mapbox-gl';
-import type { Threebox } from 'threebox-plugin';
 import type { Object3D } from 'three';
-import { addOverlayLine } from './mapbox-3d';
+import { addOverlayLine, createThreeboxHost } from './mapbox-3d';
 import { createCompassControl } from './map-compass';
 import { installFraming } from './map-framing';
 import { addCustomLayers, AREA_FEATURE_HIT_LAYERS } from './mapbox-layers';
@@ -156,13 +155,12 @@ export function createMapBoxProvider(
       let trackScrubMarker: mapboxgl.Marker | null = null;
       let trackScrubRaf: number | null = null;
 
-      // 3D rendering state. `tb` stays null until something is first drawn in
-      // 3D: `whenThreeboxReady()` then imports threebox-plugin, creates the
-      // instance and adds its custom layer.
-      let tb: Threebox | null = null;
-      let ThreeboxCtor: typeof Threebox | null = null;
-      let threeboxLoad: Promise<typeof Threebox> | null = null;
-      let mapDestroyed = false;
+      // False until the map's first load; a style load after it is a change
+      // of style, which has to put the data back.
+      let isInitialLoad = true;
+      // 3D rendering state. `three.tb` stays null until something is first
+      // drawn in 3D (mapbox-3d.ts).
+      const three = createThreeboxHost(map, () => !isInitialLoad);
       let is3DMode = false;
       let threeDObjects: Object3D[] = [];
 
@@ -774,7 +772,6 @@ export function createMapBoxProvider(
       cameraPresetControl = new CameraPresetControl();
 
       // Handle style changes
-      let isInitialLoad = true;
       map.on('style.load', () => {
         // Add 3D terrain
         if (!map.getSource('mapbox-dem')) {
@@ -802,18 +799,9 @@ export function createMapBoxProvider(
 
         addCustomLayers(map);
 
-        // Recreate Threebox after style changes — setStyle() removes all layers
-        // and may trigger a WebGL context loss/restore cycle.
-        // IMPORTANT: Do NOT call tb.dispose() — it crashes on a lost WebGL context
-        // and corrupts the shared GL state, breaking the entire map.
-        // Until something has been drawn in 3D, tb is null and there is nothing
-        // to recreate; whenThreeboxReady() creates it on first use.
-        if (tb) {
-          // Abandon old instance (GC will clean it up) and clear stale references
-          tb = null;
-          threeDObjects = [];
-          if (ThreeboxCtor) createThreebox(ThreeboxCtor);
-        }
+        // setStyle() removes every layer, Threebox's too: a fresh instance
+        // (see recreate()), and the old one's objects are gone with it.
+        if (three.recreate()) threeDObjects = [];
 
         if (!isInitialLoad) {
           restoreData();
@@ -1031,68 +1019,12 @@ export function createMapBoxProvider(
       });
 
       /**
-       * Create the Threebox instance and the custom layer it renders through.
-       * Mapbox GL JS v3 uses WebGL2; pass the matching context so Threebox
-       * shares it rather than relying on Three.js fallback behaviour.
-       */
-      function createThreebox(Ctor: typeof Threebox): void {
-        const gl = map.getCanvas().getContext('webgl2') || map.getCanvas().getContext('webgl');
-        tb = new Ctor(map, gl, { defaultLights: true });
-
-        map.addLayer({
-          id: 'threebox-layer',
-          type: 'custom',
-          renderingMode: '3d',
-          onAdd: function () {
-            // Layer added
-          },
-          render: function () {
-            if (!tb) return;
-            try {
-              tb.update();
-            } catch {
-              // Ignore errors during WebGL context loss transitions
-            }
-          },
-        });
-      }
-
-      /**
-       * Run `draw` once Threebox exists. The first call imports threebox-plugin
-       * and, once the map has loaded, creates the instance; `draw` runs after
-       * that, so it must re-check the state it draws (the reader may have left
-       * 3D mode or loaded another track while the chunk downloaded).
-       */
-      function whenThreeboxReady(draw: () => void): void {
-        if (!threeboxLoad) {
-          threeboxLoad = import('./threebox').then((m) => {
-            ThreeboxCtor = m.Threebox;
-            return m.Threebox;
-          });
-          // Let a failed download (offline, or a stale deploy) be tried again.
-          threeboxLoad.catch(() => { threeboxLoad = null; });
-        }
-        threeboxLoad.then(
-          (Ctor) => {
-            const run = () => {
-              if (mapDestroyed) return;
-              if (!tb) createThreebox(Ctor);
-              draw();
-            };
-            if (isInitialLoad) map.once('load', run);
-            else run();
-          },
-          (err: unknown) => console.error('Could not load the 3D renderer', err),
-        );
-      }
-
-      /**
        * Clear all 3D objects from the scene
        */
       function clear3DTrack(): void {
-        if (!tb) return;
+        if (!three.tb) return;
         for (const obj of threeDObjects) {
-          tb.remove(obj);
+          three.tb.remove(obj);
         }
         threeDObjects = [];
       }
@@ -1102,8 +1034,8 @@ export function createMapBoxProvider(
        */
       function render3DTrack(fixes: IGCFix[]): void {
         if (fixes.length < 2) return;
-        if (!tb) {
-          whenThreeboxReady(() => {
+        if (!three.tb) {
+          three.whenReady(() => {
             if (is3DMode && isTrackVisible && fixes === currentFixes) render3DTrack(fixes);
           });
           return;
@@ -1128,7 +1060,7 @@ export function createMapBoxProvider(
 
           // Create a line segment between consecutive points
           // Threebox uses [longitude, latitude, altitude] format
-          const lineSegment = addOverlayLine(tb, {
+          const lineSegment = addOverlayLine(three.tb, {
             geometry: [
               [prev.longitude, prev.latitude, prev.gnssAltitude * TERRAIN_EXAGGERATION],
               [curr.longitude, curr.latitude, curr.gnssAltitude * TERRAIN_EXAGGERATION],
@@ -1157,7 +1089,7 @@ export function createMapBoxProvider(
             if (i === 0 || distAccum >= DROP_LINE_INTERVAL_M) {
               distAccum = 0;
               const fix = fixes[i];
-              const dropLine = tb.line({
+              const dropLine = three.tb.line({
                 geometry: [
                   [fix.longitude, fix.latitude, fix.gnssAltitude * TERRAIN_EXAGGERATION],
                   [fix.longitude, fix.latitude, 0],
@@ -1168,7 +1100,7 @@ export function createMapBoxProvider(
               });
               // Keep depthTest enabled — vertical lines don't z-fight with terrain,
               // and disabling it makes far-side lines bleed through on rotation
-              tb.add(dropLine);
+              three.tb.add(dropLine);
               threeDObjects.push(dropLine);
             }
           }
@@ -1183,8 +1115,8 @@ export function createMapBoxProvider(
        */
       function updateGliderMarker(fixIndex: number): void {
         if (currentFixes.length === 0) return;
-        if (!tb) {
-          whenThreeboxReady(() => {
+        if (!three.tb) {
+          three.whenReady(() => {
             if (is3DMode && currentFixes.length > 0) updateGliderMarker(currentFixIndex);
           });
           return;
@@ -1192,7 +1124,7 @@ export function createMapBoxProvider(
 
         // Remove old marker
         if (gliderMarker) {
-          tb.remove(gliderMarker);
+          three.tb.remove(gliderMarker);
           gliderMarker = null;
         }
 
@@ -1200,7 +1132,7 @@ export function createMapBoxProvider(
         const alt = fix.gnssAltitude * TERRAIN_EXAGGERATION;
 
         // Create a short vertical spike as the glider marker
-        gliderMarker = addOverlayLine(tb, {
+        gliderMarker = addOverlayLine(three.tb, {
           geometry: [
             [fix.longitude, fix.latitude, alt],
             [fix.longitude, fix.latitude, alt + 30],
@@ -1216,8 +1148,8 @@ export function createMapBoxProvider(
        * Remove the glider marker from the scene
        */
       function clearGliderMarker(): void {
-        if (!tb || !gliderMarker) return;
-        tb.remove(gliderMarker);
+        if (!three.tb || !gliderMarker) return;
+        three.tb.remove(gliderMarker);
         gliderMarker = null;
       }
 
@@ -1374,18 +1306,18 @@ export function createMapBoxProvider(
 
       /** Remove the scrubber's position markers. Runs on every scrub. */
       function clearMultiTrackMarkers(): void {
-        if (tb) {
+        if (three.tb) {
           for (const obj of multiTrackMarkerObjects) {
-            tb.remove(obj);
+            three.tb.remove(obj);
           }
         }
         multiTrackMarkerObjects = [];
       }
 
       function clearMulti3DTracks(): void {
-        if (tb) {
+        if (three.tb) {
           for (const obj of multiTrack3DObjects) {
-            tb.remove(obj);
+            three.tb.remove(obj);
           }
         }
         multiTrack3DObjects = [];
@@ -1396,8 +1328,8 @@ export function createMapBoxProvider(
       }
 
       function renderMulti3DTracks(tracks: LoadedTrack[]): void {
-        if (!tb) {
-          whenThreeboxReady(() => {
+        if (!three.tb) {
+          three.whenReady(() => {
             if (is3DMode && isMultiTrackMode && tracks === multiTrackData) renderMulti3DTracks(tracks);
           });
           return;
@@ -1422,7 +1354,7 @@ export function createMapBoxProvider(
             (fix) => [fix.longitude, fix.latitude, fix.gnssAltitude * TERRAIN_EXAGGERATION],
           );
 
-          multiTrack3DObjects.push(addOverlayLine(tb, { geometry, color, width: 3, opacity: 0.85 }));
+          multiTrack3DObjects.push(addOverlayLine(three.tb, { geometry, color, width: 3, opacity: 0.85 }));
         }
         map.triggerRepaint();
       }
@@ -1474,9 +1406,9 @@ export function createMapBoxProvider(
           labelsContainer.appendChild(label);
 
           // If in 3D mode, also add a marker
-          if (tb) {
+          if (three.tb) {
             const color = getRankColor(mi + 1, top3.length);
-            const marker = tb.line({
+            const marker = three.tb.line({
               geometry: [
                 [fix.longitude, fix.latitude, fix.gnssAltitude * TERRAIN_EXAGGERATION],
                 [fix.longitude, fix.latitude, fix.gnssAltitude * TERRAIN_EXAGGERATION + 50],
@@ -1485,7 +1417,7 @@ export function createMapBoxProvider(
               width: 8,
               opacity: 1,
             });
-            tb.add(marker);
+            three.tb.add(marker);
             multiTrackMarkerObjects.push(marker);
           }
         }
@@ -2023,7 +1955,7 @@ export function createMapBoxProvider(
         },
 
         destroy() {
-          mapDestroyed = true;
+          three.destroy();
           // Neither may outlive the map. A pending camera save runs now, while
           // the map can still be read, so a pan just before leaving is kept.
           // (A map with persistCamera off never has one.)

@@ -7,7 +7,7 @@
  * threebox. A static import anywhere would put it back on every one of those
  * pages, and nothing else would notice (review of 2026-12-10, §6.2).
  *
- * The one way in is `import('./threebox')` from mapbox-provider.ts. A
+ * The one way in is `import('./threebox')` from mapbox-3d.ts. A
  * `import type` is fine: it is erased at build.
  */
 import { describe, expect, it } from "vitest";
@@ -48,8 +48,8 @@ describe("threebox loads on demand", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("mapbox-provider.ts reaches it with import()", () => {
-    const text = readFileSync(join(SRC, "analysis", "mapbox-provider.ts"), "utf8");
+  it("mapbox-3d.ts reaches it with import()", () => {
+    const text = readFileSync(join(SRC, "analysis", "mapbox-3d.ts"), "utf8");
     expect(text).toContain("import('./threebox')");
   });
 });
