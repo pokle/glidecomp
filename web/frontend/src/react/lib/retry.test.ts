@@ -26,4 +26,15 @@ describe("retry", () => {
     await expect(retry(fn, { attempts: 3, delayMs: 0 })).rejects.toThrow("still broken");
     expect(fn).toHaveBeenCalledTimes(3);
   });
+
+  test("throws an error that is an answer at once", async () => {
+    class Pending extends Error {}
+    const fn = vi.fn(async () => {
+      throw new Pending("recomputing");
+    });
+    await expect(
+      retry(fn, { attempts: 3, delayMs: 0, isAnswer: (e) => e instanceof Pending })
+    ).rejects.toBeInstanceOf(Pending);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
 });
