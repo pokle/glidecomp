@@ -14,7 +14,6 @@
  * SSR-safe: `document` is touched only inside an effect.
  */
 import { ChartColumnIcon, RefreshCwIcon } from "lucide-react";
-import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
@@ -46,6 +45,7 @@ import {
 } from "./sections";
 import { CLASS_PARAM, type TaskReportBundle } from "./use-task-report";
 import type { displayReport } from "./units";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 /** The similarity tool's name in a list of the report's pages. */
 export const SIMILAR_PILOTS_LABEL = "Similar pilots";
@@ -178,12 +178,9 @@ export function TaskAnalysisFrame({
     section?.lede ??
     `${task?.name ?? "This task"} — how the field flew it, and which behaviours went with better ranks.`;
 
-  useEffect(() => {
-    if (!task) return;
-    document.title = section
-      ? `GlideComp - ${section.label}: ${task.name}`
-      : `GlideComp - Task analysis: ${task.name}`;
-  }, [task, section]);
+  useDocumentTitle(
+    task ? `${section ? section.label : "Task analysis"}: ${task.name}` : null
+  );
 
   // A sub-page hangs off the chapter; the chapter hangs off the task. Both
   // trails come from lib/crumbs so they agree crumb for crumb.

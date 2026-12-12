@@ -34,6 +34,7 @@ import {
 import { DEV_SIGN_IN_ENABLED, signInAsDev, useUser } from "../lib/user";
 import { safeNext } from "../lib/safe-next";
 import { oauthResumePath } from "@/react/lib/oauth-resume";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 const RESEND_COOLDOWN_S = 60;
 
@@ -105,9 +106,7 @@ export function SignIn() {
     typeof window === "undefined" ? null : readLastSignInMethod()
   );
 
-  useEffect(() => {
-    document.title = "GlideComp - Sign in";
-  }, []);
+  useDocumentTitle("Sign in");
 
   // Already signed in — nothing to do here but forward. That covers arriving
   // via an already-used email link a second time, and Google returning as

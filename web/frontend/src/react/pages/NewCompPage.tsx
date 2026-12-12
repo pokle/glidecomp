@@ -21,7 +21,7 @@
  * competition, REPLACING this page in the history, so Back from the new comp
  * returns to the list rather than to a form that has already been used.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FormPage } from "@/react/rac/form-page";
 import { SettingsPage } from "@/react/components/SettingsPage";
@@ -33,6 +33,7 @@ import { parsePilotClasses } from "../comp/comp-fields";
 import { compCrumbs } from "../lib/crumbs";
 import { compPath, compUrlId, newCompPath } from "../lib/slug";
 import { useGoToSignIn, useUser } from "../lib/user";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 /** The bar has one line: the short name there, the sentence in its menu. */
 const TITLE = "New competition";
@@ -46,9 +47,7 @@ export function NewCompPage() {
   const [category, setCategory] = useState<"hg" | "pg">("hg");
   const [pilotClasses, setPilotClasses] = useState("open");
 
-  useEffect(() => {
-    document.title = `GlideComp - ${FULL_TITLE}`;
-  }, []);
+  useDocumentTitle(FULL_TITLE);
 
   if (loading || !user) {
     // The bar is there before the session is known, so the page does not

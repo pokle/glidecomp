@@ -35,6 +35,7 @@ import { useLeave } from "../lib/leave";
 import { compPath, compUrlId } from "../lib/slug";
 import { useGoToSignIn, useUser } from "../lib/user";
 import { countOf } from "../lib/format";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 const PATH = "/dev/import-comp";
 const TITLE = "Import a competition";
@@ -197,9 +198,7 @@ export function DevImportCompPage() {
   const goToSignIn = useGoToSignIn();
   const [returned] = useState(readReturn);
 
-  useEffect(() => {
-    document.title = `GlideComp - ${TITLE}`;
-  }, []);
+  useDocumentTitle(TITLE);
 
   if (loading || !user) {
     return (

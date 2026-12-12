@@ -25,6 +25,7 @@ import { Loading } from "@/react/rac/progress";
 import { NotFound } from "../components/NotFound";
 import { fetchWithRetry } from "../lib/retry";
 import { useGoToSignIn, useUser } from "../lib/user";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 interface PublicClient {
   client_id: string;
@@ -89,9 +90,7 @@ export function OAuthConsent() {
   const clientId = query.get("client_id");
   const scopes = (query.get("scope") ?? "").split(" ").filter((s) => s in SCOPE_LINES);
 
-  useEffect(() => {
-    document.title = "GlideComp - Connect an assistant";
-  }, []);
+  useDocumentTitle("Connect an assistant");
 
   // Signed out here means the session ended between the provider's redirect
   // and this page; signing in again resumes the same request.

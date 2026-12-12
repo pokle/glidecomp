@@ -6,6 +6,7 @@ import { Form, FormErrorBanner, SubmitButton, readRefusal, refusal } from "@/rea
 import { needsOnboarding, setUsername } from "../../auth/client";
 import { api } from "../../comp/api";
 import { useUser } from "../lib/user";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 export function Onboarding() {
   const { user, loading } = useUser();
@@ -23,8 +24,8 @@ export function Onboarding() {
   // the pilot profile was not: Continue has done its work.
   const [leaving, setLeaving] = useState(false);
 
+  useDocumentTitle("Welcome");
   useEffect(() => {
-    document.title = "GlideComp - Welcome";
     if (loading) return;
     if (!user) {
       navigate("/u/me", { replace: true });

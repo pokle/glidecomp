@@ -14,6 +14,7 @@ import { SettingsPage } from "../../components/SettingsPage";
 import { useGoToSignIn, useUser } from "../../lib/user";
 import { GroupLoading } from "./GroupLoading";
 import { groupTitle, NEW_API_KEY_PATH, underApiKeys } from "./nav";
+import { useDocumentTitle } from "../../lib/use-document-title";
 
 interface ApiKey {
   id: string;
@@ -217,9 +218,7 @@ export function NewApiKeyPage() {
   const [copied, setCopied] = useState(false);
   const createdRef = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
-    document.title = "GlideComp - New API key";
-  }, []);
+  useDocumentTitle("New API key");
   useEffect(() => {
     if (!loading && !user) goToSignIn(NEW_API_KEY_PATH);
   }, [loading, user, goToSignIn]);

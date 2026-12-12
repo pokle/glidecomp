@@ -38,7 +38,6 @@
 import { ChartColumnIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFilter } from "react-aria-components";
-import { useParams, useSearchParams } from "react-router-dom";
 
 import { Card } from "@/react/rac/card";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
@@ -91,6 +90,7 @@ import {
   FAMILY_LABELS,
   type MetricFamily,
 } from "../analysis/types";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 /** URL parameters this sheet round-trips its whole state through. */
 const PILOT_PARAM = SIMILARITY_PILOT_PARAM;
@@ -142,9 +142,7 @@ export function TaskPilotSimilarity() {
   } = useSimilarity();
   const [showAll, setShowAll] = useState(false);
 
-  useEffect(() => {
-    if (task) document.title = `GlideComp - Who flew like me: ${task.name}`;
-  }, [task]);
+  useDocumentTitle(task ? `Who flew like me: ${task.name}` : null);
 
   /** Write one parameter; `null` clears it. */
   function setParam(key: string, value: string | null) {

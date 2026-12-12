@@ -43,6 +43,7 @@ import { compPath, compUrlId, newCompPath } from "../lib/slug";
 import { SearchResults } from "../search/SearchResults";
 import { MIN_SEARCH_CHARS, useSiteSearch } from "../search/use-site-search";
 import type { CompListEntry, CompetitionsLoaderData } from "../loaders";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 type Comp = CompListEntry;
 
@@ -82,9 +83,7 @@ export function Competitions() {
     setSearchParams(params, { replace: true });
   }
 
-  useEffect(() => {
-    document.title = "GlideComp - Competitions";
-  }, []);
+  useDocumentTitle("Competitions");
 
   // The list, fetched once, and not while a search is showing: the search
   // replaces the list entirely, so a page opened on `/comp?q=…` asks for it

@@ -36,6 +36,7 @@ import { groupPath, GROUPS, groupTitle, type SettingsGroup } from "./settings/na
 import { GroupLoading } from "./settings/GroupLoading";
 import { ProfilePage } from "./settings/ProfilePage";
 import { UNIT_GROUPS, UnitsPage } from "./settings/UnitsPage";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 export function Settings() {
   const { user, loading, isSuperAdmin, previewRole } = useUser();
@@ -44,9 +45,7 @@ export function Settings() {
   const [theme] = useTheme();
   const units = useUnits();
 
-  useEffect(() => {
-    document.title = "GlideComp - Settings";
-  }, []);
+  useDocumentTitle("Settings");
 
   // /settings#connected-ai-assistants is the link /assistant gives for
   // disconnecting one, from when this was one page of sections.
@@ -122,9 +121,7 @@ export function SettingsGroupPage() {
   const group = GROUPS.find((g) => g.id === param);
   const needsSignIn = !!group?.account && !loading && !user;
 
-  useEffect(() => {
-    if (group) document.title = `GlideComp - ${group.title}`;
-  }, [group]);
+  useDocumentTitle(group?.title);
   useEffect(() => {
     if (needsSignIn) goToSignIn(pathname);
   }, [needsSignIn, goToSignIn, pathname]);
