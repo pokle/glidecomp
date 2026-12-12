@@ -45,12 +45,10 @@ export const SHARE_KEY_SEPARATOR = "_";
 /**
  * Text with every share key in it masked: `vzuq_7hq2m9xk4rwd` → `vzuq_[key]`.
  * For a log line that quotes a URL, so the logs never hold a working link to
- * a hidden comp. The same rule as the frontend's `redactShareKeys`
- * (web/frontend/src/react/lib/slug.ts).
+ * a hidden comp. One rule for every worker (@glidecomp/worker-kit/redact), and
+ * the same as the frontend's `redactShareKeys` (web/frontend/src/react/lib/slug.ts).
  */
-export function redactShareKeys(text: string): string {
-  return text.replace(/([a-z]+)_[a-z0-9]{12}(?![a-z0-9])/g, "$1_[key]");
-}
+export { redactShareKeys } from "@glidecomp/worker-kit/redact";
 
 /** A fresh key: 12 characters of [a-z0-9], about 62 bits. */
 export function newShareKey(): string {

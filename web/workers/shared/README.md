@@ -6,7 +6,7 @@ Not a dumping ground for shared utilities — a worker's own helpers belong in
 that worker. What lands here is narrower: a rule where two workers **silently
 diverging would be a bug**, and where nothing would fail to tell you.
 
-Today that is five things, the first two previously copied byte-for-byte
+Today that is six things, the first two previously copied byte-for-byte
 between `auth-api` and `competition-api`:
 
 - **`cors`** — the allowed-origin allowlist. It is a security boundary with
@@ -34,5 +34,11 @@ between `auth-api` and `competition-api`:
   copy edited in one place and not another is a super admin with powers the
   interface does not show, or the reverse.
 
-The bar for adding a sixth: would a divergence be a bug, and would anything
+- **`redact`** — what a log line must never hold: a hidden comp's share key,
+  and the query of any URL. competition-api and browser-errors both write
+  text from outside into Workers Logs; one masking less than the other would
+  leak working links to hidden comps, and nothing would notice. See
+  `docs/observability.md`.
+
+The bar for adding a seventh: would a divergence be a bug, and would anything
 catch it? If not, keep it in the worker that owns it.

@@ -20,7 +20,7 @@
  *
  * The header that names these (`TRUSTED_TYPES_POLICY_NAMES` in
  * security-headers.ts) ships REPORT-ONLY first, as A4 proposes: a violation is reported to
- * /api/csp-report and nothing is blocked. The default policy still runs in
+ * /api/reports and nothing is blocked. The default policy still runs in
  * report-only mode, so what is reported is exactly what enforcement would
  * break — a value the default policy refused. `e2e/trusted-types.spec.ts`
  * loads both pages under the ENFORCED header and fails on any violation.

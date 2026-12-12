@@ -25,6 +25,10 @@ beyond it.
   they run in one `wrangler dev` behind the `dev-router` Worker on :8790.
 - `web/workers/mcp-api` — the `/mcp` endpoint for an organiser's own
   assistant, signed in with OAuth ([docs/mcp.md](docs/mcp.md)). It owns no data.
+- `web/workers/browser-errors` — logs the errors from visitors' browsers that
+  `src/browser-errors.ts` buffers and sends, and the browser's own CSP,
+  Permissions-Policy and crash reports. It stores nothing
+  ([docs/observability.md](docs/observability.md)).
 
 ## Build and test
 

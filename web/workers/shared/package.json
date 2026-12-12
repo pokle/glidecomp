@@ -32,6 +32,10 @@
     "./comp-transfer": {
       "types": "./src/comp-transfer.ts",
       "default": "./src/comp-transfer.ts"
+    },
+    "./redact": {
+      "types": "./src/redact.ts",
+      "default": "./src/redact.ts"
     }
   },
   "devDependencies": {

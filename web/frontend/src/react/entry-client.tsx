@@ -23,9 +23,14 @@ import { InitialDataProvider, type InitialData } from "./lib/initial-data";
 import { AppProviders, AppRoutes } from "./routes";
 import { readSsrData } from "../ssr-data";
 import { registerServiceWorker } from "../register-sw";
-import { reportRecoverableError } from "./lib/recoverable-errors";
+import { installBrowserErrorReporting, reactRootErrorOptions } from "../browser-errors";
 
 declare const __GIT_SHA__: string;
+
+// Every error in the app from here on goes to our logs, buffered in the
+// browser until it can be sent (../browser-errors). React's own errors come
+// through the root options below.
+installBrowserErrorReporting({ entry: "app", build: __GIT_SHA__.slice(0, 7) });
 
 // A tab that outlived a deploy asks for chunks that no longer exist: reload it
 // onto the new deploy, once (./lib/stale-deploy).
@@ -60,20 +65,18 @@ const app = (
 );
 
 const root = document.getElementById("root")!;
+// A failed hydration still recovers (React draws the page again in the
+// browser), and AppErrorBoundary shows its own screen for a render error, so
+// the visitor may see nothing wrong. Both are bugs to fix: the root options
+// report them rather than lose them in the visitor's console.
 if (initialData) {
-  // A failed hydration still recovers (React draws the page again in the
-  // browser), but it is a bug to fix: report it rather than lose it in the
-  // visitor's console (./lib/recoverable-errors).
-  hydrateRoot(root, app, {
-    onRecoverableError: (error, info) =>
-      reportRecoverableError(error, info, __GIT_SHA__.slice(0, 7)),
-  });
+  hydrateRoot(root, app, reactRootErrorOptions());
 } else {
-  createRoot(root).render(app);
+  createRoot(root, reactRootErrorOptions()).render(app);
 }
 
 // Toaster in a detached root — out of the hydration tree, portals to <body>.
-createRoot(document.createElement("div")).render(
+createRoot(document.createElement("div"), reactRootErrorOptions()).render(
   <StrictMode>
     <AppToaster />
   </StrictMode>

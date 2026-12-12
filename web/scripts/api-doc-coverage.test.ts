@@ -14,6 +14,11 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import {
+  OLD_CSP_REPORT_PATH,
+  PATH as BROWSER_ERRORS_PATH,
+  REPORTS_PATH,
+} from '../workers/browser-errors/src/handler';
 
 const ROOT = join(import.meta.dir, '..', '..');
 const API_DOC = join(ROOT, 'docs', 'api.md');
@@ -88,6 +93,16 @@ export const PAGES_FUNCTION_ENDPOINTS: Endpoint[] = [
 ];
 
 /**
+ * Workers that answer one path with no router, so there is no `.post("…")`
+ * for the parser above to find. The path is the worker's own constant.
+ */
+export const ROUTERLESS_WORKER_ENDPOINTS: Endpoint[] = [
+  { method: 'POST', path: BROWSER_ERRORS_PATH, source: 'web/workers/browser-errors/src/handler.ts' },
+  { method: 'POST', path: REPORTS_PATH, source: 'web/workers/browser-errors/src/handler.ts' },
+  { method: 'POST', path: OLD_CSP_REPORT_PATH, source: 'web/workers/browser-errors/src/handler.ts' },
+];
+
+/**
  * The `METHOD /path` pairs the doc names, from its reference tables.
  *
  * Table rows read `| `GET` | `/api/comp/:comp_id` | … |`, and one row may carry
@@ -110,7 +125,7 @@ export function documentedEndpoints(md: string): Set<string> {
 describe('docs/api.md endpoint coverage', () => {
   const md = readFileSync(API_DOC, 'utf8');
   const documented = documentedEndpoints(md);
-  const all = [...workerEndpoints(), ...PAGES_FUNCTION_ENDPOINTS];
+  const all = [...workerEndpoints(), ...ROUTERLESS_WORKER_ENDPOINTS, ...PAGES_FUNCTION_ENDPOINTS];
 
   it('finds the routes it is meant to be checking', () => {
     // A parser that silently matched nothing would make every assertion below

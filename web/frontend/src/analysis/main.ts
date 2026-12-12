@@ -36,10 +36,16 @@ import { setupSettingsDialog } from './settings-dialog';
 import { setupSidebar } from './sidebar';
 import { byId, compTrail, MY_FLIGHTS, pulse, setPageMode, setPressed, setTrail, setupBarMenus } from './page-bar';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
+import { installBrowserErrorReporting } from '../browser-errors';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
 import { clearSharedFiles, readSharedFiles } from '../share-target';
 import { registerServiceWorker } from '../register-sw';
 import { formatClock, setClockZone } from './clock';
+
+declare const __GIT_SHA__: string;
+
+// Every error in this page from here on goes to our logs (src/browser-errors.ts).
+installBrowserErrorReporting({ entry: 'analysis', build: __GIT_SHA__.slice(0, 7) });
 
 // Before anything can create a map: Mapbox GL's and threebox's own HTML, and
 // Mapbox's worker URL, go through the default Trusted Types policy

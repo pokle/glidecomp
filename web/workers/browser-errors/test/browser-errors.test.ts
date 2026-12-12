@@ -1,0 +1,428 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { handle, readCapped, type Env } from "../src/handler";
+import { MAX_BODY_BYTES, MAX_REPORTS, logTitle, readBody, readReport } from "../src/report";
+import { MAX_BROWSER_REPORTS } from "../src/browser-reports";
+
+const URL_ = "https://glidecomp.com/api/browser-errors";
+
+function limiter(allow = true): RateLimit & { keys: string[] } {
+  const keys: string[] = [];
+  return {
+    keys,
+    limit: ({ key }: RateLimitOptions) => {
+      keys.push(key);
+      return Promise.resolve({ success: allow });
+    },
+  };
+}
+
+function env(perVisitor = limiter(), allVisitors = limiter()): Env {
+  return { PER_VISITOR: perVisitor, ALL_VISITORS: allVisitors };
+}
+
+function post(body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request(URL_, {
+    method: "POST",
+    headers: {
+      Origin: "https://glidecomp.com",
+      "CF-Connecting-IP": "203.0.113.7",
+      "User-Agent": "Mozilla/5.0 (iPhone) Safari",
+      ...headers,
+    },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+const report = {
+  kind: "error",
+  name: "TypeError",
+  message: "Cannot read properties of undefined (reading 'x')",
+  stack: "TypeError: Cannot read…\n    at f (https://glidecomp.com/assets/app-a1.js:1:200)",
+  source: "https://glidecomp.com/assets/app-a1.js:1:200",
+  page: "/comp/cup-vzuq_7hq2m9xk4rwd/task/t-1",
+  entry: "app",
+  build: "abc1234",
+  count: 3,
+  firstSeen: Date.UTC(2026, 11, 12, 1, 2, 3),
+  lastSeen: Date.UTC(2026, 11, 12, 1, 2, 9),
+};
+
+let errors: unknown[][];
+let spy: ReturnType<typeof spyOn>;
+beforeEach(() => {
+  errors = [];
+  spy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    errors.push(args);
+  });
+});
+afterEach(() => spy.mockRestore());
+
+describe("POST /api/browser-errors", () => {
+  test("writes one line per report and answers 204", async () => {
+    const res = await handle(post({ reports: [report, { ...report, kind: "rejection" }] }), env());
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe("");
+    expect(errors).toHaveLength(2);
+    const [title, json] = errors[0] as [string, string];
+    expect(title).toBe("[browser-error] error TypeError: Cannot read properties of undefined (reading 'x')");
+    const logged = JSON.parse(json);
+    expect(logged).toMatchObject({
+      kind: "error",
+      page: "/comp/cup-vzuq_[key]/task/t-1",
+      entry: "app",
+      build: "abc1234",
+      count: 3,
+      firstSeen: "2026-12-12T01:02:03.000Z",
+      userAgent: "Mozilla/5.0 (iPhone) Safari",
+    });
+  });
+
+  test("masks share keys and URL queries in every field", async () => {
+    await handle(
+      post({
+        reports: [
+          {
+            ...report,
+            message: "Failed https://glidecomp.com/api/comp/vzuq_7hq2m9xk4rwd?code=secret",
+            stack: "at x (https://glidecomp.com/comp/vzuq_7hq2m9xk4rwd/a.js?v=1:2:3)",
+            page: "/comp/vzuq_7hq2m9xk4rwd?token=abc#top",
+          },
+        ],
+      }),
+      env()
+    );
+    const text = errors.flat().join("\n");
+    expect(text).not.toContain("7hq2m9xk4rwd");
+    expect(text).not.toContain("secret");
+    expect(text).not.toContain("token=abc");
+    expect(JSON.parse((errors[0] as string[])[1]).page).toBe("/comp/vzuq_[key]");
+  });
+
+  test("skips entries that are not reports, keeps the rest", async () => {
+    const res = await handle(post({ reports: [report, { kind: "nonsense", message: "x" }, 42, { kind: "error" }] }), env());
+    expect(res.status).toBe(204);
+    expect(errors).toHaveLength(1);
+  });
+
+  test.each([
+    ["not JSON", "{"],
+    ["an array", "[]"],
+    ["no reports", { reports: [] }],
+    ["too many reports", { reports: Array.from({ length: MAX_REPORTS + 1 }, () => report) }],
+  ])("refuses %s with 400 and logs nothing", async (_, body) => {
+    const res = await handle(post(body), env());
+    expect(res.status).toBe(400);
+    expect(errors).toHaveLength(0);
+  });
+
+  test("refuses a body over the cap with 413, without logging", async () => {
+    const big = JSON.stringify({ reports: [{ ...report, stack: "x".repeat(MAX_BODY_BYTES) }] });
+    const res = await handle(post(big), env());
+    expect(res.status).toBe(413);
+    expect(errors).toHaveLength(0);
+  });
+
+  test("a sendBeacon body (text/plain) is read the same", async () => {
+    const res = await handle(post({ reports: [report] }, { "Content-Type": "text/plain;charset=UTF-8" }), env());
+    expect(res.status).toBe(204);
+    expect(errors).toHaveLength(1);
+  });
+
+  test("only POST, only at its path", async () => {
+    expect((await handle(new Request(URL_), env())).status).toBe(405);
+    expect((await handle(new Request("https://glidecomp.com/api/browser-errors/x", { method: "POST" }), env())).status).toBe(404);
+  });
+});
+
+describe("who may send", () => {
+  test.each([
+    ["production", { Origin: "https://glidecomp.com" }],
+    ["a branch preview", { Origin: "https://my-branch.glidecomp.pages.dev" }],
+    ["localhost", { Origin: "http://localhost:3000" }],
+    ["a dev tunnel", { Origin: "https://kestrel.glidecomp.com" }],
+    ["a Referer when there is no Origin", { Origin: "", Referer: "https://glidecomp.com/comp/x" }],
+  ])("accepts %s", async (_, headers) => {
+    const res = await handle(post({ reports: [report] }, headers), env());
+    expect(res.status).toBe(204);
+  });
+
+  test.each([
+    ["another site", { Origin: "https://example.com" }],
+    ["a look-alike", { Origin: "https://glidecomp.com.example.com" }],
+    ["plain http on a subdomain", { Origin: "http://kestrel.glidecomp.com" }],
+    ["no Origin and no Referer", { Origin: "" }],
+  ])("refuses %s with 403", async (_, headers) => {
+    const res = await handle(post({ reports: [report] }, headers), env());
+    expect(res.status).toBe(403);
+    expect(errors).toHaveLength(0);
+  });
+});
+
+describe("flood limits", () => {
+  test("counts each visitor by IP, then everyone together", async () => {
+    const perVisitor = limiter();
+    const allVisitors = limiter();
+    await handle(post({ reports: [report] }), env(perVisitor, allVisitors));
+    expect(perVisitor.keys).toEqual(["203.0.113.7"]);
+    expect(allVisitors.keys).toEqual(["all"]);
+  });
+
+  test("a visitor over their limit gets 429 and spends nobody else's", async () => {
+    const allVisitors = limiter();
+    const res = await handle(post({ reports: [report] }), env(limiter(false), allVisitors));
+    expect(res.status).toBe(429);
+    expect(allVisitors.keys).toEqual([]);
+    expect(errors).toHaveLength(0);
+  });
+
+  test("everyone over the ceiling gets 429", async () => {
+    const res = await handle(post({ reports: [report] }), env(limiter(), limiter(false)));
+    expect(res.status).toBe(429);
+    expect(errors).toHaveLength(0);
+  });
+
+  test("a refused origin spends no allowance", async () => {
+    const perVisitor = limiter();
+    await handle(post({ reports: [report] }, { Origin: "https://example.com" }), env(perVisitor));
+    expect(perVisitor.keys).toEqual([]);
+  });
+});
+
+describe("readReport", () => {
+  test("cuts every field to length", () => {
+    const r = readReport({ ...report, message: "m".repeat(5000), stack: "s".repeat(50_000), name: "n".repeat(500) })!;
+    expect(r.message).toHaveLength(500);
+    expect(r.stack).toHaveLength(3000);
+    expect(r.name).toHaveLength(100);
+  });
+
+  test("a count that is not a positive whole number is 1", () => {
+    for (const count of [0, -4, 1.5, "7", null]) expect(readReport({ ...report, count })!.count).toBe(1);
+    expect(readReport({ ...report, count: 1e12 })!.count).toBe(1_000_000);
+  });
+
+  test("a page that is not a path is dropped", () => {
+    expect(readReport({ ...report, page: "https://evil.example/" })!.page).toBeNull();
+  });
+
+  test("unknown entries and bad times become null", () => {
+    const r = readReport({ ...report, entry: "admin", firstSeen: "yesterday", lastSeen: 1e20 })!;
+    expect(r.entry).toBeNull();
+    expect(r.firstSeen).toBeNull();
+    expect(r.lastSeen).toBeNull();
+  });
+
+  test("drops fields it does not know", () => {
+    expect(readReport({ ...report, password: "hunter2" })).not.toHaveProperty("password");
+  });
+});
+
+describe("logTitle", () => {
+  test("names the error, so Issues groups one bug as one Issue", () => {
+    const [a] = readBody(JSON.stringify({ reports: [report] }))!;
+    const b = { ...a, message: "Something else" };
+    expect(logTitle(a)).not.toBe(logTitle(b));
+  });
+
+  test("is short", () => {
+    const [a] = readBody(JSON.stringify({ reports: [{ ...report, message: "x".repeat(500) }] }))!;
+    expect(logTitle(a).length).toBeLessThan(260);
+  });
+});
+
+describe("readCapped", () => {
+  test("stops at the cap even without a Content-Length", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(1024));
+      },
+    });
+    const req = new Request(URL_, { method: "POST", body: stream, duplex: "half" } as RequestInit);
+    expect(await readCapped(req, 4096)).toBeNull();
+  });
+});
+
+// ── The browser's own reports ────────────────────────────────────────────────
+
+describe("POST /api/reports", () => {
+  let warnings: unknown[][];
+  let warnSpy: ReturnType<typeof spyOn>;
+  beforeEach(() => {
+    warnings = [];
+    warnSpy = spyOn(console, "warn").mockImplementation((...args: unknown[]) => {
+      warnings.push(args);
+    });
+  });
+  afterEach(() => warnSpy.mockRestore());
+
+  /** A Reporting API delivery, which may carry no Origin at all. */
+  function deliver(reports: unknown, path = "/api/reports", headers: Record<string, string> = {}): Request {
+    return new Request(`https://glidecomp.com${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/reports+json", "CF-Connecting-IP": "203.0.113.7", ...headers },
+      body: typeof reports === "string" ? reports : JSON.stringify(reports),
+    });
+  }
+
+  const cspViolation = {
+    type: "csp-violation",
+    url: "https://glidecomp.com/comp/cup-vzuq_7hq2m9xk4rwd/scores?tab=1",
+    age: 10,
+    user_agent: "Mozilla/5.0 Chrome",
+    body: {
+      documentURL: "https://glidecomp.com/comp/cup-vzuq_7hq2m9xk4rwd/scores?tab=1",
+      blockedURL: "https://tiles.example.net/1/2/3.png?key=secret",
+      effectiveDirective: "img-src",
+      disposition: "enforce",
+      sourceFile: "https://glidecomp.com/assets/app-a1.js",
+      lineNumber: 1,
+      statusCode: 200,
+      originalPolicy: "default-src 'self'",
+    },
+  };
+
+  test("logs an enforced CSP violation as an error, named by directive and blocked origin", async () => {
+    const res = await handle(deliver([cspViolation]), env());
+    expect(res.status).toBe(204);
+    expect(errors).toHaveLength(1);
+    const [title, json] = errors[0] as [string, string];
+    expect(title).toBe("[browser-report] csp-violation img-src https://tiles.example.net");
+    const logged = JSON.parse(json);
+    expect(logged).toMatchObject({
+      type: "csp-violation",
+      page: "/comp/cup-vzuq_[key]/scores",
+      effectiveDirective: "img-src",
+      lineNumber: 1,
+      userAgent: "Mozilla/5.0 Chrome",
+    });
+    expect(json).not.toContain("secret");
+    expect(json).not.toContain("7hq2m9xk4rwd");
+    expect(logged).not.toHaveProperty("documentURL");
+  });
+
+  test("logs a report-only violation (Trusted Types) as a warning", async () => {
+    const tt = {
+      ...cspViolation,
+      body: { ...cspViolation.body, effectiveDirective: "require-trusted-types-for", blockedURL: "trusted-types-sink", disposition: "report", sample: "Element innerHTML|<span>" },
+    };
+    await handle(deliver([tt]), env());
+    expect(errors).toHaveLength(0);
+    expect(warnings).toHaveLength(1);
+    expect((warnings[0] as string[])[0]).toBe(
+      "[browser-report] csp-violation (report-only) require-trusted-types-for trusted-types-sink"
+    );
+  });
+
+  test("logs a crash and a Permissions-Policy violation, in Chrome's field names", async () => {
+    await handle(
+      deliver([
+        { type: "crash", url: "https://glidecomp.com/replay", body: { reason: "oom", is_top_level: true, visibility_state: "visible" } },
+        { type: "permissions-policy-violation", url: "https://glidecomp.com/analysis", body: { policyId: "camera", disposition: "enforce", message: "camera is not allowed" } },
+      ]),
+      env()
+    );
+    expect(errors.map((e) => (e as string[])[0])).toEqual([
+      "[browser-report] crash oom",
+      "[browser-report] permissions-policy-violation camera",
+    ]);
+    expect(JSON.parse((errors[0] as string[])[1])).toMatchObject({ page: "/replay", reason: "oom", is_top_level: true });
+  });
+
+  test("skips notices, other sites' pages and browser extensions", async () => {
+    const res = await handle(
+      deliver([
+        { type: "deprecation", url: "https://glidecomp.com/", body: { id: "x", message: "old" } },
+        { type: "intervention", url: "https://glidecomp.com/", body: { id: "y" } },
+        { ...cspViolation, url: "https://evil.example/page" },
+        { ...cspViolation, body: { ...cspViolation.body, blockedURL: "chrome-extension://abc/inject.js" } },
+        { ...cspViolation, body: { ...cspViolation.body, sourceFile: "moz-extension://abc/content.js" } },
+        "not a report",
+      ]),
+      env()
+    );
+    expect(res.status).toBe(204);
+    expect(errors).toHaveLength(0);
+    expect(warnings).toHaveLength(0);
+  });
+
+  test("reads CSP's older report-uri shape, as Firefox sends it", async () => {
+    const res = await handle(
+      deliver(
+        {
+          "csp-report": {
+            "document-uri": "https://glidecomp.com/about?x=1",
+            "blocked-uri": "inline",
+            "violated-directive": "script-src-elem",
+            "source-file": "https://glidecomp.com/about",
+            "line-number": 12,
+            disposition: "enforce",
+          },
+        },
+        "/api/reports",
+        { "Content-Type": "application/csp-report", "User-Agent": "Mozilla/5.0 Firefox/150.0" }
+      ),
+      env()
+    );
+    expect(res.status).toBe(204);
+    const [title, json] = errors[0] as [string, string];
+    expect(title).toBe("[browser-report] csp-violation script-src-elem inline");
+    expect(JSON.parse(json)).toMatchObject({ page: "/about", lineNumber: 12, userAgent: "Mozilla/5.0 Firefox/150.0" });
+  });
+
+  test("still reads reports sent to the old /api/csp-report", async () => {
+    const res = await handle(deliver([cspViolation], "/api/csp-report"), env());
+    expect(res.status).toBe(204);
+    expect(errors).toHaveLength(1);
+  });
+
+  test("reads at most MAX_BROWSER_REPORTS from one delivery", async () => {
+    await handle(deliver(Array.from({ length: MAX_BROWSER_REPORTS + 5 }, () => cspViolation)), env());
+    expect(errors).toHaveLength(MAX_BROWSER_REPORTS);
+  });
+
+  test("keeps the body's fields to a few, each cut to length", async () => {
+    const body: Record<string, string> = { effectiveDirective: "img-src", blockedURL: "x".repeat(5000) };
+    for (let i = 0; i < 40; i++) body[`extra${i}`] = "y";
+    await handle(deliver([{ ...cspViolation, body }]), env());
+    const logged = JSON.parse((errors[0] as string[])[1]);
+    expect(Object.keys(logged).length).toBeLessThanOrEqual(16 + 3);
+    expect(logged.blockedURL.length).toBeLessThanOrEqual(301);
+  });
+
+  test("refuses another site's Origin, but not a delivery with none", async () => {
+    expect((await handle(deliver([cspViolation], "/api/reports", { Origin: "https://evil.example" }), env())).status).toBe(403);
+    expect((await handle(deliver([cspViolation], "/api/reports", { Origin: "https://glidecomp.com" }), env())).status).toBe(204);
+    expect((await handle(deliver([cspViolation]), env())).status).toBe(204);
+  });
+
+  test("refuses a body that is neither shape with 400", async () => {
+    expect((await handle(deliver({ hello: 1 }), env())).status).toBe(400);
+    expect((await handle(deliver("{"), env())).status).toBe(400);
+  });
+
+  test("is rate-limited like our own reports", async () => {
+    expect((await handle(deliver([cspViolation]), env(limiter(false)))).status).toBe(429);
+    expect(errors).toHaveLength(0);
+  });
+
+  test("allows a larger body than our own reports, still capped", async () => {
+    const big = JSON.stringify([{ ...cspViolation, body: { ...cspViolation.body, sample: "s".repeat(40_000) } }]);
+    expect((await handle(deliver(big), env())).status).toBe(204);
+    const huge = JSON.stringify([{ ...cspViolation, body: { ...cspViolation.body, sample: "s".repeat(70_000) } }]);
+    expect((await handle(deliver(huge), env())).status).toBe(413);
+  });
+});
+
+describe("readCapped, counted in bytes", () => {
+  test("refuses a declared length over the cap without reading", async () => {
+    const req = new Request(URL_, { method: "POST", body: "x".repeat(100), headers: { "content-length": "100" } });
+    expect(await readCapped(req, 64)).toBeNull();
+    expect(req.bodyUsed).toBe(false);
+  });
+
+  test("counts bytes, not characters", async () => {
+    // 40 three-byte characters: 40 characters, 120 bytes.
+    const req = new Request(URL_, { method: "POST", body: "€".repeat(40) });
+    expect(await readCapped(req, 64)).toBeNull();
+  });
+});
