@@ -75,15 +75,16 @@ export function CompAnalysis() {
 
   // Settle the address bar on the canonical `${slug}-${id}` once a name is
   // known (the analysis body carries comp_name even before the comp fetch).
+  const urlId = compUrlId(comp, compId);
   useCanonicalPath(
-    canonicalName ? compAnalysisPath(compUrlId(comp, compId), canonicalName) : null
+    canonicalName ? compAnalysisPath(urlId, canonicalName) : null
   );
 
   const classes = data?.classes ?? [];
+  const wanted = searchParams.get("class");
   const selectedClass =
-    searchParams.get("class") &&
-    classes.some((c) => c.pilot_class === searchParams.get("class"))
-      ? searchParams.get("class")!
+    wanted && classes.some((c) => c.pilot_class === wanted)
+      ? wanted
       : (classes[0]?.pilot_class ?? "");
   const active = classes.find((c) => c.pilot_class === selectedClass);
 
@@ -145,20 +146,20 @@ export function CompAnalysis() {
       name: t.task_name,
       date: t.task_date,
       pilotCount: t.pilot_count,
-      href: taskAnalysisPath(compId, canonicalName, t.task_id, t.task_name),
+      href: taskAnalysisPath(urlId, canonicalName, t.task_id, t.task_name),
     }));
-  }, [data, active, compId, canonicalName]);
+  }, [data, active, urlId, canonicalName]);
 
   // The page one behaviour's row opens, for the class being read.
   const behaviourHref = (metricId: string) =>
     compAnalysisBehaviourPath(
-      compUrlId(comp, compId),
+      urlId,
       canonicalName,
       metricId,
       selectedClass ? `?class=${encodeURIComponent(selectedClass)}` : ""
     );
 
-  const crumbs = underComp(compId, comp?.name ?? data?.comp_name);
+  const crumbs = underComp(urlId, comp?.name ?? data?.comp_name);
   const isAdmin = useAdminView(!!comp?.is_admin);
 
   if (status === "notFound") {
@@ -185,7 +186,7 @@ export function CompAnalysis() {
       title={COMP_ANALYSIS_LABEL}
       trail={crumbs}
       related={compPages(
-        compId,
+        urlId,
         comp ?? (canonicalName ? { name: canonicalName } : null),
         isAdmin,
         COMP_ANALYSIS_LABEL

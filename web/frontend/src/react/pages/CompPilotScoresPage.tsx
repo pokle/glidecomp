@@ -27,18 +27,18 @@ import { cardSurface } from "@/react/rac/card";
 import { cn } from "@/react/lib/utils";
 import { api } from "../../comp/api";
 import { underCompScores } from "../lib/crumbs";
-import { compPilotScoresPath, compUrlId, idFromSegment, pilotPath } from "../lib/slug";
+import { compPilotScoresPath, idFromSegment, pilotPath } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
 import { useInitialData } from "../lib/initial-data";
 import { formatDuration, formatRankedScore, formatTaskDate, ordinal } from "../lib/format";
 import { formatDistance, useUnits } from "../lib/units";
 import { useCompScores } from "../comp/CompScoresSection";
 import { Points, ScoreLinkRow, ScoreList, ScoreStaticRow } from "../comp/score-rows";
 import { ScoreFreshness } from "../comp/ScoreFreshness";
-import type { CompDetailData, ScoringFormat } from "../comp/types";
+import type { ScoringFormat } from "../comp/types";
 import type { CompScoresLoaderData } from "../loaders";
 import type { CompPilotScore, PilotTaskEntry, TaskInfo } from "../../scores-views";
+import { useCompPage } from "../lib/use-comp-page";
 
 /** "Mon 5 Jan": the year is the competition's. */
 const shortDate = (date: string) =>
@@ -60,10 +60,10 @@ export function CompPilotScoresPage() {
   // SSR seed: the server ran loadCompPilotScores for this URL. Null on client
   // boot / SPA navigations, where the hooks below fetch instead.
   const initial = useInitialData<CompScoresLoaderData>();
-  const { data: comp, notFound, current } = useSeededResource<CompDetailData>({
-    ids: [compId],
+  // No `path`: the canonical path needs the pilot's name, settled below.
+  const { comp, urlId, notFound, current } = useCompPage({
+    compId,
     seed: initial?.comp ?? null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
     title: (c) => `GlideComp - ${c.name} scores`,
   });
   const { state } = useCompScores(
@@ -71,7 +71,6 @@ export function CompPilotScoresPage() {
     initial?.scores ?? undefined,
     initial?.scoresEtag ?? undefined
   );
-  const urlId = compUrlId(comp, compId);
 
   // Which class the pilot is in, and their line in it.
   const scores = state.kind === "ready" ? state.scores : null;
@@ -97,7 +96,7 @@ export function CompPilotScoresPage() {
   }, [comp, pilotName]);
 
   // The standings answered and do not name this pilot: a dead link.
-  if (notFound || !compId || (scores && !pilot)) {
+  if (notFound || (scores && !pilot)) {
     return <NotFound title="Pilot not found" />;
   }
 

@@ -14,10 +14,10 @@ import {
 } from "./audit";
 import {
   fetchWithRetry,
-  formatAuditTime,
   type AuditEntry,
   type AuditResponse,
 } from "./types";
+import { relativeTime } from "../lib/format";
 
 // RAC tab keys can't be "" (falsy keys confuse selection) — the All filter
 // rides on a sentinel key that maps back to the empty subject_type filter.
@@ -150,7 +150,7 @@ export function ActivitySection({
               // push the page sideways on a phone (WCAG 1.4.10).
               <li key={entry.audit_id} className="wrap-anywhere">
                 <span className="text-muted-foreground">
-                  {formatAuditTime(entry.timestamp)}
+                  {relativeTime(Date.parse(entry.timestamp), { dateAfterDays: 30 })}
                 </span>{" "}
                 <strong>{entry.actor_name}</strong> <span>{entry.description}</span>
               </li>
@@ -199,7 +199,7 @@ export function ActivitySection({
               {entries.map((entry) => (
                 <li key={entry.audit_id} className="wrap-anywhere">
                   <span className="text-muted-foreground">
-                    {formatAuditTime(entry.timestamp)}
+                    {relativeTime(Date.parse(entry.timestamp), { dateAfterDays: 30 })}
                   </span>{" "}
                   <strong>{entry.actor_name}</strong> <span>{entry.description}</span>
                 </li>

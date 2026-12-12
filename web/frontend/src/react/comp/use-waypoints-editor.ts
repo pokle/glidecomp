@@ -44,6 +44,7 @@ import {
   waypointsModel,
   type WaypointsDraft,
 } from "./waypoints-draft";
+import { readJson } from "../lib/read-json";
 
 export type WaypointsComp = CompWaypointsLoaderData["comp"];
 
@@ -202,7 +203,7 @@ export function useWaypointsEditor(): WaypointsEditor {
         }
         // encodeComp is loosely typed, so read the fields we need via unknown.
         // The server already computes is_admin (super-admins included).
-        const c = (await compRes.json()) as unknown as WaypointsComp;
+        const c = await readJson<WaypointsComp>(compRes);
         // A failure to ask is not an answer (#481): waypoints that did not
         // load are not "no waypoints", which would also drop a draft started
         // against the real ones and offer to save an empty set over them.
@@ -211,7 +212,7 @@ export function useWaypointsEditor(): WaypointsEditor {
           setLoadError(true);
           return;
         }
-        const wp = ((await wpRes.json()) as unknown as { waypoints: WaypointFileRecord[] })
+        const wp = (await readJson<{ waypoints: WaypointFileRecord[] }>(wpRes))
           .waypoints;
         if (cancelled) return;
         setComp(c);

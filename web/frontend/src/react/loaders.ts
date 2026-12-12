@@ -72,34 +72,22 @@ export type { CompScores } from "./comp/types";
 import type { CompScores } from "./comp/types";
 
 
-export interface CompDetailLoaderData {
-  comp: CompDetailData;
-  /** null when scores are unavailable (no scored tasks yet, or a transient error). */
-  scores: CompScores | null;
-  scoresEtag: string | null;
+export interface CompDetailLoaderData extends CompScoresLoaderData {
   /** "today" as YYYY-MM-DD in the comp timezone, computed server-side so that
    *  "has this comp finished flying?" — which decides whether the scores or
    *  the tasks lead the page — is deterministic across server and client. */
   today: string;
 }
 
+/** The scores page's data, and "today" for the hub. */
 export async function loadCompDetail(
   f: FetchFn,
   compId: string
 ): Promise<CompDetailLoaderData> {
-  const [comp, scoresRes] = await Promise.all([
-    getJson<CompDetailData>(f, `/api/comp/${encodeURIComponent(compId)}`),
-    f(`/api/comp/${encodeURIComponent(compId)}/scores`),
-  ]);
-  let scores: CompScores | null = null;
-  let scoresEtag: string | null = null;
-  if (scoresRes.ok) {
-    scores = (await scoresRes.json()) as CompScores;
-    scoresEtag = scoresRes.headers.get("ETag");
-  }
+  const data = await loadCompScores(f, compId);
   // Compute "today" here (it needs the comp's own timezone) so it is a single
   // value baked into the SSR HTML and reused by the client on hydration.
-  return { comp, scores, scoresEtag, today: todayInZone(comp.timezone) };
+  return { ...data, today: todayInZone(data.comp.timezone) };
 }
 
 // ── /comp/:compId/scores ─────────────────────────────────────────────────────

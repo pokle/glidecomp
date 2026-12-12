@@ -26,12 +26,11 @@ import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
 import { underCompPilots, type Crumb } from "../lib/crumbs";
-import { compPilotsPath, compScoresPath, compUrlId, idFromSegment } from "../lib/slug";
-import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
-import { useAdminView, useUser } from "../lib/user";
+import { compPilotsPath, compScoresPath, idFromSegment } from "../lib/slug";
+import { useUser } from "../lib/user";
 import type { CompPilot } from "./csv";
 import { fetchWithRetry, type CompDetailData } from "./types";
+import { useCompPage } from "../lib/use-comp-page";
 
 export type RosterAdminPage<R extends CompPilot[] | null = CompPilot[]> =
   | { ready: false; element: ReactElement }
@@ -86,11 +85,10 @@ export function useRosterAdminPage({
   const { loading, user } = useUser();
   const leave = useLeave();
 
-  const { data: comp, notFound, current: fresh, setData: setComp } = useSeededResource<CompDetailData>({
-    ids: [compId],
-    seed: null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
+  const { comp, urlId, notFound, isAdmin, setComp } = useCompPage({
+    compId,
     title: (c) => `GlideComp - ${c.name} pilots`,
+    path: (id, c) => canonicalPath(id, c.name),
   });
 
   const [roster, setRoster] = useState<CompPilot[] | null>(null);
@@ -109,7 +107,7 @@ export function useRosterAdminPage({
           setRosterError(true);
           return;
         }
-        setRoster(((await res.json()) as unknown as { pilots: CompPilot[] }).pilots);
+        setRoster((await res.json()).pilots);
       } catch {
         if (!cancelled) setRosterError(true);
       }
@@ -119,11 +117,7 @@ export function useRosterAdminPage({
     };
   }, [compId, withRoster]);
 
-  const urlId = comp ? compUrlId(comp, compId) : compId;
-  useCanonicalPath(comp && fresh ? canonicalPath(urlId, comp.name) : null);
-  const isAdmin = useAdminView(!!comp?.is_admin);
-
-  if (notFound || !compId) {
+  if (notFound) {
     return { ready: false, element: <NotFound title="Competition not found" /> };
   }
   const crumbs = underCompPilots(urlId, comp?.name);

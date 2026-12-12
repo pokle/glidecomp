@@ -26,7 +26,7 @@ import { ordinal } from "../lib/format";
 import { ChevronRightIcon } from "lucide-react";
 import { navRowClass } from "@/react/rac/nav-list";
 import { Points, ScoreLinkRow, ScoreList } from "./score-rows";
-import { pilotPath } from "../lib/slug";
+import { compScoresPath, pilotPath } from "../lib/slug";
 import { useCompName } from "./comp-name-context";
 import { HistoricalRulesNotice, RulesEditionBadge } from "./RulesEdition";
 import { SectionHeader } from "../components/SectionHeader";
@@ -147,7 +147,8 @@ export function TaskScoresPublic({
     };
   }, [mounted, userId, compId, taskId, refresh]);
 
-  const scoresHref = `/comp/${encodeURIComponent(compId)}/scores?task=${encodeURIComponent(taskId)}`;
+  const compName = useCompName();
+  const scoresHref = `${compScoresPath(compId, compName)}?task=${encodeURIComponent(taskId)}`;
 
   return (
     <Card id="scores" className="scroll-mt-20">

@@ -229,11 +229,7 @@ export async function lookupRankingsForFill(
     param: { comp_id: compId },
   });
   if (!res.ok) throw new Error(`Ranking lookup failed (${res.status})`);
-  const body = (await res.json()) as unknown as {
-    comp_pilot_ids: string[];
-    first: RankingLookup;
-    second: RankingLookup;
-  };
+  const body = await res.json();
   const indexById = new Map(roster.map((p, i) => [p.comp_pilot_id, i]));
   const rekey = (lookup: RankingLookup): RankingLookup => {
     const matches: Record<number, RowMatch> = {};

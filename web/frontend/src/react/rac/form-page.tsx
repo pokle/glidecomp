@@ -64,6 +64,7 @@ import {
   Form,
   FormErrorBanner,
   type Refusal,
+  type Answer,
   type SubmitResponse,
   useFormState,
 } from "@/react/rac/form";
@@ -73,7 +74,7 @@ import { useConfirm } from "@/react/lib/confirm";
 import { useLeave } from "@/react/lib/leave";
 import { useUnsavedChangesGuard } from "@/react/lib/use-unsaved-changes-guard";
 
-export function FormPage({
+export function FormPage<S extends SubmitResponse | undefined | void = SubmitResponse | undefined | void>({
   crumbs,
   title,
   fullTitle,
@@ -113,9 +114,9 @@ export function FormPage({
    */
   leaveTo?: string | (() => void);
   /** Builds and sends the request; the caller owns the payload. */
-  onSubmit?: () => Promise<SubmitResponse | undefined | void>;
-  /** After the server said yes, with its answer. */
-  onSuccess?: (res: SubmitResponse | undefined) => void | Promise<void>;
+  onSubmit?: () => Promise<S>;
+  /** After the server said yes, with its answer (typed as rac/form.tsx's `Answer`). */
+  onSuccess?: (res: Answer<S>) => void | Promise<void>;
   /** The page's own checks: field name → message (see rac/form.tsx). */
   validate?: () => Record<string, string | undefined | null | false>;
   /** The server's field names, mapped onto this page's field `name`s. */

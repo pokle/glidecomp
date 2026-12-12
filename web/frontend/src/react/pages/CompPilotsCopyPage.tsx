@@ -221,7 +221,7 @@ function CopyReview({ page, from }: { page: ReadyPage; from: string }) {
         })
       }
       onSuccess={async (res) => {
-        const done = (await res!.json()) as { copied: number; from: { name: string } };
+        const done = await res.json();
         toast.success(`Copied ${pilots(done.copied)} from ${done.from.name}`);
         // To the list, by a replace, never a Back: this review is the second
         // step of the page, so the entry behind it is the page's own list of

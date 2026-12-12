@@ -11,7 +11,12 @@ import {
   resolveLeadingTimeRatio,
   storedHgClass2Classes,
 } from "@glidecomp/engine";
+import type { InferRequestType } from "hono/client";
+import type { api } from "../../../comp/api";
 import type { CompDetailData, ScoringFormat, SeriesScoring } from "../types";
+
+/** The comp PATCH body, as the API's schema types it. */
+type CompPatch = InferRequestType<(typeof api.api.comp)[":comp_id"]["$patch"]>["json"];
 
 export interface ScoringFormValues {
   scoringFormat: ScoringFormat;
@@ -105,7 +110,7 @@ const num = (value: number, fallback: number) => (Number.isNaN(value) ? fallback
  * GAP-only; an open-distance comp omits `gap_params` entirely rather than
  * writing parameters its format does not use.
  */
-export function scoringPatch(v: ScoringFormValues, comp: CompScoringFields): Record<string, unknown> {
+export function scoringPatch(v: ScoringFormValues, comp: CompScoringFields): CompPatch {
   const wing = wingOf(comp);
   const gapParams = {
     scoring: (wing === "pg" ? "PG" : "HG") as "PG" | "HG",
