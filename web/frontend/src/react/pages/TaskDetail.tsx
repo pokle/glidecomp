@@ -21,7 +21,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
-import { isOpenDistanceTask, type WaypointFileRecord, type XCTask } from "@glidecomp/engine";
+import { isOpenDistanceTask, type XCTask } from "@glidecomp/engine";
 import { Badge } from "@/react/rac/badge";
 import { Loading } from "@/react/rac/progress";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
@@ -48,15 +48,15 @@ import { TurnpointsTable } from "../comp/TurnpointsTable";
 import { TaskDiagram } from "../comp/TaskDiagram";
 import { OpenDistanceDiagram } from "../comp/OpenDistanceDiagram";
 import { useOpenDistanceTracks } from "../comp/use-open-distance-tracks";
+import { useOpenDistanceLandmarks } from "../comp/use-open-distance-landmarks";
 import {
   openDistanceFlights as toOpenDistanceFlights,
-  openDistanceWaypoints as toOpenDistanceWaypoints,
   type OpenDistanceFlight,
   type OpenDistanceTrack,
   type OpenDistanceWaypoint,
 } from "../comp/open-distance-diagram-layout";
 import { goalSummary, startConfigSummary } from "../comp/route";
-import { fetchWithRetry, isPastCloseDate } from "../comp/types";
+import { isPastCloseDate } from "../comp/types";
 import { useInitialData } from "../lib/initial-data";
 import { useMounted } from "../lib/use-mounted";
 import type { TaskDetailLoaderData } from "../loaders";
@@ -76,7 +76,6 @@ import { underComp, taskSiblings, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
 import { idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
 import { useTaskPage } from "../lib/use-task-page";
 import { Card } from "@/react/rac/card";
-import { readJson } from "../lib/read-json";
 
 export function TaskDetail() {
   const { compId: compParam, taskId: taskParam } = useParams<{ compId: string; taskId: string }>();
@@ -157,39 +156,16 @@ export function TaskDetail() {
   // the page: the diagram is complete without either, so a failed fetch here
   // costs the landmarks and nothing else.
   const openDistance = !!task?.xctsk && isOpenDistanceTask(task.xctsk);
-  const [landmarks, setLandmarks] = useState<WaypointFileRecord[] | null>(
-    initial?.waypoints ?? null
-  );
-  useEffect(() => {
-    if (!openDistance || !compId) return;
-    if (initial?.waypoints && refresh === 0) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await fetchWithRetry(() =>
-          api.api.comp[":comp_id"].waypoints.$get({ param: { comp_id: compId } })
-        );
-        if (cancelled || !res.ok) return;
-        const body = await readJson<{ waypoints: WaypointFileRecord[] }>(res);
-        if (!cancelled) setLandmarks(body.waypoints);
-      } catch {
-        // No landmarks; the launch and the rings still draw.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // `initial` is stable for the life of the SSR'd URL.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openDistance, compId, refresh]);
+  const openDistanceWaypoints = useOpenDistanceLandmarks({
+    openDistance,
+    compId,
+    refresh,
+    initial: initial?.waypoints,
+  });
   // The flights the results section lists, so the diagram draws the same.
   const publishedScore = published.score;
   // Built by the layout module, which the results record shares, so the
-  // paper copy draws the same landmarks and flights as this page.
-  const openDistanceWaypoints = useMemo<OpenDistanceWaypoint[]>(
-    () => toOpenDistanceWaypoints(landmarks ?? []),
-    [landmarks]
-  );
+  // paper copy draws the same flights as this page.
   const openDistanceFlights = useMemo<OpenDistanceFlight[]>(
     () => toOpenDistanceFlights(publishedScore),
     [publishedScore]
