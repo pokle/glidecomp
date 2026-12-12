@@ -33,7 +33,8 @@ import { html, renderInto, type TemplateResult } from '../render-html';
 import { createCoordinateCopyRow } from './coordinate-copy';
 import { attachPointCoordinates } from './point-coordinates';
 import { findNearbyLabels } from './map-labels';
-import { clockMinutesOfDay, formatClock } from './clock';
+import { formatClock } from './clock';
+import { altitudeTicks, timeTicks } from './chart-axis';
 import { makeMapSlider } from './map-slider';
 import { formatDuration } from '../react/lib/format';
 
@@ -2069,9 +2070,7 @@ export function createMapBoxProvider(
         yAxis.style.cssText = `position:absolute;top:0;left:0;width:${Y_AXIS_WIDTH}px;bottom:${X_AXIS_HEIGHT}px;pointer-events:none;`;
 
         if (altRange > 0) {
-          const niceStep = niceAltitudeStep(altRange, 3);
-          const firstTick = Math.ceil(minAlt / niceStep) * niceStep;
-          for (let val = firstTick; val <= maxAlt; val += niceStep) {
+          for (const val of altitudeTicks(minAlt, maxAlt, 3)) {
             const pct = ((val - minAlt) / altRange) * 100;
             const label = document.createElement('div');
             label.style.cssText = `position:absolute;right:2px;bottom:${pct}%;transform:translateY(50%);font-size:11px;line-height:1;color:rgba(255,255,255,0.7);display:flex;align-items:center;gap:1px;white-space:nowrap;`;
@@ -2091,17 +2090,7 @@ export function createMapBoxProvider(
           const endMs = fixes[fixes.length - 1].time.getTime();
           const durationMs = endMs - startMs;
           if (durationMs > 0) {
-            const durationMin = durationMs / 60000;
-            const stepMin = niceTimeStep(durationMin, 5);
-            const stepMs = stepMin * 60000;
-
-            // Snap first tick to next multiple of stepMin
-            const startMinOfDay = clockMinutesOfDay(fixes[0].time);
-            const firstTickMin = Math.ceil(startMinOfDay / stepMin) * stepMin;
-            const firstTickMs = fixes[0].time.getTime() - startMinOfDay * 60000 + firstTickMin * 60000;
-
-            for (let tickMs = firstTickMs; tickMs <= endMs; tickMs += stepMs) {
-              if (tickMs < startMs) continue;
+            for (const tickMs of timeTicks(fixes[0].time, endMs, 5)) {
               const pct = ((tickMs - startMs) / durationMs) * 100;
               const label = document.createElement('div');
               label.style.cssText = `position:absolute;left:${pct}%;top:0;transform:translateX(-50%);font-size:11px;line-height:1;color:rgba(255,255,255,0.7);display:flex;flex-direction:column;align-items:center;`;
@@ -2167,36 +2156,6 @@ export function createMapBoxProvider(
 
         container.appendChild(wrapper);
         return wrapper;
-      }
-
-      /**
-       * Compute a nice round step for altitude axis
-       */
-      function niceAltitudeStep(range: number, targetTicks: number): number {
-        const rough = range / targetTicks;
-        const fv = formatAltitude(rough);
-        const unitValue = fv.value;
-        const magnitude = Math.pow(10, Math.floor(Math.log10(unitValue)));
-        const residual = unitValue / magnitude;
-        let nice: number;
-        if (residual <= 1.5) nice = 1;
-        else if (residual <= 3.5) nice = 2;
-        else if (residual <= 7.5) nice = 5;
-        else nice = 10;
-        const niceUnitValue = nice * magnitude;
-        return (niceUnitValue / unitValue) * rough;
-      }
-
-      /**
-       * Compute a nice time step in minutes
-       */
-      function niceTimeStep(durationMinutes: number, targetTicks: number): number {
-        const rough = durationMinutes / targetTicks;
-        const steps = [5, 10, 15, 20, 30, 60, 120, 180, 240];
-        for (const s of steps) {
-          if (s >= rough) return s;
-        }
-        return 240;
       }
 
       /**

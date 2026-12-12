@@ -17,7 +17,8 @@ import type { FieldTrack, PublishedClass, PublishedField, PublishedRow } from '.
 import { formatRankedScore } from '../react/lib/format';
 import { revealTab, watchTabOverflow } from './tab-overflow';
 import { penaltyFigures } from '../react/comp/ruling-strings';
-import { clockMinutesOfDay, formatClock } from './clock';
+import { formatClock } from './clock';
+import { altitudeTicks, timeTicks } from './chart-axis';
 
 export type { PanelTabType };
 
@@ -479,10 +480,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
     if (range <= 0) return;
 
     // Pick 2-3 nice round values between min and max
-    const niceStep = niceAxisStep(range, 3);
-    const firstTick = Math.ceil(minAlt / niceStep) * niceStep;
-
-    for (let val = firstTick; val <= maxAlt; val += niceStep) {
+    for (const val of altitudeTicks(minAlt, maxAlt, 3)) {
       const pct = ((val - minAlt) / range) * 100;
       // pct=0 is bottom, pct=100 is top; CSS bottom percentage
       const label = document.createElement('div');
@@ -506,17 +504,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
     if (durationMs <= 0) return;
 
     // Pick ~3-5 evenly-spaced time ticks at nice intervals
-    const durationMin = durationMs / 60000;
-    const stepMin = niceTimeStep(durationMin, 4);
-    const stepMs = stepMin * 60000;
-
-    // Snap first tick to next multiple of stepMin from start (clock zone)
-    const startMinOfDay = clockMinutesOfDay(timestamps[0]);
-    const firstTickMin = Math.ceil(startMinOfDay / stepMin) * stepMin;
-    const firstTickMs = timestamps[0].getTime() - startMinOfDay * 60000 + firstTickMin * 60000;
-
-    for (let tickMs = firstTickMs; tickMs <= endMs; tickMs += stepMs) {
-      if (tickMs < startMs) continue;
+    for (const tickMs of timeTicks(timestamps[0], endMs, 4)) {
       const pct = ((tickMs - startMs) / durationMs) * 100;
       const label = document.createElement('div');
       label.style.cssText = `position: absolute; left: ${pct}%; top: 0; transform: translateX(-50%); font-size: 11px; line-height: 1; color: var(--color-muted-foreground); display: flex; flex-direction: column; align-items: center;`;
@@ -524,38 +512,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       renderInto(label, html`<span style="width: 1px; height: 4px; background: var(--color-muted-foreground); display: block;"></span><span>${formatTimeShort(tickDate)}</span>`);
       sparklineXAxis.appendChild(label);
     }
-  }
-
-  /**
-   * Compute a nice round step for altitude axis given range and desired ~count ticks
-   */
-  function niceAxisStep(range: number, targetTicks: number): number {
-    const rough = range / targetTicks;
-    // Convert to current altitude unit for nice rounding, then back
-    const fv = formatAltitude(rough);
-    const unitValue = fv.value;
-    const magnitude = Math.pow(10, Math.floor(Math.log10(unitValue)));
-    const residual = unitValue / magnitude;
-    let nice: number;
-    if (residual <= 1.5) nice = 1;
-    else if (residual <= 3.5) nice = 2;
-    else if (residual <= 7.5) nice = 5;
-    else nice = 10;
-    const niceUnitValue = nice * magnitude;
-    // Convert back to meters: niceUnitValue / fv.value * rough
-    return (niceUnitValue / unitValue) * rough;
-  }
-
-  /**
-   * Compute a nice time step in minutes for ~targetTicks ticks
-   */
-  function niceTimeStep(durationMinutes: number, targetTicks: number): number {
-    const rough = durationMinutes / targetTicks;
-    const steps = [5, 10, 15, 20, 30, 60, 120, 180, 240];
-    for (const s of steps) {
-      if (s >= rough) return s;
-    }
-    return 240;
   }
 
   /**
