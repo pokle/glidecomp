@@ -33,6 +33,8 @@ import { createCoordinateCopyRow } from './coordinate-copy';
 import { attachPointCoordinates } from './point-coordinates';
 import { findNearbyLabels } from './map-labels';
 import { clockMinutesOfDay, formatClock } from './clock';
+import { makeMapSlider } from './map-slider';
+import { formatDuration } from '../react/lib/format';
 
 const MAPBOX_ACCESS_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
 
@@ -2110,11 +2112,10 @@ export function createMapBoxProvider(
         }
         wrapper.appendChild(xAxis);
 
-        // Scrub interaction — uses chartArea for position calculations
-        function scrubToX(clientX: number): void {
-          const rect = chartArea.getBoundingClientRect();
-          const fraction = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-          const fixIndex = Math.round(fraction * (fixes.length - 1));
+        // Scrub interaction — uses chartArea for position calculations. A drag
+        // and the keyboard both land in scrubTo.
+        const lastFix = Math.max(0, fixes.length - 1);
+        function scrubTo(fixIndex: number, fraction = lastFix > 0 ? fixIndex / lastFix : 0): void {
           currentFixIndex = fixIndex;
 
           // Update indicator position
@@ -2127,7 +2128,31 @@ export function createMapBoxProvider(
 
           // Update HUD for this fix
           updateScrubberHUD(fixIndex);
+          slider.update(fixIndex);
         }
+
+        function scrubToX(clientX: number): void {
+          const rect = chartArea.getBoundingClientRect();
+          const fraction = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+          scrubTo(Math.round(fraction * lastFix), fraction);
+        }
+
+        // WCAG 2.1.1: the strip is a slider from the keyboard too.
+        const slider = makeMapSlider(wrapper, {
+          label: 'Flight time',
+          range: {
+            min: 0,
+            max: lastFix,
+            step: Math.max(1, Math.round(lastFix / 100)),
+            page: Math.max(1, Math.round(lastFix / 10)),
+          },
+          value: 0,
+          onChange: (fixIndex) => scrubTo(fixIndex),
+          valueText: (fixIndex) => {
+            const fix = fixes[fixIndex];
+            return fix ? `${formatClock(fix.time)}, ${formatAltitude(fix.gnssAltitude).withUnit}` : '';
+          },
+        });
 
         wrapper.addEventListener('pointerdown', (e: PointerEvent) => {
           wrapper.setPointerCapture(e.pointerId);
@@ -2360,17 +2385,31 @@ export function createMapBoxProvider(
         labelsContainer.style.cssText = 'position:absolute;top:-80px;left:0;right:0;height:80px;pointer-events:none;z-index:11;';
         wrapper.appendChild(labelsContainer);
 
-        // Scrub interaction
+        // Scrub interaction. A drag and the keyboard both land in scrubTo.
         let scrubbing = false;
 
-        function scrubToX(clientX: number): void {
-          const rect = chartArea.getBoundingClientRect();
-          const fraction = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        function scrubTo(fraction: number): void {
           indicator.style.left = `${fraction * 100}%`;
 
           // Update top-3 markers on the map
           updateMultiTrackMarkers(fraction, trackAlignments, standings, labelsContainer);
+          slider.update(Math.round(fraction * 1000));
         }
+
+        function scrubToX(clientX: number): void {
+          const rect = chartArea.getBoundingClientRect();
+          scrubTo(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)));
+        }
+
+        // WCAG 2.1.1: a slider from the keyboard too, in thousandths of the
+        // longest flight from its start.
+        const slider = makeMapSlider(chartArea, {
+          label: 'Time from start',
+          range: { min: 0, max: 1000, step: 10, page: 100 },
+          value: 0,
+          onChange: (perMille) => scrubTo(perMille / 1000),
+          valueText: (perMille) => formatDuration(Math.round(((perMille / 1000) * maxDuration) / 1000)),
+        });
 
         chartArea.addEventListener('pointerdown', (e) => {
           scrubbing = true;
