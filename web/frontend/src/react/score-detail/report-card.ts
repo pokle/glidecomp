@@ -155,7 +155,7 @@ const ANCHOR_EVENT_TYPE: Record<ExplanationAnchor["kind"], FlightEventType> = {
 
 /**
  * Wall-clock time for narrative items (tracklogs are UTC): comp-local when
- * the comp has a timezone set, else the viewer's zone as before.
+ * the comp has a timezone set, else UTC, labelled "UTC" (formatTimeInZone).
  */
 function narrativeTimeFormatter(timezone: string | null): (d: Date) => string {
   return (d) => formatTimeInZone(d, timezone ?? undefined);

@@ -90,12 +90,17 @@ describe("formatTimeInZone", () => {
     );
   });
 
-  test("reads a comp with no zone, or an unknown one, in UTC", () => {
+  test("reads a comp with no zone, or an unknown one, in UTC, and says so", () => {
     // Never the viewer's zone: the server does not know it, and a page that
-    // printed it would not hydrate.
+    // printed it would not hydrate. The label tells it from the viewer-zone
+    // times the comp's other pages show.
     const d = new Date("2026-02-07T01:30:05Z");
-    expect(formatTimeInZone(d)).toBe("01:30:05");
-    expect(formatTimeInZone(d, "Not/AZone")).toBe("01:30:05");
+    expect(formatTimeInZone(d)).toBe("01:30:05 UTC");
+    expect(formatTimeInZone(d, "Not/AZone")).toBe("01:30:05 UTC");
+  });
+
+  test("gives a comp zone no label", () => {
+    expect(formatTimeInZone(new Date("2026-02-07T01:30:05Z"), "UTC")).toBe("01:30:05");
   });
 
   test("is 24-hour with two-digit fields at midnight", () => {

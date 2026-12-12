@@ -202,7 +202,8 @@ function offsetToken(date: Date, timeZone: string | undefined): string | null {
  * the hour cycle and the zone all given, so the server and the browser print
  * the same text (docs/ssr.md, rule 1). A comp with no zone, and a zone the
  * runtime does not know, read in UTC: the viewer's own zone is not known on
- * the server.
+ * the server. Those times say so ("01:30:05 UTC"), because every other
+ * surface shows that comp in the viewer's zone.
  */
 export function formatTimeInZone(d: Date, timeZone?: string): string {
   const parts = (zone: string) =>
@@ -214,13 +215,15 @@ export function formatTimeInZone(d: Date, timeZone?: string): string {
       hourCycle: "h23",
     }).formatToParts(d);
   let p: Intl.DateTimeFormatPart[];
+  let utc = timeZone === undefined;
   try {
     p = parts(timeZone ?? "UTC");
   } catch {
     p = parts("UTC");
+    utc = true;
   }
   const part = (type: Intl.DateTimeFormatPartTypes) => p.find((x) => x.type === type)?.value ?? "00";
-  return `${part("hour")}:${part("minute")}:${part("second")}`;
+  return `${part("hour")}:${part("minute")}:${part("second")}${utc ? " UTC" : ""}`;
 }
 
 // A "GMT+10" / "UTC-7" / "GMT+5:30" style numeric offset — i.e. `short` gave
