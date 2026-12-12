@@ -28,6 +28,7 @@
 import * as THREE from 'three';
 import type { ThermalShapeSummary } from '@glidecomp/engine';
 import type { TrackManifest } from '@glidecomp/engine';
+import { sceneFrame } from './scene-frame';
 
 /** Seconds of grace either side of a thermal's window before it ghosts. */
 const ACTIVE_PAD_S = 120;
@@ -66,10 +67,8 @@ export class ThermalLayer {
     manifest: TrackManifest,
     light: boolean,
   ) {
-    const { lat0, lon0 } = manifest.origin;
     const alt0 = manifest.origin.alt0;
-    const toX = (lon: number) => (lon - lon0) * manifest.mPerDegLon;
-    const toZ = (lat: number) => (lat0 - lat) * manifest.mPerDegLat;
+    const { toX, toZ } = sceneFrame(manifest);
 
     // Violet family: distinct from the turnpoint amber, the start green and
     // the goal red, in both themes.

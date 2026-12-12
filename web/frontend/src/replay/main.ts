@@ -26,10 +26,8 @@ import {
   onUnitsChanged,
   type UnitPreferences,
 } from '../analysis/units-browser';
-import { MAP_STYLES, DEFAULT_MAP_STYLE } from './map-styles';
-import { GLIDE_HI, GLIDE_LO, SPEED_MAX, SPEED_MIN, VARIO_MAX } from './flight-scene';
 import { GaggleUI } from './gaggle-ui';
-import { signedFigure } from './readout';
+import { fmtGlide, nextTurnpointTarget, signedFigure } from './readout';
 import { parseThermalParam } from './thermal-link';
 import {
   applyPublishedScores,
@@ -41,10 +39,17 @@ import {
 } from './published-scores';
 import type { GaggleResult } from './gaggles';
 import { requiredGlideToTarget, type TrackManifest, type ThermalShapeSummary } from '@glidecomp/engine';
+import { sceneFrame } from './scene-frame';
+import { playbackKeyFor } from './playback-keys';
+import { createClimbGauge } from './gauge';
+import { colourLegend, scaleBarFor } from './legend-scale';
+import { paintChoice, setupBackdropControls } from './backdrop-controls';
+import { $ } from './dom';
+import { isLightTheme, savedThemeMode, THEME_COLOUR, type ThemeMode } from './theme';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
-import { html, renderElement, renderInto } from '../render-html';
+import { html, renderElement } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
-import { compPath, taskPath } from '../react/lib/slug';
+import { byId, compTrail, setPageName, setTrail, setupBarMenus } from '../analysis/page-bar';
 
 // Before anything can create a map: Mapbox GL's own HTML and worker URL go
 // through the default Trusted Types policy (src/trusted-types.ts).
@@ -132,82 +137,6 @@ async function fetchThermalShapes(): Promise<ThermalShapeSummary[] | null> {
   return null;
 }
 
-/** A page above this one: its name in the bar and the menu, and its link. */
-type BarCrumb = { label: string; href: string };
-
-/** The title-menu indent: 12 px, and 14 px more for each level down (the app's bar). */
-const barIndent = (depth: number): string => `padding-left:${12 + depth * 14}px`;
-
-/**
- * Draw the page bar's links (#869) for the pages above this one. The markup
- * holds the sample's trail (Home), so this only runs for a real task.
- */
-function renderPageBar(trail: BarCrumb[]): void {
-  const parent = trail[trail.length - 1];
-  const back = $<HTMLAnchorElement>('barBack');
-  back.href = parent.href;
-  back.setAttribute('aria-label', `Back to ${parent.label}`);
-
-  // A phone has room for the parent; a wider screen for the whole trail.
-  const more = trail.length > 1 ? ` +${trail.length - 1} more` : '';
-  renderInto(
-    $('barTrail'),
-    html`<span class="sm:hidden">${parent.label}${more}</span><span class="max-sm:hidden">${trail
-      .map((c) => c.label)
-      .join(' › ')}</span>`,
-  );
-
-  // "You are here": the trail, then this page, one level further in.
-  const here = $('barHere');
-  const current = $('barCurrent');
-  for (const li of Array.from(here.children)) if (li !== current) li.remove();
-  for (const [i, c] of trail.entries()) {
-    here.insertBefore(
-      renderElement(html`<li><a href=${c.href} class="bar-row" style=${barIndent(i)}>${c.label}</a></li>`),
-      current,
-    );
-  }
-  current.querySelector<HTMLElement>('.bar-row')?.setAttribute('style', barIndent(trail.length));
-  // "Elsewhere" holds what the trail does not.
-  $('barElsewhereComps').hidden = trail.some((c) => c.href === '/comp');
-
-  // The same trail as real links with the menu closed.
-  renderInto(
-    $('crumbs'),
-    html`${trail.map((c) => html`<li><a href=${c.href} tabindex="-1">${c.label}</a></li>`)}
-      <li><span aria-current="page">3D replay</span></li>`,
-  );
-}
-
-/**
- * The page bar's title menu is a native <details>, so it opens with no
- * script. This adds what a disclosure does not do by itself (the content
- * pages' bar does the same in public/site-header.js): Escape closes it and
- * gives focus back to the title; a click elsewhere or focus going elsewhere
- * closes it. A click, not a pointerdown, so a tap on the scene that closes
- * the menu is still seen as "menu open" by the scene's play/pause toggle.
- */
-function setupBarMenu(): void {
-  const menu = $<HTMLDetailsElement>('barMenu');
-  menu.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !menu.open) return;
-    e.preventDefault();
-    e.stopPropagation(); // the drawer and the shortcuts popover keep their state
-    menu.open = false;
-    $('barTitle').focus();
-  });
-  menu.addEventListener('focusout', () => {
-    // focusout fires before the new element takes focus: look on the next tick.
-    setTimeout(() => {
-      const active = document.activeElement;
-      if (active && active !== document.body && !menu.contains(active)) menu.open = false;
-    }, 0);
-  });
-  document.addEventListener('click', (e) => {
-    if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
-  });
-}
-
 /**
  * Fill the page bar for a real task (?comp=&task=). The links work at once,
  * under generic names; one public comp-detail fetch then names them. A
@@ -215,17 +144,13 @@ function setupBarMenu(): void {
  * sample (no ?comp/?task) keeps the markup's trail: Home.
  */
 async function setupPageBar(): Promise<void> {
-  setupBarMenu();
+  setupBarMenus();
+  setPageName('3D replay');
   const q = new URLSearchParams(location.search);
   const comp = q.get('comp');
   const task = q.get('task');
   if (!comp || !task) return;
-  const trail = (compName: string | null, taskName: string | null): BarCrumb[] => [
-    { label: 'Competitions', href: '/comp' },
-    { label: compName || 'Competition', href: compPath(comp, compName) },
-    { label: taskName || 'Task', href: taskPath(comp, compName, task, taskName) },
-  ];
-  renderPageBar(trail(null, null));
+  setTrail(compTrail(comp, null, task, null));
   try {
     const res = await fetch(`/api/comp/${encodeURIComponent(comp)}`);
     if (!res.ok) return;
@@ -234,14 +159,12 @@ async function setupPageBar(): Promise<void> {
       tasks?: Array<{ task_id: string; name: string }>;
     };
     const taskName = detail.tasks?.find((t) => t.task_id === task)?.name ?? null;
-    renderPageBar(trail(detail.name, taskName));
+    setTrail(compTrail(comp, detail.name, task, taskName));
   } catch {
     // Offline / API hiccup — the generic names still link to the right pages.
   }
 }
 
-const $ = <T = HTMLElement>(id: string): T =>
-  document.getElementById(id) as unknown as T;
 
 /**
  * Format absolute UTC seconds as HH:MM:SS in `timeZone` (the comp's IANA zone
@@ -277,11 +200,11 @@ function zoneLabel(refDate: Date, timeZone?: string): string {
  * toggles it, the ✕ header button and Escape close it, and a click on the map
  * outside the panel dismisses it too. Inputs inside the panel never close it.
  */
-function setupPanels(): void {
-  const toggle = document.getElementById('menuToggle');
-  const panel = document.getElementById('menuPanel');
-  const close = document.getElementById('menuClose');
-  if (!toggle || !panel) return;
+function setupPanels(): { escape(): void } | null {
+  const toggle = byId('menuToggle');
+  const panel = byId('menuPanel');
+  const close = byId('menuClose');
+  if (!toggle || !panel) return null;
 
   /**
    * `focus`: move focus with the drawer — into it on open, back to ⋯ on close
@@ -310,31 +233,12 @@ function setupPanels(): void {
       setOpen(false);
     }
   });
-  // Esc closes the drawer, and gives focus back to ⋯ if it was in the drawer.
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && panel.classList.contains('open')) {
-      setOpen(false, panel.contains(document.activeElement));
-    }
-  });
-}
-
-// colour-scale gradients for the trail colour legend (module scope — used by
-// updateLegend, which runs during early wiring)
-const ALT_GRADIENT =
-  'linear-gradient(to right, rgb(33,102,217), rgb(26,191,204), rgb(77,204,77), rgb(242,204,51), rgb(235,64,51))';
-// vario "zero" is pale on dark, slate on light — mirrors uVarioZero in the trail shader
-const VARIO_GRADIENT = 'linear-gradient(to right, rgb(51,115,242), rgb(217,217,224), rgb(242,64,51))';
-const VARIO_GRADIENT_LIGHT = 'linear-gradient(to right, rgb(51,115,242), rgb(107,115,128), rgb(242,64,51))';
-// mirrors glideRamp in the trail shader (red = poor glide → green = good)
-const GLIDE_GRADIENT = 'linear-gradient(to right, rgb(219,61,51), rgb(242,204,51), rgb(41,173,97))';
-
-/** Round n down to a "nice" 1/2/5×10^k value for the scale bar. */
-function niceNumber(n: number): number {
-  const exp = Math.floor(Math.log10(n));
-  const base = Math.pow(10, exp);
-  const f = n / base;
-  const nice = f >= 5 ? 5 : f >= 2 ? 2 : 1;
-  return nice * base;
+  return {
+    // Esc closes the drawer, and gives focus back to ⋯ if it was in the drawer.
+    escape() {
+      if (panel.classList.contains('open')) setOpen(false, panel.contains(document.activeElement));
+    },
+  };
 }
 
 async function main(): Promise<void> {
@@ -352,12 +256,9 @@ async function main(): Promise<void> {
   // Apply the saved theme to the chrome immediately so a light-mode user never
   // sees a dark flash while the tracks load; the full switch is wired below.
   // Default is auto ('system') — follow the OS unless the user chose a mode.
-  const savedTheme = config.getPreferences().theme ?? 'system';
   document.documentElement.classList.toggle(
     'light',
-    savedTheme === 'system'
-      ? window.matchMedia('(prefers-color-scheme: light)').matches
-      : savedTheme === 'light',
+    isLightTheme(savedThemeMode(), window.matchMedia('(prefers-color-scheme: light)').matches),
   );
 
   let manifest: TrackManifest;
@@ -469,15 +370,14 @@ async function main(): Promise<void> {
   onTime(0);
 
   // --- panel chrome (desktop collapse / mobile bottom sheets) ---
-  setupPanels();
+  const drawer = setupPanels();
 
   // --- playback controls ---
   $('playPause').addEventListener('click', () => viewer.togglePlay());
   const speedSel = $<HTMLSelectElement>('speed');
   speedSel.addEventListener('change', () => viewer.setSpeed(Number(speedSel.value)));
 
-  // --- keyboard shortcuts (documented in the ⌨ popover) ---
-  const ARROW_STEP_S = 30; // track seconds per ←/→ press; ⇧ makes it ×10 (5 min)
+  // --- keyboard shortcuts (documented in the ⌨ popover; playback-keys.ts) ---
 
   /** Move the playback-speed <select> one step and apply it (↓ slower, ↑ faster). */
   function stepSpeed(dir: 1 | -1): void {
@@ -486,53 +386,6 @@ async function main(): Promise<void> {
     speedSel.selectedIndex = next;
     viewer.setSpeed(Number(speedSel.value));
   }
-
-  document.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return; // browser/system chords stay theirs
-    const t = e.target as HTMLElement;
-    // Inputs/selects own their keys (arrows move sliders and selects); on a
-    // focused button only Space is theirs (it re-clicks the button). Range
-    // inputs are the exception for Space: a range ignores Space natively, and
-    // clicking the scrubber focuses it — swallowing Space there would leave
-    // play/pause dead until the user clicked elsewhere.
-    const spaceOnRange = e.key === ' ' && t instanceof HTMLInputElement && t.type === 'range';
-    if (
-      !spaceOnRange &&
-      (t instanceof HTMLInputElement ||
-        t instanceof HTMLSelectElement ||
-        t instanceof HTMLTextAreaElement ||
-        // …as it is on the page bar's title (a <summary>): it opens the menu
-        (e.key === ' ' && (t instanceof HTMLButtonElement || t.tagName === 'SUMMARY')))
-    )
-      return;
-    switch (e.key) {
-      case ' ':
-        e.preventDefault(); // don't scroll the page
-        viewer.togglePlay();
-        break;
-      case 'ArrowLeft':
-      case 'ArrowRight': {
-        e.preventDefault();
-        const dir = e.key === 'ArrowRight' ? 1 : -1;
-        // setTime clamps to [0, duration]
-        viewer.setTime(viewer.currentTime + dir * ARROW_STEP_S * (e.shiftKey ? 10 : 1));
-        break;
-      }
-      case 'ArrowUp':
-      case 'ArrowDown':
-        e.preventDefault();
-        stepSpeed(e.key === 'ArrowUp' ? 1 : -1);
-        break;
-      case 'Home':
-        e.preventDefault();
-        viewer.setTime(0);
-        break;
-      case 'End':
-        e.preventDefault();
-        viewer.setTime(duration);
-        break;
-    }
-  });
 
   // ⌨ button toggles the shortcuts popover; Esc and click-outside close it.
   const kbdToggle = $('kbdToggle');
@@ -550,8 +403,35 @@ async function main(): Promise<void> {
       setKbdOpen(false);
     }
   });
+  // The page's one key listener. Escape closes the drawer, then the
+  // shortcuts popover; every other key is playback's, unless the control it
+  // was pressed on owns it.
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') setKbdOpen(false);
+    if (e.key === 'Escape') {
+      drawer?.escape();
+      setKbdOpen(false);
+      return;
+    }
+    const key = playbackKeyFor(e);
+    if (!key) return;
+    e.preventDefault(); // Space must not scroll the page, nor arrows move it
+    switch (key.kind) {
+      case 'toggle':
+        viewer.togglePlay();
+        break;
+      case 'seek':
+        viewer.setTime(viewer.currentTime + key.by); // setTime clamps to [0, duration]
+        break;
+      case 'speed':
+        stepSpeed(key.dir);
+        break;
+      case 'start':
+        viewer.setTime(0);
+        break;
+      case 'end':
+        viewer.setTime(duration);
+        break;
+    }
   });
 
   // --- timeline collapse: down to the bare scrubber bar, no panel ---
@@ -637,65 +517,8 @@ async function main(): Promise<void> {
   });
 
   // --- backdrop (abstract / terrain) ---
-  const bdAbstract = $<HTMLButtonElement>('bdAbstract');
-  const bdTerrain = $<HTMLButtonElement>('bdTerrain');
-  const setActive = (btn: HTMLButtonElement, on: boolean): void => {
-    btn.classList.toggle('bg-lime-500', on);
-    btn.classList.toggle('text-slate-900', on);
-    btn.classList.toggle('bg-slate-800', !on);
-    btn.classList.toggle('text-slate-300', !on);
-    btn.classList.toggle('hover:bg-slate-700', !on);
-  };
-  function paintBackdrop(active: 'abstract' | 'terrain'): void {
-    setActive(bdAbstract, active === 'abstract');
-    setActive(bdTerrain, active === 'terrain');
-  }
-  if (!import.meta.env.VITE_MAPBOX_TOKEN) {
-    bdTerrain.disabled = true;
-    bdTerrain.classList.add('opacity-40', 'cursor-not-allowed');
-    bdTerrain.title = 'Set VITE_MAPBOX_TOKEN to enable the map backdrop';
-  }
-  // map style picker (terrain only)
-  const mapStyleRow = $('mapStyleRow');
-  const mapStyleSel = $<HTMLSelectElement>('mapStyle');
-  renderInto(
-    mapStyleSel,
-    MAP_STYLES.map((s) => html`<option value=${s.url}>${s.name}</option>`),
-  );
-  mapStyleSel.value = DEFAULT_MAP_STYLE.url;
-  mapStyleSel.addEventListener('change', () => viewer.setMapStyle(mapStyleSel.value));
-
-  const mapDesaturate = $<HTMLInputElement>('mapDesaturate');
-  mapDesaturate.addEventListener('input', () => {
-    const v = Number(mapDesaturate.value);
-    viewer.setMapDesaturate(v);
-    $('mapDesaturateVal').textContent = `${Math.round(v * 100)}%`;
-  });
-
-  const mapFadeWhite = $<HTMLInputElement>('mapFadeWhite');
-  mapFadeWhite.addEventListener('input', () => {
-    const v = Number(mapFadeWhite.value);
-    viewer.setMapFadeWhite(v);
-    $('mapFadeWhiteVal').textContent = `${Math.round(v * 100)}%`;
-  });
-
-  async function switchBackdrop(mode: 'abstract' | 'terrain'): Promise<void> {
-    if (mode === viewer.currentBackdrop) return;
-    bdAbstract.disabled = bdTerrain.disabled = true;
-    try {
-      await viewer.setBackdrop(mode);
-      paintBackdrop(mode);
-      mapStyleRow.classList.toggle('hidden', mode !== 'terrain');
-    } catch (err) {
-      console.error(err);
-      paintBackdrop(viewer.currentBackdrop);
-    } finally {
-      bdAbstract.disabled = false;
-      bdTerrain.disabled = !import.meta.env.VITE_MAPBOX_TOKEN;
-    }
-  }
-  bdAbstract.addEventListener('click', () => switchBackdrop('abstract'));
-  bdTerrain.addEventListener('click', () => switchBackdrop('terrain'));
+  // The backdrop (abstract or terrain) and the map's own settings (backdrop-controls.ts).
+  setupBackdropControls(viewer);
 
   // --- pilot legend (ordered by published result) ---
   function pilotRgb(i: number): string {
@@ -788,7 +611,7 @@ async function main(): Promise<void> {
       const panelOpen =
         $('menuPanel').classList.contains('open') ||
         !$('kbdPanel').classList.contains('hidden') ||
-        $<HTMLDetailsElement>('barMenu').open;
+        $<HTMLDetailsElement>('bar-title-menu').open;
       if (!panelOpen) viewer.togglePlay();
       return;
     }
@@ -995,140 +818,8 @@ async function main(): Promise<void> {
   /** Pilot whose identity the callout header is currently painted for. */
   let calloutPilot = -1;
 
-  /**
-   * Vario gauge in the callout: a static half-dial (−VARIO_MAX…+VARIO_MAX m/s)
-   * plus a live needle showing near-instantaneous climb. The needle is allowed
-   * to flicker — it's drawn over a phosphor trail of its last ~3 s of
-   * positions, fading like traces on a radium dial, so the spread of the
-   * flicker reads as a glowing variance band while the digits stay averaged.
-   * The trail is a ring buffer redrawn from scratch each frame (no
-   * destination-out decay, which leaves stuck ghost pixels at low alpha).
-   */
-  const gauge = (() => {
-    const W = 168;
-    const H = 80;
-    const CX = W / 2;
-    const CY = H - 16; // needle pivot (climb readout sits below)
-    const R = 46;
-    const LABEL_PX = 11; // the guide's floor for painted labels (3.13)
-    const HISTORY = 180; // ~3 s of needle positions at 60 fps
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const sctx = $<HTMLCanvasElement>('gaugeScale').getContext('2d')!;
-    const tctx = $<HTMLCanvasElement>('gaugeTrail').getContext('2d')!;
-    for (const ctx of [sctx, tctx]) {
-      ctx.canvas.width = W * dpr;
-      ctx.canvas.height = H * dpr;
-      ctx.scale(dpr, dpr);
-    }
-    const angleOf = (v: number): number => {
-      const c = Math.max(-VARIO_MAX, Math.min(VARIO_MAX, v));
-      return Math.PI + ((c + VARIO_MAX) / (2 * VARIO_MAX)) * Math.PI;
-    };
-    const ray = (ctx: CanvasRenderingContext2D, a: number, r0: number, r1: number): void => {
-      ctx.beginPath();
-      ctx.moveTo(CX + Math.cos(a) * r0, CY + Math.sin(a) * r0);
-      ctx.lineTo(CX + Math.cos(a) * r1, CY + Math.sin(a) * r1);
-      ctx.stroke();
-    };
-
-    // canvas colours come from the --rp-* theme tokens (re-read on theme change)
-    const palette = { arc: '', tick: '', strong: '', label: '', pos: '', neg: '' };
-    const readPalette = (): void => {
-      const cs = getComputedStyle(document.documentElement);
-      const v = (name: string, fallback: string): string => cs.getPropertyValue(name).trim() || fallback;
-      palette.arc = v('--rp-dial-arc', 'rgba(148,163,184,0.35)');
-      palette.tick = v('--rp-dial-tick', 'rgba(148,163,184,0.55)');
-      palette.strong = v('--rp-dial-strong', 'rgba(226,232,240,0.9)');
-      palette.label = v('--rp-dial-label', 'rgba(148,163,184,0.8)');
-      palette.pos = v('--rp-climb-pos', '#a3e635');
-      palette.neg = v('--rp-climb-neg', '#38bdf8');
-    };
-    readPalette();
-
-    // static dial: arc, ticks each 1 m/s (major each 2), labels at −max/0/+max
-    // in the user's climb-rate unit (the dial's physical range stays ±VARIO_MAX
-    // m/s to match the vario colour ramp; only the labels convert).
-    const dialLabel = (v: number): string => {
-      const u = config.getUnits().climbRate;
-      return signedFigure(formatClimbRate(v, { decimals: u === 'm/s' ? 0 : undefined }).formatted);
-    };
-    const drawScale = (): void => {
-      sctx.clearRect(0, 0, W, H);
-      sctx.strokeStyle = palette.arc;
-      sctx.lineWidth = 1;
-      sctx.beginPath();
-      sctx.arc(CX, CY, R, Math.PI, 2 * Math.PI);
-      sctx.stroke();
-      sctx.textBaseline = 'middle';
-      sctx.font = `${LABEL_PX}px system-ui, sans-serif`;
-      for (let v = -VARIO_MAX; v <= VARIO_MAX; v++) {
-        const a = angleOf(v);
-        sctx.strokeStyle = v === 0 ? palette.strong : palette.tick;
-        sctx.lineWidth = v === 0 ? 1.5 : 1;
-        ray(sctx, a, R - (v % 2 === 0 ? 6 : 3.5), R);
-      }
-      // Labels sit OUTSIDE the arc — the ends beside it, zero above it — so
-      // at 11px they clear the ticks and the needle's sweep.
-      sctx.fillStyle = palette.label;
-      sctx.textAlign = 'right';
-      sctx.fillText(dialLabel(-VARIO_MAX), CX - R - 4, CY);
-      sctx.textAlign = 'left';
-      sctx.fillText(dialLabel(VARIO_MAX), CX + R + 4, CY);
-      sctx.textAlign = 'center';
-      sctx.fillText(dialLabel(0), CX, CY - R - 4 - LABEL_PX / 2);
-      sctx.fillStyle = palette.strong;
-      sctx.beginPath();
-      sctx.arc(CX, CY, 2, 0, 2 * Math.PI);
-      sctx.fill();
-    };
-    drawScale();
-
-    // needle history ring buffer (NaN = no reading that frame)
-    const hist = new Float32Array(HISTORY).fill(NaN);
-    let head = 0;
-    return {
-      /** Repaint the static dial (climb-rate unit changed). */
-      redrawScale: drawScale,
-      /** Re-read the --rp-* tokens and repaint the dial (theme changed). */
-      refreshTheme(): void {
-        readPalette();
-        drawScale();
-      },
-      /** Wipe the trail (switching pilots). */
-      reset(): void {
-        hist.fill(NaN);
-        tctx.clearRect(0, 0, W, H);
-      },
-      /** Per-frame: record `v` (null = no reading) and repaint trail + needle. */
-      tick(v: number | null): void {
-        hist[head] = v == null ? NaN : v;
-        head = (head + 1) % HISTORY;
-        tctx.clearRect(0, 0, W, H);
-        tctx.lineCap = 'round';
-        // phosphor trail, oldest (faintest) first
-        tctx.lineWidth = 1.4;
-        for (let k = 1; k < HISTORY; k++) {
-          const hv = hist[(head + k) % HISTORY];
-          if (Number.isNaN(hv)) continue;
-          tctx.globalAlpha = 0.16 * (k / HISTORY) ** 2;
-          tctx.strokeStyle = hv >= 0 ? palette.pos : palette.neg;
-          ray(tctx, angleOf(hv), 10, R - 8);
-        }
-        // the live needle, with a soft glow
-        if (v != null) {
-          const color = v >= 0 ? palette.pos : palette.neg;
-          tctx.globalAlpha = 0.95;
-          tctx.strokeStyle = color;
-          tctx.shadowColor = color;
-          tctx.shadowBlur = 7;
-          tctx.lineWidth = 2;
-          ray(tctx, angleOf(v), 6, R - 8);
-          tctx.shadowBlur = 0;
-        }
-        tctx.globalAlpha = 1;
-      },
-    };
-  })();
+  // The callout's climb gauge (gauge.ts).
+  const gauge = createClimbGauge($<HTMLCanvasElement>('gaugeScale'), $<HTMLCanvasElement>('gaugeTrail'));
 
   /** Clamp the callout inside the viewport (viewport coords == #app coords). */
   function placeCallout(x: number, y: number): void {
@@ -1198,54 +889,18 @@ async function main(): Promise<void> {
     }
   }
 
-  /** Glide ratio for display: '—' when not gliding, '∞' when level/climbing. */
-  function fmtGlide(speed: number, climb: number): string {
-    if (speed < 1) return '—';
-    if (climb > -0.05) return '∞';
-    const r = speed / -climb;
-    return r > 40 ? '∞' : r.toFixed(1);
-  }
-
   // --- required glide to the next turnpoint (same reading as the 2D analysis
   // map's HUD) — only when the bundle carries task geometry with altitudes ---
   const reqGlideAvailable = !!manifest.task?.turnpoints.some((tp) => tp.alt != null);
   if (reqGlideAvailable) coReqRow.classList.remove('hidden');
 
   /** ENU metres → WGS84 degrees (inverse of the packer's tangent-plane projection). */
-  const latOfZ = (z: number): number => manifest.origin.lat0 - z / manifest.mPerDegLat;
-  const lonOfX = (x: number): number => manifest.origin.lon0 + x / manifest.mPerDegLon;
-
-  /**
-   * The pilot's next turnpoint at replay time `tRel`, resolved from the packed
-   * per-pilot reach times (before anything is reached, the start is next).
-   * Aims at the optimised-line tagging point when available, like the 2D map.
-   */
-  function nextTurnpointTarget(
-    i: number,
-    tRel: number,
-  ): { name: string; lat: number; lon: number; altitude: number } | null {
-    const task = manifest.task;
-    if (!task) return null;
-    let next = task.sssIndex ?? -1;
-    for (const r of manifest.pilots[i].reached ?? []) {
-      if (r.t > tRel) break;
-      next = r.tp + 1;
-    }
-    if (next < 0 || next >= task.turnpoints.length) return null;
-    const tp = task.turnpoints[next];
-    if (tp.alt == null) return null;
-    const opt = task.optimizedPath?.[next];
-    return {
-      name: tp.name || `TP${next + 1}`,
-      lat: opt ? latOfZ(opt.z) : tp.lat,
-      lon: opt ? lonOfX(opt.x) : tp.lon,
-      altitude: tp.alt,
-    };
-  }
+  const frame = sceneFrame(manifest);
+  const { latOfZ, lonOfX } = frame;
 
   /** "8.4:1 → Goal", "— → Goal" when below the target, '—' when task done/no data. */
   function fmtReqGlide(i: number, s: PilotScreenSample): string {
-    const target = nextTurnpointTarget(i, viewer.currentTime);
+    const target = nextTurnpointTarget(manifest, frame, i, viewer.currentTime);
     if (!target) return '—';
     const ratio = requiredGlideToTarget(latOfZ(s.worldZ), lonOfX(s.worldX), s.altMsl, target);
     if (ratio === undefined) return `— → ${target.name}`;
@@ -1395,22 +1050,21 @@ async function main(): Promise<void> {
   });
 
   // --- theme: dark / light / auto (same shared preferences store) ---
-  type ThemeMode = 'light' | 'dark' | 'system';
   const themeButtons: Record<ThemeMode, HTMLButtonElement> = {
     dark: $('thDark'),
     light: $('thLight'),
     system: $('thAuto'),
   };
   const prefersLight = window.matchMedia('(prefers-color-scheme: light)');
-  let themeMode: ThemeMode = config.getPreferences().theme ?? 'system';
+  let themeMode = savedThemeMode();
   function applyThemeMode(): void {
-    const light = themeMode === 'system' ? prefersLight.matches : themeMode === 'light';
+    const light = isLightTheme(themeMode, prefersLight.matches);
     document.documentElement.classList.toggle('light', light);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', light ? '#f2f0e9' : '#0a0f1a');
+      ?.setAttribute('content', light ? THEME_COLOUR.light : THEME_COLOUR.dark);
     (Object.keys(themeButtons) as ThemeMode[]).forEach((m) =>
-      setActive(themeButtons[m], m === themeMode),
+      paintChoice(themeButtons[m], m === themeMode),
     );
     gauge.refreshTheme();
     updateLegend($<HTMLSelectElement>('colorMode').value as ColorMode);
@@ -1432,67 +1086,21 @@ async function main(): Promise<void> {
   // --- colour scale legend (altitude / vertical speed) ---
   function updateLegend(mode: ColorMode): void {
     const box = $('colorLegend');
-    if (mode === 'pilot') {
-      box.classList.add('hidden');
-      return;
-    }
-    box.classList.remove('hidden');
-    if (mode === 'altitude') {
-      const alt0 = manifest.origin.alt0;
-      $('legendBar').style.background = ALT_GRADIENT;
-      $('legendLo').textContent = formatAltitude(alt0 + manifest.altMin).withUnit;
-      $('legendMid').textContent = '';
-      $('legendHi').textContent = formatAltitude(alt0 + manifest.altMax).withUnit;
-    } else if (mode === 'speed') {
-      $('legendBar').style.background = ALT_GRADIENT; // same sequential ramp as the shader
-      $('legendLo').textContent = `≤${formatSpeed(SPEED_MIN).withUnit}`;
-      $('legendMid').textContent = '';
-      $('legendHi').textContent = `≥${formatSpeed(SPEED_MAX).withUnit}`;
-    } else if (mode === 'glide') {
-      $('legendBar').style.background = GLIDE_GRADIENT;
-      $('legendLo').textContent = `≤${GLIDE_LO}`;
-      // log-scaled ramp: the midpoint is the geometric mean, not the average
-      $('legendMid').textContent = String(Math.round(Math.sqrt(GLIDE_LO * GLIDE_HI)));
-      $('legendHi').textContent = `≥${GLIDE_HI} · climb = grey`;
-    } else {
-      $('legendBar').style.background = document.documentElement.classList.contains('light')
-        ? VARIO_GRADIENT_LIGHT
-        : VARIO_GRADIENT;
-      $('legendLo').textContent = formatClimbRate(-VARIO_MAX).withUnit;
-      $('legendMid').textContent = '0';
-      $('legendHi').textContent = formatClimbRate(VARIO_MAX).withUnit;
-    }
+    const legend = colourLegend(mode, manifest, document.documentElement.classList.contains('light'));
+    box.classList.toggle('hidden', !legend);
+    if (!legend) return;
+    $('legendBar').style.background = legend.background;
+    $('legendLo').textContent = legend.lo;
+    $('legendMid').textContent = legend.mid;
+    $('legendHi').textContent = legend.hi;
   }
 
   // --- scale bar (in the user's distance unit, sub-unit for short bars) ---
   function updateScaleBar(mpp: number): void {
-    if (!isFinite(mpp) || mpp <= 0) return;
-    const targetM = mpp * 90;
-    const unit = config.getUnits().distance;
-    let meters: number;
-    let label: string;
-    if (unit === 'mi') {
-      const ft = targetM * 3.28084;
-      if (ft < 2640) {
-        const nice = niceNumber(ft);
-        meters = nice / 3.28084;
-        label = `${nice} ft`;
-      } else {
-        const nice = niceNumber(targetM / 1609.344);
-        meters = nice * 1609.344;
-        label = `${nice} mi`;
-      }
-    } else if (unit === 'nmi') {
-      const nice = niceNumber(targetM / 1852);
-      meters = nice * 1852;
-      label = `${nice} NM`;
-    } else {
-      const nice = niceNumber(targetM);
-      meters = nice;
-      label = nice >= 1000 ? `${(nice / 1000).toFixed(nice % 1000 === 0 ? 0 : 1)} km` : `${nice} m`;
-    }
-    $('scaleBar').style.width = `${meters / mpp}px`;
-    $('scaleLabel').textContent = label;
+    const bar = scaleBarFor(mpp, config.getUnits().distance);
+    if (!bar) return;
+    $('scaleBar').style.width = `${bar.widthPx}px`;
+    $('scaleLabel').textContent = bar.label;
   }
 
   // start paused at t=0; user presses play

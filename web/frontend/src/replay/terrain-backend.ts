@@ -27,6 +27,10 @@ import * as THREE from 'three';
 import type { TrackManifest } from '@glidecomp/engine';
 import type { Backend, ScreenPoint, ViewState } from './backend';
 import type { FlightScene, MarkerSample } from './flight-scene';
+import { sceneFrame, type SceneFrame } from './scene-frame';
+
+/** The equator's length in Mapbox's Web Mercator (WGS84 semi-major axis × 2π), metres. */
+const EARTH_CIRCUMFERENCE_M = 40075016.686;
 
 /**
  * Camera-ease duration honouring `prefers-reduced-motion` (WCAG 2.3.3,
@@ -74,6 +78,8 @@ export class TerrainBackend implements Backend {
   };
   private readonly combined = new THREE.Matrix4();
   private readonly model = new THREE.Matrix4(); // local→mercator; rebuilt only on vScale change
+  /** The packer's ground frame: scene x/z to and from longitude/latitude. */
+  private readonly frame: SceneFrame;
 
   constructor(
     private container: HTMLElement,
@@ -86,6 +92,7 @@ export class TerrainBackend implements Backend {
   ) {
     this.mapDesaturate = mapDesaturate;
     this.mapFadeWhite = mapFadeWhite;
+    this.frame = sceneFrame(manifest);
   }
 
   mount(): Promise<void> {
@@ -270,23 +277,14 @@ export class TerrainBackend implements Backend {
     this.followPilot = -1;
     this.followLngLat = null;
     const { minX, maxX, minZ, maxZ } = this.flight.bbox;
-    const { lat0, lon0, mPerDegLat, mPerDegLon } = this.toGeoParams();
-    // lat = lat0 - z/mPerDegLat (North = -Z): minZ is the northern edge, maxZ the southern.
+    const { lonOfX, latOfZ } = this.frame;
+    // North = -Z: minZ is the northern edge, maxZ the southern.
     const bounds = new mapboxgl.LngLatBounds(
-      [lon0 + minX / mPerDegLon, lat0 - maxZ / mPerDegLat],
-      [lon0 + maxX / mPerDegLon, lat0 - minZ / mPerDegLat],
+      [lonOfX(minX), latOfZ(maxZ)],
+      [lonOfX(maxX), latOfZ(minZ)],
     );
     this.map.fitBounds(bounds, { padding: 80, bearing: 0, duration: 0 });
     this.map.easeTo({ pitch: 60, duration: easeMs(500) });
-  }
-
-  private toGeoParams() {
-    return {
-      lat0: this.manifest.origin.lat0,
-      lon0: this.manifest.origin.lon0,
-      mPerDegLat: this.manifest.mPerDegLat,
-      mPerDegLon: this.manifest.mPerDegLon,
-    };
   }
 
   faceNorth(): void { this.map.easeTo({ bearing: 0, duration: easeMs(500) }); }
@@ -303,9 +301,8 @@ export class TerrainBackend implements Backend {
       this.followLngLat = null; // re-anchor (no jump) when the pilot resumes
       return;
     }
-    const { lat0, lon0, mPerDegLat, mPerDegLon } = this.toGeoParams();
-    const lng = lon0 + sample.x / mPerDegLon;
-    const lat = lat0 - sample.z / mPerDegLat;
+    const lng = this.frame.lonOfX(sample.x);
+    const lat = this.frame.latOfZ(sample.z);
     if (sample.pilot !== this.followPilot || !this.followLngLat) {
       // anchor without moving the map: the pilot stays where it is on screen
       this.followPilot = sample.pilot;
@@ -352,7 +349,7 @@ export class TerrainBackend implements Backend {
 
   getMetresPerPixel(): number {
     const lat = this.map.getCenter().lat;
-    return (40075016.686 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, this.map.getZoom() + 9);
+    return (EARTH_CIRCUMFERENCE_M * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, this.map.getZoom() + 9);
   }
 
   getBearingDeg(): number {
@@ -370,11 +367,10 @@ export class TerrainBackend implements Backend {
 
   getViewState(): ViewState {
     const c = this.map.getCenter();
-    const { lat0, lon0, mPerDegLat, mPerDegLon } = this.toGeoParams();
     return {
-      x: (c.lng - lon0) * mPerDegLon,
+      x: this.frame.toX(c.lng),
       y: 0, // the map looks at the ground; there is no elevated look-at to hand over
-      z: (lat0 - c.lat) * mPerDegLat,
+      z: this.frame.toZ(c.lat),
       bearingDeg: this.map.getBearing(),
       pitchDeg: this.map.getPitch(),
       mpp: this.getMetresPerPixel(),
@@ -383,11 +379,10 @@ export class TerrainBackend implements Backend {
 
   /** Adopt a handed-over camera pose (zoom = inverse of getMetresPerPixel). */
   private applyView(v: ViewState): void {
-    const { lat0, lon0, mPerDegLat, mPerDegLon } = this.toGeoParams();
-    const lat = lat0 - v.z / mPerDegLat;
-    const zoom = Math.log2((40075016.686 * Math.cos((lat * Math.PI) / 180)) / v.mpp) - 9;
+    const lat = this.frame.latOfZ(v.z);
+    const zoom = Math.log2((EARTH_CIRCUMFERENCE_M * Math.cos((lat * Math.PI) / 180)) / v.mpp) - 9;
     this.map.jumpTo({
-      center: [lon0 + v.x / mPerDegLon, lat],
+      center: [this.frame.lonOfX(v.x), lat],
       bearing: v.bearingDeg,
       pitch: Math.min(v.pitchDeg, 85), // abstract allows ~89°; Mapbox caps at 85
       zoom,

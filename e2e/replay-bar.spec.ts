@@ -61,9 +61,9 @@ async function expectTarget(control: Locator, what: string): Promise<void> {
   expect(box!.height, `${what} must be 44 px tall or more`).toBeGreaterThanOrEqual(TARGET);
 }
 
-const back = (page: Page) => page.locator("#barBack");
-const title = (page: Page) => page.locator("#barTitle");
-const menu = (page: Page) => page.locator("#barMenu nav");
+const back = (page: Page) => page.locator("#bar-back");
+const title = (page: Page) => page.locator("#bar-title");
+const menu = (page: Page) => page.locator("#bar-title-menu nav");
 
 async function openTaskReplay(page: Page): Promise<void> {
   await page.goto(`/replay?comp=${compId}&task=${taskId}`);
