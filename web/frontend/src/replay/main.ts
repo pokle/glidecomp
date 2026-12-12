@@ -44,6 +44,7 @@ import { sceneFrame } from './scene-frame';
 import { playbackKeyFor } from './playback-keys';
 import { createClimbGauge } from './gauge';
 import { colourLegend, scaleBarFor } from './legend-scale';
+import { isLightTheme, savedThemeMode, THEME_COLOUR, type ThemeMode } from './theme';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
 import { html, renderElement, renderInto } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
@@ -264,12 +265,9 @@ async function main(): Promise<void> {
   // Apply the saved theme to the chrome immediately so a light-mode user never
   // sees a dark flash while the tracks load; the full switch is wired below.
   // Default is auto ('system') — follow the OS unless the user chose a mode.
-  const savedTheme = config.getPreferences().theme ?? 'system';
   document.documentElement.classList.toggle(
     'light',
-    savedTheme === 'system'
-      ? window.matchMedia('(prefers-color-scheme: light)').matches
-      : savedTheme === 'light',
+    isLightTheme(savedThemeMode(), window.matchMedia('(prefers-color-scheme: light)').matches),
   );
 
   let manifest: TrackManifest;
@@ -1153,20 +1151,19 @@ async function main(): Promise<void> {
   });
 
   // --- theme: dark / light / auto (same shared preferences store) ---
-  type ThemeMode = 'light' | 'dark' | 'system';
   const themeButtons: Record<ThemeMode, HTMLButtonElement> = {
     dark: $('thDark'),
     light: $('thLight'),
     system: $('thAuto'),
   };
   const prefersLight = window.matchMedia('(prefers-color-scheme: light)');
-  let themeMode: ThemeMode = config.getPreferences().theme ?? 'system';
+  let themeMode = savedThemeMode();
   function applyThemeMode(): void {
-    const light = themeMode === 'system' ? prefersLight.matches : themeMode === 'light';
+    const light = isLightTheme(themeMode, prefersLight.matches);
     document.documentElement.classList.toggle('light', light);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', light ? '#f2f0e9' : '#0a0f1a');
+      ?.setAttribute('content', light ? THEME_COLOUR.light : THEME_COLOUR.dark);
     (Object.keys(themeButtons) as ThemeMode[]).forEach((m) =>
       setActive(themeButtons[m], m === themeMode),
     );
