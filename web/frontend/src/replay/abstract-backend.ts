@@ -11,6 +11,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Backend, ScreenPoint, ViewState } from './backend';
 import type { FlightScene, MarkerSample } from './flight-scene';
 import { metresPerDegree } from '@glidecomp/engine';
+import { sceneFrame } from './scene-frame';
 
 export class AbstractBackend implements Backend {
   private renderer!: THREE.WebGLRenderer;
@@ -259,8 +260,7 @@ export class AbstractBackend implements Backend {
 
   /**
    * The grid (the plane y = 0) under a container point, back through the
-   * packer's projection: x = (lon − lon0)·m/°lon, z = (lat0 − lat)·m/°lat
-   * (engine track-packer.ts). Null for a ray that never meets it.
+   * packer's projection (scene-frame.ts). Null for a ray that never meets it.
    */
   groundAt(px: number, py: number): { lat: number; lon: number } | null {
     if (!this.origin) return null;
@@ -271,8 +271,8 @@ export class AbstractBackend implements Backend {
     ray.setFromCamera(ndc, this.camera);
     const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
     if (!hit) return null;
-    const { mPerDegLat, mPerDegLon } = metresPerDegree(this.origin.lat0);
-    return { lat: this.origin.lat0 - hit.z / mPerDegLat, lon: this.origin.lon0 + hit.x / mPerDegLon };
+    const frame = sceneFrame({ origin: this.origin, ...metresPerDegree(this.origin.lat0) });
+    return { lat: frame.latOfZ(hit.z), lon: frame.lonOfX(hit.x) };
   }
 
   projectToScreen(x: number, y: number, z: number): ScreenPoint {

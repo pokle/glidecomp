@@ -41,6 +41,7 @@ import {
 } from './published-scores';
 import type { GaggleResult } from './gaggles';
 import { requiredGlideToTarget, type TrackManifest, type ThermalShapeSummary } from '@glidecomp/engine';
+import { sceneFrame } from './scene-frame';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
 import { html, renderElement, renderInto } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
@@ -1212,8 +1213,7 @@ async function main(): Promise<void> {
   if (reqGlideAvailable) coReqRow.classList.remove('hidden');
 
   /** ENU metres → WGS84 degrees (inverse of the packer's tangent-plane projection). */
-  const latOfZ = (z: number): number => manifest.origin.lat0 - z / manifest.mPerDegLat;
-  const lonOfX = (x: number): number => manifest.origin.lon0 + x / manifest.mPerDegLon;
+  const { latOfZ, lonOfX } = sceneFrame(manifest);
 
   /**
    * The pilot's next turnpoint at replay time `tRel`, resolved from the packed
