@@ -27,7 +27,7 @@
  * SSR-safe: the measuring effect never runs on the server, and the first
  * client render draws the chart at its natural aspect, as the server did.
  */
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { Card } from "@/react/rac/card";
 import { NotFound } from "../components/NotFound";
@@ -40,7 +40,8 @@ import { useCanonicalPath } from "../lib/use-canonical-path";
 import { TaskAnalysisFrame } from "../analysis/TaskAnalysisFrame";
 import { useTaskAnalysis } from "../analysis/use-task-report";
 import { findTaskAnalysisSection } from "../analysis/sections";
-import { RankScatter, SCATTER_WIDTH } from "../analysis/charts/RankScatter";
+import { RankScatter } from "../analysis/charts/RankScatter";
+import { useScatterMinHeight } from "../analysis/charts/use-scatter-min-height";
 import type { MetricReport, TaskAnalysisReport } from "../analysis/types";
 
 /** The section this page hangs off: the one that holds every metric. */
@@ -155,42 +156,16 @@ function FullSizeChart({
  * the one on the page it was opened from.
  */
 function useScreenShapedPlot() {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [minHeight, setMinHeight] = useState<number | undefined>();
-
-  useEffect(() => {
-    const el = boxRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-
-    const update = () => {
-      if (window.matchMedia("print").matches) {
-        setMinHeight(undefined);
-        return;
-      }
-      const width = Math.min(el.clientWidth, MAX_PLOT_WIDTH);
-      if (width <= 0) return;
+  return useScatterMinHeight(
+    () => {
       const header = document.querySelector("header");
       const headerPx =
         header instanceof HTMLElement &&
         getComputedStyle(header).position === "sticky"
           ? header.offsetHeight
           : 0;
-      const plotPx = Math.max(140, window.innerHeight - headerPx - CAPTION_ALLOWANCE);
-      setMinHeight((SCATTER_WIDTH * plotPx) / width);
-    };
-
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    window.addEventListener("resize", update);
-    const printMq = window.matchMedia("print");
-    printMq.addEventListener("change", update);
-    update();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", update);
-      printMq.removeEventListener("change", update);
-    };
-  }, []);
-
-  return { boxRef, minHeight };
+      return Math.max(140, window.innerHeight - headerPx - CAPTION_ALLOWANCE);
+    },
+    { maxWidth: MAX_PLOT_WIDTH }
+  );
 }
