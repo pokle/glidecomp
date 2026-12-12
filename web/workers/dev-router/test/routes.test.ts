@@ -77,6 +77,8 @@ describe("dev-router dispatch", () => {
     ["/mcp", "MCP_API"],
     // browser-errors — errors from visitors' browsers
     ["/api/browser-errors", "BROWSER_ERRORS"],
+    ["/api/reports", "BROWSER_ERRORS"],
+    ["/api/csp-report", "BROWSER_ERRORS"],
   ];
 
   for (const [path, binding] of cases) {

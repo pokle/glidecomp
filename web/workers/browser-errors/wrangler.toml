@@ -1,11 +1,13 @@
-# browser-errors — receives the errors that happen in visitors' browsers and
-# writes each one to Workers Logs, where Issues groups them
+# browser-errors — receives the errors that happen in visitors' browsers, and
+# the reports browsers write themselves (CSP and Permissions-Policy violations,
+# crashes), and writes each one to Workers Logs, where Issues groups them
 # (docs/observability.md, "Errors in visitors' browsers").
 #
 # It stores nothing and binds no database or bucket. Reached only through the
-# Pages Function functions/api/browser-errors.ts over a service binding (and
-# dev-router locally), never at a workers.dev or preview URL. The browser half
-# is web/frontend/src/browser-errors.ts.
+# Pages Functions functions/api/browser-errors.ts, reports.ts and
+# csp-report.ts over a service binding (and dev-router locally), never at a
+# workers.dev or preview URL. The browser half is
+# web/frontend/src/browser-errors.ts.
 name = "browser-errors"
 main = "src/index.ts"
 compatibility_date = "2025-03-10"

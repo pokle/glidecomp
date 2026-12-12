@@ -14,7 +14,11 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { PATH as BROWSER_ERRORS_PATH } from '../workers/browser-errors/src/handler';
+import {
+  OLD_CSP_REPORT_PATH,
+  PATH as BROWSER_ERRORS_PATH,
+  REPORTS_PATH,
+} from '../workers/browser-errors/src/handler';
 
 const ROOT = join(import.meta.dir, '..', '..');
 const API_DOC = join(ROOT, 'docs', 'api.md');
@@ -94,6 +98,8 @@ export const PAGES_FUNCTION_ENDPOINTS: Endpoint[] = [
  */
 export const ROUTERLESS_WORKER_ENDPOINTS: Endpoint[] = [
   { method: 'POST', path: BROWSER_ERRORS_PATH, source: 'web/workers/browser-errors/src/handler.ts' },
+  { method: 'POST', path: REPORTS_PATH, source: 'web/workers/browser-errors/src/handler.ts' },
+  { method: 'POST', path: OLD_CSP_REPORT_PATH, source: 'web/workers/browser-errors/src/handler.ts' },
 ];
 
 /**

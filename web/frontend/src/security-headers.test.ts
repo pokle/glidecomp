@@ -75,10 +75,12 @@ describe("security headers", () => {
     // without asking the reader, and every map's Find my location button is
     // dead (see PERMISSIONS_POLICY). The whole policy is listed here, so a
     // feature opened later is opened on purpose.
-    const policy = Object.fromEntries(
-      SECURITY_HEADERS["Permissions-Policy"].split(",").map((directive) => directive.trim().split("="))
-    );
+    const directives = SECURITY_HEADERS["Permissions-Policy"].split(",").map((d) => d.trim().split(";"));
+    const policy = Object.fromEntries(directives.map(([allowlist]) => allowlist.split("=")));
     expect(policy).toEqual({ geolocation: "(self)", microphone: "()", camera: "()" });
+    // Each refusal is reported to the endpoint that Reporting-Endpoints names.
+    for (const [, ...params] of directives) expect(params).toEqual(["report-to=reports"]);
+    expect(SECURITY_HEADERS["Reporting-Endpoints"]).toContain('reports="/api/reports"');
   });
 
   test("the CSP is enforced, not report-only", () => {

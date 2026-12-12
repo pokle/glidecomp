@@ -26,7 +26,8 @@ beyond it.
 - `web/workers/mcp-api` — the `/mcp` endpoint for an organiser's own
   assistant, signed in with OAuth ([docs/mcp.md](docs/mcp.md)). It owns no data.
 - `web/workers/browser-errors` — logs the errors from visitors' browsers that
-  `src/browser-errors.ts` buffers and sends. It stores nothing
+  `src/browser-errors.ts` buffers and sends, and the browser's own CSP,
+  Permissions-Policy and crash reports. It stores nothing
   ([docs/observability.md](docs/observability.md)).
 
 ## Build and test

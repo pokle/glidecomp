@@ -158,6 +158,54 @@ A refused request writes no log line of its own. Its invocation log (path and
 status) is the record, so a flood cannot turn into a flood of log lines. At
 the ceiling, a minute adds at most 6,000 lines.
 
+### Reports the browser writes itself
+
+The browser reports some faults on its own, with no code of ours: a
+Content-Security-Policy violation, a Permissions-Policy violation, a crash.
+The headers in `web/frontend/src/security-headers.ts` send them to
+`POST /api/reports`, and the same worker logs them
+(`web/workers/browser-errors/src/browser-reports.ts`).
+
+| Type | What happened | Asked for by |
+|---|---|---|
+| `csp-violation` | The browser refused something the CSP does not allow: a broken feature, most likely an origin missing from the policy. | `report-to reports` and `report-uri` in the CSP |
+| `csp-violation (report-only)` | On `/analysis` and `/replay`: a string reached a DOM sink without a Trusted Types policy. Nothing was blocked, but it would break once Trusted Types is enforced. `sample` names the sink and the value's first 40 characters. | The report-only Trusted Types header |
+| `permissions-policy-violation` | Something on our pages asked for a feature the policy denies (camera, microphone, or geolocation for a frame from another origin). | `report-to=reports` on each feature |
+| `crash` | The tab died. `reason` is `oom` (out of memory) or `unresponsive`. | The `crash-reporting` endpoint |
+
+Each is one line, `[browser-report] <type> <what>`: the directive and the
+blocked origin for a CSP violation, the feature, or the crash reason, so
+Issues groups one fault as one Issue. The JSON after it holds the page path,
+the report's own fields, cut and masked like ours, and the user agent. A
+report-only violation is a `console.warn`, so it does not raise an Issue;
+everything else is a `console.error`.
+
+They come in two shapes: the Reporting API's batches
+(`application/reports+json`), sent up to a minute late, and CSP's older
+`report-uri`, one request a violation (`application/csp-report`), which is
+all Firefox sends. Which browser sends what (Chrome's documentation,
+2026-12):
+
+- Chrome and Edge: all four types.
+- Safari: CSP violations only.
+- Firefox: CSP violations only, by `report-uri`.
+
+The worker logs only these types, only for a page of ours (the report's own
+URL is checked, as a delivery may carry no `Origin`), and skips anything a
+browser extension caused. It takes up to 20 reports and 64 KiB a delivery,
+under the same rate limits as our own reports.
+
+Not asked for, on purpose:
+
+- **Deprecation and intervention notices.** Notices, not errors, and every
+  visitor's browser would send the same ones on every page. They go only to
+  an endpoint named `default`, which the headers do not declare.
+- **Network Error Logging.** It still needs the older `Report-To` header, and
+  it reports the visitor's own network as much as ours.
+
+`/api/csp-report` was the CSP address before `/api/reports`. A tab opened
+before the change still reports there, so the worker reads it the same way.
+
 ### Finding a hydration error
 
 To find the text that differs, and to check a page in Safari before a visitor
@@ -170,13 +218,14 @@ does, see [ssr.md](ssr.md#text-the-server-and-the-browser-must-agree-on).
 - **Pages Functions** (`functions/`). Cloudflare documents Workers Logs,
   traces, Issues and Monitors for Workers only. A Pages Function's logs exist
   only while `wrangler pages deployment tail` runs. Most Functions are one-line
-  proxies to a worker, so the worker records the request. The exceptions are
-  the SSR comp pages and `/api/csp-report`.
+  proxies to a worker, so the worker records the request. The exception is
+  the SSR comp pages: an error rendering one is logged by the Function, and
+  kept nowhere.
 - **Some browser errors.** An error while a page's bundle is still loading,
   before `installBrowserErrorReporting()` has run (a syntax error an old
   browser cannot parse, say), and errors inside the service worker
-  (`public/sw.js`), are not reported. CSP violations go to `/api/csp-report`,
-  a Pages Function, above.
+  (`public/sw.js`), are not reported. Safari and Firefox send no crash
+  reports.
 - **Alerts.** Turning logs on does not send any alert. Alerts are Monitors (a
   SQL query on a schedule, with email or webhook) and Issues automations. Set
   them up in the dashboard.

@@ -109,6 +109,10 @@ const ROUTES: Array<[string, keyof Bindings]> = [
   // Errors from the browser (web/frontend/src/browser-errors.ts);
   // functions/api/browser-errors.ts in production.
   ["/api/browser-errors", "BROWSER_ERRORS"],
+  // The browser's own reports (CSP, Permissions-Policy, crashes), and CSP's
+  // old address; functions/api/reports.ts and csp-report.ts in production.
+  ["/api/reports", "BROWSER_ERRORS"],
+  ["/api/csp-report", "BROWSER_ERRORS"],
 ];
 
 /**
