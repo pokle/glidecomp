@@ -55,18 +55,56 @@ export function relativeTime(
   return `${Math.floor(months / 12)}y ago`;
 }
 
-export function formatDate(iso: string): string {
-  // The UTC calendar day: this formats an instant (with a time component), so
-  // the runtime's own zone would give a different day on the server and in
-  // the browser for a timestamp near midnight UTC. UTC is fine for the
-  // "created …" fallback this drives.
+/**
+ * The calendar day of an instant, "17 Sept 2026".
+ *
+ * Without `timeZone` it is the UTC day: the runtime's own zone would give a
+ * different day on the server and in the browser for an instant near
+ * midnight UTC, so a server-rendered page must not use it. A client-only
+ * page passes the viewer's zone (`viewerTimeZone()`), so an instant reads as
+ * the day the viewer lived it. Intl gives only the numbers; the words are
+ * ours. A zone the runtime does not know reads in UTC.
+ */
+export function formatDate(iso: string, timeZone?: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return calendarDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), {
+  const [year, month, day] = dayInZone(d, timeZone);
+  return calendarDate(year, month, day, {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
+}
+
+/** Year, month (1–12) and day of an instant in a zone, UTC without one. */
+function dayInZone(d: Date, timeZone: string | undefined): [number, number, number] {
+  const utc: [number, number, number] = [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+  if (timeZone === undefined) return utc;
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+    }).formatToParts(d);
+    const n = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
+    const ymd: [number, number, number] = [n("year"), n("month"), n("day")];
+    return ymd.every(Number.isFinite) ? ymd : utc;
+  } catch {
+    return utc;
+  }
+}
+
+/**
+ * The viewer's own IANA zone. Client-only: the server does not know it, so a
+ * server-rendered page that printed a date in it would not hydrate.
+ */
+export function viewerTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

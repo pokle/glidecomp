@@ -89,6 +89,14 @@ describe("formatTaskDate", () => {
     expect(formatDate("2026-09-01T12:00:00Z")).toBe("1 Sept 2026");
   });
 
+  it("reads an instant as the day in a zone, when given one", () => {
+    // 09:00 on 18 Sept in Sydney is still 17 Sept in UTC.
+    expect(formatDate("2026-09-17T23:00:00Z", "Australia/Sydney")).toBe("18 Sept 2026");
+    expect(formatDate("2026-09-17T23:00:00Z")).toBe("17 Sept 2026");
+    expect(formatDate("2026-09-18T03:00:00Z", "America/Los_Angeles")).toBe("17 Sept 2026");
+    expect(formatDate("2026-09-17T23:00:00Z", "Not/AZone")).toBe("17 Sept 2026");
+  });
+
   it("hands back what it cannot read", () => {
     expect(formatTaskDate("")).toBe("");
     expect(formatTaskDate("soon")).toBe("soon");

@@ -6,7 +6,7 @@ import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { Cell, Column, Row, Table, TableBody, TableHeader } from "@/react/rac/table";
 import { underSettings } from "../lib/crumbs";
-import { formatDate } from "../lib/format";
+import { formatDate, viewerTimeZone } from "../lib/format";
 import { useGoToSignIn, useUser } from "../lib/user";
 
 interface AdminUser {
@@ -136,7 +136,7 @@ export function AdminUsers() {
                 )}
               </Cell>
               <Cell className="text-muted-foreground whitespace-nowrap">
-                {formatDate(u.created_at)}
+                {formatDate(u.created_at, viewerTimeZone())}
               </Cell>
               <Cell className="text-right tabular-nums">{u.track_count}</Cell>
               <Cell className="text-right tabular-nums">{u.task_count}</Cell>
