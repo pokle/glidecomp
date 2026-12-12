@@ -15,6 +15,7 @@ import { areaFeatureAnchor, getBoundingBox, getEventStyle, calculateGlideMarkers
 import type { TrackStanding } from './field-scores';
 import type { MapProvider, MapBounds, MapCamera, MapPickDetails, LoadedTrack, OpenDistanceLine, BestProgressRoute } from './map-provider';
 import { config } from './config';
+import { createCameraSaver } from './camera-saver';
 import {
   MAP_FONT_FAMILY, GLIDE_LABEL_TEXT_SHADOW, GLIDE_LABEL_SPARSE_MIN_ZOOM, GLIDE_LABEL_SPEED_MIN_ZOOM,
   KEY_EVENT_TYPES, getAltitudeColorNormalized,
@@ -105,6 +106,7 @@ export function createMapBoxProvider(
 ): Promise<MapProvider> {
   const appControls = options.appControls ?? true;
   const pointCoordinates = options.pointCoordinates ?? true;
+  const persistCamera = options.persistCamera ?? true;
   return new Promise((resolve, reject) => {
     try {
       // Get saved or default style
@@ -1635,23 +1637,22 @@ export function createMapBoxProvider(
       map.on('move', updateCompassTransform);
 
       // Track bounds changes and persist map location
-      let saveLocationTimer: ReturnType<typeof setTimeout> | null = null;
+      // Debounced to avoid excessive localStorage writes during animations.
+      const cameraSaver = createCameraSaver(() => {
+        const center = map.getCenter();
+        config.setMapLocation({
+          center: [center.lng, center.lat],
+          zoom: map.getZoom(),
+          pitch: map.getPitch(),
+          bearing: map.getBearing(),
+        });
+      }, { enabled: persistCamera, delayMs: 5000 });
       map.on('moveend', () => {
         updateGlideLabelVisibility();
         if (boundsChangeCallback) {
           boundsChangeCallback();
         }
-        // Debounce saving to avoid excessive localStorage writes during animations
-        if (saveLocationTimer) clearTimeout(saveLocationTimer);
-        saveLocationTimer = setTimeout(() => {
-          const center = map.getCenter();
-          config.setMapLocation({
-            center: [center.lng, center.lat],
-            zoom: map.getZoom(),
-            pitch: map.getPitch(),
-            bearing: map.getBearing(),
-          });
-        }, 5000);
+        cameraSaver.moved();
       });
 
       /**
@@ -3118,13 +3119,12 @@ export function createMapBoxProvider(
 
         destroy() {
           mapDestroyed = true;
-          // Neither may outlive the map: a pending save would write this map's
-          // camera into the app-wide saved location seconds after the page
-          // that showed it (the report card's small map) has gone.
+          // Neither may outlive the map. A pending camera save runs now, while
+          // the map can still be read, so a pan just before leaving is kept.
+          // (A map with persistCamera off never has one.)
           if (trackScrubRaf != null) cancelAnimationFrame(trackScrubRaf);
           trackScrubRaf = null;
-          if (saveLocationTimer) clearTimeout(saveLocationTimer);
-          saveLocationTimer = null;
+          cameraSaver.flush();
           annotationLayer?.destroy();
           for (const marker of eventMarkers) {
             marker.remove();
