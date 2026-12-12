@@ -10,6 +10,8 @@
 
 import * as mapboxgl from 'mapbox-gl';
 import type { Threebox } from 'threebox-plugin';
+import type { Object3D } from 'three';
+import { addOverlayLine } from './mapbox-3d';
 import { taskMapFeatures, trackLineFeatures } from './map-geometry';
 import { CAMERA_PITCH, FOLLOW_ZOOM, PRESET_EASE_MS, trackBearingAt } from './map-camera';
 import { areaFeatureAnchor, getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters, localEastNorth, metresPerDegree, type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult, type AreaFeatureCollection } from '@glidecomp/engine';
@@ -237,10 +239,10 @@ export function createMapBoxProvider(
       let threeboxLoad: Promise<typeof Threebox> | null = null;
       let mapDestroyed = false;
       let is3DMode = false;
-      let threeDObjects: unknown[] = [];
+      let threeDObjects: Object3D[] = [];
 
       // Drone follow camera state
-      let gliderMarker: unknown = null;
+      let gliderMarker: Object3D | null = null;
       let currentFixIndex = 0;
       let scrubberElement: HTMLElement | null = null;
       let compassElement: HTMLElement | null = null;
@@ -276,8 +278,8 @@ export function createMapBoxProvider(
       // multi-track view does; the scrubber's position markers are rebuilt on
       // every scrub. They are kept apart so a scrub can clear its own markers
       // without taking the tracks with them.
-      let multiTrack3DObjects: unknown[] = [];
-      let multiTrackMarkerObjects: unknown[] = [];
+      let multiTrack3DObjects: Object3D[] = [];
+      let multiTrackMarkerObjects: Object3D[] = [];
       let speedOverlayMarkers: mapboxgl.Marker[] = [];
 
       // HUD crosshair marker (separate from activeMarkers so segment markers aren't cleared)
@@ -1754,7 +1756,7 @@ export function createMapBoxProvider(
 
           // Create a line segment between consecutive points
           // Threebox uses [longitude, latitude, altitude] format
-          const lineSegment = tb.line({
+          const lineSegment = addOverlayLine(tb, {
             geometry: [
               [prev.longitude, prev.latitude, prev.gnssAltitude * TERRAIN_EXAGGERATION],
               [curr.longitude, curr.latitude, curr.gnssAltitude * TERRAIN_EXAGGERATION],
@@ -1763,11 +1765,6 @@ export function createMapBoxProvider(
             width: 3,
             opacity: 0.9,
           });
-          // Disable depth testing so the track renders on top of terrain
-          // (prevents z-fighting when viewed from directly above)
-          const lsMat = (lineSegment as { material?: { depthTest: boolean } }).material;
-          if (lsMat) lsMat.depthTest = false;
-          tb.add(lineSegment);
           threeDObjects.push(lineSegment);
         }
 
@@ -1831,7 +1828,7 @@ export function createMapBoxProvider(
         const alt = fix.gnssAltitude * TERRAIN_EXAGGERATION;
 
         // Create a short vertical spike as the glider marker
-        gliderMarker = tb.line({
+        gliderMarker = addOverlayLine(tb, {
           geometry: [
             [fix.longitude, fix.latitude, alt],
             [fix.longitude, fix.latitude, alt + 30],
@@ -1840,9 +1837,6 @@ export function createMapBoxProvider(
           width: 8,
           opacity: 1.0,
         });
-        const mat = (gliderMarker as { material?: { depthTest: boolean } }).material;
-        if (mat) mat.depthTest = false;
-        tb.add(gliderMarker);
         map.triggerRepaint();
       }
 
@@ -2234,11 +2228,7 @@ export function createMapBoxProvider(
             (fix) => [fix.longitude, fix.latitude, fix.gnssAltitude * TERRAIN_EXAGGERATION],
           );
 
-          const trackLine = tb.line({ geometry, color, width: 3, opacity: 0.85 });
-          const lsMat = (trackLine as { material?: { depthTest: boolean } }).material;
-          if (lsMat) lsMat.depthTest = false;
-          tb.add(trackLine);
-          multiTrack3DObjects.push(trackLine);
+          multiTrack3DObjects.push(addOverlayLine(tb, { geometry, color, width: 3, opacity: 0.85 }));
         }
         map.triggerRepaint();
       }
