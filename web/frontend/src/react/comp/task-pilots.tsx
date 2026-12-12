@@ -310,7 +310,9 @@ export function useTaskPilots({
       const ao = TAIL_ORDER[a.outcome as Exclude<Outcome, "landed">] ?? 0;
       const bo = TAIL_ORDER[b.outcome as Exclude<Outcome, "landed">] ?? 0;
       if (ao !== bo) return ao - bo;
-      return a.name.localeCompare(b.name);
+      // A fixed locale: the server renders this list, and its runtime's
+      // default collation is not the reader's browser's.
+      return a.name.localeCompare(b.name, "en");
     });
 
     return [...ranked, ...tail];

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   formatDate,
+  relativeTime,
   formatRankedScore,
   formatScore,
   formatSigned,
@@ -107,5 +108,32 @@ describe("formatSigned", () => {
     expect(formatSigned(-0.004)).toBe("0.00");
     expect(formatSigned(0.004)).toBe("0.00");
     expect(formatSigned(-0.04, 1)).toBe("0.0");
+  });
+});
+
+describe("relativeTime", () => {
+  afterEach(() => vi.useRealTimers());
+  const now = Date.parse("2026-10-24T12:00:00Z");
+  const ago = (ms: number) => now - ms;
+  const DAY = 86_400_000;
+
+  it("counts up from just now to years", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    expect(relativeTime(ago(30_000))).toBe("just now");
+    expect(relativeTime(ago(5 * 60_000))).toBe("5m ago");
+    expect(relativeTime(ago(3 * 3_600_000))).toBe("3h ago");
+    expect(relativeTime(ago(12 * DAY))).toBe("12d ago");
+    expect(relativeTime(ago(65 * DAY))).toBe("2mo ago");
+    expect(relativeTime(ago(400 * DAY))).toBe("1y ago");
+  });
+
+  it("gives the date itself from dateAfterDays back", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    expect(relativeTime(ago(29 * DAY), { dateAfterDays: 30 })).toBe("29d ago");
+    expect(relativeTime(ago(30 * DAY), { dateAfterDays: 30 })).toBe(
+      formatDate("2026-09-24T12:00:00Z")
+    );
   });
 });

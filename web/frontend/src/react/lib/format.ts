@@ -30,7 +30,15 @@ function calendarDate(year: number, month: number, day: number, parts: DateParts
   return words.join(" ");
 }
 
-export function relativeTime(timestamp: number): string {
+/**
+ * How long ago, in the fewest words: "just now", "5m ago", "3h ago", "12d
+ * ago", then months and years. With `dateAfterDays`, the date itself from
+ * that many days back (the activity log, where "4mo ago" is too vague).
+ */
+export function relativeTime(
+  timestamp: number,
+  { dateAfterDays }: { dateAfterDays?: number } = {}
+): string {
   const seconds = Math.floor((Date.now() - timestamp) / 1000);
   if (seconds < 60) return "just now";
   const minutes = Math.floor(seconds / 60);
@@ -38,6 +46,9 @@ export function relativeTime(timestamp: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
+  if (dateAfterDays !== undefined && days >= dateAfterDays) {
+    return formatDate(new Date(timestamp).toISOString());
+  }
   if (days < 30) return `${days}d ago`;
   const months = Math.floor(days / 30);
   if (months < 12) return `${months}mo ago`;

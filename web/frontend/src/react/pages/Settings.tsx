@@ -43,6 +43,7 @@ import { underSettings, type Crumb } from "../lib/crumbs";
 import { NotFound } from "../components/NotFound";
 import { FormPage } from "@/react/rac/form-page";
 import { readJson } from "../lib/read-json";
+import { formatDate } from "../lib/format";
 import { SettingsPage } from "../components/SettingsPage";
 import { useGoToSignIn, useUser } from "../lib/user";
 import { type ThemePreference, useTheme } from "../lib/theme";
@@ -770,11 +771,11 @@ function ApiKeysPage() {
                     <Cell>{key.name ?? <em>Unnamed</em>}</Cell>
                     {/* Dates read down the column, so they get the figure face. */}
                     <Cell className="font-mono tabular-nums">
-                      {new Date(key.createdAt).toLocaleDateString()}
+                      {formatDate(key.createdAt)}
                     </Cell>
                     <Cell className="font-mono tabular-nums">
                       {key.lastRequest
-                        ? new Date(key.lastRequest).toLocaleDateString()
+                        ? formatDate(key.lastRequest)
                         : "Never"}
                     </Cell>
                     <Cell className="font-mono tabular-nums">
@@ -782,7 +783,7 @@ function ApiKeysPage() {
                         ? "—"
                         : new Date(key.expiresAt).getTime() <= Date.now()
                           ? "Expired"
-                          : new Date(key.expiresAt).toLocaleDateString()}
+                          : formatDate(key.expiresAt)}
                     </Cell>
                     <Cell>
                       <Button
@@ -942,9 +943,7 @@ interface ConnectedAssistant {
 function connectedOn(iso: string | null): string | null {
   if (!iso) return null;
   const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? null
-    : d.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(d.getTime()) ? null : formatDate(iso);
 }
 
 // Settings → Connected AI Assistants (docs/mcp.md): the MCP clients (Claude,
