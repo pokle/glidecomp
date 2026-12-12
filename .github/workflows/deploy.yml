@@ -462,13 +462,8 @@ jobs:
 
       # Before Pages, whose /api/browser-errors Function binds to it. Binds to
       # no other worker, so its place among the workers does not matter.
-      #
-      # TEMPORARY (PR #1008): also deployed from its own branch, because a
-      # branch preview binds to the production workers and Pages refuses to
-      # publish a binding to a worker that does not exist yet. Remove the
-      # branch clause before merging.
       - name: Deploy Browser Errors Worker
-        if: github.ref_name == 'master' || github.ref_name == 'claude/modest-johnson-8j9h0y'
+        if: github.ref_name == 'master'
         uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
