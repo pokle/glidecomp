@@ -135,7 +135,9 @@ export function ManualFlightForm({
   );
   const offset = task.turnpoints.length - scoringTask.turnpoints.length;
 
-  const landing = parseCoords(coords);
+  // Memoised on the text: a new object each render would recompute the
+  // made-good distance below on every render, defeating its memo.
+  const landing = useMemo(() => parseCoords(coords), [coords]);
 
   const madeGood = useMemo(() => {
     if (!landing) return null;
