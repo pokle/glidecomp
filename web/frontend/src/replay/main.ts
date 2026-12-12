@@ -27,7 +27,6 @@ import {
   type UnitPreferences,
 } from '../analysis/units-browser';
 import { MAP_STYLES, DEFAULT_MAP_STYLE } from './map-styles';
-import { GLIDE_HI, GLIDE_LO, SPEED_MAX, SPEED_MIN, VARIO_MAX } from './flight-scene';
 import { GaggleUI } from './gaggle-ui';
 import { signedFigure } from './readout';
 import { parseThermalParam } from './thermal-link';
@@ -44,6 +43,7 @@ import { requiredGlideToTarget, type TrackManifest, type ThermalShapeSummary } f
 import { sceneFrame } from './scene-frame';
 import { playbackKeyFor } from './playback-keys';
 import { createClimbGauge } from './gauge';
+import { colourLegend, scaleBarFor } from './legend-scale';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
 import { html, renderElement, renderInto } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
@@ -247,25 +247,6 @@ function setupPanels(): { escape(): void } | null {
       if (panel.classList.contains('open')) setOpen(false, panel.contains(document.activeElement));
     },
   };
-}
-
-// colour-scale gradients for the trail colour legend (module scope — used by
-// updateLegend, which runs during early wiring)
-const ALT_GRADIENT =
-  'linear-gradient(to right, rgb(33,102,217), rgb(26,191,204), rgb(77,204,77), rgb(242,204,51), rgb(235,64,51))';
-// vario "zero" is pale on dark, slate on light — mirrors uVarioZero in the trail shader
-const VARIO_GRADIENT = 'linear-gradient(to right, rgb(51,115,242), rgb(217,217,224), rgb(242,64,51))';
-const VARIO_GRADIENT_LIGHT = 'linear-gradient(to right, rgb(51,115,242), rgb(107,115,128), rgb(242,64,51))';
-// mirrors glideRamp in the trail shader (red = poor glide → green = good)
-const GLIDE_GRADIENT = 'linear-gradient(to right, rgb(219,61,51), rgb(242,204,51), rgb(41,173,97))';
-
-/** Round n down to a "nice" 1/2/5×10^k value for the scale bar. */
-function niceNumber(n: number): number {
-  const exp = Math.floor(Math.log10(n));
-  const base = Math.pow(10, exp);
-  const f = n / base;
-  const nice = f >= 5 ? 5 : f >= 2 ? 2 : 1;
-  return nice * base;
 }
 
 async function main(): Promise<void> {
@@ -1209,67 +1190,21 @@ async function main(): Promise<void> {
   // --- colour scale legend (altitude / vertical speed) ---
   function updateLegend(mode: ColorMode): void {
     const box = $('colorLegend');
-    if (mode === 'pilot') {
-      box.classList.add('hidden');
-      return;
-    }
-    box.classList.remove('hidden');
-    if (mode === 'altitude') {
-      const alt0 = manifest.origin.alt0;
-      $('legendBar').style.background = ALT_GRADIENT;
-      $('legendLo').textContent = formatAltitude(alt0 + manifest.altMin).withUnit;
-      $('legendMid').textContent = '';
-      $('legendHi').textContent = formatAltitude(alt0 + manifest.altMax).withUnit;
-    } else if (mode === 'speed') {
-      $('legendBar').style.background = ALT_GRADIENT; // same sequential ramp as the shader
-      $('legendLo').textContent = `≤${formatSpeed(SPEED_MIN).withUnit}`;
-      $('legendMid').textContent = '';
-      $('legendHi').textContent = `≥${formatSpeed(SPEED_MAX).withUnit}`;
-    } else if (mode === 'glide') {
-      $('legendBar').style.background = GLIDE_GRADIENT;
-      $('legendLo').textContent = `≤${GLIDE_LO}`;
-      // log-scaled ramp: the midpoint is the geometric mean, not the average
-      $('legendMid').textContent = String(Math.round(Math.sqrt(GLIDE_LO * GLIDE_HI)));
-      $('legendHi').textContent = `≥${GLIDE_HI} · climb = grey`;
-    } else {
-      $('legendBar').style.background = document.documentElement.classList.contains('light')
-        ? VARIO_GRADIENT_LIGHT
-        : VARIO_GRADIENT;
-      $('legendLo').textContent = formatClimbRate(-VARIO_MAX).withUnit;
-      $('legendMid').textContent = '0';
-      $('legendHi').textContent = formatClimbRate(VARIO_MAX).withUnit;
-    }
+    const legend = colourLegend(mode, manifest, document.documentElement.classList.contains('light'));
+    box.classList.toggle('hidden', !legend);
+    if (!legend) return;
+    $('legendBar').style.background = legend.background;
+    $('legendLo').textContent = legend.lo;
+    $('legendMid').textContent = legend.mid;
+    $('legendHi').textContent = legend.hi;
   }
 
   // --- scale bar (in the user's distance unit, sub-unit for short bars) ---
   function updateScaleBar(mpp: number): void {
-    if (!isFinite(mpp) || mpp <= 0) return;
-    const targetM = mpp * 90;
-    const unit = config.getUnits().distance;
-    let meters: number;
-    let label: string;
-    if (unit === 'mi') {
-      const ft = targetM * 3.28084;
-      if (ft < 2640) {
-        const nice = niceNumber(ft);
-        meters = nice / 3.28084;
-        label = `${nice} ft`;
-      } else {
-        const nice = niceNumber(targetM / 1609.344);
-        meters = nice * 1609.344;
-        label = `${nice} mi`;
-      }
-    } else if (unit === 'nmi') {
-      const nice = niceNumber(targetM / 1852);
-      meters = nice * 1852;
-      label = `${nice} NM`;
-    } else {
-      const nice = niceNumber(targetM);
-      meters = nice;
-      label = nice >= 1000 ? `${(nice / 1000).toFixed(nice % 1000 === 0 ? 0 : 1)} km` : `${nice} m`;
-    }
-    $('scaleBar').style.width = `${meters / mpp}px`;
-    $('scaleLabel').textContent = label;
+    const bar = scaleBarFor(mpp, config.getUnits().distance);
+    if (!bar) return;
+    $('scaleBar').style.width = `${bar.widthPx}px`;
+    $('scaleLabel').textContent = bar.label;
   }
 
   // start paused at t=0; user presses play
