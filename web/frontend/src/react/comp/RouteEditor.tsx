@@ -80,7 +80,6 @@ import {
 import {
   parseXCTaskAsync,
   toXctskJSON,
-  type WaypointFileRecord,
   type XCTask,
 } from "@glidecomp/engine";
 import { Alert, AlertDescription } from "@/react/rac/alert";
@@ -90,8 +89,6 @@ import {
   Form,
   FormErrorBanner,
   SubmitButton,
-  refusal,
-  type SubmitResponse,
 } from "@/react/rac/form";
 import { Page, PageBar, commitClass, type BarAction, type BarAdd } from "@/react/rac/page-bar";
 import {
@@ -100,9 +97,7 @@ import {
   useFloatOnNarrowScreen,
   useFloatingDetail,
 } from "@/react/components/FloatingWindow";
-import { api } from "../../comp/api";
 import { useLeave } from "../lib/leave";
-import { fetchWithRetry } from "./types";
 import { toast } from "../lib/toast";
 import { useConfirm } from "../lib/confirm";
 import { downloadFile } from "../lib/format";
@@ -117,23 +112,21 @@ import {
   taskRouteXContestPath,
 } from "../lib/slug";
 import {
-  assembleRouteTask,
   parseCoords,
   startConfigSummary,
   turnpointsToCSV,
-  xctskForPatch,
 } from "./route-editor";
 import { TurnpointList } from "./TurnpointList";
 import { parseTimeToken } from "./quick-task";
 import { inferAddedType, missingAltitude } from "./turnpoint-draft";
 import {
   appendBlank,
+  applyElevations,
   clearTurnpoints as clearRows,
   hasTurnpoints,
   isBlankRow,
   moveTurnpoint as moveRow,
   pruneBlankRows,
-  type RouteDraft,
 } from "./route-draft";
 import {
   ADDING_TYPE,
@@ -144,23 +137,7 @@ import {
 import { DraftNotices } from "./DraftNotices";
 import { RouteMapPane, useRouteGeometry } from "./RouteMapPane";
 import { RouteGoalSettings, RouteStartSettings } from "./RouteSettings";
-import { readJson } from "../lib/read-json";
-
-/** The whole task the draft describes, or the problems that stop it being one. */
-function assemble(editor: RouteEditorState, d: RouteDraft) {
-  return assembleRouteTask(
-    d.rows,
-    {
-      sssType: d.sssType,
-      direction: d.direction,
-      gates: d.gates,
-      goalType: d.goalType,
-      goalDeadline: d.goalDeadline,
-      goalElevation: d.goalElevation ?? undefined,
-    },
-    { openDistance: editor.openDistance, base: d.baseTask, toUtc: editor.toUtcTime }
-  );
-}
+import { assembleDraft, useSaveRoute } from "./use-save-route";
 
 /**
  * The name the map's window is remembered under: its place, its size and
@@ -236,11 +213,7 @@ export function RouteEditor({
   const mapSection = useRef<HTMLElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  // The waypoints saved by this Save, for its message.
-  const saving = useRef<{ turnpoints: number; newWaypoints: number }>({
-    turnpoints: 0,
-    newWaypoints: 0,
-  });
+  const { save, saved } = useSaveRoute(editor);
 
   /** Validation + derived geometry: legs and directions are read from this. */
   const derived = useRouteGeometry(editor);
@@ -302,7 +275,7 @@ export function RouteEditor({
   }
 
   function exportFile() {
-    const { task } = assemble(editor, draft);
+    const { task } = assembleDraft(editor, draft);
     if (!task) {
       toast.error("Fix the route problems before exporting");
       return;
@@ -367,15 +340,11 @@ export function RouteEditor({
       // still missing, so we never clobber a value edited while tiles
       // downloaded.
       let filled = 0;
-      update((d) => ({
-        ...d,
-        rows: d.rows.map((r) => {
-          const alt = byId.get(r.id);
-          if (alt === undefined || !missingAltitude(r.altitude)) return r;
-          filled += 1;
-          return { ...r, altitude: alt };
-        }),
-      }));
+      update((d) => {
+        const applied = applyElevations(d, byId);
+        filled = applied.filled;
+        return applied.draft;
+      });
       const missed = targets.length - filled;
       toast.success(
         `Filled ${filled} altitude${filled === 1 ? "" : "s"} from the map terrain` +
@@ -417,57 +386,6 @@ export function RouteEditor({
       destructive: true,
     });
     if (ok) editor.discard();
-  }
-
-  /**
-   * Write the waypoints made here to the competition, ahead of the route, so
-   * a saved route never names a waypoint that isn't stored. Waypoints are one
-   * full-replace set (there's no append endpoint), so re-fetch the freshest
-   * set and append these — a waypoint added elsewhere meanwhile isn't
-   * clobbered. Audited server-side; not a scoring input.
-   */
-  async function persistPendingWaypoints(
-    pending: WaypointFileRecord[]
-  ): Promise<SubmitResponse | null> {
-    // No fallback to the list this page loaded: when the freshest set cannot
-    // be read, nothing is written. A PUT over a list that failed to arrive
-    // replaced the competition's whole set with the new waypoints alone. (A
-    // dropped connection throws, which the kit form says in its own words.)
-    const res = await fetchWithRetry(() =>
-      api.api.comp[":comp_id"].waypoints.$get({ param: { comp_id: editor.compId } })
-    );
-    if (!res.ok) {
-      return refusal(
-        "Could not read the competition’s waypoints, so nothing was saved. Try again."
-      );
-    }
-    const base = (await readJson<{ waypoints: WaypointFileRecord[] }>(res))
-      .waypoints;
-    const put = await api.api.comp[":comp_id"].waypoints.$put({
-      param: { comp_id: editor.compId },
-      json: { waypoints: [...base, ...pending] },
-    });
-    if (!put.ok) return put;
-    // Stored now: out of the draft's pending list, into the saved set, so a
-    // retry after a refused route does not add them twice.
-    update((d) => ({ ...d, pendingWaypoints: [] }));
-    editor.addSavedWaypoints(pending);
-    return null;
-  }
-
-  async function save(): Promise<SubmitResponse> {
-    const { task, errors: problems } = assemble(editor, draft);
-    if (!task) return refusal(problems.join(" "));
-    const pending = draft.pendingWaypoints;
-    if (pending.length > 0) {
-      const refused = await persistPendingWaypoints(pending);
-      if (refused) return refused;
-    }
-    saving.current = { turnpoints: task.turnpoints.length, newWaypoints: pending.length };
-    return api.api.comp[":comp_id"].task[":task_id"].$patch({
-      param: { comp_id: editor.compId, task_id: taskId },
-      json: { xctsk: xctskForPatch(task) },
-    });
   }
 
   const shownErrors = errors.slice(0, 10);
@@ -677,15 +595,7 @@ export function RouteEditor({
             onSubmit={save}
             onPendingChange={editor.setSaving}
             onSuccess={() => {
-              const { turnpoints, newWaypoints } = saving.current;
-              editor.markSaved();
-              const wpNote =
-                newWaypoints > 0
-                  ? ` · ${newWaypoints} new waypoint${newWaypoints === 1 ? "" : "s"} added to the competition`
-                  : "";
-              toast.success(
-                `Route saved: ${turnpoints} turnpoint${turnpoints === 1 ? "" : "s"}${wpNote} — scores will recompute`
-              );
+              saved();
               // The task page is where the route is read.
               leave(taskPage);
             }}
