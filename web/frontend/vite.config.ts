@@ -4,6 +4,7 @@ import { readFileSync, existsSync, cpSync } from 'fs';
 import { execSync } from 'child_process';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import optimizeLocales from '@react-aria/optimize-locales-plugin';
 import {
   API_PROXY_PREFIXES,
   CIVL_RANKINGS_CSV_API_PATH,
@@ -282,6 +283,12 @@ export default defineConfig({
     __GIT_SHA__: JSON.stringify(GIT_SHA),
   },
   plugins: [
+    // react-aria ships its built-in control labels ("Next", "Select a
+    // date", …) in 34 languages, all in the main bundle. The site is in
+    // English, so keep en-US: react-aria falls back to it for every other
+    // browser language. Saves ~125 KB raw. The SSR build keeps them all (the
+    // plugin skips SSR), and the server renders en-US anyway.
+    optimizeLocales.vite({ locales: ['en-US'] }),
     tailwindcss(),
     react(),
     workersCheck(),
