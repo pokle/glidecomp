@@ -32,6 +32,7 @@ import {
   type TaskAnalysisData,
 } from "./types";
 import { displayReport } from "./units";
+import { useSetSearchParam } from "../lib/use-set-search-param";
 
 /** The query parameter naming the class a task analysis is read for. */
 export const CLASS_PARAM = "class";
@@ -90,7 +91,8 @@ export function useTaskAnalysis(): TaskReportBundle {
   }>();
   const compId = idFromSegment(compParam ?? "");
   const taskId = idFromSegment(taskParam ?? "");
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const setParams = useSetSearchParam();
 
   // SSR seed: the server ran loadTaskAnalysis for this URL and embedded
   // the result. Null on client boot / SPA navigations, where the effects fetch.
@@ -227,11 +229,7 @@ export function useTaskAnalysis(): TaskReportBundle {
 
   // In the URL so a link to a specific class is shareable, and so it survives
   // the walk out to a sub-page and back.
-  const selectClass = (pilotClass: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.set(CLASS_PARAM, pilotClass);
-    setSearchParams(next, { replace: true });
-  };
+  const selectClass = (pilotClass: string) => setParams({ [CLASS_PARAM]: pilotClass });
 
   // The report with metric values converted to the viewer's preferred units
   // (display-only: ρ, percentiles and ranks are invariant under the linear

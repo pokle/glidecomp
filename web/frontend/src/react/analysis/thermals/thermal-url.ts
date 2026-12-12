@@ -5,6 +5,7 @@
  */
 import { useSearchParams } from "react-router-dom";
 import { useMounted } from "../../lib/use-mounted";
+import { useSetSearchParam } from "../../lib/use-set-search-param";
 
 /** The URL parameter the selected thermal round-trips through. */
 export const THERMAL_PARAM = "thermal";
@@ -60,19 +61,12 @@ export const MAP_PARAM = "map";
  * must agree with that snapshot or hydration fails.
  */
 export function useShowMap(defaultOn: boolean): [boolean, (on: boolean) => void] {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const mounted = useMounted();
   const raw = searchParams.get(MAP_PARAM);
   const on = raw === "1" ? true : raw === "0" ? false : defaultOn;
+  const setParams = useSetSearchParam();
   const set = (next: boolean) =>
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev);
-        if (next === defaultOn) p.delete(MAP_PARAM);
-        else p.set(MAP_PARAM, next ? "1" : "0");
-        return p;
-      },
-      { replace: true }
-    );
+    setParams({ [MAP_PARAM]: next === defaultOn ? null : next ? "1" : "0" });
   return [mounted && on, set];
 }

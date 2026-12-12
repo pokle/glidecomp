@@ -18,14 +18,16 @@ import type { FloatingDetail } from "@/react/components/FloatingWindow";
 import { parseCoords } from "./coords";
 import type { AreaFeaturesState } from "./use-area-features";
 import type { WpRow } from "./waypoints-draft";
+import { useSetSearchParam } from "../lib/use-set-search-param";
 
 /**
  * "Add from map", armed or not: in the URL on the full-size map, in state on
  * the list.
  */
 export function useAddFromMap(view: "list" | "map") {
-  const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  // The history state carries the page's way back: kept.
+  const setParams = useSetSearchParam({ keepState: true });
   // Armed by "Add from map": the next tap opens Add waypoint on that point.
   // On the list it disarms — on a map this small, the tap after that should
   // pan. On the full-size page it stays armed, in the URL (see the top).
@@ -34,10 +36,7 @@ export function useAddFromMap(view: "list" | "map") {
   const setAddMode = (on: boolean) => {
     if (view === "map") {
       // Merged, so the layers of hazards the reader hid stay hidden.
-      const next = new URLSearchParams(searchParams);
-      if (on) next.set("add", "1");
-      else next.delete("add");
-      setSearchParams(next, { replace: true, state: location.state });
+      setParams({ add: on ? "1" : null });
     } else setListAddMode(on);
   };
   // Armed on the list, the full-size page opens armed (`fullTo`, below): the

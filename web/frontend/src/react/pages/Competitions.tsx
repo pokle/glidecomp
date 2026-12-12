@@ -44,6 +44,7 @@ import { SearchResults } from "../search/SearchResults";
 import { MIN_SEARCH_CHARS, useSiteSearch } from "../search/use-site-search";
 import type { CompListEntry, CompetitionsLoaderData } from "../loaders";
 import { useDocumentTitle } from "../lib/use-document-title";
+import { useSetSearchParam } from "../lib/use-set-search-param";
 
 type Comp = CompListEntry;
 
@@ -67,7 +68,8 @@ export function Competitions() {
   // Seeded from the URL during render, not in an effect: the server renders
   // this same location, so both sides start with the same query and the same
   // decision about which of the two views to show.
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const setParams = useSetSearchParam();
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const { contains } = useFilter({ sensitivity: "base" });
 
@@ -77,10 +79,7 @@ export function Competitions() {
   /** Keep `?q=` in step so a search can be linked, without stacking history. */
   function handleQueryChange(next: string) {
     setQuery(next);
-    const params = new URLSearchParams(searchParams);
-    if (next.trim()) params.set("q", next);
-    else params.delete("q");
-    setSearchParams(params, { replace: true });
+    setParams({ q: next.trim() ? next : null });
   }
 
   useDocumentTitle("Competitions");

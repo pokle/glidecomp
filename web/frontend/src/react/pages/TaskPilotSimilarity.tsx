@@ -91,6 +91,7 @@ import {
   type MetricFamily,
 } from "../analysis/types";
 import { useDocumentTitle } from "../lib/use-document-title";
+import { useSetSearchParam } from "../lib/use-set-search-param";
 
 /** URL parameters this sheet round-trips its whole state through. */
 const PILOT_PARAM = SIMILARITY_PILOT_PARAM;
@@ -126,7 +127,6 @@ export function TaskPilotSimilarity() {
     compId,
     taskId,
     searchParams,
-    setSearchParams,
     status,
     task,
     comp,
@@ -140,16 +140,14 @@ export function TaskPilotSimilarity() {
     subject,
     similarity,
   } = useSimilarity();
+  const setParams = useSetSearchParam();
   const [showAll, setShowAll] = useState(false);
 
   useDocumentTitle(task ? `Who flew like me: ${task.name}` : null);
 
   /** Write one parameter; `null` clears it. */
   function setParam(key: string, value: string | null) {
-    const next = new URLSearchParams(searchParams);
-    if (value === null) next.delete(key);
-    else next.set(key, value);
-    setSearchParams(next, { replace: true });
+    setParams({ [key]: value });
   }
 
   const selectedSet = useMemo(() => new Set(selectedMetricIds), [selectedMetricIds]);
