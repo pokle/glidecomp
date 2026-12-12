@@ -12,6 +12,7 @@ import * as mapboxgl from 'mapbox-gl';
 import type { Threebox } from 'threebox-plugin';
 import type { Object3D } from 'three';
 import { addOverlayLine } from './mapbox-3d';
+import { createCompassControl } from './map-compass';
 import { addCustomLayers, AREA_FEATURE_HIT_LAYERS } from './mapbox-layers';
 import { taskMapFeatures, trackLineFeatures } from './map-geometry';
 import { CAMERA_PITCH, FOLLOW_ZOOM, PRESET_EASE_MS, trackBearingAt } from './map-camera';
@@ -207,6 +208,9 @@ export function createMapBoxProvider(
       map.on('idle', applyCompact);
 
 
+      // The 3D view's compass: tilts and turns with the camera.
+      const compass = createCompassControl(map);
+
       // State
       let boundsChangeCallback: (() => void) | null = null;
       let currentFixes: IGCFix[] = [];
@@ -239,7 +243,6 @@ export function createMapBoxProvider(
       let gliderMarker: Object3D | null = null;
       let currentFixIndex = 0;
       let scrubberElement: HTMLElement | null = null;
-      let compassElement: HTMLElement | null = null;
 
       // Camera follow state — tracks previous target to compute translation delta
       let cameraPrevLng = 0;
@@ -719,7 +722,7 @@ export function createMapBoxProvider(
       // embedding page provides its own expand/restore control (the native
       // FullscreenControl self-hides on iOS, where the Fullscreen API is
       // unavailable).
-      if (appControls) createCompass();
+      if (appControls) compass.create();
 
       // Interaction mode — controls which click/hover handlers are active
       type MapInteractionMode = import('./map-provider').MapInteractionMode;
@@ -1079,7 +1082,7 @@ export function createMapBoxProvider(
       });
 
       // Keep compass in sync with camera bearing/pitch
-      map.on('move', updateCompassTransform);
+      map.on('move', compass.update);
 
       // Track bounds changes and persist map location
       // Debounced to avoid excessive localStorage writes during animations.
@@ -1871,98 +1874,6 @@ export function createMapBoxProvider(
         }
       }
 
-      function createCompass(): void {
-        if (compassElement) return;
-        const wrapper = document.createElement('div');
-        Object.assign(wrapper.style, {
-          position: 'absolute',
-          bottom: 'calc(15% + 8px)',
-          right: '8px',
-          width: '160px',
-          height: '160px',
-          pointerEvents: 'auto',
-          perspective: '300px',
-          zIndex: '10',
-          cursor: 'grab',
-          touchAction: 'none',
-        });
-        const img = document.createElement('img');
-        img.src = '/compass.svg';
-        img.draggable = false;
-        Object.assign(img.style, {
-          width: '100%',
-          height: '100%',
-          transformOrigin: 'center center',
-        });
-        wrapper.appendChild(img);
-        map.getContainer().appendChild(wrapper);
-        compassElement = wrapper;
-        updateCompassTransform();
-
-        // Drag support
-        let dragging = false;
-        let offsetX = 0;
-        let offsetY = 0;
-
-        function onPointerDown(e: PointerEvent) {
-          dragging = true;
-          offsetX = e.clientX - wrapper.getBoundingClientRect().left;
-          offsetY = e.clientY - wrapper.getBoundingClientRect().top;
-          wrapper.setPointerCapture(e.pointerId);
-          wrapper.style.cursor = 'grabbing';
-          // Clear anchored positioning so left/top take effect
-          wrapper.style.right = '';
-          wrapper.style.bottom = '';
-          const rect = wrapper.getBoundingClientRect();
-          const containerRect = map.getContainer().getBoundingClientRect();
-          wrapper.style.left = `${rect.left - containerRect.left}px`;
-          wrapper.style.top = `${rect.top - containerRect.top}px`;
-          e.preventDefault();
-          e.stopPropagation();
-        }
-
-        function onPointerMove(e: PointerEvent) {
-          if (!dragging) return;
-          const containerRect = map.getContainer().getBoundingClientRect();
-          let newLeft = e.clientX - containerRect.left - offsetX;
-          let newTop = e.clientY - containerRect.top - offsetY;
-          // Clamp within container
-          newLeft = Math.max(0, Math.min(newLeft, containerRect.width - wrapper.offsetWidth));
-          newTop = Math.max(0, Math.min(newTop, containerRect.height - wrapper.offsetHeight));
-          wrapper.style.left = `${newLeft}px`;
-          wrapper.style.top = `${newTop}px`;
-          e.preventDefault();
-          e.stopPropagation();
-        }
-
-        function onPointerUp(e: PointerEvent) {
-          if (!dragging) return;
-          dragging = false;
-          wrapper.releasePointerCapture(e.pointerId);
-          wrapper.style.cursor = 'grab';
-          e.stopPropagation();
-        }
-
-        wrapper.addEventListener('pointerdown', onPointerDown);
-        wrapper.addEventListener('pointermove', onPointerMove);
-        wrapper.addEventListener('pointerup', onPointerUp);
-      }
-
-      function updateCompassTransform(): void {
-        if (!compassElement) return;
-        const img = compassElement.querySelector('img') as HTMLImageElement;
-        if (!img) return;
-        const bearing = map.getBearing();
-        const pitch = map.getPitch();
-        img.style.transform = `rotateX(${pitch * 0.8}deg) rotateZ(${-bearing}deg)`;
-      }
-
-      function removeCompass(): void {
-        if (compassElement) {
-          compassElement.remove();
-          compassElement = null;
-        }
-      }
 
       // Altitude color functions and gradient calculation are imported from map-provider-shared
 
@@ -2026,7 +1937,7 @@ export function createMapBoxProvider(
             // Show camera preset control and compass
             cameraPresetControl?.create();
             cameraPresetControl?.updateActive('side');
-            createCompass();
+            compass.create();
 
             // Fly the camera to the drone position, then follow the glider from there
             const cam = computeDroneCamera(0, true);
@@ -2166,7 +2077,7 @@ export function createMapBoxProvider(
           clear3DTrack();
           cameraPresetControl?.remove();
           removeAltitudeScrubber();
-          removeCompass();
+          compass.remove();
           clearGliderMarker();
         },
 
