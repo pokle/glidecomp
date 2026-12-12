@@ -224,7 +224,7 @@ const SettingsGroupPage = lazy(() =>
   import("./pages/Settings").then((m) => ({ default: m.SettingsGroupPage }))
 );
 const NewApiKeyPage = lazy(() =>
-  import("./pages/Settings").then((m) => ({ default: m.NewApiKeyPage }))
+  import("./pages/settings/ApiKeysPage").then((m) => ({ default: m.NewApiKeyPage }))
 );
 const AdminUsers = lazy(() =>
   import("./pages/AdminUsers").then((m) => ({ default: m.AdminUsers }))
