@@ -42,6 +42,6 @@
     "@cloudflare/workers-types": "^4.20260702.1"
   },
   "dependencies": {
-    "jose": "^6.3.0"
+    "jose": "^6.3.1"
   }
 }
