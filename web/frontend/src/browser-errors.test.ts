@@ -356,8 +356,10 @@ describe("floods", () => {
     expect(sent).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(sent).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(MIN_SEND_INTERVAL_MS);
-    expect(sent).toHaveLength(3);
+    // The rest go one batch per interval until the buffer is empty.
+    const batches = Math.ceil(MAX_BUFFERED / MAX_BATCH);
+    await vi.advanceTimersByTimeAsync(MIN_SEND_INTERVAL_MS * (batches - 2));
+    expect(sent).toHaveLength(batches);
     expect(buffered()).toHaveLength(0);
   });
 

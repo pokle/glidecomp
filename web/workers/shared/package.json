@@ -33,6 +33,10 @@
       "types": "./src/comp-transfer.ts",
       "default": "./src/comp-transfer.ts"
     },
+    "./address-bucket": {
+      "types": "./src/address-bucket.ts",
+      "default": "./src/address-bucket.ts"
+    },
     "./redact": {
       "types": "./src/redact.ts",
       "default": "./src/redact.ts"

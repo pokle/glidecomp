@@ -134,7 +134,7 @@ In the browser (constants at the top of `browser-errors.ts`):
 - the buffer holds at most 30 reports, keeps the oldest, and forgets any
   older than 7 days;
 - a browser sends at most 100 reports a day;
-- a tab sends at most 10 reports at a time, at most once every 10 seconds;
+- a tab sends at most 3 reports at a time, at most once every 10 seconds;
 - after a 429 the browser sends nothing for 10 minutes, across page loads.
 
 In the worker (`web/workers/browser-errors`):
@@ -143,20 +143,25 @@ In the worker (`web/workers/browser-errors`):
   localhost and `*.glidecomp.com` dev tunnels, by `Origin` (or `Referer`). A
   script can fake these headers, so this stops casual noise, not an attacker;
 - two Rate Limiting bindings (`wrangler.toml`): 20 requests a minute per
-  visitor IP, generous because a whole comp can share the launch's wifi, and
+  visitor address (an IPv6 address counted by its /64, as competition-api's
+  budgets count it), generous because a whole comp can share the launch's wifi, and
   600 a minute for everyone together. Cloudflare counts these with no
   storage of ours, separately in each of its locations, and approximately: a
   burst can pass the limit before the counts catch up. Cloudflare's Workers
   pricing page (checked 2026-12) lists no charge for the binding; check the
   first bill after it ships;
 - a body of at most 32 KiB, read no further than that, and at most 10 reports;
+- at most 3 log lines from one request, whatever it carries. The browser's own
+  reports are merged first: the same fault, reported many times in one
+  delivery, is one line with a `count`;
 - every field checked, cut to length, and passed through `redactForLog()`
   (`@glidecomp/worker-kit/redact`), which masks share keys and drops URL
   queries.
 
 A refused request writes no log line of its own. Its invocation log (path and
 status) is the record, so a flood cannot turn into a flood of log lines. At
-the ceiling, a minute adds at most 6,000 lines.
+the ceiling, a minute adds at most 1,800 lines in each Cloudflare location
+that requests arrive at, plus their invocation logs.
 
 ### Reports the browser writes itself
 
@@ -193,7 +198,8 @@ all Firefox sends. Which browser sends what (Chrome's documentation,
 The worker logs only these types, only for a page of ours (the report's own
 URL is checked, as a delivery may carry no `Origin`), and skips anything a
 browser extension caused. It takes up to 20 reports and 64 KiB a delivery,
-under the same rate limits as our own reports.
+merges the same fault into one line with a `count`, and logs at most 3 lines
+from a delivery, under the same rate limits as our own reports.
 
 Not asked for, on purpose:
 

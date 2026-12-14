@@ -27,7 +27,7 @@ FROM docker.io/node:22.24.0-slim
 # one dies. curl drives the readiness wait; rsync stages /src into /app.
 RUN apt-get update && apt-get install -y --no-install-recommends procps curl rsync \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g bun
+    && npm install -g bun@1.4.5
 
 WORKDIR /app
 

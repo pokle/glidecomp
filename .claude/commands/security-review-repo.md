@@ -40,7 +40,7 @@ Before reading code, write down (in your head or as TaskCreate items) what you i
 - Engine package under `web/engine/src/` — parsers (`igc-parser.ts`, `xctsk-parser.ts`) and any `eval`/`Function`-style constructs.
 - Infrastructure: every `wrangler.toml` (especially `[[routes]]` blocks and binding IDs), `Containerfile`, `web/frontend/public/_redirects`, `web/frontend/public/_headers` (if present), `web/frontend/public/sw.js`.
 - Delivery pipeline: `.github/workflows/*` — which jobs can reach which secrets, whether third-party actions are pinned, and what an agent-driven workflow (`claude.yml`) can push into a deploy.
-- `package.json` + `bun.lock` via `bun audit`.
+- `package.json` + `bun.lock` via `bun audit`, plus a web search for advisories against the main libraries and tools (section 5).
 
 Carry forward the prior round's scope gaps — if the last round flagged "wrangler.toml binding cross-environment audit" or a similar deferred item, do it this round unless you have a reason not to.
 
@@ -85,6 +85,7 @@ Run static analysis with the full set of categories in mind. The list below is n
 - **Audit logging**: every mutating handler calls `audit()` with `describeChange()`-style descriptions. No secrets or full emails in audit payloads.
 - **Service bindings**: internal-only headers must be unreachable from public routes. Check every worker's `wrangler.toml` for `[[routes]]` against the trust model.
 - **Dependencies**: run `bun audit` and record the result. If it flags something, fix in this PR.
+- **Advisories `bun audit` does not see**: search the web for advisories and incidents published since the last round against the libraries and tools the site runs on: better-auth, hono, jose, react, react-aria-components, vite, astro, dompurify, lit-html, mapbox-gl, three, pdf-lib, kysely, wrangler and workerd, Node and Bun (the versions in `.node-version` and `.bun-version`), and the GitHub Actions in `.github/`. Search too for npm supply-chain waves (compromised maintainers, worms) and hijacked action tags. Compare each with the locked version (`grep '"<pkg>@' bun.lock`), and for a compromised-package wave check whether the lockfile ever resolved a named version (`git log -S'"<pkg>@<version>"' -- bun.lock`). Sources often disagree on version ranges: call a package unaffected only when its locked version is above the highest fixed version any source gives. Record the table in the private round file.
 
 ## 6. Fix Critical issues in this PR
 

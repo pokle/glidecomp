@@ -35,12 +35,12 @@ enabled = true
 
 # Flood limits, counted by Cloudflare with no storage of ours: approximate, and
 # separately in each Cloudflare location (docs/observability.md, "Floods").
-# One request carries up to MAX_REPORTS (src/report.ts) reports, and the
-# browser sends at most one request every few seconds per tab
+# One request writes at most MAX_LINES_PER_REQUEST (src/handler.ts) log lines,
+# and the browser sends at most one request every few seconds per tab
 # (web/frontend/src/browser-errors.ts), so these only bite on a loop or abuse.
 #
-# Per visitor IP. Generous, because a whole competition can share one IP on
-# the launch's wifi.
+# Per visitor address, an IPv6 address counted by its /64 (handler.ts).
+# Generous, because a whole competition can share one IP on the launch's wifi.
 [[ratelimits]]
 name = "PER_VISITOR"
 namespace_id = "1101"

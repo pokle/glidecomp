@@ -20,11 +20,15 @@
  *   sends no Origin) — a speed bump for scripts, not a security boundary.
  *   For the browser's own reports: no other site's Origin, and only reports
  *   about our pages are logged;
- * - two rate limits, per visitor IP and for everyone together (wrangler.toml);
+ * - two rate limits, per visitor address (an IPv6 address by its /64) and for
+ *   everyone together (wrangler.toml);
  * - a body of at most MAX_BODY_BYTES (MAX_REPORTS_BODY_BYTES for the
  *   browser's own reports), read no further than that;
  * - at most MAX_REPORTS reports (MAX_BROWSER_REPORTS), each field checked and
- *   cut to length.
+ *   cut to length;
+ * - at most MAX_LINES_PER_REQUEST log lines from one request, whatever it
+ *   carries. The browser's own reports are merged first, the same fault into
+ *   one line with a `count`, so a repeated violation costs one line.
  *
  * A refused request writes no line of its own: its invocation log (status
  * and path) is the record, so a flood cannot become a flood of log lines.
@@ -32,9 +36,10 @@
  * Every answer has no body. The browser reads only the status: 204 sent,
  * 429 slow down, any other 4xx drop the batch, 5xx keep it and try later.
  */
+import { addressBucket } from "@glidecomp/worker-kit/address-bucket";
 import { isAllowedOrigin } from "@glidecomp/worker-kit/cors";
 import { MAX_BODY_BYTES, logTitle, readBody, userAgent } from "./report";
-import { browserReportTitle, readBrowserReports } from "./browser-reports";
+import { browserReportTitle, readBrowserReports, type BrowserReport } from "./browser-reports";
 
 /** Our own reports, from web/frontend/src/browser-errors.ts. */
 export const PATH = "/api/browser-errors";
@@ -45,6 +50,16 @@ export const REPORTS_PATH = "/api/reports";
  * still reports here until it is reloaded, so it is read the same way.
  */
 export const OLD_CSP_REPORT_PATH = "/api/csp-report";
+
+/**
+ * The most log lines one request can write. A request costs a caller the same
+ * however much it carries, so this, not the number of reports it may hold, is
+ * what bounds the logs a flood can write: at the ALL_VISITORS ceiling, a
+ * minute adds at most this many lines per request it lets through. The
+ * browser sends at most this many of our own reports at a time
+ * (MAX_BATCH in web/frontend/src/browser-errors.ts).
+ */
+export const MAX_LINES_PER_REQUEST = 3;
 
 /** A browser report delivery may batch more, and carry samples, than our own. */
 export const MAX_REPORTS_BODY_BYTES = 64 * 1024;
@@ -137,8 +152,9 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   if (!(ours ? fromOurPage(request) : notFromAnotherSite(request))) return status(403);
 
   // Per visitor first, so one noisy browser spends its own allowance and not
-  // everyone's.
-  const visitor = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  // everyone's. An IPv6 visitor is counted by its /64: any address in it is
+  // the same caller, so a limit per full address would not limit them.
+  const visitor = addressBucket(request.headers.get("CF-Connecting-IP") ?? "unknown");
   if (!(await env.PER_VISITOR.limit({ key: visitor })).success) return status(429);
   if (!(await env.ALL_VISITORS.limit({ key: "all" })).success) return status(429);
 
@@ -149,15 +165,35 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   const reports = readBody(body);
   if (reports === null) return status(400);
 
+  // A tab still running a bundle from before MAX_LINES_PER_REQUEST may send
+  // up to MAX_REPORTS; the rest of its batch is dropped, not refused, so it
+  // does not resend it.
   const agent = userAgent(request.headers.get("User-Agent"));
-  for (const report of reports) {
+  for (const report of reports.slice(0, MAX_LINES_PER_REQUEST)) {
     console.error(logTitle(report), JSON.stringify({ ...report, userAgent: agent }));
   }
   return status(204);
 }
 
 /**
- * One line per report. An enforced violation or a crash is an error: a
+ * The same fault reported more than once in a delivery, as one report with a
+ * `count`: a page that breaks the same rule on every tile it draws is one
+ * line, not twenty. Kept in first-seen order.
+ */
+export function mergeBrowserReports(reports: BrowserReport[]): Array<BrowserReport & { count: number }> {
+  const byTitle = new Map<string, BrowserReport & { count: number }>();
+  for (const report of reports) {
+    const title = browserReportTitle(report);
+    const seen = byTitle.get(title);
+    if (seen) seen.count++;
+    else byTitle.set(title, { ...report, count: 1 });
+  }
+  return [...byTitle.values()];
+}
+
+/**
+ * One line per fault, at most MAX_LINES_PER_REQUEST of them. An enforced
+ * violation or a crash is an error: a
  * visitor's browser refused something, or the page died. A report-only
  * violation is what would break once the policy is enforced, so it is a
  * warning, which Issues does not count.
@@ -165,11 +201,17 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 function logBrowserReports(body: string, agent: string | null): Response {
   const reports = readBrowserReports(body, isOurOrigin);
   if (reports === null) return status(400);
-  for (const report of reports) {
+  for (const report of mergeBrowserReports(reports).slice(0, MAX_LINES_PER_REQUEST)) {
     const log = report.reportOnly ? console.warn : console.error;
     log(
       browserReportTitle(report),
-      JSON.stringify({ type: report.type, page: report.page, ...report.body, userAgent: report.userAgent ?? agent })
+      JSON.stringify({
+        type: report.type,
+        page: report.page,
+        ...report.body,
+        count: report.count,
+        userAgent: report.userAgent ?? agent,
+      })
     );
   }
   return status(204);
