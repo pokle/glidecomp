@@ -28,8 +28,9 @@ Read `docs/dependency-review-log.md`. At minimum, read the most recent two entri
   either port it or delete the entry and the file.
 - **wrangler, Miniflare and the vitest plugin move together.** wrangler and
   `@cloudflare/vitest-plugin` are both pinned exact in every workspace, because
-  each release of either pins an exact Miniflare, and Miniflare 5 is still a
-  beta on npm. (The plugin had a caret until 2026-11-29; a caret lets it float
+  each release of either pins an exact Miniflare. (Miniflare 5 left beta on
+  2026-12-07, from 5.20261207.0; the exact pins stay, because the pairing
+  rule below does not depend on it.) (The plugin had a caret until 2026-11-29; a caret lets it float
   onto a Miniflare that wrangler does not use.) Before you bump, compare
   `npm view wrangler@<new> dependencies.miniflare` with
   `npm view @cloudflare/vitest-plugin@<new> dependencies.miniflare`. Take a
@@ -79,6 +80,7 @@ Read `docs/dependency-review-log.md`. At minimum, read the most recent two entri
   - **`bun audit` flagging a package your `package.json` already pins to a safe version doesn't mean the audit is stale.** A transitive dependency can resolve a *second, separately-versioned nested copy* that bypasses your direct pin entirely — check `bun.lock` for a second key (e.g. `astro/sharp` alongside plain `sharp`) before assuming it's a false positive. The fix is usually a root-level `overrides` entry to unify the resolution, not a version bump.
   - **The audit's vulnerability count is not stable between cycles even with no lockfile changes** — new advisories get published and indexed against versions you already have installed. Always run `bun audit` fresh rather than trusting last cycle's logged count as this cycle's starting point.
   - **When an advisory names a package you cannot move, read what the fixing release actually changed before accepting the finding as live.** `bun audit` matches on the named package's version string, not on the vulnerable code. The critical AVIF RCE against `astro` (GHSA-26w7-cxv4-gfx2) is fixed only on astro 7.x, which needs the whole Vite 8 move — but astro 7.2.8's changelog entry for it is *"Updates the minimum supported version of Sharp to 0.35.4"*, i.e. the entire fix is a dependency floor this tree's `overrides` already exceeds. Resolve every advisory to the actual vulnerable code in `bun.lock`, in both directions: a package you pinned safe can still be vulnerable through a nested copy (the bullet above), and a package you cannot patch can already be safe through a dependency you do control.
+  - **A security override is a floor with a major in it, and it can hold a package below what its consumers ask for.** `undici: ^7.30.2` forced every copy to 7.x, including astro's `unifont` (which asks for `^8.0.0`) and, from wrangler 4.173.0, wrangler and Miniflare's exact `8.13.1`. bun does not warn when an override contradicts a dependent's range. When a bump moves a pinned consumer to a new major, compare each override's major with what `bun.lock` records the dependents asking for (`grep '"<pkg>": "' bun.lock`), and raise the override with them.
   - **A caret on a `@types/*` package will float it past the runtime it describes.** `@types/react-dom: ^19.2.5` jumped to 19.3.0 the day 19.3.0 shipped, while `react`/`react-dom` stayed pinned at 19.2.8 — bun reports this as `incorrect peer dependency`, and the real cost is that code can typecheck against APIs the installed runtime does not have. Where the runtime is pinned exactly, pin its type packages to the same minor with `~`, and lift runtime and types together.
 
 ## 3. Verify locally — before pushing

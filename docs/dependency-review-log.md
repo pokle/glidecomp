@@ -4,6 +4,135 @@ This log is written by the weekly upgrade routine at `.claude/commands/upgrade-d
 
 **Entries are point-in-time snapshots, and a lesson in one can be obsolete by the time you read it.** The routine is the current instruction; where the two disagree, the routine wins. One case is already known: the cycles below record hand-running `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=0 bunx playwright install chromium chromium-headless-shell` when the environment's pre-baked Chromium didn't match Playwright's pin. `bun run test:e2e` does that itself now — see `web/scripts/ensure-playwright-browsers.sh`. Don't repeat the manual step, and if you retire another recurring workaround, note it here rather than only in that cycle's Lessons, where the next session will read it as still-current advice. A second is the **wrangler cap**: the 2026-08-02 entry's advice to keep wrangler at 4.116.0 until Miniflare 5 leaves beta is retired, and its diagnosis was wrong. See "2026-11-22 — wrangler cap lifted".
 
+## 2026-12-13
+
+**`bun audit` opens at 3 moderate and closes at 0.** All three are against
+`css-what` 7.0.0, through astro's `svgo`; a root override moves it to 8.1.0.
+The headline is **Node 22.24.0**, a security release (2026-12-09) with four
+high-severity CVEs in http2, TLS and crypto. `.node-version`, the
+`Containerfile` and `engines.node` move together. wrangler 4.173.0 moves to
+**undici 8**, which our `undici ^7.30.2` override would have held on 7, and
+checking every override for the same fault found two more already in the
+tree (`devalue`, `postcss`). No source change was needed.
+
+### Security Vulnerabilities Fixed
+
+| Advisory | Severity | What was patched |
+|----------|----------|------------------|
+| [GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4), [GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942), [GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff) | 3 moderate | `css-what` `<8.1.0` (selector delimiters re-emitted raw; two stack overflows on deeply nested selectors). Path: `@glidecomp/frontend > astro > svgo > css-select > css-what`, build time only. New root override `css-what ^8.1.0`. svgo 4.1.0 (the newest) and css-select 6.0.0 still ask for `^7.0.0`, so the override crosses a major for them. The dist diff shows why that is safe: 8.x is ESM-only and exports the same names (`parse`, `stringify`, `isTraversal` and the types), and both consumers load it with ESM `import`. The parser changes are the security fixes (an iterative parser instead of recursion, `{}@(` refused at the start of a name, code points 0 and above U+10FFFF become U+FFFD). |
+| Node 22.24.0 (CVE-2026-143941, -143942, -143943, -143948 high; ten medium; one low) | 4 high | http2 FileHandle lifetime and GOAWAY handling, TLS renegotiation and IPv6 identities, prompts while parsing a public PEM, proxy credentials in errors; OpenSSL 3.5.10, llhttp 9.5.0. `.node-version` 22.23.5 → 22.24.0 (CI's `setup-node`), `Containerfile` `node:22.24.0-slim`, root `engines.node` `>=22.24.0`. |
+
+Hardening that no advisory names: hono 4.13.26 validates the host in its AWS
+Lambda and Lambda@Edge adapters (dist diff; we use neither). fflate 0.8.4
+validates inputs against the DEFLATE compression bound and fixes a hang in
+`unzipSync`, which `src/results-record/read-pdf.ts` calls. jose 6.3.1
+isolates JWS and JWE key-resolver inputs.
+
+### Dependency Upgrades
+
+| Package | From | To | Workspaces | Notes |
+|---------|------|----|------------|-------|
+| **Node** | 22.23.5 | 22.24.0 | `.node-version`, `Containerfile`, root `engines.node` | Security release (above). Verified locally on 22.24.0 (tarball checked against `SHASUMS256.txt`, its `bin/` first on `PATH` for the whole chain). |
+| **wrangler** | 4.171.0 | 4.173.1 | root, frontend, airscore-api, auth-api, browser-errors, competition-api, mcp-api, dev-router | Pinned exact. Bundles `miniflare 5.20261208.1` and `workerd 1.20261208.1`. Read for this repository: **undici 8 and a Node floor of 22.19.0** (4.173.0); wrangler now **installs `@cloudflare/workers-types` 5.x itself** at an exact version (4.172.0), nested under wrangler and miniflare in `bun.lock`, so our workspaces still resolve their own 4.x; `wrangler dev`'s remote preview refuses cross-origin browser requests (4.172.1; we run local); new `otlp` and `federated_credentials` bindings (unused); the banner recommends the `cf` CLI. |
+| **Miniflare** | 5.20261201.0-beta | 5.20261208.1 | (via wrangler and the plugin) | **Miniflare 5 left beta** (5.20261207.0) and is now npm's `latest`. 5.20261207.0 removes the `launchBrowser` export; the seed uses `Miniflare` and `convertV4MiniflareOptions`, both still exported. Re-seeded from a fresh state. Fixes a host crash when a refused WebSocket upgrade's connection resets. |
+| **@cloudflare/vitest-plugin** | 1.10.3 | 1.11.3 | auth-api, competition-api | Exact. Pairs with wrangler 4.173.1 on `miniflare 5.20261208.1` (published six minutes apart). Peers `vitest ^4.1.0 \|\| ^5.0.0`. |
+| **astro** | 7.4.14 | 7.5.1 | frontend (dev) | Minor: server-island route prefix, relocatable server builds, two experimental content-collection features (none used); compiler 0.6.0 fixes a `SIGILL` on x64 CPUs without AVX. Moves to `rolldown ~1.4.0` with vite 8.4.2 and `@astrojs/vite-plugin-astro` 0.1.6, so `bun.lock` still holds one rolldown (1.4.0). Node floor unchanged at `>=22.23.4`. |
+| **vite** | 8.4.1 | 8.4.2 | frontend (dev) + root override | Fixes; rolldown 1.4. |
+| **mapbox-gl** | 3.36.1 | 3.37.0 | root, frontend | Faster first load with precompiled shaders; `setTransition`/`setFadeDuration`; GeoJSON `setData` race fixes; terrain occasionally flat with a same-sized raster source. **CSP:** `WebAssembly.` (27), `new Function` (0) and `eval(` (0) across `dist/*.js`, the same as 3.36.1. |
+| **better-auth**, **@better-auth/api-key**, **@better-auth/mcp** | 1.7.29 | 1.7.30 | frontend, auth-api | Fixes: the JWT plugin's JWKS no longer adds `crv` to RSA keys, and pre-1.7.0 EdDSA/ECDSA keys keep their algorithm; email OTP no longer fails with a missing model when verification lives only in secondary storage. **No schema change:** `@better-auth/core`'s `dist/db/get-tables.mjs` is identical. |
+| **@modelcontextprotocol/server** | 2.4.0 | 2.5.0 | mcp-api | Exact. A `logger` option, an opt-in `openTelemetry` option (adds `@opentelemetry/api` 1.9.1 as a dependency; off by default, so no change to traces or messages), middleware. Behaviour changes: a tool result with `structuredContent` and no `content` now gets a text block (`answer()` and `refusal()` in `src/tools.ts` always supply `content`, so no change for us); `x-mcp-header` arguments are checked more strictly (we declare none). |
+| **hono** | 4.13.23 | 4.13.26 | frontend, airscore-api, auth-api, competition-api + root override | Dist diff (no changelog): only the AWS adapters changed. hono 5.0 is out; not taken (major). |
+| @playwright/test | 1.65.2 | 1.66.0 | root (dev) | Rule-based retries, project-scoped web servers. |
+| lucide-react | 1.88.0 | 1.91.0 | frontend | Three icons added; no `declare const` name removed. |
+| fflate | 0.8.3 | 0.8.4 | frontend | Exact (pre-1.0). See above; adds Zip64 writing. The results-record tests and e2e pass. |
+| jose | 6.3.0 | 6.3.1 | competition-api (dev), shared | See above. |
+| @fontsource/atkinson-hyperlegible-next, @fontsource-variable/atkinson-hyperlegible-next | 5.3.0 | 5.3.1 | root, frontend | Held last cycle for being hours old. |
+| @types/node | 25.9.12 | 25.9.13 | root (dev) | Patch. |
+| `anthropics/claude-code-action` | v1.0.296 | v1.0.298 | `.github/workflows/claude.yml` | Re-pinned to the peeled commit `bbf0250c…`. The other six actions are at the newest release in their major line. |
+
+### Code Changes Required
+
+None in source. `.claude/commands/upgrade-deps.md`: Miniflare 5 is no longer
+called a beta, and a new bullet says to check each override's major against
+what its dependents ask for (below).
+
+### Overrides Added / Updated / Removed
+
+| Override | Action | Reason |
+|----------|--------|--------|
+| `css-what` `^8.1.0` | Added | Three advisories (above). |
+| `undici` `^7.30.2` → `^8.13.1` | Updated | wrangler, Miniflare and `@cloudflare/workers-utils` now pin `undici 8.13.1` exactly, and astro's `unifont` already asked for `^8.0.0`. **The old override had been forcing `unifont` onto undici 7 since it moved to 8**, with no warning from bun. It resolves to 8.14.1, one minor above wrangler's exact pin (as `sharp` is one patch above Miniflare's). `bun audit` is clean on it. |
+| `devalue` `^5.9.2` → `^6.0.4` | Updated | **The same fault, already in the tree:** astro 7.4.14 and `@astrojs/vite-plugin-astro` ask for `devalue ^6.0.4`, and the override (added 2026-09 as a floor for GHSA-9rgm-9g3h-6x36) held them on 5.9.4. devalue 6 changes `uneval` replacers and needs Node 22.17. No code of ours imports devalue. |
+| `postcss` `^8.5.18` → `^8.5.35` | Updated | vite 8.4.2 asks for `^8.5.34`; the override held postcss at 8.5.32. |
+| `vite` `^8.4.1` → `^8.4.2`, `hono` `^4.13.23` → `^4.13.26` | Updated | Aligned with the workspaces. |
+
+Each override now resolves to a version that every dependent's range accepts,
+except where a dependent pins an exact older patch or minor of a security
+floor (`sharp` 0.35.5 in Miniflare, `undici` 8.13.1 in wrangler, `esbuild`
+0.28.2 is exact and matches). Checked by listing, for each override, the
+locked version against every `"<pkg>": "<range>"` in `bun.lock`.
+
+### Packages Not Upgraded (intentional)
+
+| Package | Current | Latest | Reason |
+|---------|---------|--------|--------|
+| **hono** 5 | 4.13.26 | 5.0.2 | Major, new this week; focused PR. |
+| **@mapbox/vector-tile**, **pbf** | 2.0.4, 4.0.1 | 3.0.0, 5.2.1 | Majors; move together in a focused PR. |
+| **@astrojs/mdx** | 7.0.8 | 8.2.0 | Still vestigial; it is also what keeps `@astrojs/internal-helpers` 0.10.4 hoisted while astro nests 0.14.0. It wants its own PR to delete it. |
+| **three**, **@types/three** | 0.185.x | 0.187.0 | Pre-1.0 minor (two); focused PR. |
+| **katex** | 0.18.11 | 0.19.1 | Pre-1.0 minor; focused PR. |
+| kysely 0.29 | 0.28.20 | 0.29.9 | Pre-1.0 minor; `kysely-d1@0.4.0` (patched) is written against 0.28. |
+| @cloudflare/workers-types | 4.20260702.1 | 5.20261210.1 | Major. wrangler now carries its own 5.x copy, which does not reach our tsconfigs. |
+| jsdom, concurrently 10, @types/node 26 | — | 31.3.0, 10.1.0, 26.6.12 | Majors. Reasons unchanged from 2026-09-27. |
+
+### Verification
+
+All on Node 22.24.0.
+
+- `bun run typecheck:all` and `bun run --filter '@glidecomp/frontend' typecheck`:
+  clean.
+- `bun run test:all`: 2220 root/engine/airscore/dev-router/mcp-api/browser-errors/scripts,
+  2309 frontend, 254 auth-api (6 todo), 1160 competition-api. 0 fail.
+- `bun run build`: clean before and after the `devalue`/`postcss` override
+  change (only the known `configLoader: 'native'` and chunk-size warnings).
+- `bun run kill-state && bun run seed`, after the Miniflare bump: clean, from a fresh state (4 comps).
+- `bun run test:e2e:ssr`: **114/114 passed** in 1.3 minutes, run first.
+- `bun run test:e2e`: **668 passed, 1 skipped, 0 failed, 0 flaky** in 21.9 minutes, exit 0, on the first run (with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=0`, Playwright 1.66.0 fetching its own Chromium). The only two wrangler `✘ [ERROR]` lines are Open-Meteo HTTP 429s on the background weather refresh, as on 2026-12-06: the shared egress quota, not a dependency.
+- `bun audit`: 3 moderate before, 0 after.
+- `bun install` printed no `warn:` lines; both patches (`kysely-d1@0.4.0`,
+  `threebox-plugin@2.2.7`) still match the locked versions.
+- `bun install --frozen-lockfile` agrees with the lock. `bun.lock` holds one
+  `wrangler`, one `miniflare`, one `workerd`, one `vitest`, one `vite`, one
+  `rolldown` (1.4.0), one `undici`, one `ws`, one `css-what`. No
+  `@cloudflare/vitest-pool-workers`.
+- Root `package.json` `dependencies`: read first (the same three legitimate
+  entries). All edits were made by hand, then `bun install`.
+- `bun outdated` run in the root and in all ten workspaces (`web/engine`,
+  `web/samples` list nothing).
+- GitHub Actions: `git ls-remote --tags` for all seven; one re-pin.
+- Map-library bump: CSP grep done (above).
+
+### Lessons / Notes for Future Sessions
+
+- **An override can contradict its dependents for months without a word from
+  bun.** Three were doing it: `undici` (held `unifont` on 7 against `^8.0.0`),
+  `devalue` (held astro on 5 against `^6.0.4`) and `postcss` (held vite below
+  `^8.5.34`). Each began as a security floor that was right when written. The
+  check is one loop: for each override, compare the locked version with every
+  `"<pkg>": "<range>"` in `bun.lock`. The routine now says so.
+- **Pruning nested copies by hand needs the range checked first.** This cycle
+  deleting `astro/@astrojs/internal-helpers` looked like stale-copy cleanup,
+  but the hoisted copy is 0.10.4 (from `@astrojs/mdx`) and astro needs
+  `^0.14.0`; `bun install` accepted the broken lock without complaint.
+  Restore and delete only keys whose hoisted version satisfies every
+  requester's range (here: the nested `shiki` 4.6.0 copies,
+  `@astrojs/telemetry/package-manager-detector`,
+  `better-call/@better-auth/utils`, `@types/ws/@types/node`).
+- **Miniflare 5 is stable.** The exact pins on wrangler and the plugin stay;
+  the pairing rule (one Miniflare in the lock) is the reason, not the beta.
+- **A Node security release can land between cycles again** (22.24.0 on
+  2026-12-09). The `nodejs.org/dist/index.json` check caught it.
+
 ## 2026-12-06
 
 **`bun audit` opens and closes at 0.** Node 22.23.5 is still the newest 22.x,
