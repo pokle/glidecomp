@@ -6,7 +6,7 @@ Not a dumping ground for shared utilities — a worker's own helpers belong in
 that worker. What lands here is narrower: a rule where two workers **silently
 diverging would be a bug**, and where nothing would fail to tell you.
 
-Today that is six things, the first two previously copied byte-for-byte
+Today that is seven things, the first two previously copied byte-for-byte
 between `auth-api` and `competition-api`:
 
 - **`cors`** — the allowed-origin allowlist. It is a security boundary with
@@ -40,5 +40,10 @@ between `auth-api` and `competition-api`:
   leak working links to hidden comps, and nothing would notice. See
   `docs/observability.md`.
 
-The bar for adding a seventh: would a divergence be a bug, and would anything
+- **`address-bucket`** — the address a per-address limit counts, an IPv6
+  address by its /64. competition-api's budgets and browser-errors' rate
+  limit must group callers the same way; one counting full IPv6 addresses
+  gives a caller a fresh allowance per request, and nothing would notice.
+
+The bar for adding an eighth: would a divergence be a bug, and would anything
 catch it? If not, keep it in the worker that owns it.

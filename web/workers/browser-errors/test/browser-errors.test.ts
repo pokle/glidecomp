@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { handle, readCapped, type Env } from "../src/handler";
+import { MAX_LINES_PER_REQUEST, handle, readCapped, type Env } from "../src/handler";
 import { MAX_BODY_BYTES, MAX_REPORTS, logTitle, readBody, readReport } from "../src/report";
 import { MAX_BROWSER_REPORTS } from "../src/browser-reports";
 
@@ -165,6 +165,22 @@ describe("flood limits", () => {
     await handle(post({ reports: [report] }), env(perVisitor, allVisitors));
     expect(perVisitor.keys).toEqual(["203.0.113.7"]);
     expect(allVisitors.keys).toEqual(["all"]);
+  });
+
+  test("counts an IPv6 visitor by its /64, so rotating addresses in it shares one allowance", async () => {
+    const perVisitor = limiter();
+    for (const ip of ["2001:db8:1:2::1", "2001:db8:1:2:ffff:0:0:9", "2001:0db8:0001:0002:abcd::"]) {
+      await handle(post({ reports: [report] }, { "CF-Connecting-IP": ip }), env(perVisitor));
+    }
+    expect(new Set(perVisitor.keys)).toEqual(new Set(["2001:db8:1:2::/64"]));
+  });
+
+  test("writes at most MAX_LINES_PER_REQUEST lines from a full batch of our own reports", async () => {
+    const batch = Array.from({ length: MAX_REPORTS }, (_, i) => ({ ...report, message: `error ${i}` }));
+    const res = await handle(post({ reports: batch }), env());
+    expect(res.status).toBe(204);
+    expect(errors).toHaveLength(MAX_LINES_PER_REQUEST);
+    expect((errors[0] as string[])[0]).toContain("error 0");
   });
 
   test("a visitor over their limit gets 429 and spends nobody else's", async () => {
@@ -375,9 +391,21 @@ describe("POST /api/reports", () => {
     expect(errors).toHaveLength(1);
   });
 
-  test("reads at most MAX_BROWSER_REPORTS from one delivery", async () => {
+  test("merges the same fault into one line, counting at most MAX_BROWSER_REPORTS", async () => {
     await handle(deliver(Array.from({ length: MAX_BROWSER_REPORTS + 5 }, () => cspViolation)), env());
-    expect(errors).toHaveLength(MAX_BROWSER_REPORTS);
+    expect(errors).toHaveLength(1);
+    expect(JSON.parse((errors[0] as string[])[1]).count).toBe(MAX_BROWSER_REPORTS);
+  });
+
+  test("writes at most MAX_LINES_PER_REQUEST lines from a delivery of different faults", async () => {
+    const faults = Array.from({ length: MAX_BROWSER_REPORTS }, (_, i) => ({
+      ...cspViolation,
+      body: { ...cspViolation.body, blockedURL: `https://host${i}.example/x.png` },
+    }));
+    await handle(deliver(faults), env());
+    expect(errors).toHaveLength(MAX_LINES_PER_REQUEST);
+    expect((errors[0] as string[])[0]).toBe("[browser-report] csp-violation img-src https://host0.example");
+    expect(JSON.parse((errors[0] as string[])[1]).count).toBe(1);
   });
 
   test("keeps the body's fields to a few, each cut to length", async () => {
@@ -385,7 +413,7 @@ describe("POST /api/reports", () => {
     for (let i = 0; i < 40; i++) body[`extra${i}`] = "y";
     await handle(deliver([{ ...cspViolation, body }]), env());
     const logged = JSON.parse((errors[0] as string[])[1]);
-    expect(Object.keys(logged).length).toBeLessThanOrEqual(16 + 3);
+    expect(Object.keys(logged).length).toBeLessThanOrEqual(16 + 4);
     expect(logged.blockedURL.length).toBeLessThanOrEqual(301);
   });
 

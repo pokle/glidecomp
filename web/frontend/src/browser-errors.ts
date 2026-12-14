@@ -96,8 +96,8 @@ export const MAX_CAPTURES_PER_PAGE_LOAD = 50;
 export const MAX_BUFFERED = 30;
 export const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const DAILY_SEND_LIMIT = 100;
-/** The worker's MAX_REPORTS. */
-export const MAX_BATCH = 10;
+/** The worker's MAX_LINES_PER_REQUEST: it logs no more than this from one request. */
+export const MAX_BATCH = 3;
 /** Under the worker's 32 KiB cap, and sendBeacon's 64 KiB. */
 export const MAX_BATCH_BYTES = 24 * 1024;
 /** The wait after an error before sending, so errors that come together go together. */
