@@ -3,6 +3,7 @@ import { defineConfig } from "astro/config";
 import mdx from "@astrojs/mdx";
 import tailwindcss from "@tailwindcss/vite";
 import { execSync } from "node:child_process";
+import { DEV_FS_DENY } from "../src/dev-fs-deny.ts";
 
 // The static content pages (home, about, legal, scoring/*) are prerendered to
 // plain HTML and merged into the frontend's dist/ alongside the Vite SPA. See
@@ -56,7 +57,9 @@ export default defineConfig({
     // Browser connects the HMR socket directly to the Astro dev server so we
     // don't have to proxy websockets through the SPA's Vite server. (Vite 8
     // renamed this from `server.hmr.*`, which now warns.)
-    server: { ws: { clientPort: 4321 } },
+    // `fs.deny`: the same files the SPA's dev server refuses
+    // (../src/dev-fs-deny.ts); requests reach this server through that one.
+    server: { ws: { clientPort: 4321 }, fs: { deny: DEV_FS_DENY } },
   },
   server: { port: 4321 },
 });

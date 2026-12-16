@@ -15,6 +15,7 @@ import {
   isSpaRoute,
   scoresCsvResponse,
 } from './src/dev-routing';
+import { DEV_FS_DENY } from './src/dev-fs-deny';
 
 // Where /api/* is proxied in dev: the dev-router Worker started by
 // `bun run dev:workers` (all Workers, one wrangler session — see
@@ -425,6 +426,9 @@ export default defineConfig({
       allow: [
         searchForWorkspaceRoot(process.cwd()),
       ],
+      // Local secrets and Worker state are in that workspace too; never serve
+      // them (src/dev-fs-deny.ts).
+      deny: DEV_FS_DENY,
     },
     // Everything that belongs to the Workers goes to the dev-router Worker,
     // which dispatches to auth-api / competition-api / airscore-api over
