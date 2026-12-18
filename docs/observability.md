@@ -105,6 +105,18 @@ Issue. The second argument is JSON:
 Stacks are minified. To read one, match the `build` to its commit and build
 that commit locally.
 
+### The daily check
+
+A scheduled Claude Code routine reads these logs every morning
+([`.claude/commands/browser-errors-check.md`](../.claude/commands/browser-errors-check.md)).
+`web/scripts/browser-errors-check.ts` lists each kind of error logged in the
+last 7 days, and the routine keeps one GitHub issue per kind, labelled
+[`browser-error`](https://github.com/pokle/glidecomp/issues?q=label%3Abrowser-error).
+An issue's body names its kinds with a `<!-- browser-error-key: … -->`
+marker, which the script matches. The routine updates each issue's figures,
+reopens a closed one when its error comes back in a newer build, and reports
+the new kinds. To run it by hand, type `/browser-errors-check`.
+
 ### Buffered in the browser
 
 A report goes into `localStorage` first, then to `POST /api/browser-errors`
