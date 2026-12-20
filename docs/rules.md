@@ -438,7 +438,7 @@ The writing rules (Australian English, never respelling code) are in
   `web/engine/src/geo.ts`, which provides WGS84 ellipsoid formulas
   (`ellipsoidDistance` — the Vincenty inverse that S7F 2026 §7.1.5 requires,
   with Andoyer-Lambert only as its non-convergence fallback — and Vincenty
-  direct for destination) and Turf.js for bearing/bbox.
+  direct for destination), a spherical bearing and a bounding box.
 - **Single source of truth for map visuals/interactions**:
   [docs/mapbox-interactions-spec.md](mapbox-interactions-spec.md) — the map
   provider must match this spec.

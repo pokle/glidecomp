@@ -5,15 +5,10 @@
  * Vincenty inverse for distance (S7F 2026 §7.1.4/§7.1.5 — Vincenty 1975 is
  * one of the spec's three sanctioned InverseGeodesic algorithms, and §7.1.5
  * requires scoring software to measure distances with InverseGeodesic) and
- * Vincenty direct for forward. Bearing and bounding box still use Turf.js
- * (spherical, sufficient accuracy for display).
- *
- * Note: Turf.js uses [longitude, latitude] (GeoJSON standard) while this codebase
- * uses (latitude, longitude). These wrapper functions handle the coordinate swap.
+ * Vincenty direct for forward. Bearing is spherical (sufficient accuracy for
+ * display and circle detection). Nothing here allocates per call on the hot
+ * paths, and nothing depends on Turf.js.
  */
-
-import { bbox } from '@turf/bbox';
-import { point, lineString } from '@turf/helpers';
 
 // WGS84 ellipsoid constants
 const WGS84_A = 6378137.0; // semi-major axis (meters)
@@ -437,21 +432,20 @@ export function getBoundingBox(fixes: LatLonPoint[]): {
     return { minLat: 0, maxLat: 0, minLon: 0, maxLon: 0 };
   }
 
-  // Create a lineString from the fixes (Turf uses [lon, lat])
-  const coordinates = fixes.map(fix => [fix.longitude, fix.latitude]);
-
-  // For a single point, we can't create a lineString
-  if (coordinates.length === 1) {
-    return {
-      minLat: fixes[0].latitude,
-      maxLat: fixes[0].latitude,
-      minLon: fixes[0].longitude,
-      maxLon: fixes[0].longitude,
-    };
+  // Comparisons rather than Math.min/max, so a NaN coordinate is skipped
+  // instead of poisoning the box, the same rule Turf's bbox() used.
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  for (let i = 0; i < fixes.length; i++) {
+    const lat = fixes[i].latitude;
+    const lon = fixes[i].longitude;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
   }
-
-  const line = lineString(coordinates);
-  const [minLon, minLat, maxLon, maxLat] = bbox(line);
 
   return { minLat, maxLat, minLon, maxLon };
 }
