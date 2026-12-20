@@ -26,7 +26,7 @@ interface TakeoffLandingConfig {
  * Calculate ground speed between two fixes (m/s)
  */
 function calculateGroundSpeed(fix1: IGCFix, fix2: IGCFix): number {
-  const timeDiff = (fix2.time.getTime() - fix1.time.getTime()) / 1000;
+  const timeDiff = (fix2.time - fix1.time) / 1000;
   if (timeDiff <= 0) return 0;
 
   const distance = ellipsoidDistance(
@@ -45,15 +45,15 @@ function calculateGroundSpeed(fix1: IGCFix, fix2: IGCFix): number {
  * Returns refIndex if no fix is found at the target time offset.
  */
 function findFixIndexAtTime(fixes: IGCFix[], refIndex: number, deltaSeconds: number): number {
-  const targetTime = fixes[refIndex].time.getTime() + deltaSeconds * 1000;
+  const targetTime = fixes[refIndex].time + deltaSeconds * 1000;
 
   if (deltaSeconds >= 0) {
     for (let j = refIndex + 1; j < fixes.length; j++) {
-      if (fixes[j].time.getTime() >= targetTime) return j;
+      if (fixes[j].time >= targetTime) return j;
     }
   } else {
     for (let j = refIndex - 1; j >= 0; j--) {
-      if (fixes[j].time.getTime() <= targetTime) return j;
+      if (fixes[j].time <= targetTime) return j;
     }
   }
 
@@ -88,7 +88,7 @@ function evaluateTakeoffCriteria(
   const climbWindowSize = Math.min(5, index);
   if (climbWindowSize > 0) {
     const climbStartIdx = index - climbWindowSize;
-    const climbDuration = (fixes[index].time.getTime() - fixes[climbStartIdx].time.getTime()) / 1000;
+    const climbDuration = (fixes[index].time - fixes[climbStartIdx].time) / 1000;
     const altitudeChange = fixAltitude(fixes[index]) - fixAltitude(fixes[climbStartIdx]);
     if (climbDuration > 0 && altitudeChange / climbDuration > config.minClimbRate) {
       criteriaMetCount++;
@@ -114,7 +114,7 @@ function verifyFlightSustained(
     return true;
   }
 
-  const windowDuration = (fixes[endIdx].time.getTime() - fixes[startIdx].time.getTime()) / 1000;
+  const windowDuration = (fixes[endIdx].time - fixes[startIdx].time) / 1000;
   const windowAltChange = fixAltitude(fixes[endIdx]) - fixAltitude(fixes[startIdx]);
   if (windowDuration > 0 && windowAltChange / windowDuration > config.minClimbRate) {
     return true;
@@ -193,7 +193,7 @@ function detectLanding(fixes: IGCFix[], config: TakeoffLandingConfig): { index: 
     // Check 2: Still descending? (indicates approach, not landed)
     if (!stillFlying) {
       const altChange = fixAltitude(fixes[i]) - fixAltitude(fixes[windowStartIndex]);
-      const timeDiff = (fixes[i].time.getTime() - fixes[windowStartIndex].time.getTime()) / 1000;
+      const timeDiff = (fixes[i].time - fixes[windowStartIndex].time) / 1000;
       if (timeDiff > 0 && altChange / timeDiff < config.landingDescentThreshold) {
         stillFlying = true;
       }
@@ -275,7 +275,7 @@ export function takeoffLandingToEvents(
     events.push({
       id: 'takeoff',
       type: 'takeoff',
-      time: fix.time,
+      time: new Date(fix.time),
       latitude: fix.latitude,
       longitude: fix.longitude,
       altitude: fixAltitude(fix),
@@ -294,7 +294,7 @@ export function takeoffLandingToEvents(
     events.push({
       id: 'landing',
       type: 'landing',
-      time: fix.time,
+      time: new Date(fix.time),
       latitude: fix.latitude,
       longitude: fix.longitude,
       altitude: fixAltitude(fix),

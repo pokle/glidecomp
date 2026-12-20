@@ -205,7 +205,7 @@ function offsetToken(date: Date, timeZone: string | undefined): string | null {
  * the server. Those times say so ("01:30:05 UTC"), because every other
  * surface shows that comp in the viewer's zone.
  */
-export function formatTimeInZone(d: Date, timeZone?: string): string {
+export function formatTimeInZone(d: Date | number, timeZone?: string): string {
   const parts = (zone: string) =>
     new Intl.DateTimeFormat("en-GB", {
       timeZone: zone,

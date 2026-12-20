@@ -278,7 +278,7 @@ describe('sequence resolution with a LINE goal', () => {
       // Jump 1 km north of the course, then continue east past the goal.
       ...eastboundTrack(47.009, 11.21, 11.31).map((f) => ({
         ...f,
-        time: new Date(f.time.getTime() + 26 * 60 * 1000),
+        time: f.time + 26 * 60 * 1000,
       })),
     ];
     const result = resolveTurnpointSequence(lineGoalTask(), fixes);

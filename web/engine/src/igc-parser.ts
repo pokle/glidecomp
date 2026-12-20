@@ -9,7 +9,8 @@ import { toText } from './text';
 import { cleanAltitudes, type AltitudeCleaningReport } from './altitude-cleaning';
 
 export interface IGCFix {
-  time: Date;
+  /** Epoch milliseconds (UTC). */
+  time: number;
   latitude: number;
   longitude: number;
   pressureAltitude: number;
@@ -156,19 +157,19 @@ const MS_PER_DAY = 86_400_000;
  * subsequent fixes on the next calendar day.
  *
  * `baseMidnightMs` is the epoch-millisecond value of 00:00:00 UTC on the
- * flight's base date. Building the Date arithmetically (rather than cloning a
- * base Date and calling setUTCHours) is materially cheaper when a track has
- * tens of thousands of fixes — the hot path in competition scoring.
+ * flight's base date. Returns epoch milliseconds: a track has tens of
+ * thousands of fixes, and a number per fix spares a Date object per fix on
+ * the hot path in competition scoring.
  */
-function parseTime(time: string, baseMidnightMs: number, dayOffset: number = 0): Date {
+function parseTime(time: string, baseMidnightMs: number, dayOffset: number = 0): number {
   const hours = parseInt(time.substring(0, 2), 10);
   const minutes = parseInt(time.substring(2, 4), 10);
   const seconds = parseInt(time.substring(4, 6), 10);
 
-  return new Date(
+  return (
     baseMidnightMs +
-      dayOffset * MS_PER_DAY +
-      (hours * 3600 + minutes * 60 + seconds) * 1000
+    dayOffset * MS_PER_DAY +
+    (hours * 3600 + minutes * 60 + seconds) * 1000
   );
 }
 
@@ -304,7 +305,7 @@ const E_RECORD_RE = /^E((?:[01]\d|2[0-3])[0-5]\d[0-5]\d)(.{3})(.*)$/;
 
 function eventFromERecord(m: RegExpExecArray, baseMidnightMs: number, dayOffset: number): IGCEvent {
   return {
-    time: parseTime(m[1], baseMidnightMs, dayOffset),
+    time: new Date(parseTime(m[1], baseMidnightMs, dayOffset)),
     code: m[2],
     description: toText(m[3].trim()),
   };
@@ -496,7 +497,7 @@ export function parseIGC(content: string): IGCFile {
   // this function's doc comment.
   let lastKeptMs = -Infinity;
   const appendFix = (fix: IGCFix): void => {
-    const t = fix.time.getTime();
+    const t = fix.time;
     if (t >= lastKeptMs) {
       if (t === lastKeptMs) timeOrder.duplicateTimeFixCount++;
       fixes.push(fix);
@@ -510,7 +511,7 @@ export function parseIGC(content: string): IGCFile {
     // order, it is the one fix that disagrees with its neighbours on both
     // sides, and costs one bogus fix rather than the rest of the flight.
     const priorMs =
-      fixes.length >= 2 ? fixes[fixes.length - 2].time.getTime() : -Infinity;
+      fixes.length >= 2 ? fixes[fixes.length - 2].time : -Infinity;
     if (t >= priorMs) {
       fixes.pop();
       timeOrder.droppedFixCount++;

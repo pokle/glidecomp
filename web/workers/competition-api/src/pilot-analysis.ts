@@ -300,7 +300,7 @@ export async function computePilotAnalysis(
               furthest: {
                 latitude: geo.furthest.latitude,
                 longitude: geo.furthest.longitude,
-                time_ms: furthestFix!.time.getTime(),
+                time_ms: furthestFix!.time,
                 altitude: fixAltitude(furthestFix!),
               },
             }

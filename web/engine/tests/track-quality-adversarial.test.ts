@@ -106,7 +106,7 @@ function stepTrack(opts: {
     }
     const alt = altAt(s, elapsed);
     fixes.push({
-      time: new Date(t0 + elapsed * 1000),
+      time: t0 + elapsed * 1000,
       latitude: lat,
       longitude: lon,
       pressureAltitude: alt,
@@ -121,7 +121,7 @@ function stepTrack(opts: {
  * oracle for the reported evidence values. */
 function referenceEvidence(fixes: IGCFix[]) {
   const n = fixes.length;
-  const times = fixes.map((f) => f.time.getTime());
+  const times = fixes.map((f) => f.time);
   const altitudes = fixes.map(fixAltitude);
   const pathLength = new Float64Array(n);
   for (let i = 1; i < n; i++) {

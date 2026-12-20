@@ -53,22 +53,21 @@ export function altitudeTicks(
 }
 
 /**
- * The instants (ms) to label between `start` and `endMs`: round minutes of
+ * The instants (ms) to label between `startMs` and `endMs`: round minutes of
  * the clock the page shows, on a step from {@link niceTimeStep}.
  */
 export function timeTicks(
-  start: Date,
+  startMs: number,
   endMs: number,
   targetTicks: number,
-  minutesOfDay: (date: Date) => number = clockMinutesOfDay,
+  minutesOfDay: (instant: number) => number = clockMinutesOfDay,
 ): number[] {
-  const startMs = start.getTime();
   const durationMs = endMs - startMs;
   if (durationMs <= 0) return [];
   const stepMin = niceTimeStep(durationMs / 60000, targetTicks);
   const stepMs = stepMin * 60000;
   // Snap the first tick to the next multiple of the step, in the clock's zone.
-  const startMinOfDay = minutesOfDay(start);
+  const startMinOfDay = minutesOfDay(startMs);
   const firstTickMin = Math.ceil(startMinOfDay / stepMin) * stepMin;
   const firstTickMs = startMs - startMinOfDay * 60000 + firstTickMin * 60000;
   const ticks: number[] = [];

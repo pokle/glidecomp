@@ -149,7 +149,7 @@ export function openDistanceTaskWindow(
 ): TaskWindow | null {
   const departure = openDistanceDeparture(task, fixes, takeoffIndex, landingIndex);
   if (!departure) return null;
-  const startMs = fixes[departure.startIndex].time.getTime();
-  const endMs = fixes[departure.endIndex].time.getTime();
+  const startMs = fixes[departure.startIndex].time;
+  const endMs = fixes[departure.endIndex].time;
   return endMs > startMs ? { startMs, endMs } : null;
 }

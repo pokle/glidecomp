@@ -108,7 +108,7 @@ export interface AnalysisPanel {
   setFlightInfo(info: FlightInfo): void;
   setTask(task: XCTask | null): void;
   setScore(result: TurnpointSequenceResult | null): void;
-  setAltitudes(altitudes: number[], timestamps?: Date[]): void;
+  setAltitudes(altitudes: number[], timestamps?: number[]): void;
   setWaypointDatabase(waypoints: WaypointRecord[]): void;
   addTurnpoint(lat: number, lon: number): void;
   clearSelection(): void;
@@ -476,17 +476,17 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   /**
    * Render X-axis (time) labels with tick marks
    */
-  function renderXAxisLabels(timestamps: Date[]): void {
+  function renderXAxisLabels(timestamps: number[]): void {
     sparklineXAxis.replaceChildren();
     if (timestamps.length < 2) return;
 
-    const startMs = timestamps[0].getTime();
-    const endMs = timestamps[timestamps.length - 1].getTime();
+    const startMs = timestamps[0];
+    const endMs = timestamps[timestamps.length - 1];
     const durationMs = endMs - startMs;
     if (durationMs <= 0) return;
 
     // Pick ~3-5 evenly-spaced time ticks at nice intervals
-    for (const tickMs of timeTicks(timestamps[0], endMs, 4)) {
+    for (const tickMs of timeTicks(startMs, endMs, 4)) {
       const pct = ((tickMs - startMs) / durationMs) * 100;
       const label = document.createElement('div');
       label.style.cssText = `position: absolute; left: ${pct}%; top: 0; transform: translateX(-50%); font-size: 11px; line-height: 1; color: var(--color-muted-foreground); display: flex; flex-direction: column; align-items: center;`;
@@ -499,7 +499,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   /**
    * Apply altitude sparkline into the dedicated sparkline container
    */
-  function applySparklineBackground(altitudes: number[], timestamps?: Date[]): void {
+  function applySparklineBackground(altitudes: number[], timestamps?: number[]): void {
     fixCount = altitudes.length;
     const svg = generateAltitudeSparkline(altitudes);
     if (svg) {
@@ -1851,7 +1851,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       }
     },
 
-    setAltitudes(altitudes: number[], timestamps?: Date[]) {
+    setAltitudes(altitudes: number[], timestamps?: number[]) {
       applySparklineBackground(altitudes, timestamps);
     },
 

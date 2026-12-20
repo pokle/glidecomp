@@ -152,7 +152,7 @@ describe('Event Detector', () => {
       // Find the takeoff to know the expected offset
       const takeoff = events.find(e => e.type === 'takeoff');
       expect(takeoff).toBeDefined();
-      const takeoffIndex = fixes.findIndex(f => f.time.getTime() === takeoff!.time.getTime());
+      const takeoffIndex = fixes.findIndex(f => f.time === takeoff!.time.getTime());
       expect(takeoffIndex).toBeGreaterThan(0); // Must have pre-flight fixes
 
       // Check altitude extreme fixIndex values reference the original fixes array

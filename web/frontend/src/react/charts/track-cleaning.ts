@@ -100,7 +100,7 @@ export function lowerBound(fixes: IGCFix[], t: number): number {
   let hi = fixes.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (fixes[mid].time.getTime() < t) lo = mid + 1;
+    if (fixes[mid].time < t) lo = mid + 1;
     else hi = mid;
   }
   return lo;

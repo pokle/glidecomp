@@ -85,7 +85,7 @@ function wanderingTrack(seed: number, from: LatLon, heading: number, fixCount: n
   let i = 0;
   const push = () => {
     fixes.push({
-      time: new Date(T0 + i * 1000),
+      time: T0 + i * 1000,
       latitude: p.lat,
       longitude: p.lon,
       pressureAltitude: alt,
@@ -158,11 +158,11 @@ function run(c: OracleCase) {
     task: c.task,
     lastReachedIndex: c.lastReachedIndex,
     fixes: c.fixes,
-    lastReachingTime: c.fixes[c.reachedAtFix].time.getTime(),
+    lastReachingTime: c.fixes[c.reachedAtFix].time,
     remainingTPs,
     remainingLegDistances,
     nextMeasure: c.nextMeasure ?? defaultMeasure(c.task, c.lastReachedIndex),
-    deadlineMs: c.deadlineFix === null ? null : c.fixes[c.deadlineFix].time.getTime(),
+    deadlineMs: c.deadlineFix === null ? null : c.fixes[c.deadlineFix].time,
     altitudeBonus: c.altitudeBonus ?? null,
   }, 'exact');
 }

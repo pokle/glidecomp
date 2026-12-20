@@ -490,7 +490,7 @@ function main(): void {
       // Sanity: resolve the sequence with the same engine the app uses.
       const r = resolveTurnpointSequence(parsed, fixes.map((f) => ({
         latitude: f.lat, longitude: f.lon, pressureAltitude: 0, gnssAltitude: f.alt,
-        time: new Date(f.sec * 1000), valid: true,
+        time: f.sec * 1000, valid: true,
       })));
       if (r.sssReaching) started++; else noStart++;
       if (r.essReaching) ess++;

@@ -143,8 +143,8 @@ export function TrackCleaningChart({
   const view = useMemo(() => {
     if (fixes.length < 2) return null;
     const flight: [number, number] = [
-      fixes[0].time.getTime(),
-      fixes[fixes.length - 1].time.getTime(),
+      fixes[0].time,
+      fixes[fixes.length - 1].time,
     ];
     const range = selected != null ? ranges[selected] : undefined;
     const [t0, t1] = range ? zoomWindow(range, flight) : flight;
@@ -157,7 +157,7 @@ export function TrackCleaningChart({
     const slice = fixes.slice(from, to);
     if (slice.length < 2) return null;
 
-    const at = (f: IGCFix, v: number): Point => [f.time.getTime(), v];
+    const at = (f: IGCFix, v: number): Point => [f.time, v];
     const raw = gnssAlive ? slice.map((f) => at(f, f.gnssAltitude)) : [];
     const baro = baroAlive ? slice.map((f) => at(f, f.pressureAltitude)) : [];
     const cleaned = slice.map((f) => at(f, fixAltitude(f)));

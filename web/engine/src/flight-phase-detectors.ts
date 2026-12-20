@@ -20,7 +20,7 @@ import type {
  * Build a ThermalSegment from a detected thermal's start/end indices.
  */
 function buildThermalSegment(fixes: IGCFix[], startIndex: number, endIndex: number): ThermalSegment | null {
-  const duration = (fixes[endIndex].time.getTime() - fixes[startIndex].time.getTime()) / 1000;
+  const duration = (fixes[endIndex].time - fixes[startIndex].time) / 1000;
   if (duration <= 0) return null;
 
   let sumLat = 0;
@@ -82,7 +82,7 @@ export function detectThermals(fixes: IGCFix[], thresholds: DetectionThresholds)
   const thermals: ThermalSegment[] = [];
   const minClimbRate = thresholds.thermal.minClimbRate;
   const minDuration = thresholds.thermal.minThermalDuration;
-  const timeMs = (k: number) => fixes[k].time.getTime();
+  const timeMs = (k: number) => fixes[k].time;
 
   let inThermal = false;
   let thermalStart = 0;
@@ -151,7 +151,7 @@ export function detectThermals(fixes: IGCFix[], thresholds: DetectionThresholds)
   // Handle thermal that's still active at end of flight
   if (inThermal) {
     const thermalEnd = fixes.length - 1;
-    const duration = (fixes[thermalEnd].time.getTime() - fixes[thermalStart].time.getTime()) / 1000;
+    const duration = (fixes[thermalEnd].time - fixes[thermalStart].time) / 1000;
 
     if (duration >= minDuration) {
       const segment = buildThermalSegment(fixes, thermalStart, thermalEnd);
@@ -167,7 +167,7 @@ export function detectThermals(fixes: IGCFix[], thresholds: DetectionThresholds)
  * Returns null if the segment is too short (< 30 seconds).
  */
 function buildGlideSegment(fixes: IGCFix[], startIdx: number, endIdx: number, minGlideDuration: number): GlideSegment | null {
-  const duration = (fixes[endIdx].time.getTime() - fixes[startIdx].time.getTime()) / 1000;
+  const duration = (fixes[endIdx].time - fixes[startIdx].time) / 1000;
   if (duration <= minGlideDuration) return null;
 
   const totalDist = calculateTrackDistance(fixes, startIdx, endIdx);
@@ -245,7 +245,7 @@ export function thermalToEvents(
     {
       id: `thermal-entry-${startIndex}`,
       type: 'thermal_entry',
-      time: fixes[startIndex].time,
+      time: new Date(fixes[startIndex].time),
       latitude: fixes[startIndex].latitude,
       longitude: fixes[startIndex].longitude,
       altitude: thermal.startAltitude,
@@ -256,7 +256,7 @@ export function thermalToEvents(
     {
       id: `thermal-exit-${endIndex}`,
       type: 'thermal_exit',
-      time: fixes[endIndex].time,
+      time: new Date(fixes[endIndex].time),
       latitude: fixes[endIndex].latitude,
       longitude: fixes[endIndex].longitude,
       altitude: thermal.endAltitude,
@@ -281,7 +281,7 @@ export function glideToEvents(
     {
       id: `glide-start-${startIndex}`,
       type: 'glide_start',
-      time: fixes[startIndex].time,
+      time: new Date(fixes[startIndex].time),
       latitude: fixes[startIndex].latitude,
       longitude: fixes[startIndex].longitude,
       altitude: glide.startAltitude,
@@ -299,7 +299,7 @@ export function glideToEvents(
     {
       id: `glide-end-${endIndex}`,
       type: 'glide_end',
-      time: fixes[endIndex].time,
+      time: new Date(fixes[endIndex].time),
       latitude: fixes[endIndex].latitude,
       longitude: fixes[endIndex].longitude,
       altitude: glide.endAltitude,

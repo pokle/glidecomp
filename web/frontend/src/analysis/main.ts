@@ -1185,7 +1185,7 @@ async function init(): Promise<void> {
     info.pilot = track.pilotName;
     if (track.date) info.date = track.date.toLocaleDateString();
     if (track.fixes.length > 0) {
-      const duration = track.fixes[track.fixes.length - 1].time.getTime() - track.fixes[0].time.getTime();
+      const duration = track.fixes[track.fixes.length - 1].time - track.fixes[0].time;
       const hours = Math.floor(duration / 3600000);
       const mins = Math.floor((duration % 3600000) / 60000);
       info.duration = `${hours}h ${mins}m`;
@@ -1394,8 +1394,8 @@ async function init(): Promise<void> {
       const landing = track.events.find(e => e.type === 'landing');
       const startIndex = eventFixIndex(takeoff) ?? 0;
       const endIndex = eventFixIndex(landing) ?? track.fixes.length - 1;
-      const startTime = (takeoff?.time ?? track.fixes[0].time).getTime();
-      const endTime = (landing?.time ?? track.fixes[track.fixes.length - 1].time).getTime();
+      const startTime = takeoff?.time.getTime() ?? track.fixes[0].time;
+      const endTime = landing?.time.getTime() ?? track.fixes[track.fixes.length - 1].time;
 
       stats.set(track.filename, {
         flownTrackDistance: calculateTrackDistance(track.fixes, startIndex, endIndex),
@@ -1799,8 +1799,8 @@ async function init(): Promise<void> {
       }
 
       if (state.fixes.length > 0) {
-        const duration = state.fixes[state.fixes.length - 1].time.getTime() -
-          state.fixes[0].time.getTime();
+        const duration = state.fixes[state.fixes.length - 1].time -
+          state.fixes[0].time;
         const hours = Math.floor(duration / 3600000);
         const mins = Math.floor((duration % 3600000) / 60000);
         info.duration = `${hours}h ${mins}m`;

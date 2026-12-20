@@ -11,7 +11,7 @@ export function createFix(
   altitude = 1000
 ): IGCFix {
   return {
-    time: new Date(BASE_TIME.getTime() + timeSeconds * 1000),
+    time: BASE_TIME.getTime() + timeSeconds * 1000,
     latitude: lat,
     longitude: lon,
     pressureAltitude: altitude,
@@ -28,7 +28,7 @@ export function createFixAt(
   altitude = 1000
 ): IGCFix {
   return {
-    time,
+    time: time.getTime(),
     latitude: lat,
     longitude: lon,
     pressureAltitude: altitude,

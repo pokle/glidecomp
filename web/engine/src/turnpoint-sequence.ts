@@ -212,12 +212,12 @@ export function resolveTurnpointSequence(
  * landing on one of the last two) is judged by where it ends, as before.
  */
 function isFlyingAtStop(fixes: IGCFix[], windowEndMs: number): boolean {
-  if (fixes.length === 0 || fixes[fixes.length - 1].time.getTime() < windowEndMs) {
+  if (fixes.length === 0 || fixes[fixes.length - 1].time < windowEndMs) {
     return false;
   }
   const landingIdx = detectLandingIndex(fixes, DEFAULT_THRESHOLDS);
   if (landingIdx === null || landingIdx >= fixes.length - 2) return true;
-  return fixes[landingIdx].time.getTime() >= windowEndMs;
+  return fixes[landingIdx].time >= windowEndMs;
 }
 
 /**
@@ -630,7 +630,7 @@ function resolveTimingWindow(params: TimingWindowParams): TimingWindow {
   // mode.
   const gateReferenceMs = allSSSCrossings.length > 0
     ? allSSSCrossings[0].time.getTime()
-    : (fixes.length > 0 ? fixes[0].time.getTime() : null);
+    : (fixes.length > 0 ? fixes[0].time : null);
   const gates = !sssIsFallback && gateReferenceMs !== null
     ? resolveStartGates(task, gateReferenceMs)
     : null;
@@ -646,7 +646,7 @@ function resolveTimingWindow(params: TimingWindowParams): TimingWindow {
   // task-setting mistake (nobody could score anything) and is ignored, in
   // the same spirit as the SSS/ESS fallbacks for mis-set tasks.
   let deadlineMs = fixes.length > 0
-    ? resolveTaskDeadline(task, fixes[fixes.length - 1].time.getTime())
+    ? resolveTaskDeadline(task, fixes[fixes.length - 1].time)
     : null;
   if (deadlineMs !== null && startOpenMs !== null && deadlineMs <= startOpenMs) deadlineMs = null;
 
@@ -657,7 +657,7 @@ function resolveTimingWindow(params: TimingWindowParams): TimingWindow {
   // mode; an open time at/after the deadline or after the first gate is a
   // task-setting mistake and is ignored.
   let windowOpenMs = !sssIsFallback && fixes.length > 0
-    ? resolveLaunchWindowOpen(task, fixes[0].time.getTime())
+    ? resolveLaunchWindowOpen(task, fixes[0].time)
     : null;
   if (windowOpenMs !== null && deadlineMs !== null && windowOpenMs >= deadlineMs) {
     windowOpenMs = null;
@@ -697,7 +697,7 @@ function describeTaskDeadline(
     time: new Date(deadlineMs),
     crossingsAfter,
     trackContinuesPastDeadline:
-      fixes.length > 0 && fixes[fixes.length - 1].time.getTime() > deadlineMs,
+      fixes.length > 0 && fixes[fixes.length - 1].time > deadlineMs,
   };
 }
 
@@ -797,7 +797,7 @@ function resolveStartCrossings(params: StartCrossingsParams): StartCrossings {
       sssCrossings = [{
         taskIndex: sssIdx,
         fixIndex: 0,
-        time: first.time,
+        time: new Date(first.time),
         latitude: first.latitude,
         longitude: first.longitude,
         altitude: fixAltitude(first),

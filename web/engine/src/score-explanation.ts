@@ -311,7 +311,7 @@ export function explainOpenDistanceScore(
     const originTimeMs = input.anchorInfo?.origin?.timeMs;
     const originAltitude = input.anchorInfo?.origin?.altitude;
     const furthestTimeMs =
-      input.anchorInfo?.furthest?.timeMs ?? furthestFix?.time.getTime();
+      input.anchorInfo?.furthest?.timeMs ?? furthestFix?.time;
     const furthestAltitude =
       input.anchorInfo?.furthest?.altitude ??
       (furthestFix ? fixAltitude(furthestFix) : undefined);

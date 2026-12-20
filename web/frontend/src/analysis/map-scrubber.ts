@@ -125,11 +125,11 @@ export function createAltitudeScrubber(
   xAxis.style.cssText = `position:absolute;left:${Y_AXIS_WIDTH}px;right:0;bottom:0;height:${X_AXIS_HEIGHT}px;pointer-events:none;`;
 
   if (fixes.length >= 2) {
-    const startMs = fixes[0].time.getTime();
-    const endMs = fixes[fixes.length - 1].time.getTime();
+    const startMs = fixes[0].time;
+    const endMs = fixes[fixes.length - 1].time;
     const durationMs = endMs - startMs;
     if (durationMs > 0) {
-      for (const tickMs of timeTicks(fixes[0].time, endMs, 5)) {
+      for (const tickMs of timeTicks(startMs, endMs, 5)) {
         const pct = ((tickMs - startMs) / durationMs) * 100;
         const label = document.createElement('div');
         label.style.cssText = `position:absolute;left:${pct}%;top:0;transform:translateX(-50%);font-size:11px;line-height:1;color:rgba(255,255,255,0.7);display:flex;flex-direction:column;align-items:center;`;
@@ -220,8 +220,8 @@ export function alignTracks(tracks: LoadedTrack[], standings: TrackStanding[]): 
     const sssTime: number | null = standing?.sssTime
       ?? track.events.find(e => e.type === 'start_reaching')?.time.getTime()
       ?? null;
-    const startTime = sssTime ?? track.fixes[0]?.time.getTime() ?? 0;
-    const endTime = track.fixes[track.fixes.length - 1]?.time.getTime() ?? 0;
+    const startTime = sssTime ?? track.fixes[0]?.time ?? 0;
+    const endTime = track.fixes[track.fixes.length - 1]?.time ?? 0;
     return { track, startTime, endTime, duration: endTime - startTime, trackIndex: ti };
   });
 }
@@ -231,7 +231,7 @@ export function nearestFixIndexAt(fixes: readonly IGCFix[], time: number): numbe
   let bestIdx = 0;
   let bestDiff = Infinity;
   for (let i = 0; i < fixes.length; i++) {
-    const diff = Math.abs(fixes[i].time.getTime() - time);
+    const diff = Math.abs(fixes[i].time - time);
     if (diff < bestDiff) {
       bestDiff = diff;
       bestIdx = i;
@@ -296,7 +296,7 @@ export function createMultiTrackScrubberStrip(
     let pathD = '';
     for (let i = 0; i < track.fixes.length; i++) {
       const fix = track.fixes[i];
-      const elapsed = fix.time.getTime() - alignment.startTime;
+      const elapsed = fix.time - alignment.startTime;
       const x = (elapsed / maxDuration) * 1000;
       const y = 100 - ((fix.gnssAltitude - globalMinAlt) / altRange) * 90;
       pathD += (i === 0 ? 'M ' : 'L ') + `${x.toFixed(1)} ${y.toFixed(1)} `;

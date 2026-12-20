@@ -8,7 +8,7 @@ function track(stepS: number, northS: number, totalS: number): IGCFix[] {
   let lat = -36;
   let lon = 147;
   for (let t = 0; t <= totalS; t += stepS) {
-    fixes.push({ time: new Date(t * 1000), latitude: lat, longitude: lon, gnssAltitude: 1000 } as IGCFix);
+    fixes.push({ time: t * 1000, latitude: lat, longitude: lon, gnssAltitude: 1000 } as IGCFix);
     if (t < northS) lat += 0.0001 * stepS;
     else lon += 0.0001 * stepS;
   }

@@ -405,7 +405,7 @@ describe('Glide Speed Calculations', () => {
       // 3500m glide at 10 m/s — produces labels at 1000m, 2000m, 3000m
       // The resolver switches from CUDG to NCORGL at t=200s (2000m into glide)
       const fixes = createStraightGlide(3500, 10, 47.0, 11.0);
-      const startTime = fixes[0].time.getTime();
+      const startTime = fixes[0].time;
       const transitionTimeMs = startTime + 200 * 1000; // 200s = 2000m at 10m/s
 
       const contextBefore: GlideContext = {
