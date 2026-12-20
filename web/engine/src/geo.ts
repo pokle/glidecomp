@@ -12,7 +12,6 @@
  * uses (latitude, longitude). These wrapper functions handle the coordinate swap.
  */
 
-import { bearing } from '@turf/bearing';
 import { bbox } from '@turf/bbox';
 import { point, lineString } from '@turf/helpers';
 
@@ -274,6 +273,14 @@ export function inverseGeodesic(
 /**
  * Calculate bearing from point 1 to point 2 in degrees.
  *
+ * Direct spherical formula (allocation-free), no longer via Turf.js:
+ * φ1, φ2 = lat1, lat2 in radians; Δλ = (lon2 - lon1) in radians;
+ * y = sin(Δλ) * cos(φ2); x = cos(φ1) * sin(φ2) - sin(φ1) * cos(φ2) * cos(Δλ);
+ * bearing = atan2(y, x) in degrees, normalized to [-180, 180].
+ *
+ * Matches Turf's spherical bearing exactly, but avoids the two Turf
+ * `point()` object allocations per call.
+ *
  * @param lat1 - Latitude of start point (degrees)
  * @param lon1 - Longitude of start point (degrees)
  * @param lat2 - Latitude of end point (degrees)
@@ -286,11 +293,15 @@ export function calculateBearing(
   lat2: number,
   lon2: number
 ): number {
-  // Turf uses [lon, lat] (GeoJSON format)
-  const from = point([lon1, lat1]);
-  const to = point([lon2, lat2]);
-
-  return bearing(from, to);
+  const toRad = Math.PI / 180;
+  const phi1 = lat1 * toRad;
+  const phi2 = lat2 * toRad;
+  const deltaLambda = (lon2 - lon1) * toRad;
+  const y = Math.sin(deltaLambda) * Math.cos(phi2);
+  const x =
+    Math.cos(phi1) * Math.sin(phi2) -
+    Math.sin(phi1) * Math.cos(phi2) * Math.cos(deltaLambda);
+  return (((Math.atan2(y, x) * 180) / Math.PI + 540) % 360 - 180);
 }
 
 /**
