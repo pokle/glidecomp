@@ -127,17 +127,41 @@ export function normalizeBearingDelta(delta: number): number {
 }
 
 /**
+ * The track bearing arriving at each fix: `bearings[i]` is the bearing from
+ * fix i−1 to fix i, in degrees (−180 to 180). `bearings[0]` has no incoming
+ * segment and is 0; nothing reads it.
+ *
+ * {@link detectCircles} computes this once per track and shares it between
+ * {@link computeBearingRates} and the circle extraction, which between them
+ * used to recompute every bearing up to four times.
+ */
+export function computeSegmentBearings(fixes: IGCFix[]): Float64Array {
+  const bearings = new Float64Array(fixes.length);
+  for (let i = 1; i < fixes.length; i++) {
+    bearings[i] = calculateBearing(
+      fixes[i - 1].latitude, fixes[i - 1].longitude,
+      fixes[i].latitude, fixes[i].longitude
+    );
+  }
+  return bearings;
+}
+
+/**
  * Compute bearing rates for each fix using a lookback window.
  *
  * For each fix i, find the fix at least `lookbackSeconds` earlier.
  * Compute bearing at both points using calculateBearing from geo.ts.
  * Rate = normalizeBearingDelta(bearing_current - bearing_lookback) / dt.
  * Clamp to ±maxBearingRateLimit deg/s to reject GPS spikes.
+ *
+ * Pass `bearings` from {@link computeSegmentBearings} to reuse them;
+ * otherwise they are computed here.
  */
 export function computeBearingRates(
   fixes: IGCFix[],
   lookbackSeconds: number = CIRCLE_DEFAULTS.lookbackSeconds,
-  maxBearingRateLimit: number = CIRCLE_DEFAULTS.maxBearingRate
+  maxBearingRateLimit: number = CIRCLE_DEFAULTS.maxBearingRate,
+  bearings?: Float64Array
 ): number[] {
   const rates: number[] = new Array(fixes.length).fill(0);
 
@@ -145,6 +169,7 @@ export function computeBearingRates(
 
   const lookbackMs = lookbackSeconds * 1000;
   const times = fixes.map((f) => f.time.getTime());
+  const segmentBearings = bearings ?? computeSegmentBearings(fixes);
 
   // The lookback fix is max { j ∈ [1, i-1] : times[j] ≤ times[i] − lookback }.
   // On non-decreasing timestamps that boundary only ever moves forward, so a
@@ -192,19 +217,8 @@ export function computeBearingRates(
     const dt = (times[i] - times[j]) / 1000;
     if (dt < 1) continue;
 
-    // Bearing at fix j (using j-1 -> j)
-    const bearingAtJ = calculateBearing(
-      fixes[j - 1].latitude, fixes[j - 1].longitude,
-      fixes[j].latitude, fixes[j].longitude
-    );
-
-    // Bearing at fix i (using i-1 -> i)
-    const bearingAtI = calculateBearing(
-      fixes[i - 1].latitude, fixes[i - 1].longitude,
-      fixes[i].latitude, fixes[i].longitude
-    );
-
-    const delta = normalizeBearingDelta(bearingAtI - bearingAtJ);
+    // Bearings at fix j (j-1 -> j) and at fix i (i-1 -> i)
+    const delta = normalizeBearingDelta(segmentBearings[i] - segmentBearings[j]);
     let rate = delta / dt;
 
     // Clamp to reject GPS spikes
@@ -409,6 +423,7 @@ export function fitCircleLeastSquares(
  */
 function extractCircles(
   fixes: IGCFix[],
+  bearings: Float64Array,
   circlingSegments: CirclingSegment[],
   minFixesPerCircle: number,
   tuning: WindTuning
@@ -425,22 +440,13 @@ function extractCircles(
     for (let i = segment.startIndex + 1; i <= segment.endIndex; i++) {
       if (i < 1) continue;
 
-      // Bearing between consecutive fixes
-      const bearing1 = calculateBearing(
-        fixes[i - 1].latitude, fixes[i - 1].longitude,
-        fixes[i].latitude, fixes[i].longitude
-      );
       // We need the previous bearing too
       if (i < 2) {
         fixCount++;
         continue;
       }
-      const bearing0 = calculateBearing(
-        fixes[i - 2].latitude, fixes[i - 2].longitude,
-        fixes[i - 1].latitude, fixes[i - 1].longitude
-      );
-
-      const delta = normalizeBearingDelta(bearing1 - bearing0);
+      // Bearings between consecutive fixes: (i-1 -> i) and (i-2 -> i-1)
+      const delta = normalizeBearingDelta(bearings[i] - bearings[i - 1]);
       cumulative += delta;
       fixCount++;
 
@@ -712,8 +718,9 @@ export function detectCircles(
     minGroundSpeedVariation: options?.minGroundSpeedVariation ?? CIRCLE_DEFAULTS.minGroundSpeedVariation,
   };
 
-  // Step 1: Compute bearing rates
-  const bearingRates = computeBearingRates(fixes, lookbackSeconds, maxBearingRateOpt);
+  // Step 1: Compute bearing rates, from bearings computed once per track
+  const bearings = computeSegmentBearings(fixes);
+  const bearingRates = computeBearingRates(fixes, lookbackSeconds, maxBearingRateOpt, bearings);
 
   // Step 2: Detect circling segments
   const circlingSegments = detectCirclingSegments(
@@ -721,7 +728,7 @@ export function detectCircles(
   );
 
   // Step 3 & 4: Extract circles with per-circle metrics
-  const circles = extractCircles(fixes, circlingSegments, minFixesPerCircle, tuning);
+  const circles = extractCircles(fixes, bearings, circlingSegments, minFixesPerCircle, tuning);
 
   return { circlingSegments, circles, bearingRates };
 }
