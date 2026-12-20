@@ -389,7 +389,7 @@ export function computeBestProgress(
   let lastEligibleIndex = -1;
   if (altitudeBonus) {
     for (let i = 0; i < fixes.length; i++) {
-      const t = fixes[i].time.getTime();
+      const t = fixes[i].time;
       if (t < lastReachingTime) continue;
       if (deadlineMs !== null && t > deadlineMs) break;
       lastEligibleIndex = i;
@@ -413,10 +413,10 @@ export function computeBestProgress(
     // completed, and measuring the remaining task from there is valid. The
     // distinction only bites when a crossing interpolates exactly onto a
     // fix — e.g. a fix landing precisely on a cylinder's nominal radius.
-    if (fix.time.getTime() < lastReachingTime) continue;
+    if (fix.time < lastReachingTime) continue;
     // §12.1: flying after the task deadline earns no further distance.
     // (For a stopped task the caller folds the §13.4.4 window end in here.)
-    if (deadlineMs !== null && fix.time.getTime() > deadlineMs) break;
+    if (deadlineMs !== null && fix.time > deadlineMs) break;
 
     const dCentre = ellipsoidDistance(fix.latitude, fix.longitude, nextTP.lat, nextTP.lon);
     // The fix→next-zone LOWER-BOUND measure. For every kind except 'tag'
@@ -455,7 +455,7 @@ export function computeBestProgress(
     const fix = fixes[seed.index];
     return {
       fixIndex: seed.index,
-      time: fix.time,
+      time: new Date(fix.time),
       latitude: fix.latitude,
       longitude: fix.longitude,
       distanceToGoal: seed.value,
@@ -555,7 +555,7 @@ export function computeBestProgress(
   const fix = fixes[best.index];
   return {
     fixIndex: best.index,
-    time: fix.time,
+    time: new Date(fix.time),
     latitude: fix.latitude,
     longitude: fix.longitude,
     distanceToGoal: best.eff,

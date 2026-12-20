@@ -34,7 +34,7 @@ function makeTask(turnpoints: Turnpoint[], goal?: XCTask['goal']): XCTask {
 const T0 = Date.parse('2026-01-05T02:00:00Z');
 function fix(sec: number, p: { lat: number; lon: number }, alt = 1500): IGCFix {
   return {
-    time: new Date(T0 + sec * 1000),
+    time: T0 + sec * 1000,
     latitude: p.lat,
     longitude: p.lon,
     pressureAltitude: alt,
@@ -127,7 +127,7 @@ describe('best progress measures §9.3 remaining distance', () => {
     // route over all scanned fixes — compute it exhaustively here.
     let best = Infinity;
     for (const f of fixes) {
-      if (f.time.getTime() <= result.sequence[result.sequence.length - 1].time.getTime()) continue;
+      if (f.time <= result.sequence[result.sequence.length - 1].time.getTime()) continue;
       const r = optimizeRemainingRoute(dogleg, result.lastTurnpointReached, {
         lat: f.latitude,
         lon: f.longitude,

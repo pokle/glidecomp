@@ -48,7 +48,7 @@ export type {
  * Calculate vertical speed between two fixes (m/s)
  */
 function calculateVario(fix1: IGCFix, fix2: IGCFix): number {
-  const timeDiff = (fix2.time.getTime() - fix1.time.getTime()) / 1000;
+  const timeDiff = (fix2.time - fix1.time) / 1000;
   if (timeDiff <= 0) return 0;
 
   const altDiff = fixAltitude(fix2) - fixAltitude(fix1);
@@ -199,7 +199,7 @@ function detectAltitudeExtremes(fixes: IGCFix[], indexOffset: number): FlightEve
   events.push({
     id: 'max-altitude',
     type: 'max_altitude',
-    time: fixes[maxAltIdx].time,
+    time: new Date(fixes[maxAltIdx].time),
     latitude: fixes[maxAltIdx].latitude,
     longitude: fixes[maxAltIdx].longitude,
     altitude: maxAlt,
@@ -210,7 +210,7 @@ function detectAltitudeExtremes(fixes: IGCFix[], indexOffset: number): FlightEve
   events.push({
     id: 'min-altitude',
     type: 'min_altitude',
-    time: fixes[minAltIdx].time,
+    time: new Date(fixes[minAltIdx].time),
     latitude: fixes[minAltIdx].latitude,
     longitude: fixes[minAltIdx].longitude,
     altitude: minAlt,
@@ -257,7 +257,7 @@ function detectVarioExtremes(
     events.push({
       id: 'max-climb',
       type: 'max_climb',
-      time: fixes[maxClimbIdx].time,
+      time: new Date(fixes[maxClimbIdx].time),
       latitude: fixes[maxClimbIdx].latitude,
       longitude: fixes[maxClimbIdx].longitude,
       altitude: fixAltitude(fixes[maxClimbIdx]),
@@ -270,7 +270,7 @@ function detectVarioExtremes(
     events.push({
       id: 'max-sink',
       type: 'max_sink',
-      time: fixes[maxSinkIdx].time,
+      time: new Date(fixes[maxSinkIdx].time),
       latitude: fixes[maxSinkIdx].latitude,
       longitude: fixes[maxSinkIdx].longitude,
       altitude: fixAltitude(fixes[maxSinkIdx]),
@@ -298,7 +298,7 @@ function circleToEvent(
   return {
     id: `circle-${startIndex}`,
     type: 'circle_complete',
-    time: fixes[startIndex].time,
+    time: new Date(fixes[startIndex].time),
     latitude: circle.fittedCircle.centerLat,
     longitude: circle.fittedCircle.centerLon,
     altitude: fixAltitude(fixes[startIndex]),

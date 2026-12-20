@@ -754,7 +754,7 @@ describe('scoreTask publishes the leading clock', () => {
       fixIntervalMinutes: 1,
     });
     const last = flown[flown.length - 1];
-    const lastMin = (last.time.getTime() - BASE_TIME.getTime()) / 60000;
+    const lastMin = (last.time - BASE_TIME.getTime()) / 60000;
     const loitering = Array.from({ length: 60 }, (_, i) =>
       createFix(lastMin + i + 1, last.latitude, last.longitude),
     );
@@ -782,7 +782,7 @@ describe('scoreTask publishes the leading clock', () => {
     const fixes = landerFixes();
 
     expect(times.maxTimeSource).toBe('last_outlanding');
-    expect(times.maxTimeMs).toBe(fixes[fixes.length - 1].time.getTime());
+    expect(times.maxTimeMs).toBe(fixes[fixes.length - 1].time);
     expect(times.maxTimeMs).toBeGreaterThan(times.lastESSMs!);
     expect(times.deadlineMs).toBeNull();
     expect(times.stopTimeMs).toBeNull();

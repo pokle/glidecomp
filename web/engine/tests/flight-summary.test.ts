@@ -37,7 +37,7 @@ function corryongTrack() {
 /** Build a synthetic fix so the null-safety cases don't need a file. */
 function fix(secondsFromMidnight: number, lat: number, lon: number, alt: number): IGCFix {
   return {
-    time: new Date(Date.UTC(2026, 0, 5, 0, 0, secondsFromMidnight)),
+    time: Date.UTC(2026, 0, 5, 0, 0, secondsFromMidnight),
     latitude: lat,
     longitude: lon,
     pressureAltitude: alt,
@@ -166,8 +166,8 @@ describe('summariseFlight — files that say little', () => {
     expect(summary.landingMs).toBeNull();
     expect(summary.durationSeconds).toBeNull();
     expect(summary.trackLengthIsAirborneOnly).toBe(false);
-    expect(summary.firstFixMs).toBe(fixes[0].time.getTime());
-    expect(summary.lastFixMs).toBe(fixes[2].time.getTime());
+    expect(summary.firstFixMs).toBe(fixes[0].time);
+    expect(summary.lastFixMs).toBe(fixes[2].time);
     expect(summary.trackLengthMeters!).toBeGreaterThan(0);
   });
 

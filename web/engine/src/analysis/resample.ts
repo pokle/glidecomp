@@ -85,8 +85,8 @@ export function buildTimeGrid(
   let maxMs = -Infinity;
   for (const p of pilots) {
     if (p.fixes.length === 0 || p.landingIndex <= p.takeoffIndex) continue;
-    minMs = Math.min(minMs, p.fixes[p.takeoffIndex].time.getTime());
-    maxMs = Math.max(maxMs, p.fixes[p.landingIndex].time.getTime());
+    minMs = Math.min(minMs, p.fixes[p.takeoffIndex].time);
+    maxMs = Math.max(maxMs, p.fixes[p.landingIndex].time);
   }
   if (!isFinite(minMs)) {
     const grid: TimeGrid = { t0Ms: 0, stepSeconds, count: 0, frames: [] };
@@ -127,8 +127,8 @@ function resamplePilot(
     return { startStep: -1, endStep: -1, samples };
   }
 
-  const takeoffMs = p.fixes[p.takeoffIndex].time.getTime();
-  const landingMs = p.fixes[p.landingIndex].time.getTime();
+  const takeoffMs = p.fixes[p.takeoffIndex].time;
+  const landingMs = p.fixes[p.landingIndex].time;
   const firstStep = Math.max(0, Math.ceil((takeoffMs - t0Ms) / stepMs));
   const lastStep = Math.min(count - 1, Math.floor((landingMs - t0Ms) / stepMs));
 
@@ -139,11 +139,11 @@ function resamplePilot(
 
   for (let i = firstStep; i <= lastStep; i++) {
     const t = t0Ms + i * stepMs;
-    while (j + 1 <= p.landingIndex && p.fixes[j + 1].time.getTime() <= t) j++;
+    while (j + 1 <= p.landingIndex && p.fixes[j + 1].time <= t) j++;
     const a = p.fixes[j];
     const b = j + 1 <= p.landingIndex ? p.fixes[j + 1] : a;
-    const aMs = a.time.getTime();
-    const bMs = b.time.getTime();
+    const aMs = a.time;
+    const bMs = b.time;
 
     // Logger dropout: don't invent a straight line across a long fix gap.
     if (bMs - aMs > MAX_INTERPOLATION_GAP_SECONDS * 1000 && t > aMs && t < bMs) {

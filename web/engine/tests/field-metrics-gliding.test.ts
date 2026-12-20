@@ -49,7 +49,7 @@ function reachingAt(fixes: IGCFix[], taskIndex: number, fixIndex: number): Turnp
   return {
     taskIndex,
     fixIndex,
-    time: f.time,
+    time: new Date(f.time),
     latitude: f.latitude,
     longitude: f.longitude,
     altitude: f.gnssAltitude,
@@ -303,8 +303,8 @@ describe('glide.extra_distance', () => {
       const p = field.pilots.find((x) => x.trackFile === `${name}.igc`)!;
       return p.phases
         .filter((ph) => ph.phase !== 'glide')
-        .reduce((acc, ph) => acc + (p.fixes[ph.endIndex].time.getTime()
-          - p.fixes[ph.startIndex].time.getTime()) / 1000, 0);
+        .reduce((acc, ph) => acc + (p.fixes[ph.endIndex].time
+          - p.fixes[ph.startIndex].time) / 1000, 0);
     };
     // Guard the fixture itself: if these tracks came out as pure glides the
     // assertion below would pass for the wrong reason.

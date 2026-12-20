@@ -434,12 +434,12 @@ export function nearestFixIndexByTime(fixes: IGCFix[], timeMs: number): number {
   let hi = fixes.length - 1;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (fixes[mid].time.getTime() < timeMs) lo = mid + 1;
+    if (fixes[mid].time < timeMs) lo = mid + 1;
     else hi = mid;
   }
   if (
     lo > 0 &&
-    timeMs - fixes[lo - 1].time.getTime() < fixes[lo].time.getTime() - timeMs
+    timeMs - fixes[lo - 1].time < fixes[lo].time - timeMs
   ) {
     return lo - 1;
   }

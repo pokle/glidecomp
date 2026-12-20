@@ -168,7 +168,7 @@ export function computeBearingRates(
   if (fixes.length < 3) return rates;
 
   const lookbackMs = lookbackSeconds * 1000;
-  const times = fixes.map((f) => f.time.getTime());
+  const times = fixes.map((f) => f.time);
   const segmentBearings = bearings ?? computeSegmentBearings(fixes);
 
   // The lookback fix is max { j ∈ [1, i-1] : times[j] ≤ times[i] − lookback }.
@@ -258,7 +258,7 @@ export function detectCirclingSegments(
 
   for (let i = 0; i < fixes.length; i++) {
     const turning = Math.abs(bearingRates[i]) >= minTurnRate;
-    const timeMs = fixes[i].time.getTime();
+    const timeMs = fixes[i].time;
 
     switch (state) {
       case 'CRUISE':
@@ -302,7 +302,7 @@ export function detectCirclingSegments(
         } else if ((timeMs - possibleCruiseStartTime) / 1000 >= t2Seconds) {
           // Emit circling segment
           const endIndex = i;
-          const duration = (fixes[endIndex].time.getTime() - fixes[climbStartIndex].time.getTime()) / 1000;
+          const duration = (fixes[endIndex].time - fixes[climbStartIndex].time) / 1000;
           if (duration > 0 && turnRateCount > 0) {
             segments.push({
               startIndex: climbStartIndex,
@@ -322,7 +322,7 @@ export function detectCirclingSegments(
   // Handle circling that's still active at end of track
   if (state === 'CLIMB' || state === 'POSSIBLE_CRUISE') {
     const endIndex = fixes.length - 1;
-    const duration = (fixes[endIndex].time.getTime() - fixes[climbStartIndex].time.getTime()) / 1000;
+    const duration = (fixes[endIndex].time - fixes[climbStartIndex].time) / 1000;
     if (duration > 0 && turnRateCount > 0) {
       segments.push({
         startIndex: climbStartIndex,
@@ -499,7 +499,7 @@ function buildCircle(params: BuildCircleParams): CircleSegment | null {
     fixes, startIndex, endIndex, cumulativeBearing,
     circleNumber, circlingSegmentIndex, previousCircles, tuning,
   } = params;
-  const duration = (fixes[endIndex].time.getTime() - fixes[startIndex].time.getTime()) / 1000;
+  const duration = (fixes[endIndex].time - fixes[startIndex].time) / 1000;
   if (duration <= 0) return null;
 
   const turnDirection: TurnDirection = cumulativeBearing > 0 ? 'right' : 'left';
@@ -518,7 +518,7 @@ function buildCircle(params: BuildCircleParams): CircleSegment | null {
   let maxClimbFixIndex = startIndex;
 
   for (let i = startIndex; i < endIndex; i++) {
-    const dt = (fixes[i + 1].time.getTime() - fixes[i].time.getTime()) / 1000;
+    const dt = (fixes[i + 1].time - fixes[i].time) / 1000;
     if (dt <= 0) continue;
     const vario = (fixAltitude(fixes[i + 1]) - fixAltitude(fixes[i])) / dt;
     totalIntervals++;
@@ -606,7 +606,7 @@ function estimateWindFromGroundSpeed(
   let maxGSIndex = startIndex;
 
   for (let i = startIndex; i < endIndex; i++) {
-    const dt = (fixes[i + 1].time.getTime() - fixes[i].time.getTime()) / 1000;
+    const dt = (fixes[i + 1].time - fixes[i].time) / 1000;
     if (dt <= 0) continue;
     const dist = ellipsoidDistance(
       fixes[i].latitude, fixes[i].longitude,
@@ -667,8 +667,8 @@ function estimateWindFromCenterDrift(params: CenterDriftParams): WindEstimate | 
   const prevFit = prevCircle.fittedCircle;
 
   // Time between circle midpoints
-  const prevMidTime = (fixes[prevStartIndex].time.getTime() + fixes[prevEndIndex].time.getTime()) / 2;
-  const curMidTime = (fixes[curStartIndex].time.getTime() + fixes[curEndIndex].time.getTime()) / 2;
+  const prevMidTime = (fixes[prevStartIndex].time + fixes[prevEndIndex].time) / 2;
+  const curMidTime = (fixes[curStartIndex].time + fixes[curEndIndex].time) / 2;
   const dt = (curMidTime - prevMidTime) / 1000;
   if (dt <= 0) return undefined;
 

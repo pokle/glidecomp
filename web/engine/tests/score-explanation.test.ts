@@ -1077,7 +1077,7 @@ describe('explainOpenDistanceScore', () => {
   } as unknown as XCTask;
 
   const fix = (minutes: number, lat: number, lon: number): IGCFix => ({
-    time: at(minutes),
+    time: at(minutes).getTime(),
     latitude: lat,
     longitude: lon,
     pressureAltitude: 800,

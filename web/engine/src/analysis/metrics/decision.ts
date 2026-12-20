@@ -68,7 +68,7 @@ function onTaskThermals(p: PilotAnalysisContext) {
   if (p.taskWindow === null) return [];
   return p.thermals.filter((t) => {
     const start = p.fixes[t.startIndex];
-    return start !== undefined && inTaskWindow(p, start.time.getTime());
+    return start !== undefined && inTaskWindow(p, start.time);
   });
 }
 

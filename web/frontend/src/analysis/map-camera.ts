@@ -25,9 +25,9 @@ export function trackBearingAt(
   lookAheadS = BEARING_LOOK_AHEAD_S,
 ): number {
   const fix = fixes[fixIndex];
-  const until = fix.time.getTime() + lookAheadS * 1000;
+  const until = fix.time + lookAheadS * 1000;
   let ahead = fixIndex;
-  while (ahead < fixes.length - 1 && fixes[ahead].time.getTime() < until) ahead++;
+  while (ahead < fixes.length - 1 && fixes[ahead].time < until) ahead++;
   if (ahead > fixIndex) {
     return calculateBearing(fix.latitude, fix.longitude, fixes[ahead].latitude, fixes[ahead].longitude);
   }

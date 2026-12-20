@@ -342,8 +342,8 @@ function buildAnalysisWindow(field: FieldContext): { from: string; to: string } 
   let to = -Infinity;
   for (const p of field.pilots) {
     if (p.landingIndex <= p.takeoffIndex) continue;
-    from = Math.min(from, p.fixes[p.takeoffIndex].time.getTime());
-    to = Math.max(to, p.fixes[p.landingIndex].time.getTime());
+    from = Math.min(from, p.fixes[p.takeoffIndex].time);
+    to = Math.max(to, p.fixes[p.landingIndex].time);
   }
   if (!isFinite(from) || !isFinite(to)) return undefined;
   return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };

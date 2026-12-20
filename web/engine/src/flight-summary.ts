@@ -139,7 +139,7 @@ export function medianInterval(fixes: IGCFix[], start: number, end: number): num
   if (end - start < 1) return null;
   const gaps: number[] = [];
   for (let i = start; i < end; i++) {
-    const gap = (fixes[i + 1].time.getTime() - fixes[i].time.getTime()) / 1000;
+    const gap = (fixes[i + 1].time - fixes[i].time) / 1000;
     if (gap > 0) gaps.push(gap);
   }
   if (gaps.length === 0) return null;
@@ -183,13 +183,13 @@ export function summariseFlight(
 
   return {
     ...header,
-    takeoffMs: detected ? fixes[takeoffIndex].time.getTime() : null,
-    landingMs: detected ? fixes[landingIndex].time.getTime() : null,
+    takeoffMs: detected ? fixes[takeoffIndex].time : null,
+    landingMs: detected ? fixes[landingIndex].time : null,
     durationSeconds: detected
-      ? (fixes[landingIndex].time.getTime() - fixes[takeoffIndex].time.getTime()) / 1000
+      ? (fixes[landingIndex].time - fixes[takeoffIndex].time) / 1000
       : null,
-    firstFixMs: fixes[0].time.getTime(),
-    lastFixMs: fixes[fixes.length - 1].time.getTime(),
+    firstFixMs: fixes[0].time,
+    lastFixMs: fixes[fixes.length - 1].time,
     trackLengthMeters: calculateTrackDistance(fixes, takeoffIndex, landingIndex),
     trackLengthIsAirborneOnly: detected,
     maxAltitudeMeters: maxAltitude,

@@ -63,7 +63,7 @@ export function estimateWorkingBand(pilots: PilotBandSpec[]): WorkingBand {
       if (!start) continue;
       entries.push(t.startAltitude);
       exits.push(t.endAltitude);
-      timed.push({ startMs: start.time.getTime(), entry: t.startAltitude, exit: t.endAltitude });
+      timed.push({ startMs: start.time, entry: t.startAltitude, exit: t.endAltitude });
     }
   }
 

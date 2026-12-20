@@ -215,7 +215,7 @@ describe('dist.launch_time', () => {
     const report = evaluateField(field);
     const takeoff = (name: string) => {
       const p = pilot(field, name);
-      return p.fixes[p.takeoffIndex].time.getTime();
+      return p.fixes[p.takeoffIndex].time;
     };
     expect(valueFor(report, 'dist.launch_time', 'first')).toBe(0);
     expect(valueFor(report, 'dist.launch_time', 'second')).toBeCloseTo(
@@ -675,12 +675,12 @@ describe('decision metrics on an open-distance task', () => {
     ]);
     const report = evaluateField(f);
     const { p } = flown(f, 'a');
-    const first = p.fixes.find((x) => x.time.getTime() >= p.taskWindow!.startMs)!;
-    const last = [...p.fixes].reverse().find((x) => x.time.getTime() <= p.taskWindow!.endMs)!;
+    const first = p.fixes.find((x) => x.time >= p.taskWindow!.startMs)!;
+    const last = [...p.fixes].reverse().find((x) => x.time <= p.taskWindow!.endMs)!;
     const line = ellipsoidDistance(first.latitude, first.longitude, last.latitude, last.longitude);
     expect(line).toBeGreaterThan(20_000);
     const climbs = p.thermals.filter((t) => {
-      const ms = p.fixes[t.startIndex].time.getTime();
+      const ms = p.fixes[t.startIndex].time;
       return ms >= p.taskWindow!.startMs && ms <= p.taskWindow!.endMs;
     }).length;
     expect(climbs).toBeGreaterThan(0);

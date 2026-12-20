@@ -124,7 +124,7 @@ function rawAltitude(fix: IGCFix): number {
 
 function crossChannelClean(fixes: IGCFix[]): AltitudeCleaningReport {
   const n = fixes.length;
-  const times = fixes.map((f) => f.time.getTime());
+  const times = fixes.map((f) => f.time);
 
   // Residuals where both channels report; NaN marks unusable samples.
   const residual = new Float64Array(n);
@@ -189,7 +189,7 @@ function crossChannelClean(fixes: IGCFix[]): AltitudeCleaningReport {
 function rateClean(fixes: IGCFix[]): AltitudeCleaningReport {
   const n = fixes.length;
   const alt = fixes.map(rawAltitude);
-  const times = fixes.map((f) => f.time.getTime());
+  const times = fixes.map((f) => f.time);
   const corrections = new Map<number, number>();
 
   let i = 1;
@@ -261,15 +261,15 @@ function applyCorrections(
     // Runs separated by ≤ 2 sound fixes read as one incident.
     if (range && i - range.endIndex <= 3) {
       range.endIndex = i;
-      range.endTimeMs = fixes[i].time.getTime();
+      range.endTimeMs = fixes[i].time;
       range.fixCount++;
       range.maxCorrectionMeters = Math.max(range.maxCorrectionMeters, correction);
     } else {
       range = {
         startIndex: i,
         endIndex: i,
-        startTimeMs: fixes[i].time.getTime(),
-        endTimeMs: fixes[i].time.getTime(),
+        startTimeMs: fixes[i].time,
+        endTimeMs: fixes[i].time,
         fixCount: 1,
         maxCorrectionMeters: correction,
         method,

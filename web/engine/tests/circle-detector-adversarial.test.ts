@@ -36,7 +36,7 @@ function mulberry32(seed: number): () => number {
 /** A fix per entry: elapsed seconds (may repeat or jump backwards) + position. */
 function track(entries: Array<{ t: number; lat: number; lon: number }>): IGCFix[] {
   return entries.map((e) => ({
-    time: new Date(T0 + e.t * 1000),
+    time: T0 + e.t * 1000,
     latitude: e.lat,
     longitude: e.lon,
     pressureAltitude: 1000,
@@ -68,13 +68,13 @@ function referenceBearingRates(
   const rates: number[] = new Array(fixes.length).fill(0);
   if (fixes.length < 3) return rates;
   for (let i = 2; i < fixes.length; i++) {
-    const targetTime = fixes[i].time.getTime() - lookbackSeconds * 1000;
+    const targetTime = fixes[i].time - lookbackSeconds * 1000;
     let j = i - 1;
-    while (j > 0 && fixes[j].time.getTime() > targetTime) {
+    while (j > 0 && fixes[j].time > targetTime) {
       j--;
     }
     if (j < 1 || i < 1) continue;
-    const dt = (fixes[i].time.getTime() - fixes[j].time.getTime()) / 1000;
+    const dt = (fixes[i].time - fixes[j].time) / 1000;
     if (dt < 1) continue;
     const bearingAtJ = calculateBearing(
       fixes[j - 1].latitude,

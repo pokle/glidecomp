@@ -169,7 +169,8 @@ export const CROSSHAIR_HUD_SVG: TemplateResult = html`<svg width="16" height="16
 export interface LastThermalData {
   wind: { speed: number; direction: number } | null;
   maxAltitude: number;
-  maxAltitudeTime: Date;
+  /** Epoch milliseconds. */
+  maxAltitudeTime: number;
   circleCount: number;
 }
 
@@ -482,7 +483,7 @@ export function buildTrackPointHUDData(
   if (fixes.length === 0) return null;
 
   const fix = fixes[fixIndex];
-  const glideStartTime = fix.time.getTime();
+  const glideStartTime = fix.time;
   const glideContext = getNextTurnpointContext(glideStartTime);
   const metrics = calculatePointMetrics(fixes, fixIndex, 1000, glideContext);
   if (!metrics) return null;

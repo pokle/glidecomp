@@ -111,7 +111,7 @@ describe('Landing detection at low fix rates', () => {
     // Landing should be at/near the last flying fix (index 19, t = 190 s) —
     // the backward scan stops within one lookback window of it
     const landingOffsetSeconds =
-      (landing!.time.getTime() - fixes[0].time.getTime()) / 1000;
+      (landing!.time.getTime() - fixes[0].time) / 1000;
     expect(landingOffsetSeconds).toBeGreaterThanOrEqual(15 * interval);
     expect(landingOffsetSeconds).toBeLessThanOrEqual(22 * interval);
   });
@@ -150,7 +150,7 @@ describe('Takeoff rejection of isolated GPS spikes', () => {
     expect(takeoff).toBeDefined();
 
     const takeoffOffsetSeconds =
-      (takeoff!.time.getTime() - fixes[0].time.getTime()) / 1000;
+      (takeoff!.time.getTime() - fixes[0].time) / 1000;
     expect(takeoffOffsetSeconds).toBeGreaterThanOrEqual(55);
     expect(takeoffOffsetSeconds).toBeLessThanOrEqual(70);
   });
@@ -216,7 +216,7 @@ describe('detectFlight stops at the landing (engine review 2026-10-20, 4.1)', ()
   function flightWithGroundTail(): IGCFix[] {
     const fixes = flight();
     const last = fixes[fixes.length - 1];
-    const t0 = (last.time.getTime() - fixes[0].time.getTime()) / 1000;
+    const t0 = (last.time - fixes[0].time) / 1000;
     for (let s = 1; s <= 25 * 60; s++) {
       const a = (s / 20) * 2 * Math.PI;
       fixes.push(

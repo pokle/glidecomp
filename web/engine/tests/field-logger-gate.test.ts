@@ -71,7 +71,7 @@ describe('the four detail-hungry metrics', () => {
     sssReaching: {
       taskIndex: 1,
       fixIndex: 0,
-      time: flight(1)[0].time,
+      time: new Date(flight(1)[0].time),
       latitude: -36.2,
       longitude: 147.9,
       altitude: 1000,

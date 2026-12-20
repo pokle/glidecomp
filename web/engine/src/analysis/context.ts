@@ -186,7 +186,7 @@ function analysePilot(
   const taskWindow: TaskWindow | null = openDistanceTask
     ? openDistanceTaskWindow(openDistanceTask, fixes, takeoffIndex, landingIndex)
     : sssMs !== null
-      ? { startMs: sssMs, endMs: fixes[landingIndex].time.getTime() }
+      ? { startMs: sssMs, endMs: fixes[landingIndex].time }
       : null;
 
   return {
@@ -233,6 +233,6 @@ function startCylinderFor(
 export function airborneSeconds(p: { fixes: IGCFix[]; takeoffIndex: number; landingIndex: number }): number {
   if (p.landingIndex <= p.takeoffIndex) return 0;
   return (
-    (p.fixes[p.landingIndex].time.getTime() - p.fixes[p.takeoffIndex].time.getTime()) / 1000
+    (p.fixes[p.landingIndex].time - p.fixes[p.takeoffIndex].time) / 1000
   );
 }

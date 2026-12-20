@@ -36,7 +36,7 @@ function isKnownZone(timeZone: string): boolean {
   }
 }
 
-function clockParts(date: Date, timeZone: string | undefined) {
+function clockParts(date: Date | number, timeZone: string | undefined) {
   const format = (zone: string | undefined) =>
     new Intl.DateTimeFormat('en-GB', {
       timeZone: zone,
@@ -62,7 +62,7 @@ function clockParts(date: Date, timeZone: string | undefined) {
  * `timeZone` when one is given (the replay passes its manifest's).
  */
 export function formatClock(
-  date: Date,
+  date: Date | number,
   { seconds = true, timeZone = clockTimeZone }: { seconds?: boolean; timeZone?: string } = {}
 ): string {
   const { hour, minute, second } = clockParts(date, timeZone);
@@ -70,7 +70,7 @@ export function formatClock(
 }
 
 /** Minutes since midnight in the clock's zone: where an axis puts its ticks. */
-export function clockMinutesOfDay(date: Date): number {
+export function clockMinutesOfDay(date: Date | number): number {
   const { hour, minute } = clockParts(date, clockTimeZone);
   return Number(hour) * 60 + Number(minute);
 }

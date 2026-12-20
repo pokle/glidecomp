@@ -87,7 +87,7 @@ describe('open-distance window', () => {
     expect(d).not.toBeNull();
     expect(d.takeoffInside).toBe(true);
     expect(d.exitCount).toBe(1);
-    expect(seconds(fixes[d.startIndex].time.getTime())).toBe(110);
+    expect(seconds(fixes[d.startIndex].time)).toBe(110);
     expect(d.endIndex).toBe(fixes.length - 1);
 
     const w = openDistanceTaskWindow(openDistanceTask(), fixes, 0, fixes.length - 1)!;
@@ -111,11 +111,11 @@ describe('open-distance window', () => {
     const d = departure(fixes)!;
     expect(d.takeoffInside).toBe(true);
     expect(d.exitCount).toBe(2);
-    const startS = seconds(fixes[d.startIndex].time.getTime());
+    const startS = seconds(fixes[d.startIndex].time);
     expect(startS).toBe(670);
     // Not the first exit, which is ten minutes of flying earlier.
     expect(startS).toBeGreaterThan(110 + 500);
-    expect(seconds(fixes[d.endIndex].time.getTime())).toBe(1_600);
+    expect(seconds(fixes[d.endIndex].time)).toBe(1_600);
   });
 
   it('gives no window to a pilot who never leaves the cylinder', () => {
@@ -140,7 +140,7 @@ describe('open-distance window', () => {
       [1_400, 6_000], // glides back 4 km and lands
     ]);
     const d = departure(fixes)!;
-    expect(seconds(fixes[d.endIndex].time.getTime())).toBe(1_000);
+    expect(seconds(fixes[d.endIndex].time)).toBe(1_000);
     expect(d.endIndex).toBeLessThan(fixes.length - 1);
   });
 
@@ -155,7 +155,7 @@ describe('open-distance window', () => {
       [1_000, 10_000], // lands here
       [1_600, 25_000], // the drive home, still logging
     ]);
-    const landingIndex = fixes.findIndex((f) => seconds(f.time.getTime()) === 1_000);
+    const landingIndex = fixes.findIndex((f) => seconds(f.time) === 1_000);
     const d = openDistanceDeparture(openDistanceTask(), fixes, 0, landingIndex)!;
     expect(d.endIndex).toBe(landingIndex);
   });
@@ -220,7 +220,7 @@ describe('open-distance window', () => {
     expect(d.takeoffInside).toBe(false);
     expect(d.exitCount).toBe(2);
     expect(d.startIndex).toBe(0);
-    expect(seconds(fixes[d.endIndex].time.getTime())).toBe(2_400);
+    expect(seconds(fixes[d.endIndex].time)).toBe(2_400);
   });
 
   it('decides the rule on the take-off fix alone: ground fixes outside do not count', () => {
@@ -235,7 +235,7 @@ describe('open-distance window', () => {
     const d = openDistanceDeparture(openDistanceTask(), fixes, takeoffIndex, fixes.length - 1)!;
     expect(d.takeoffInside).toBe(true);
     expect(d.exitCount).toBe(1);
-    expect(seconds(fixes[d.startIndex].time.getTime())).toBe(410);
+    expect(seconds(fixes[d.startIndex].time)).toBe(410);
   });
 
   it('counts only the airborne fixes: the cylinder test starts at take-off', () => {
@@ -249,7 +249,7 @@ describe('open-distance window', () => {
     const d = openDistanceDeparture(openDistanceTask(), fixes, 20, fixes.length - 1)!;
     expect(d.takeoffInside).toBe(true);
     expect(d.exitCount).toBe(1);
-    expect(seconds(fixes[d.startIndex].time.getTime())).toBe(310);
+    expect(seconds(fixes[d.startIndex].time)).toBe(310);
   });
 });
 
@@ -276,7 +276,7 @@ describe('task window on the analysis context', () => {
     expect(started.sssMs).toBe(BASE_TIME.getTime() + 120_000);
     expect(started.taskWindow).toEqual({
       startMs: started.sssMs!,
-      endMs: started.fixes[started.landingIndex].time.getTime(),
+      endMs: started.fixes[started.landingIndex].time,
     });
     const never = pilot(field, 'never');
     expect(never.sssMs).toBeNull();
@@ -337,7 +337,7 @@ describe('task window on the analysis context', () => {
     ]);
     const through = pilot(field, 'through');
     expect(through.taskWindow).not.toBeNull();
-    expect(through.taskWindow!.startMs).toBe(through.fixes[through.takeoffIndex].time.getTime());
+    expect(through.taskWindow!.startMs).toBe(through.fixes[through.takeoffIndex].time);
     expect(seconds(through.taskWindow!.startMs)).toBeLessThan(410);
     expect(seconds(through.taskWindow!.endMs)).toBe(2_000);
     // The pilot beside them, who took off inside, keeps the last-exit rule.

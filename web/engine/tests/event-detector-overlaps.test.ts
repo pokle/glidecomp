@@ -147,7 +147,7 @@ describe('Event Detector - Non-Overlapping Segments', () => {
         expect(endIndex).toBeLessThan(fixes.length);
 
         // Time should match the fix at startIndex
-        expect(entry.time.getTime()).toBe(fixes[startIndex].time.getTime());
+        expect(entry.time.getTime()).toBe(fixes[startIndex].time);
       }
     });
   });
@@ -220,7 +220,7 @@ describe('Event Detector - Non-Overlapping Segments', () => {
         expect(endIndex).toBeLessThan(fixes.length);
 
         // Time should match the fix at startIndex
-        expect(start.time.getTime()).toBe(fixes[startIndex].time.getTime());
+        expect(start.time.getTime()).toBe(fixes[startIndex].time);
       }
     });
   });

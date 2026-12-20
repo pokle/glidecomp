@@ -4,7 +4,7 @@ import type { LoadedTrack } from './map-provider';
 import type { TrackStanding } from './field-scores';
 import { alignTracks, getRankColor, nearestFixIndexAt } from './map-scrubber';
 
-const fix = (s: number) => ({ time: new Date(s * 1000), latitude: 0, longitude: 0, gnssAltitude: 0 }) as IGCFix;
+const fix = (s: number) => ({ time: s * 1000, latitude: 0, longitude: 0, gnssAltitude: 0 }) as IGCFix;
 
 describe('getRankColor', () => {
   it('runs from orange for the leader to grey for last', () => {

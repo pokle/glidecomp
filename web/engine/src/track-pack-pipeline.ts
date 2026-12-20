@@ -77,7 +77,7 @@ export function packTracksFromIgc(input: PackFromIgcInput): PackedTracks {
         lon: f.longitude,
         // Prefer GNSS altitude; fall back to pressure when GNSS is absent.
         alt: fixAltitude(f),
-        t: Math.round(f.time.getTime() / 1000),
+        t: Math.round(f.time / 1000),
       }))
       .sort((a, b) => a.t - b.t);
     pilots.push({ id: p.id, name: p.name, fixes });

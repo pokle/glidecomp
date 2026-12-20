@@ -86,7 +86,7 @@ export function coarseLoggerGate(field: FieldContext, maxIntervalSeconds: number
 
 /** Epoch ms of a fix. */
 export function fixMs(f: IGCFix): number {
-  return f.time.getTime();
+  return f.time;
 }
 
 /**
@@ -95,7 +95,7 @@ export function fixMs(f: IGCFix): number {
  * rather than the fix itself.
  */
 export function fixMsAt(p: PilotAnalysisContext, fixIndex: number): number {
-  return p.fixes[fixIndex].time.getTime();
+  return p.fixes[fixIndex].time;
 }
 
 /**

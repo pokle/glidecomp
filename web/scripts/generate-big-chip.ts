@@ -560,7 +560,7 @@ function main(): void {
           longitude: f.lon,
           pressureAltitude: 0,
           gnssAltitude: f.alt,
-          time: new Date(f.sec * 1000),
+          time: f.sec * 1000,
           valid: true,
         })),
       });

@@ -222,9 +222,9 @@ describe('detectCirclingSegments', () => {
     const straightFixes = createStraightTrack(60);
 
     // Adjust straight track times to continue after circular
-    const lastCircleTime = circularFixes[circularFixes.length - 1].time.getTime();
+    const lastCircleTime = circularFixes[circularFixes.length - 1].time;
     for (let i = 0; i < straightFixes.length; i++) {
-      straightFixes[i].time = new Date(lastCircleTime + (i + 1) * 1000);
+      straightFixes[i].time = lastCircleTime + (i + 1) * 1000;
     }
 
     const combined = [...circularFixes, ...straightFixes];
@@ -243,7 +243,7 @@ describe('detectCirclingSegments', () => {
 
     // Straight glide for 30 seconds
     const glide: IGCFix[] = [];
-    const lastTime1 = thermal1[thermal1.length - 1].time.getTime();
+    const lastTime1 = thermal1[thermal1.length - 1].time;
     const lastLat1 = thermal1[thermal1.length - 1].latitude;
     for (let i = 1; i <= 30; i++) {
       glide.push(createFix(
@@ -260,9 +260,9 @@ describe('detectCirclingSegments', () => {
       thermal2Center, 150, 3, 30, 2.0, 'right'
     );
     // Adjust times
-    const lastGlideTime = glide[glide.length - 1].time.getTime();
+    const lastGlideTime = glide[glide.length - 1].time;
     for (let i = 0; i < thermal2Base.length; i++) {
-      thermal2Base[i].time = new Date(lastGlideTime + i * 1000);
+      thermal2Base[i].time = lastGlideTime + i * 1000;
     }
 
     const combined = [...thermal1, ...glide, ...thermal2Base];
@@ -573,18 +573,18 @@ describe('integration with detectFlightEvents', () => {
     const thermal = createCircularTrack(
       thermalCenter, 150, 5, 30, 2.0, 'right', 650
     );
-    const thermalStartTime = takeoff[takeoff.length - 1].time.getTime() + 1000;
+    const thermalStartTime = takeoff[takeoff.length - 1].time + 1000;
     for (let i = 0; i < thermal.length; i++) {
-      thermal[i].time = new Date(thermalStartTime + i * 1000);
+      thermal[i].time = thermalStartTime + i * 1000;
     }
 
     // Final glide + landing
     const glide: IGCFix[] = [];
-    const glideStartTime = thermal[thermal.length - 1].time.getTime() + 1000;
+    const glideStartTime = thermal[thermal.length - 1].time + 1000;
     const glideLat = thermal[thermal.length - 1].latitude;
     for (let i = 0; i < 60; i++) {
       glide.push({
-        time: new Date(glideStartTime + i * 1000),
+        time: glideStartTime + i * 1000,
         latitude: glideLat + i * 0.0002,
         longitude: 11.0,
         pressureAltitude: 950 - i * 3,

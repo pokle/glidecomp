@@ -92,7 +92,7 @@ function contourTrack(points: LatLon[], fixCount: number, spacingM: number): IGC
   const fixes: IGCFix[] = [];
   const push = (p: LatLon) =>
     fixes.push({
-      time: new Date(t0 + fixes.length * 1000),
+      time: t0 + fixes.length * 1000,
       latitude: p.lat,
       longitude: p.lon,
       pressureAltitude: 1500,

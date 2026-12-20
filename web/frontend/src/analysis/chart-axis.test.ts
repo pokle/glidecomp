@@ -30,9 +30,12 @@ describe('altitudeTicks', () => {
 
 describe('timeTicks', () => {
   it('starts on the next round minute of the clock', () => {
-    const start = new Date(Date.UTC(2026, 0, 1, 12, 7));
-    const minutes = (d: Date) => d.getUTCHours() * 60 + d.getUTCMinutes();
-    const ticks = timeTicks(start, start.getTime() + 60 * 60000, 4, minutes).map((ms) =>
+    const start = Date.UTC(2026, 0, 1, 12, 7);
+    const minutes = (ms: number) => {
+      const d = new Date(ms);
+      return d.getUTCHours() * 60 + d.getUTCMinutes();
+    };
+    const ticks = timeTicks(start, start + 60 * 60000, 4, minutes).map((ms) =>
       new Date(ms).toISOString().slice(11, 16),
     );
     expect(ticks).toEqual(['12:15', '12:30', '12:45', '13:00']);

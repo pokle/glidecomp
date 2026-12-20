@@ -98,8 +98,8 @@ export function clusterSharedThermals(
       uses.push({
         pilotIndex: pi,
         thermalIndex: ti,
-        startMs: start.time.getTime(),
-        endMs: end.time.getTime(),
+        startMs: start.time,
+        endMs: end.time,
         lat: t.location.lat,
         lon: t.location.lon,
         avgClimbRate: t.avgClimbRate,

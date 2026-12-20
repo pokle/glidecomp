@@ -453,16 +453,16 @@ export function createMapBoxProvider(
 
         // Draw red polyline for the fastest segment
         if (fastestIdx >= 0 && positions.length > 0) {
-          const startTime = fastestIdx > 0 ? positions[fastestIdx - 1].time : currentFixes[0].time.getTime();
-          const endTime = fastestIdx + 1 < positions.length ? positions[fastestIdx + 1].time : currentFixes[currentFixes.length - 1].time.getTime();
+          const startTime = fastestIdx > 0 ? positions[fastestIdx - 1].time : currentFixes[0].time;
+          const endTime = fastestIdx + 1 < positions.length ? positions[fastestIdx + 1].time : currentFixes[currentFixes.length - 1].time;
 
           let startFixIdx = 0;
           for (let i = 0; i < currentFixes.length; i++) {
-            if (currentFixes[i].time.getTime() >= startTime) { startFixIdx = i; break; }
+            if (currentFixes[i].time >= startTime) { startFixIdx = i; break; }
           }
           let endFixIdx = currentFixes.length - 1;
           for (let i = 0; i < currentFixes.length; i++) {
-            if (currentFixes[i].time.getTime() >= endTime) { endFixIdx = i; break; }
+            if (currentFixes[i].time >= endTime) { endFixIdx = i; break; }
           }
 
           const segFixes = currentFixes.slice(startFixIdx, endFixIdx + 1);

@@ -240,8 +240,8 @@ export function detectCylinderCrossings(
         const crossingLon = anchorPrev.longitude + t * (anchorCurr.longitude - anchorPrev.longitude);
         const crossingAlt = fixAltitude(anchorPrev) + t * (fixAltitude(anchorCurr) - fixAltitude(anchorPrev));
 
-        const prevTime = anchorPrev.time.getTime();
-        const currTime = anchorCurr.time.getTime();
+        const prevTime = anchorPrev.time;
+        const currTime = anchorCurr.time;
         const crossingTime = new Date(prevTime + t * (currTime - prevTime));
 
         const distanceToCenter = ellipsoidDistance(
@@ -340,11 +340,11 @@ function detectGoalLineCrossings(
     const lat = anchorPrev.latitude + t * (anchorCurr.latitude - anchorPrev.latitude);
     const lon = anchorPrev.longitude + t * (anchorCurr.longitude - anchorPrev.longitude);
     const alt = fixAltitude(anchorPrev) + t * (fixAltitude(anchorCurr) - fixAltitude(anchorPrev));
-    const prevTime = anchorPrev.time.getTime();
+    const prevTime = anchorPrev.time;
     out.push({
       taskIndex,
       fixIndex,
-      time: new Date(prevTime + t * (anchorCurr.time.getTime() - prevTime)),
+      time: new Date(prevTime + t * (anchorCurr.time - prevTime)),
       latitude: lat,
       longitude: lon,
       altitude: alt,

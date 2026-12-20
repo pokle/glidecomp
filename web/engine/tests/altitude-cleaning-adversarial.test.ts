@@ -42,7 +42,7 @@ const BASE_MS = Date.parse('2026-01-10T02:00:00Z');
 
 function fixAt(tMs: number, gnss: number, baro: number): IGCFix {
   return {
-    time: new Date(BASE_MS + tMs),
+    time: BASE_MS + tMs,
     latitude: -38.28,
     longitude: 144.46,
     pressureAltitude: baro,
@@ -54,7 +54,7 @@ function fixAt(tMs: number, gnss: number, baro: number): IGCFix {
 /** The old O(N² log N) crossChannelClean window loop, verbatim — the oracle. */
 function referenceCrossChannelCorrections(fixes: IGCFix[]): Map<number, number> {
   const n = fixes.length;
-  const times = fixes.map((f) => f.time.getTime());
+  const times = fixes.map((f) => f.time);
   const residual = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     residual[i] =
@@ -95,7 +95,7 @@ function referenceRateCorrections(fixes: IGCFix[]): Map<number, number> {
   const rawAltitude = (f: IGCFix) => (f.gnssAltitude !== 0 ? f.gnssAltitude : f.pressureAltitude);
   const n = fixes.length;
   const alt = fixes.map(rawAltitude);
-  const times = fixes.map((f) => f.time.getTime());
+  const times = fixes.map((f) => f.time);
   const corrections = new Map<number, number>();
   let i = 1;
   while (i < n) {
