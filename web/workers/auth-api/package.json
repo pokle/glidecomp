@@ -11,19 +11,19 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@better-auth/api-key": "^1.7.30",
-    "@better-auth/mcp": "^1.7.30",
+    "@better-auth/api-key": "^1.7.31",
+    "@better-auth/mcp": "^1.7.31",
     "@glidecomp/worker-kit": "workspace:*",
-    "better-auth": "^1.7.30",
-    "hono": "^4.13.26",
-    "kysely": "^0.28.20",
+    "better-auth": "^1.7.31",
+    "hono": "^4.13.27",
+    "kysely": "^0.28.21",
     "kysely-d1": "^0.4.0"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/vitest-plugin": "1.13.0",
     "@cloudflare/workers-types": "^4.20260702.1",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.176.0"
   }
 }
