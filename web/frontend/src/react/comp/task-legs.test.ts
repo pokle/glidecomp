@@ -108,7 +108,7 @@ describe("buildTaskLegs", () => {
   });
 
   it("never reports a negative heading", () => {
-    // Turf's bearing is -180..180; a heading is 0..360.
+    // calculateBearing is -180..180; a heading is 0..360.
     const west: XCTask = {
       taskType: "CLASSIC",
       version: 1,

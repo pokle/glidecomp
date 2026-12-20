@@ -128,7 +128,7 @@ export function buildTaskLegs(task: XCTask): TaskCourse | null {
   }
 
   const legs: TaskLeg[] = distances.map((meters, i) => {
-    // Turf (via calculateBearing) returns -180..180; a heading is 0..360, and
+    // calculateBearing returns -180..180; a heading is 0..360, and
     // "fly -118°" is not a thing anyone has ever said on a hill.
     const raw = calculateBearing(
       line[i].lat,
