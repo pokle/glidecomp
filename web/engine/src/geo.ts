@@ -276,10 +276,11 @@ export function inverseGeodesic(
  * Direct spherical formula (allocation-free), no longer via Turf.js:
  * φ1, φ2 = lat1, lat2 in radians; Δλ = (lon2 - lon1) in radians;
  * y = sin(Δλ) * cos(φ2); x = cos(φ1) * sin(φ2) - sin(φ1) * cos(φ2) * cos(Δλ);
- * bearing = atan2(y, x) in degrees, normalized to [-180, 180].
+ * bearing = atan2(y, x) in degrees, in [-180, 180] (due south is 180).
  *
- * Matches Turf's spherical bearing exactly, but avoids the two Turf
- * `point()` object allocations per call.
+ * The same formula as Turf's `bearing()`, without its two `point()`
+ * allocations per call. Results agree with Turf to within about 1e-7°; they
+ * differ only in rounding, because Δλ is taken in degrees before conversion.
  *
  * @param lat1 - Latitude of start point (degrees)
  * @param lon1 - Longitude of start point (degrees)
@@ -301,7 +302,7 @@ export function calculateBearing(
   const x =
     Math.cos(phi1) * Math.sin(phi2) -
     Math.sin(phi1) * Math.cos(phi2) * Math.cos(deltaLambda);
-  return (((Math.atan2(y, x) * 180) / Math.PI + 540) % 360 - 180);
+  return (Math.atan2(y, x) * 180) / Math.PI;
 }
 
 /**
