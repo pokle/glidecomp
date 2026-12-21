@@ -220,7 +220,10 @@ Object.assign(ICON_MEANINGS, {
     means: "Bring a file in",
     labels: ["Import CSV…", "Import .xctsk…", "Upload file", "Import hazards"],
   },
-  DownloadIcon: { means: "Take a file out", labels: ["Export .xctsk", "Area map (PDF)", "Hazards (KML)"] },
+  DownloadIcon: {
+    means: "Take a file out",
+    labels: ["Download", "Export .xctsk", "Area map (PDF)", "Hazards (KML)"],
+  },
   FileSpreadsheetIcon: {
     means: "Take a CSV out",
     labels: ["Export CSV", "Export .csv", "CSV spreadsheet"],

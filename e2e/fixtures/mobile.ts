@@ -190,9 +190,10 @@ export const PHONE_ONLY = "@phone-only";
 
 /**
  * Tag for a test of something a phone deliberately does NOT have — a coarse
- * pointer gets "Open in app" where a mouse gets a download menu, a phone-width
- * sheet has no side margin to scroll from. The `mobile` project never schedules
- * it. The same warning as PHONE_ONLY applies, harder: this is for a behaviour
- * that differs by design, never for a test that fails on the phone.
+ * pointer gets links to hosted files where a mouse gets client-side
+ * downloads, a phone-width sheet has no side margin to scroll from. The
+ * `mobile` project never schedules it. The same warning as PHONE_ONLY
+ * applies, harder: this is for a behaviour that differs by design, never for
+ * a test that fails on the phone.
  */
 export const DESKTOP_ONLY = "@desktop-only";

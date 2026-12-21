@@ -8,18 +8,22 @@
  * toolbar of two buttons above the list until 2026-11, and a titled card
  * before that.
  *
- * - **Download** (on a touch device, **Open in a flight app**) opens a second
- *   menu of the formats. On touch its rows are real links to the hosted file,
- *   so the OS hands it to a flight app; on a desktop they serialise and
- *   download client-side.
+ * - **Download** opens a second menu of the formats. On touch its rows are
+ *   real links to the hosted file, so the OS hands it to a flight app; on a
+ *   desktop they serialise and download client-side. The row said "Open in a
+ *   flight app" on touch until 2026-12: a pilot skimming for "Download" on a
+ *   phone passed over it. Its last row, **Use in SkySight**, shows the steps
+ *   to load the .cup into SkySight, which takes waypoints only as a file the
+ *   pilot uploads (no link or API can send them; checked 2026-12).
  * - **QR code** shows the QR on the page, at its head, and scrolls it into
  *   view. The QR is information, so it is on the page; the row that shows and
- *   hides it is the action.
+ *   hides it is the action. The SkySight steps show the same way, in the same
+ *   place; one panel at a time.
  *
  * "Swap code & name" flips which identifier the device shows as the waypoint
  * label — applied uniformly to the files and the QR, from ONE piece of state.
  * It is offered where each output is chosen: as the first row of the formats
- * menu, and as a checkbox beside the QR.
+ * menu, and as a checkbox beside the QR and the SkySight steps.
  *
  * SSR-safe: the QR (which pulls in qrcode.react) is lazy-loaded to stay out of
  * the SSR/main entry bundle, nothing here touches window/document at module
@@ -34,15 +38,19 @@ import {
   XCTSK_QR_MAX_BYTES,
   type WaypointFileRecord,
 } from "@glidecomp/engine";
+import { Button, LinkButton } from "@/react/rac/button";
 import { Checkbox } from "@/react/rac/checkbox";
 import type { BarAction } from "@/react/rac/page-bar";
 import { downloadFile } from "../lib/format";
 import { slugify } from "./csv";
-import { ArrowLeftRightIcon, DownloadIcon, QrCodeIcon, SmartphoneIcon } from "lucide-react";
+import { ArrowLeftRightIcon, DownloadIcon, ExternalLinkIcon, QrCodeIcon } from "lucide-react";
 
 const WaypointQR = lazy(() => import("./WaypointQR"));
 
 const SWAP_LABEL = "Swap code & name — use the full name as the waypoint label on your device";
+
+/** SkySight reads waypoints from this format only (its manual, section 4.1). */
+const SKYSIGHT_FORMAT = WAYPOINT_EXPORT_FORMATS.find((f) => f.id === "seeyou-cup")!;
 
 /**
  * The device rows for a page's ⋯ menu, and the panel they show on the page.
@@ -68,7 +76,9 @@ export function useWaypointDeviceExport({
   /** Singular noun for the count, e.g. "waypoint" or "turnpoint". */
   noun?: string;
 }): { actions: BarAction[]; panel: ReactNode } {
-  const [showQR, setShowQR] = useState(false);
+  // The panel ⋯ has shown on the page: the QR or the SkySight steps.
+  const [shown, setShown] = useState<"qr" | "skysight" | null>(null);
+  const showQR = shown === "qr";
   const [swap, setSwap] = useState(false);
   // On a touch device, link to the hosted file so it opens in a flight app;
   // on desktop, keep the plain "save a file" behaviour. Detected client-side
@@ -89,12 +99,12 @@ export function useWaypointDeviceExport({
     [xctsk]
   );
 
-  // The QR opens at the head of the page, and the reader may be far down the
-  // list when they ask for it.
-  const qrRef = useRef<HTMLDivElement>(null);
+  // The panel opens at the head of the page, and the reader may be far down
+  // the list when they ask for it.
+  const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (showQR) qrRef.current?.scrollIntoView({ block: "start" });
-  }, [showQR]);
+    if (shown) panelRef.current?.scrollIntoView({ block: "start" });
+  }, [shown]);
 
   if (!records.length) return { actions: [], panel: null };
 
@@ -109,8 +119,8 @@ export function useWaypointDeviceExport({
   const actions: BarAction[] = [
     {
       id: "device-files",
-      icon: openInApp ? SmartphoneIcon : DownloadIcon,
-      label: openInApp ? "Open in a flight app" : "Download",
+      icon: DownloadIcon,
+      label: "Download",
       children: [
         // Swap rides with the format choice: picking a file and deciding what
         // the device will call each point is one decision, made in one place.
@@ -137,6 +147,12 @@ export function useWaypointDeviceExport({
                   group: i === 0,
                 }
         ),
+        {
+          id: "skysight",
+          label: shown === "skysight" ? "Hide SkySight steps" : "Use in SkySight",
+          group: true,
+          onAction: () => setShown(shown === "skysight" ? null : "skysight"),
+        },
       ],
     },
     {
@@ -144,20 +160,75 @@ export function useWaypointDeviceExport({
       icon: QrCodeIcon,
       label: showQR ? "Hide QR" : "QR code",
       isDisabled: qrTooBig,
-      onAction: () => setShowQR(!showQR),
+      onAction: () => setShown(showQR ? null : "qr"),
     },
   ];
 
-  const panel = qrTooBig ? (
+  const swapBox = (
+    <Checkbox isSelected={swap} onChange={setSwap} className="text-xs text-muted-foreground">
+      {SWAP_LABEL}
+    </Checkbox>
+  );
+
+  const panel = shown === "skysight" ? (
+    // Clears the bar and the filter that sticks with it.
+    <section
+      ref={panelRef}
+      aria-labelledby="skysight-steps"
+      className="mb-4 flex scroll-mt-36 flex-col gap-3 rounded-lg border p-4 text-sm"
+    >
+      <h2 id="skysight-steps" className="font-semibold">
+        Use in SkySight
+      </h2>
+      <ol className="flex list-decimal flex-col gap-3 pl-5 marker:text-muted-foreground">
+        <li>
+          <div className="flex flex-col items-start gap-2">
+            Download the {noun}s as a SeeYou .cup file, the only waypoint file SkySight reads.
+            {openInApp && hostedUrl ? (
+              <LinkButton
+                href={hostedUrl(SKYSIGHT_FORMAT.id, swap)}
+                target="_blank"
+                variant="outline"
+              >
+                <DownloadIcon aria-hidden />
+                {SKYSIGHT_FORMAT.label}
+              </LinkButton>
+            ) : (
+              <Button variant="outline" onPress={() => download(SKYSIGHT_FORMAT)}>
+                <DownloadIcon aria-hidden />
+                {SKYSIGHT_FORMAT.label}
+              </Button>
+            )}
+          </div>
+        </li>
+        <li>
+          <div className="flex flex-col items-start gap-2">
+            In SkySight, open the Waypoints menu and upload the file.
+            <LinkButton
+              href="https://skysight.io/"
+              target="_blank"
+              rel="noopener noreferrer"
+              variant="outline"
+            >
+              Open SkySight
+              <ExternalLinkIcon aria-hidden />
+            </LinkButton>
+          </div>
+        </li>
+      </ol>
+      <p className="text-xs text-muted-foreground">
+        SkySight keeps the {noun}s on the device you upload them from.
+      </p>
+      {swapBox}
+    </section>
+  ) : qrTooBig ? (
     <p className="mb-4 text-xs text-muted-foreground">
       Too many {noun}s ({exported.length}) to fit in a single QR code — download a file instead.
     </p>
   ) : showQR ? (
     // Clears the bar and the filter that sticks with it.
-    <div ref={qrRef} className="mb-4 flex scroll-mt-36 flex-col items-center gap-2">
-      <Checkbox isSelected={swap} onChange={setSwap} className="text-xs text-muted-foreground">
-        {SWAP_LABEL}
-      </Checkbox>
+    <div ref={panelRef} className="mb-4 flex scroll-mt-36 flex-col items-center gap-2">
+      {swapBox}
       <Suspense
         fallback={
           <div className="flex size-[280px] items-center justify-center text-sm text-muted-foreground">
