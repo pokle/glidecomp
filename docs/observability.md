@@ -82,7 +82,11 @@ app, the analysis page, the 3D replay and the content pages. It reports:
 
 It skips what is not ours or carries no detail: errors from browser
 extensions, a cross-origin `Script error.`, the harmless `ResizeObserver loop`
-warning, and a fetch the page aborted on purpose.
+warning, and a fetch the page aborted on purpose. It also skips everything
+once the page has started reloading for a new deploy
+(`react/lib/stale-deploy.ts`): that is a tab that outlived a deploy on its way
+out, and the reload is the fix. If the chunk is still missing after the
+reload, that failure is reported.
 
 ### Where to read them
 
@@ -208,10 +212,23 @@ all Firefox sends. Which browser sends what (Chrome's documentation,
 - Firefox: CSP violations only, by `report-uri`.
 
 The worker logs only these types, only for a page of ours (the report's own
-URL is checked, as a delivery may carry no `Origin`), and skips anything a
-browser extension caused. It takes up to 20 reports and 64 KiB a delivery,
-merges the same fault into one line with a `count`, and logs at most 3 lines
-from a delivery, under the same rate limits as our own reports.
+URL is checked, as a delivery may carry no `Origin`), and skips what our code
+did not cause (`notOurCode()` in `browser-reports.ts`):
+
+- a browser extension's script, blocked or named as the source;
+- a source Firefox names `sandbox eval code` (an extension or a userscript)
+  or `debugger eval code` (the developer tools);
+- a string run as code (`eval`) or handed to a Trusted Types sink, with no
+  source file. Our code always names one of our bundles; a script with no
+  file was put into the page from outside, by an extension or a tool driving
+  the browser.
+
+A violation that names no file for any other reason, such as an image the
+markup asked for, is still logged.
+
+The worker takes up to 20 reports and 64 KiB a delivery, merges the same
+fault into one line with a `count`, and logs at most 3 lines from a delivery,
+under the same rate limits as our own reports.
 
 Not asked for, on purpose:
 

@@ -7,7 +7,8 @@
  *
  * - A failed chunk load reloads the page once, for the reader, rather than
  *   apologising: it is a stale tab, and the new deploy is one reload away.
- *   The screen appears only if that reload was already tried.
+ *   The screen appears only if that reload was already tried. Any error once
+ *   the reload has started shows "Loading…" too: the page is on its way out.
  * - Anything else gets an apology and two ways out: reload, or the home page.
  * - It resets when the location changes, so Back (or any navigation that
  *   survives) leaves the error behind rather than keeping it on every route.
@@ -23,7 +24,7 @@ import { ChevronLeftIcon } from "lucide-react";
 
 import { Button, LinkButton } from "@/react/rac/button";
 import { Loading } from "@/react/rac/progress";
-import { isChunkLoadError, reloadForNewDeploy } from "@/react/lib/stale-deploy";
+import { isChunkLoadError, isReloadingForNewDeploy, reloadForNewDeploy } from "@/react/lib/stale-deploy";
 import { useDocumentTitle } from "../lib/use-document-title";
 
 interface State {
@@ -36,7 +37,7 @@ class Boundary extends Component<{ resetKey: string; children: ReactNode }, Stat
   state: State = { error: null, reloading: false };
 
   static getDerivedStateFromError(error: unknown): Partial<State> {
-    return { error, reloading: isChunkLoadError(error) };
+    return { error, reloading: isChunkLoadError(error) || isReloadingForNewDeploy() };
   }
 
   // React has already logged the error and its component stack.

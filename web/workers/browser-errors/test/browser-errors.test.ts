@@ -361,6 +361,67 @@ describe("POST /api/reports", () => {
     expect(warnings).toHaveLength(0);
   });
 
+  test("skips code put into the page from outside, which names no file of ours", async () => {
+    const res = await handle(
+      deliver([
+        // A tool driving an old Chrome ran `eval` from a script with no file (#1016).
+        {
+          ...cspViolation,
+          body: { effectiveDirective: "script-src", blockedURL: "eval", disposition: "enforce", lineNumber: 4, columnNumber: 70 },
+        },
+        // The same script, seen by the report-only Trusted Types policy (#1018).
+        {
+          ...cspViolation,
+          url: "https://glidecomp.com/analysis",
+          body: {
+            effectiveDirective: "require-trusted-types-for",
+            blockedURL: "trusted-types-sink",
+            disposition: "report",
+            sample: "eval|() => {\n  utils.preloadCache()\n}",
+            lineNumber: 4,
+          },
+        },
+      ]),
+      env()
+    );
+    expect(res.status).toBe(204);
+    // A Firefox extension or userscript adding an inline script (#1017).
+    await handle(
+      deliver(
+        {
+          "csp-report": {
+            "document-uri": "https://glidecomp.com/about/",
+            "blocked-uri": "inline",
+            "violated-directive": "script-src-elem",
+            "source-file": "sandbox eval code",
+            "line-number": 1060,
+            disposition: "enforce",
+          },
+        },
+        "/api/reports",
+        { "Content-Type": "application/csp-report" }
+      ),
+      env()
+    );
+    expect(errors).toHaveLength(0);
+    expect(warnings).toHaveLength(0);
+  });
+
+  test("still logs an eval refused in a file of ours, and an image with no file", async () => {
+    await handle(
+      deliver([
+        { ...cspViolation, body: { ...cspViolation.body, effectiveDirective: "script-src", blockedURL: "eval" } },
+        // Markup, not script, asked for this image: the browser names no file.
+        { ...cspViolation, body: { ...cspViolation.body, sourceFile: undefined } },
+      ]),
+      env()
+    );
+    expect(errors.map((e) => (e as string[])[0])).toEqual([
+      "[browser-report] csp-violation script-src eval",
+      "[browser-report] csp-violation img-src https://tiles.example.net",
+    ]);
+  });
+
   test("reads CSP's older report-uri shape, as Firefox sends it", async () => {
     const res = await handle(
       deliver(

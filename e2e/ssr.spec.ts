@@ -1499,16 +1499,30 @@ test.describe("SSR — a tab that outlived a deploy", () => {
     await page.goto("/comp");
     await expect(page.getByRole("link", { name: /Corryong Cup/ })).toBeVisible();
 
-    // The Settings page's chunk is gone, as after a deploy.
-    await page.route(/\/assets\/Settings-[\w-]+\.js$/, (route) =>
+    // The sign-in page's chunk is gone, as after a deploy. Its import goes
+    // through Vite's preload helper (it has dependencies to preload), which is
+    // where `vite:preloadError` comes from.
+    await page.route(/\/assets\/SignIn-[\w-]+\.js$/, (route) =>
       route.fulfill({ status: 404, body: "Not found" })
     );
+    // Hold the reload back, as a slow network would, so the old page has time
+    // to show whatever it does while the reload is under way.
+    await page.route("**/signin", async (route) => {
+      if (route.request().resourceType() === "document") {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      await route.continue();
+    });
     let loads = 0;
     page.on("load", () => loads++);
+    const thrown: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error" && /Error:/.test(message.text())) thrown.push(message.text());
+    });
 
     // A client-side navigation to a lazy route, as a click in the old app would.
     await page.evaluate(() => {
-      history.pushState({}, "", "/settings");
+      history.pushState({}, "", "/signin");
       dispatchEvent(new PopStateEvent("popstate"));
     });
 
@@ -1520,6 +1534,10 @@ test.describe("SSR — a tab that outlived a deploy", () => {
       "href",
       "/"
     );
+    // Nothing failed but the chunk. Cancelling Vite's event once made the
+    // import resolve to `undefined`, and `lazyNamed()` threw reading
+    // `undefined.SignIn` while the reload was under way (#1019).
+    expect(thrown.filter((text) => !/dynamically imported module/.test(text))).toEqual([]);
   });
 });
 

@@ -20,7 +20,10 @@
  *
  * It does not report what is not ours or says nothing: a browser extension's
  * errors, a cross-origin "Script error." with no detail, the harmless
- * ResizeObserver loop warning, a fetch the page itself aborted.
+ * ResizeObserver loop warning, a fetch the page itself aborted. Nor anything
+ * after the page has started reloading for a new deploy
+ * (react/lib/stale-deploy.ts): that is a stale tab on its way out, and the
+ * reload is the fix.
  *
  * ## Buffered, then sent when it can be
  *
@@ -55,6 +58,7 @@
  * `window` at module scope, so the SSR bundle may import it.
  */
 import { redactShareKeys } from "./react/lib/slug";
+import { isReloadingForNewDeploy } from "./react/lib/stale-deploy";
 
 export const ENDPOINT = "/api/browser-errors";
 
@@ -268,6 +272,7 @@ function capture(
 ): void {
   try {
     if (!config) return;
+    if (isReloadingForNewDeploy()) return;
     if (thrown && typeof thrown === "object") {
       if (reported.has(thrown)) return;
       reported.add(thrown);

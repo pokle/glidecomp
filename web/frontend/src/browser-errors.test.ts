@@ -23,6 +23,7 @@ import {
   resetBrowserErrorsForTests,
   type BrowserErrorReport,
 } from "./browser-errors";
+import { reloadForNewDeploy, resetStaleDeployForTests } from "./react/lib/stale-deploy";
 
 type Sent = { reports: Omit<BrowserErrorReport, "id">[] };
 
@@ -87,6 +88,8 @@ beforeEach(() => {
 
 afterEach(() => {
   resetBrowserErrorsForTests();
+  resetStaleDeployForTests();
+  sessionStorage.clear();
   delete (navigator as { sendBeacon?: unknown }).sendBeacon;
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -203,8 +206,20 @@ describe("noise", () => {
     expect(isNoise(r)).toBe(true);
   });
 
-  it("keeps a failed chunk load: it says how often tabs outlive a deploy", () => {
+  it("keeps a failed chunk load: once a reload has not fixed it, it is a fault", () => {
     expect(isNoise({ name: "TypeError", message: "Failed to fetch dynamically imported module: /assets/x.js" })).toBe(false);
+  });
+
+  it("drops everything once the page has started reloading for a new deploy", () => {
+    install();
+    expect(reloadForNewDeploy(() => {})).toBe(true);
+    // The stale tab on its way out (#1019): the chunk, and what fails after it.
+    reactRootErrorOptions().onCaughtError(
+      new TypeError("Failed to fetch dynamically imported module: /assets/SignIn-a1.js"),
+      {}
+    );
+    throwUncaught(new TypeError("Cannot read properties of undefined (reading 'SignIn')"));
+    expect(buffered()).toHaveLength(0);
   });
 
   it("is not buffered", () => {
