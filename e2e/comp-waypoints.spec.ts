@@ -99,11 +99,12 @@ async function expectBigEnoughToTap(target: Locator): Promise<void> {
 }
 
 /**
- * The first device row of ⋯. Its LABEL depends on the pointer: a coarse
- * pointer gets hosted links to open in a flight app, a fine one gets
- * client-side downloads (WaypointDeviceExport).
+ * The first device row of ⋯. It says "Download" on every device; what its
+ * format rows do depends on the pointer: a coarse pointer gets hosted links
+ * to open in a flight app, a fine one gets client-side downloads
+ * (WaypointDeviceExport).
  */
-const DEVICE_FILES = /^(Download|Open in a flight app)$/;
+const DEVICE_FILES = /^Download$/;
 
 const saveButton = (page: Page) => page.getByRole("button", { name: "Save", exact: true });
 
@@ -476,6 +477,50 @@ test("device export: the QR section carries the swap toggle", async ({ page }) =
   expect(mutated()).toBe(false);
 });
 
+test("device export: Download → Use in SkySight shows the steps on the page", async ({ page }) => {
+  // Runs in BOTH projects: SkySight takes the .cup as a file the pilot
+  // uploads, on a phone as on a desktop.
+  const mutated = trackMutations(page);
+  const steps = page.getByRole("region", { name: "Use in SkySight" });
+  await expect(steps).toHaveCount(0);
+
+  await barAction(page, "Download");
+  await page.getByRole("menuitem", { name: "Use in SkySight", exact: true }).click();
+  await expect(steps).toBeVisible();
+  await expect(steps.getByRole("link", { name: "Open SkySight" })).toHaveAttribute(
+    "href",
+    "https://skysight.io/"
+  );
+  // The .cup itself: a link to the hosted file on a coarse pointer, a
+  // client-side download on a fine one.
+  const cup = steps.getByRole("button", { name: "SeeYou (.cup)" }).or(
+    steps.getByRole("link", { name: "SeeYou (.cup)" })
+  );
+  await expect(cup).toBeVisible();
+  if ((await steps.getByRole("link", { name: "SeeYou (.cup)" }).count()) > 0) {
+    await expect(cup).toHaveAttribute("href", `/api/comp/${compId}/waypoints/seeyou-cup`);
+  } else {
+    const [download] = await Promise.all([page.waitForEvent("download"), cup.click()]);
+    expect(download.suggestedFilename()).toMatch(/-waypoints\.cup$/);
+  }
+  await expectNoSidewaysScroll(page);
+
+  // One panel at a time: the QR replaces the steps.
+  await barAction(page, "QR code");
+  await expect(steps).toHaveCount(0);
+  await expect(page.getByText(/Scan with XCTrack, Flyskyhy/)).toBeVisible();
+  await barAction(page, "Hide QR");
+
+  await barAction(page, "Download");
+  await page.getByRole("menuitem", { name: "Use in SkySight", exact: true }).click();
+  await expect(steps).toBeVisible();
+  await barAction(page, "Download");
+  await page.getByRole("menuitem", { name: "Hide SkySight steps", exact: true }).click();
+  await expect(steps).toHaveCount(0);
+
+  expect(mutated()).toBe(false);
+});
+
 /** Choose a row of the floating map's menu as a finger does. Playwright's
  * click scrolls the row into view first, minding the page's scroll padding,
  * which is the window: under a window at the top it would scroll the page,
@@ -679,8 +724,8 @@ test("nothing sticks to the bottom, and Enter in the filter is not Save", async 
   expect(mutated()).toBe(false);
 });
 
-// DESKTOP_ONLY: a coarse pointer gets "Open in a flight app" with hosted
-// links instead of client-side downloads (WaypointDeviceExport).
+// DESKTOP_ONLY: a coarse pointer gets hosted links instead of client-side
+// downloads (WaypointDeviceExport).
 test("device export: the Download row lists every format", { tag: DESKTOP_ONLY }, async ({ page }) => {
   const mutated = trackMutations(page);
   await barAction(page, "Download");
@@ -689,8 +734,10 @@ test("device export: the Download row lists every format", { tag: DESKTOP_ONLY }
     .getByRole("menu")
     .filter({ has: page.getByRole("menuitem", { name: "SeeYou (.cup)" }) });
   await expect(formats).toBeVisible();
-  // The swap row, then all 8 engine export formats (WAYPOINT_EXPORT_FORMATS).
-  await expect(formats.getByRole("menuitem")).toHaveCount(9);
+  // The swap row, all 8 engine export formats (WAYPOINT_EXPORT_FORMATS), then
+  // the SkySight steps.
+  await expect(formats.getByRole("menuitem")).toHaveCount(10);
+  await expect(formats.getByRole("menuitem").last()).toHaveText("Use in SkySight");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);

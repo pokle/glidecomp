@@ -253,7 +253,8 @@ A test that only means something on a phone carries the `PHONE_ONLY` tag
 desktop project never schedules it. It is a tag rather than a skip in the
 test so the file's `beforeEach` does not sign in and load a page for nothing.
 `DESKTOP_ONLY` is the reverse, for a behaviour a phone deliberately lacks (a
-coarse pointer gets "Open in app" where a mouse gets a download menu).
+coarse pointer gets links to hosted files where a mouse gets client-side
+downloads).
 Neither is for a test that fails on one device: everything else in a listed
 spec runs in both projects, because the second pass is the point.
 
