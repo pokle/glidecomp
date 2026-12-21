@@ -53,6 +53,16 @@ export interface BrowserReport {
 
 const EXTENSION = /^(?:chrome|moz|safari|safari-web|ms-browser)-extension:/;
 
+/**
+ * Firefox's names for code with no file of its own: "sandbox eval code" is
+ * what an extension's content script or a userscript manager runs, and
+ * "debugger eval code" is what someone typed in the developer tools.
+ */
+const NO_FILE_SOURCES = new Set(["sandbox eval code", "debugger eval code"]);
+
+/** What a violation names when a string was run as code or handed to a DOM sink. */
+const STRING_CODE = new Set(["eval", "wasm-eval", "trusted-types-sink"]);
+
 function clip(value: string): string {
   return redactForLog(value.length > MAX_FIELD ? `${value.slice(0, MAX_FIELD)}…` : value);
 }
@@ -83,9 +93,26 @@ function ourPage(url: unknown, isOurs: (origin: string) => boolean): string | nu
   }
 }
 
-/** A browser extension's doing: its script blocked, or its file the source. */
-function fromExtension(body: Record<string, string | number | boolean>): boolean {
-  return [body.blockedURL, body.sourceFile].some((v) => typeof v === "string" && EXTENSION.test(v));
+/**
+ * Not our code's doing. Every script of ours is a file on our own origin, and
+ * no page of ours runs inline script or `eval`
+ * (web/frontend/src/security-headers.ts). So a violation is someone else's
+ * when:
+ *
+ * - a browser extension's script was blocked, or its file is the source;
+ * - Firefox names the source as code with no file (NO_FILE_SOURCES): an
+ *   extension or a userscript (issue #1017);
+ * - a string was run as code (`eval`) or reached a Trusted Types sink, and the
+ *   browser names no file it came from. Our code would name one of our
+ *   bundles. A script with no file is one put into the page from outside: an
+ *   extension, or a tool driving the browser (issues #1016, #1018).
+ */
+function notOurCode(body: Record<string, string | number | boolean>): boolean {
+  const { blockedURL, sourceFile } = body;
+  if ([blockedURL, sourceFile].some((v) => typeof v === "string" && EXTENSION.test(v))) return true;
+  if (typeof sourceFile === "string" && NO_FILE_SOURCES.has(sourceFile)) return true;
+  const noFile = typeof sourceFile !== "string" || sourceFile === "";
+  return noFile && typeof blockedURL === "string" && STRING_CODE.has(blockedURL);
 }
 
 /** Rename the older `report-uri` fields to the Reporting API's names. */
@@ -109,7 +136,7 @@ function fromCspReport(r: Record<string, unknown>): { url: unknown; body: Record
 /**
  * The reports worth logging in a delivery, in either shape, or null when the
  * body is neither shape. A report of a type we do not log, about a page that
- * is not ours, or caused by a browser extension, is skipped.
+ * is not ours, or caused by code that is not ours (`notOurCode`), is skipped.
  */
 export function readBrowserReports(text: string, isOurs: (origin: string) => boolean): BrowserReport[] | null {
   let parsed: unknown;
@@ -139,7 +166,7 @@ export function readBrowserReports(text: string, isOurs: (origin: string) => boo
     const page = ourPage(r.url, isOurs);
     if (page === undefined) continue;
     const body = plainFields(r.body);
-    if (fromExtension(body)) continue;
+    if (notOurCode(body)) continue;
     // The page is reported once, as `page`; the body's copy may carry a query.
     delete body.documentURL;
     out.push({

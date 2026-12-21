@@ -15,6 +15,11 @@
  * a reload, reloading again will not help, and the error screen is shown
  * instead.
  *
+ * Once the reload has started, the page is on its way out. Whatever else
+ * fails in it before it goes (the same chunk, asked for by AppErrorBoundary or
+ * an `await import()`) is part of the same stale tab: the boundary shows
+ * "Loading…", and browser-errors.ts reports none of it.
+ *
  * No `window` at module scope: routes.tsx imports the error boundary, which
  * imports this, and routes.tsx runs server-side for the SSR comp pages.
  */
@@ -38,16 +43,30 @@ export function isChunkLoadError(error: unknown): boolean {
   return CHUNK_ERROR.test(message);
 }
 
+/** This page load has started a reload for a new deploy. */
+let reloading = false;
+
+/**
+ * Whether this page has started reloading for a new deploy. An error after
+ * that is the stale tab on its way out, not a fault to report.
+ */
+export function isReloadingForNewDeploy(): boolean {
+  return reloading;
+}
+
 /**
  * Reload the page to pick up the new deploy, unless that was already tried in
- * the last RELOAD_GUARD_MS. Returns whether it reloaded. Without
- * sessionStorage (blocked, private mode) there is no loop guard, so it does
- * not reload, and the caller shows the error screen instead.
+ * the last RELOAD_GUARD_MS. Returns whether a reload is under way: a second
+ * failure in the same page load, after the reload has started, answers true
+ * and does not reload twice. Without sessionStorage (blocked, private mode)
+ * there is no loop guard, so it does not reload, and the caller shows the
+ * error screen instead.
  */
 export function reloadForNewDeploy(
   reload: () => void = () => window.location.reload()
 ): boolean {
   if (typeof window === "undefined") return false;
+  if (reloading) return true;
   try {
     const last = Number(window.sessionStorage.getItem(RELOADED_AT_KEY));
     if (Number.isFinite(last) && Date.now() - last < RELOAD_GUARD_MS) return false;
@@ -55,18 +74,33 @@ export function reloadForNewDeploy(
   } catch {
     return false;
   }
+  reloading = true;
   reload();
   return true;
 }
 
+/** Forget the reload this page started, as a fresh page load would. */
+export function resetStaleDeployForTests(): void {
+  reloading = false;
+}
+
 /**
  * Catch a failed chunk load at its source. Vite dispatches `vite:preloadError`
- * on window when a dynamic import or its CSS fails, and cancelling the event
- * stops it throwing. When the reload is not attempted, the event is left alone
- * and the error reaches AppErrorBoundary. Call once, from a client entry.
+ * on window when a dynamic import or its CSS fails. Call once, from a client
+ * entry.
+ *
+ * The event is never cancelled. Cancelling it stops the import throwing, but
+ * the import then resolves to `undefined` (Vite's preload helper returns what
+ * the cancelled handler returned), and the caller fails on that instead:
+ * `lazyNamed()` read `undefined.SignIn` and AppErrorBoundary showed its
+ * screen while the reload was starting (issue #1019). Left alone, the import
+ * rejects with the browser's own chunk error, which AppErrorBoundary and
+ * browser-errors.ts know is the reload under way.
  */
-export function installStaleDeployReload(): void {
-  window.addEventListener("vite:preloadError", (event) => {
-    if (reloadForNewDeploy()) event.preventDefault();
+export function installStaleDeployReload(
+  reload: () => void = () => window.location.reload()
+): void {
+  window.addEventListener("vite:preloadError", () => {
+    reloadForNewDeploy(reload);
   });
 }
