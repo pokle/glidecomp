@@ -4,6 +4,167 @@ This log is written by the weekly upgrade routine at `.claude/commands/upgrade-d
 
 **Entries are point-in-time snapshots, and a lesson in one can be obsolete by the time you read it.** The routine is the current instruction; where the two disagree, the routine wins. One case is already known: the cycles below record hand-running `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=0 bunx playwright install chromium chromium-headless-shell` when the environment's pre-baked Chromium didn't match Playwright's pin. `bun run test:e2e` does that itself now — see `web/scripts/ensure-playwright-browsers.sh`. Don't repeat the manual step, and if you retire another recurring workaround, note it here rather than only in that cycle's Lessons, where the next session will read it as still-current advice. A second is the **wrangler cap**: the 2026-08-02 entry's advice to keep wrangler at 4.116.0 until Miniflare 5 leaves beta is retired, and its diagnosis was wrong. See "2026-11-22 — wrangler cap lifted".
 
+## 2026-12-20
+
+**`bun audit` opens and closes at 0.** Node 22.24.0 is still the newest 22.x,
+so `.node-version` stays. wrangler and the vitest plugin move as a pair to one
+Miniflare. Every bump is a patch or an additive minor, and no source change was
+needed. Two lockfile faults are fixed: the `source-map-js` override held the
+package at 1.2.2 while postcss 8.5.35 asks for `^1.3.0` (in the tree since
+2026-12-13), and a stale nested `@better-auth/utils`. Two fresh releases are
+held back: Bun 1.5.0 (two days old, a minor) and dompurify 3.5.2 (hours old).
+
+### Security Vulnerabilities Fixed
+
+None in `bun audit`. Three bumps carry hardening that no advisory names:
+
+- **better-auth 1.7.31**: a request authenticated by an API key under
+  `enableSessionForAPIKeys` no longer gets session cookies. Before, `/update-user`,
+  email verification and two-factor enrolment answered such a request with
+  `session_token` and `session_data` cookies **that kept working after the key
+  was deleted**. auth-api sets `enableSessionForAPIKeys: true`
+  (`src/auth.ts`); its own use is `GET /api/auth/me` with `x-api-key`, which
+  reads the user and needs no cookie, so nothing of ours depended on the old
+  behaviour. Also: the compact cookie cache is read only when its text is
+  exactly what the server signed; new JWT RSA keys are 3072-bit (existing keys
+  unchanged).
+- **hono 4.13.27** (dist diff; no changelog): regex route parameters
+  (`:id{[0-9]+}`) are now anchored at both ends in the linear router and the
+  path-pattern cache, and the trie router no longer lets `*` match an empty
+  segment. The `json` and `form` validators refuse a `Content-Type` that holds
+  a comma outside quotes with a 400.
+- **kysely 0.28.21** (dist diff): JSON-path member values escape backslashes
+  (the SQLite compiler and the default compiler), `explain()` options refuse
+  `;`, `#`, `)`, `--` and `/*`, a delete with joins and no `using` throws, and
+  transactions and `connection()` callbacks wait for in-flight queries and
+  reject later ones. `kysely-d1@0.4.0`'s patch still applies (no `warn:` line).
+
+### Dependency Upgrades
+
+| Package | From | To | Workspaces | Notes |
+|---------|------|----|------------|-------|
+| **wrangler** | 4.173.1 | 4.176.0 | root, frontend, airscore-api, auth-api, browser-errors, competition-api, mcp-api, dev-router | Pinned exact. Bundles `miniflare 5.20261216.0` and `workerd 1.20261216.1`. Read for this repository: nothing we use changes. New: container image jurisdictions, `remote: true` on `federated_credentials` and `oidc_tokens` bindings, a `scope: "global"` rate-limit option, `has`/`not_has` in `wrangler flagship`, a warning when `wrangler secret put` reads an empty stdin, and a stricter Cloudflare Access redirect check. Node floor unchanged. |
+| **Miniflare** | 5.20261208.1 | 5.20261216.0 | (via wrangler and the plugin) | **`convertV4MiniflareOptions` no longer swallows invalid worker options** (5.20261216.0); the seed calls it, and seeded cleanly from a fresh state. `dispatchFetch()` forwards request headers as sent, without adding defaults (5.20261210.0). The local Images binding always allows same-host `/cdn-cgi/image/` sources. |
+| **@cloudflare/vitest-plugin** | 1.11.3 | 1.13.0 | auth-api, competition-api | Exact. Pairs with wrangler 4.176.0 on `miniflare 5.20261216.0` (published a minute apart on 2026-12-17). Peers `vitest ^4.1.0 \|\| ^5.0.0`. |
+| **typescript** | 7.0.2 | 7.1.2 | root and every workspace (dev) | Minor of the native compiler. Every typecheck is clean. |
+| **astro** | 7.5.1 | 7.5.2 | frontend (dev) | Fixes (islands with inline hydration scripts, prefetch on browsers with `navigator.connection`, a slow end to static builds with many redirects, `memoryCache()` revalidation). Moves to `rolldown ~1.5.0`. Node floor unchanged at `>=22.23.4`. |
+| **vite** | 8.4.2 | 8.4.4 | frontend (dev) + root override | Fixes; `rolldown ~1.5.0`. See the rolldown note below. |
+| **mapbox-gl** | 3.37.0 | 3.37.1 | root, frontend | The changelog's 3.37.1 heading is empty. **CSP:** `WebAssembly.` (27), `new Function` (0) and `eval(` (0) across `dist/*.js`, the same as 3.37.0. |
+| **better-auth**, **@better-auth/api-key**, **@better-auth/mcp** | 1.7.30 | 1.7.31 | frontend, auth-api | See above. **No schema change:** `@better-auth/core`'s `dist/db/get-tables.mjs` is identical. |
+| **@modelcontextprotocol/server** | 2.5.0 | 2.6.0 | mcp-api | Exact. Experimental Events, Tasks and Skills extensions, on new `ext/*` subpaths; the package root's exports are unchanged. Fixes: case-insensitive host and origin allowlists, `__proto__` keys in `inputResponses`, `404 Session not found` when a session closes mid-request. `createMcpHandler` now requires `Mcp-Name` on `events/*` methods; we serve none. |
+| **hono** | 4.13.26 | 4.13.27 | frontend, airscore-api, auth-api, competition-api + root override | See above. hono 5 not taken (major). |
+| **kysely** | 0.28.20 | 0.28.21 | auth-api + root override | See above. |
+| tw-animate-css | 1.4.0 | 1.5.0 | frontend | The stylesheet doubles (new blur, spin and other utilities); Tailwind emits only what we use. **The built CSS was diffed rule by rule against a build with 1.4.0's file swapped in:** no utility changed; the `@property` rules gain real syntaxes (`<angle>`, `<length-percentage>`), the blur variables lose their initial value so `filter` is not set when no blur is asked for, and `var()` chains gain spaces. |
+| lucide-react | 1.91.0 | 1.94.0 | frontend | Frontend typecheck clean, so no icon we import went away. |
+| react-router-dom | 7.18.7 | 7.18.8 | frontend | Dist diff: react-router-dom changes only its version; react-router's chunks are renamed (no changelog on `main` for 7.x, which is on v8 now). |
+| @types/react | 19.3.3 | 19.3.4 | frontend (dev) | `~19.3`, matching `react` 19.3.1. |
+| @cfworker/json-schema | 4.1.8 | 4.1.9 | mcp-api | Dist diff: `unevaluatedProperties`/`unevaluatedItems` tracking is now per branch in `if`/`then`/`else`, `dependentSchemas` and subschemas, so a failing branch no longer marks properties as evaluated. |
+| @playwright/test | 1.66.0 | 1.66.1 | root (dev) | Patch. |
+| source-map-js | 1.2.2 | 1.3.0 | root override | See Overrides. |
+
+The seven GitHub Actions are already at the newest release in their major line
+(`git ls-remote --tags` for each); none re-pinned.
+
+**rolldown: two copies again, and why that is acceptable.** vite 8.4.4 and
+astro 7.5.2 both ask for `rolldown ~1.5.0`, so the hoisted copy is 1.5.1.
+`@astrojs/vite-plugin-astro` 0.1.6 (the newest) still asks for `~1.4.0`, so bun
+nests 1.4.0 under it. Its only import of rolldown is
+`dist/core/client-directive/build.js`, which bundles custom client directives
+(`addClientDirective`); this site registers none, and vite's copy does all the
+bundling. The 2026-11-22 entry handled the same shape the same way. The nested
+copy should leave when the plugin moves to `~1.5`.
+
+### Code Changes Required
+
+None in source. `.claude/commands/upgrade-deps.md` gains two instructions (see
+Lessons): run the cycle on `.bun-version`'s Bun, and check every override with
+a script.
+
+### Overrides Added / Updated / Removed
+
+| Override | Action | Reason |
+|----------|--------|--------|
+| `source-map-js` `^1.2.2` → `^1.3.0` | Updated | postcss 8.5.35, locked since 2026-12-13, asks for `^1.3.0`; the override's floor let the lock keep 1.2.2. Dist diff 1.2.2 → 1.3.0: a reformat, plus base64 VLQ fixes for values from 2^30 up. Last cycle's check of every override missed it. |
+| `vite` `^8.4.2` → `^8.4.4`, `hono` `^4.13.26` → `^4.13.27`, `kysely` `^0.28.20` → `^0.28.21` | Updated | Aligned with the workspaces. |
+
+The stale nested key `better-call/@better-auth/utils` (0.5.2, under a hoisted
+0.5.3 that satisfies `better-call`'s `^0.5.0`) was deleted from `bun.lock`, then
+`bun install` and `bun install --frozen-lockfile` agreed.
+
+### Packages Not Upgraded (intentional)
+
+| Package | Current | Latest | Reason |
+|---------|---------|--------|--------|
+| **Bun**, @types/bun | 1.4.5 | 1.5.0 | A minor, published 2026-12-18, two days before this run. The routine asks for a few days. Take it next cycle with `.bun-version`, the `Containerfile` and `@types/bun` together, after reading its release notes. |
+| dompurify | 3.5.1 | 3.5.2 | Published 2026-12-20 12:00 UTC, hours before this run. Take next cycle. |
+| **hono** 5 | 4.13.27 | 5.0.3 | Major; focused PR. |
+| **@mapbox/vector-tile**, **pbf** | 2.0.4, 4.0.1 | 3.0.0, 5.2.1 | Majors; move together in a focused PR. |
+| **@astrojs/mdx** | 7.0.8 | 8.2.0 | Still vestigial; it wants its own PR to delete it. |
+| **three**, **@types/three** | 0.185.x | 0.187.0 | Pre-1.0 minor (two); focused PR. |
+| **katex** | 0.18.11 | 0.19.1 | Pre-1.0 minor; focused PR. |
+| kysely 0.29 | 0.28.21 | 0.29.10 | Pre-1.0 minor; `kysely-d1@0.4.0` (patched) is written against 0.28. |
+| @cloudflare/workers-types | 4.20260702.1 | 5.20261217.1 | Major. wrangler carries its own 5.x copy, which does not reach our tsconfigs. |
+| jsdom, concurrently 10, @types/node 26 | — | 31.3.0, 10.1.0, 26.6.12 | Majors. Reasons unchanged from 2026-09-27. |
+| Node | 22.24.0 | 22.24.0 | Already the newest 22.x (`nodejs.org/dist/index.json`). |
+
+### Verification
+
+All on Node 22.24.0 (tarball checked against `SHASUMS256.txt`, its `bin/`
+first on `PATH`) and Bun 1.4.5, the versions CI installs. The container had
+Bun 1.4.4; 1.4.5 was installed with `npm i -g bun@1.4.5` before the first
+`bun install`.
+
+- `bun run typecheck:all` and `bun run --filter '@glidecomp/frontend' typecheck`:
+  clean.
+- `bun run test:all`: 2231 root/engine/airscore/dev-router/mcp-api/browser-errors/scripts,
+  2326 frontend, 254 auth-api (6 todo), 1160 competition-api. 0 fail.
+- `bun run build`: clean (only the known `configLoader: 'native'` and
+  chunk-size warnings). The CSS was compared with a tw-animate-css 1.4.0 build (above).
+- `bun run kill-state && bun run seed`, after the Miniflare bump: clean, from a fresh state (4 comps).
+- `bun run test:e2e:ssr`: **114/114 passed** in 1.2 minutes, run first.
+- `bun run test:e2e`: **668 passed, 1 skipped, 0 failed, 0 flaky** in 18.3 minutes, exit 0, on the first run (with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=0`, Playwright 1.66.1 fetching its own Chromium). No wrangler `✘ [ERROR]` lines this time.
+- `bun audit`: 0 before, 0 after.
+- `bun install` printed no `warn:` lines; both patches (`kysely-d1@0.4.0`,
+  `threebox-plugin@2.2.7`) still match the locked versions.
+- `bun install --frozen-lockfile` agrees with the lock. `bun.lock` holds one
+  `wrangler`, one `miniflare`, one `workerd`, one `vitest`, one `vite`, one
+  `undici`, one `ws`, one `css-what`, and two `rolldown` (above). No
+  `@cloudflare/vitest-pool-workers`.
+- Every override checked with the script now in the routine: each locked
+  version satisfies every dependent's range, except the known exact pins
+  inside dependencies (`sharp` 0.35.5 in Miniflare, `undici` 8.13.1 in wrangler).
+- Root `package.json` `dependencies`: read first (the same three legitimate
+  entries). All edits were made by hand in each `package.json`, then
+  `bun install`; `git diff package.json` (root) shows only the intended bumps.
+- `bun outdated` run in the root and in all ten workspaces (`web/engine`,
+  `web/samples` list nothing).
+- GitHub Actions: `git ls-remote --tags` for all seven; none re-pinned.
+- Map-library bump: CSP grep done (above).
+
+### Lessons / Notes for Future Sessions
+
+- **Check overrides with a script, every cycle.** Last cycle compared each
+  override with its dependents by reading and wrote that all agreed, but
+  `source-map-js` 1.2.2 sat under a `^1.3.0`. An override floor holds a
+  package below a dependent within a major as easily as across one. The
+  routine now carries the loop; it takes a second.
+- **The container's Bun can lag `.bun-version`.** This image had 1.4.4 while
+  CI runs 1.4.5. The lockfile CI checks with `--frozen-lockfile` should come
+  from the Bun CI runs, so install it first. The routine now says so.
+- **A "new major in `bun.lock`" can be a new minor in a sub-dependency.** The
+  rolldown split came from `@astrojs/vite-plugin-astro` lagging vite and
+  astro, not from either of them. Find the importer of the nested copy
+  (`grep -rn 'from "rolldown"'` in its dist) before deciding whether two
+  copies matter.
+- **Read a changelog entry for an option you set, even in a patch.** The
+  better-auth 1.7.31 change to `enableSessionForAPIKeys` was one line among
+  ten; auth-api is the configuration it describes.
+- **A CSS package bump can be checked without a second checkout.** Copy the
+  old version's stylesheet over the installed one, rebuild the frontend, put
+  the new one back, then compare the two builds rule by rule.
+- **`cd <workspace> && bun update` was not needed this cycle**: every bump was
+  a hand edit of a `package.json` range followed by `bun install`.
+
 ## 2026-12-13
 
 **`bun audit` opens at 3 moderate and closes at 0.** All three are against
