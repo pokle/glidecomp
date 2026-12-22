@@ -35,7 +35,6 @@
  * All state round-trips through the URL (`?pilot=`, `?class=`, `?metrics=`) so
  * one reading of the field can be pasted to someone else.
  */
-import { ChartColumnIcon } from "lucide-react";
 import { useMemo } from "react";
 import { useFilter } from "react-aria-components";
 
@@ -68,14 +67,13 @@ import {
   formatSimilarity,
   similarityOnTrack,
 } from "../analysis/similarity-rows";
-import { COMP_ANALYSIS_LABEL, underTaskAnalysis } from "../lib/crumbs";
+import { underTaskAnalysis } from "../lib/crumbs";
 import {
-  compAnalysisPath,
   compUrlId,
   taskAnalysisPath,
   taskSimilarityPairPath,
 } from "../lib/slug";
-import { reportViewState, taskAnalysisPages } from "../analysis/TaskAnalysisFrame";
+import { CompAnalysisLink, reportViewState, taskAnalysisPages } from "../analysis/TaskAnalysisFrame";
 import { cn } from "../lib/utils";
 import {
   SIMILARITY_CLASS_PARAM,
@@ -268,14 +266,6 @@ export function TaskPilotSimilarity() {
         reportViewState(searchParams),
         "similar"
       )}
-      actions={[
-        {
-          id: "comp-analysis",
-          label: COMP_ANALYSIS_LABEL,
-          icon: ChartColumnIcon,
-          to: compAnalysisPath(compUrlId(comp, compId), comp?.name),
-        },
-      ]}
     />
   );
 
@@ -678,6 +668,8 @@ export function TaskPilotSimilarity() {
           </Card>
         </>
       )}
+
+      <CompAnalysisLink compUrlId={compUrlId(comp, compId)} compName={comp?.name} />
     </Page>
   );
 }

@@ -184,6 +184,8 @@ styled with the app's Tailwind tokens:
   action such as "Delete competition") with a label, a muted current-value
   summary and a chevron, on a 44px target. First used by the comp settings
   pages (`comp/settings/CompSettingsIndex.tsx`, `/comp/:id/settings[/:group]`).
+  PlaceList is the list of pages to look at from this one (the 3D replay, an
+  analysis): a large icon, the name and one line each, in a named `<nav>`.
 - `router` — `RacRouterProvider`, which bridges RAC `href` links to
   react-router (gotcha #20). SSR-safe, and global in `Shell`, so a shared
   dialog's `href` links route on any page.

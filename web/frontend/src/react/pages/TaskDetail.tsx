@@ -14,9 +14,10 @@
  *
  * The page is for information, and every action is in the bar (issue #863):
  * the task's name is the bar's title, the competition's other tasks are in
- * the title's menu (where "← Task 2" links were), and ⋯ holds "Submit your
- * track" first, then sharing and the other views of the task, then the
- * organisers' tools. Nothing on the page itself is a manage button.
+ * the title's menu (where "← Task 2" links were), and ⋯ holds sharing, then
+ * the organisers' tools. Nothing on the page itself is a manage button. The
+ * other views of the flown task (the 3D replay, every track on one map, the
+ * task analysis) are rows at the top of the page.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -41,7 +42,7 @@ import { useTaskWeather } from "../weather/use-task-weather";
 import { taskWindFromWeather, type TaskWind } from "../comp/task-wind";
 import { ShareTaskDialog } from "../comp/TaskExportButtons";
 import { TaskScoresPublic } from "../comp/TaskScoresPublic";
-import { hasScoredPilots, useTaskScore } from "../comp/use-task-score";
+import { useTaskScore } from "../comp/use-task-score";
 import { CompNameProvider } from "../comp/comp-name-context";
 import { TaskScoresAdmin } from "../comp/TaskScoresAdmin";
 import { TurnpointsTable } from "../comp/TurnpointsTable";
@@ -67,6 +68,7 @@ import {
   MapIcon,
   NotebookPenIcon,
   QrCodeIcon,
+  Rotate3dIcon,
   RouteIcon,
   SettingsIcon,
   ShareIcon,
@@ -76,6 +78,7 @@ import { underComp, taskSiblings, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
 import { idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
 import { useTaskPage } from "../lib/use-task-page";
 import { Card } from "@/react/rac/card";
+import { PlaceList, type Place } from "@/react/rac/nav-list";
 
 export function TaskDetail() {
   const { compId: compParam, taskId: taskParam } = useParams<{ compId: string; taskId: string }>();
@@ -120,7 +123,6 @@ export function TaskDetail() {
     refresh: scoresRefresh + resultsRefresh,
     seed: initial?.score ?? null,
   });
-  const replayAvailable = hasScoredPilots(published);
 
   const isAdmin = useAdminView(!!comp?.is_admin);
 
@@ -241,7 +243,7 @@ export function TaskDetail() {
 
   // Every other action of the page, in the bar's ⋯ (issue #863: the page is
   // for information). Two groups, with a rule between them: the ways to take
-  // the task away or look at it elsewhere, and the organisers' tools.
+  // the task away, and the organisers' tools.
   const actions: BarAction[] = [];
   if (task) {
     const share: BarAction[] = [];
@@ -253,39 +255,8 @@ export function TaskDetail() {
           label: "QR code",
           icon: QrCodeIcon,
           to: taskQrPath(urlId, comp?.name, taskId, task.name),
-        },
-        // The analysis page and the replay are separate entries, not SPA
-        // routes: the router bridge loads them for real (rac/router.tsx).
-        {
-          id: "map",
-          label: "All tracks",
-          icon: MapIcon,
-          to: `/analysis.html?compId=${encodeURIComponent(compId)}&taskId=${encodeURIComponent(taskId)}`,
         }
       );
-    }
-    if (replayAvailable) {
-      share.push({
-        id: "replay",
-        label: "Replay the task in 3D",
-        icon: MapIcon,
-        to: `/replay?comp=${encodeURIComponent(compId)}&task=${encodeURIComponent(taskId)}`,
-      });
-    }
-    // Task analysis: meaningless without a route. An open-distance task has
-    // one (its take-off cylinder), and is analysed from each pilot's last
-    // departure from it to their furthest point. Requires comp to be LOADED,
-    // because the link is built from its name.
-    //
-    // The task analysis is a page of its own under this task; the comp
-    // analysis collects every task's, and is a sibling link from there.
-    if (task.xctsk && comp) {
-      share.push({
-        id: "analysis",
-        label: TASK_ANALYSIS_LABEL,
-        icon: ChartColumnIcon,
-        to: taskAnalysisPath(urlId, comp.name, taskId, task.name),
-      });
     }
 
     // The organisers' tools. `useAdminView` is the right check precisely
@@ -335,6 +306,38 @@ export function TaskDetail() {
     for (const group of [share, manage]) {
       if (group.length > 0) actions.push({ ...group[0], group: true }, ...group.slice(1));
     }
+  }
+
+  // The pages to look at, as rows on the page: in ⋯ they went unfound. Only
+  // once the task has a track, so a task still to be flown opens on its
+  // route. Read from the task and not from its score, which can arrive later
+  // and would push the page down.
+  const places: Place[] = [];
+  if (task?.xctsk && task.track_count > 0) {
+    places.push(
+      // The replay and the analysis page are separate entries, not SPA
+      // routes: the router bridge loads them for real (rac/router.tsx).
+      {
+        label: "3D replay",
+        description: "Watch every flight over the terrain",
+        icon: Rotate3dIcon,
+        to: `/replay?comp=${encodeURIComponent(compId)}&task=${encodeURIComponent(taskId)}`,
+      },
+      {
+        label: "All tracks",
+        description: "Every track on one map",
+        icon: MapIcon,
+        to: `/analysis.html?compId=${encodeURIComponent(compId)}&taskId=${encodeURIComponent(taskId)}`,
+      },
+      // The task analysis is a page of its own under this task; the comp
+      // analysis collects every task's, and is linked from its foot.
+      {
+        label: TASK_ANALYSIS_LABEL,
+        description: "What went with a better rank",
+        icon: ChartColumnIcon,
+        to: taskAnalysisPath(urlId, comp?.name, taskId, task.name),
+      }
+    );
   }
 
   // The bar is there before the task is, under the trail's fallback names, so
@@ -432,6 +435,8 @@ export function TaskDetail() {
         />
       ) : null}
 
+      <PlaceList label="See the flights" places={places} className="mt-5" />
+
       {/* The sections below are cards; the stack owns the rhythm between them
           (SectionHeader no longer carries a margin of its own). */}
       <div className="mt-6 flex flex-col gap-6">
@@ -491,7 +496,11 @@ export function TaskDetail() {
           timezone={comp.timezone ?? null}
           submissionsClosed={task.submissions_closed}
           refresh={scoresRefresh}
-          onMutated={() => setResultsRefresh((n) => n + 1)}
+          onMutated={() => {
+            setResultsRefresh((n) => n + 1);
+            // The task's track count, which decides the rows at the top.
+            setRefresh((n) => n + 1);
+          }}
           published={published}
         />
         </CompNameProvider>

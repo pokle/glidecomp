@@ -120,6 +120,8 @@ function submitLink(page: Page) {
 async function pressSubmit(page: Page) {
   const button = submitLink(page);
   await expect(button).toBeVisible();
+  // No track yet, so there are no flights to offer.
+  await expect(page.getByRole("navigation", { name: "See the flights" })).toHaveCount(0);
   await expect(button).toHaveText("Submit");
   // No longer a row of ⋯ as well: one way to do a thing. (A row that opens
   // a page is a link in the bar's "Page actions" list; a task with no route

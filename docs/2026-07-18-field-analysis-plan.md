@@ -360,7 +360,7 @@ path a reader walks. From July to August 2026 it was nested under the comp
 report; the trail then dropped the task and felt disconnected from the page
 the reader had just left. `/comp/:compId/analysis/task/:taskId` 301s (see
 [ssr.md](ssr.md)). The comp analysis is reachable from a "Comp analysis"
-sibling button in the task analysis's header row.
+row at the foot of each task analysis page.
 
 **The per-task report is a page per section** (August 2026). It was one
 scroll (basis, debrief, weather, thermals, ranking, heatmap, clusters, every

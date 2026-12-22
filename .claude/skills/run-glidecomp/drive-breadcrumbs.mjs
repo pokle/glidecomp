@@ -143,7 +143,7 @@ async function main() {
 
   // --- 4. Up one level from a task analysis lands on the TASK ----------------
   // This is the IA: the task analysis is a child of the task, not of the comp
-  // analysis. The comp analysis is a SIBLING link, a row of ⋯ (step 5).
+  // analysis. The comp analysis is a SIBLING link, a row at the page's foot (step 5).
   // "Up" is the bar's back control: a real link to the page above.
   const upOne = page.getByRole("link", { name: `Back to ${taskName}` });
   await upOne.click();
@@ -154,9 +154,10 @@ async function main() {
   // --- 5. The sibling "Comp analysis" link back out -------------------------
   await page.goBack({ waitUntil: "domcontentloaded" });
   await page.waitForURL(/\/comp\/[^/]+\/task\/[^/]+\/analysis$/);
-  // The sibling link is a row of ⋯ now, as every page action is.
-  await page.getByRole("button", { name: "More actions" }).click();
-  const sibling = page.getByRole("menuitem", { name: "Comp analysis" });
+  // The sibling link is a row at the foot of the page.
+  const sibling = page
+    .getByRole("navigation", { name: "The whole competition" })
+    .getByRole("link", { name: "Comp analysis" });
   await sibling.waitFor({ state: "visible", timeout: 15_000 });
   await sibling.click();
   await page.waitForURL(/\/comp\/[^/]+\/analysis$/);
