@@ -10,12 +10,16 @@
  * Rows are a minimum 44px tall (WCAG 2.5.8 / mobile touch guideline) — the
  * whole row is the target, not just its label.
  *
+ * `PlaceList` is the same list for the pages a reader goes to in order to SEE
+ * something (the 3D replay, an analysis): a large icon, the name, and one line
+ * that says what is there (docs/interaction-guide.md 5.4).
+ *
  * `NavRow` navigates; `NavActionRow` is the same row shape for an action
  * (e.g. a destructive "Delete…" at the foot of an index). Focus rings are
  * inset because the list surface clips at its rounded corners.
  */
 import { Link as AriaLink, Button as AriaButton, FileTrigger } from "react-aria-components";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, type LucideIcon } from "lucide-react";
 import { cn } from "@/react/lib/utils";
 import { cardSurface, CardTitle } from "./card";
 import { Spinner } from "./progress";
@@ -143,6 +147,52 @@ export function NavRow({
         />
       </AriaLink>
     </li>
+  );
+}
+
+/** One row of a {@link PlaceList}: a page, and what the reader finds there. */
+export interface Place {
+  label: string;
+  /** What is there, in one short line. */
+  description: string;
+  /** Its icon, from the table in docs/interaction-guide.md 5.5. */
+  icon: LucideIcon;
+  to: string;
+  /** Right-aligned summary, as on a NavRow: how many there are. */
+  value?: React.ReactNode;
+}
+
+/**
+ * The pages to look at from this one, as large rows on the page. They were
+ * rows of ⋯, where a reader who did not open it never learned they existed.
+ * A navigation landmark named by its heading. Renders nothing with no places.
+ */
+export function PlaceList({
+  label,
+  places,
+  className,
+}: {
+  label: string;
+  places: Place[];
+  className?: string;
+}) {
+  if (places.length === 0) return null;
+  return (
+    <nav aria-label={label} className={className}>
+      <NavList label={label}>
+        {places.map(({ icon: Icon, ...place }) => (
+          <NavRow
+            key={place.to}
+            {...place}
+            icon={
+              <span className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-link">
+                <Icon className="size-6" />
+              </span>
+            }
+          />
+        ))}
+      </NavList>
+    </nav>
   );
 }
 

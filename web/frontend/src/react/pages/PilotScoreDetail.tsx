@@ -25,6 +25,7 @@ import {
   ClipboardPenIcon,
   FocusIcon,
   MapIcon,
+  Rotate3dIcon,
 } from "lucide-react";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useInView } from "../lib/use-in-view";
@@ -39,6 +40,7 @@ import { gunzipResponse } from "../../analysis/storage";
 import { formatTaskDate, ordinal } from "../lib/format";
 import { zoneNameWithOffset } from "../lib/time";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
+import { PlaceList, type Place } from "@/react/rac/nav-list";
 import { Loading } from "@/react/rac/progress";
 import { underPilot, underTask } from "../lib/crumbs";
 import { retry } from "../lib/retry";
@@ -310,8 +312,9 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // — so it is also static markup, identical on the server and after
   // hydration, rather than something that appears once /api/auth/me answers.
   //
-  // It is the first row of the bar's ⋯ menu (#863). It was a button over the
-  // map, where it sat on top of the map's own "Find my location".
+  // It is a row beside the map (`places` below). It was a button over the map,
+  // where it sat on top of the map's own "Find my location", and then a row
+  // of the bar's ⋯, where it went unfound.
   const analysisUrl = `/analysis?compId=${encodeURIComponent(
     compId,
   )}&taskId=${encodeURIComponent(taskId)}&pilotId=${encodeURIComponent(pilotId)}`;
@@ -452,22 +455,12 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   const ready = state.kind === "ready" ? state.data : null;
   // The id every link carries: a hidden comp's share key rides along.
   const urlId = ready ? compUrlId(ready.comp, compId) : compId;
-  const actions: BarAction[] = [
-    // Plain links out of the SPA, to the vanilla analysis and replay entries.
-    { id: "track", label: "Climbs and glides", icon: MapIcon, to: analysisUrl, target: "_blank" },
-    {
-      id: "replay",
-      label: "Replay the task in 3D",
-      icon: MapIcon,
-      to: `/replay?comp=${encodeURIComponent(compId)}&task=${encodeURIComponent(taskId)}`,
-    },
-  ];
+  const actions: BarAction[] = [];
   if (isAdmin && ready) {
     actions.push({
       id: "manual",
       icon: ClipboardPenIcon,
       label: "Record a manual flight",
-      group: true,
       to: manualFlightPath(
         urlId,
         ready.comp.name,
@@ -737,7 +730,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       label="map"
       ariaLabel="Track map"
       // The map's own page (#870). Opening this track in the analysis viewer
-      // is in the bar's ⋯ menu.
+      // is a row of the report card.
       fullTo={mapPath}
       // It leaves the page as the bar's Back does: the full-size map is a
       // page (guide 2.1).
@@ -788,6 +781,25 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       onItemClick={onItemClick}
     />
   );
+
+  // The other views of this flight. Plain links out of the SPA, to the
+  // vanilla analysis and replay entries. A manual flight has no track to show.
+  const places: Place[] = data.hasTrack
+    ? [
+        {
+          label: "Climbs and glides",
+          description: "Each climb and glide, on a map",
+          icon: MapIcon,
+          to: analysisUrl,
+        },
+        {
+          label: "3D replay",
+          description: "Watch the whole task over the terrain",
+          icon: Rotate3dIcon,
+          to: `/replay?comp=${encodeURIComponent(compId)}&task=${encodeURIComponent(taskId)}`,
+        },
+      ]
+    : [];
 
   return (
     <>
@@ -892,6 +904,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
                 quality={data.trackQuality}
                 inExplanation={data.entry.track_excluded != null}
               />
+              {/* Under the map on a phone, beside it on a wide screen. */}
+              <PlaceList label="See this flight" places={places} />
               {mapSections.map(renderSection)}
             </div>
           }

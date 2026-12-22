@@ -11,14 +11,24 @@
  */
 import { Fragment, useEffect } from "react";
 import { useLocation, useNavigationType, useParams } from "react-router-dom";
-import { CopyIcon, EyeOffIcon, FileTextIcon, SettingsIcon } from "lucide-react";
+import {
+  CalendarDaysIcon,
+  ChartColumnIcon,
+  CopyIcon,
+  EyeOffIcon,
+  FileTextIcon,
+  MapPinIcon,
+  SettingsIcon,
+  TrophyIcon,
+  UsersIcon,
+} from "lucide-react";
 import { NotFound } from "@/react/components/NotFound";
 import { Card } from "@/react/rac/card";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
 import { isSuperAdminEmail } from "../lib/super-admin";
 import { categoryLabel, formatTaskDateRange, scoringFormatLabel, todayInZone } from "../lib/format";
-import { NavList, NavRow } from "@/react/rac/nav-list";
+import { PlaceList, type Place } from "@/react/rac/nav-list";
 import { type BarAction, Page, PageBar } from "@/react/rac/page-bar";
 import { COMP_ANALYSIS_LABEL, compCrumbs, compPages } from "../lib/crumbs";
 import { isBackOrForward } from "../lib/scroll-restoration";
@@ -262,6 +272,49 @@ function CompDetailView({
   // Derived from the loader-injected "today", so SSR and hydration agree.
   const finished = isCompFinished(comp.tasks, comp.timezone, today);
 
+  // Who is flying, what they fly, the results, then the rest.
+  const places: Place[] = [
+    ...(isAdmin
+      ? [
+          {
+            label: "Pilots",
+            description: "Who is registered",
+            icon: UsersIcon,
+            to: compPilotsPath(urlId, comp.name),
+            value: comp.pilot_count,
+          },
+        ]
+      : []),
+    // The one row that stays on this page: it scrolls to the Tasks section
+    // below (the hash effect above does the scrolling).
+    {
+      label: "Tasks",
+      description: "The route for each day",
+      icon: CalendarDaysIcon,
+      to: "#tasks",
+      value: comp.tasks.length,
+    },
+    {
+      label: "Scores",
+      description: "Overall, and for each day",
+      icon: TrophyIcon,
+      to: compScoresPath(urlId, comp.name),
+    },
+    {
+      label: "Waypoints",
+      description: "On a map, or to download",
+      icon: MapPinIcon,
+      to: compWaypointsPath(urlId, comp.name),
+      value: comp.waypoint_count,
+    },
+    {
+      label: COMP_ANALYSIS_LABEL,
+      description: "Every task’s analysis, together",
+      icon: ChartColumnIcon,
+      to: compAnalysisPath(urlId, comp.name),
+    },
+  ];
+
   const tasksSection = (
     // break-before-page: when printing, each major section starts a fresh page.
     <Card id="tasks" className="scroll-mt-24 break-before-page">
@@ -365,29 +418,8 @@ function CompDetailView({
           Activity is a section of this page, below, and so is Tasks, whose
           row scrolls down to it rather than opening a page. Real links, so
           they are in the server's HTML. Pilots is an organiser's page and
-          appears once the user resolves; an open-distance competition has no
-          legs to analyse. */}
-      <nav aria-label="This competition" className="mt-4">
-        <NavList label="This competition">
-          {isAdmin ? (
-            <NavRow
-              to={compPilotsPath(urlId, comp.name)}
-              label="Pilots"
-              value={comp.pilot_count}
-            />
-          ) : null}
-          {/* The one row that stays on this page: it scrolls to the Tasks
-              section below (the hash effect above does the scrolling). */}
-          <NavRow to="#tasks" label="Tasks" value={comp.tasks.length} />
-          <NavRow to={compScoresPath(urlId, comp.name)} label="Scores" />
-          <NavRow
-            to={compWaypointsPath(urlId, comp.name)}
-            label="Waypoints"
-            value={comp.waypoint_count}
-          />
-          <NavRow to={compAnalysisPath(urlId, comp.name)} label={COMP_ANALYSIS_LABEL} />
-        </NavList>
-      </nav>
+          appears once the user resolves. */}
+      <PlaceList label="This competition" places={places} className="mt-4" />
 
       {/* Admin-only, so absent from SSR markup and the first client paint —
           it pops in after auth resolves, like the organiser's rows of ⋯. */}

@@ -679,25 +679,17 @@ test.describe("the pilot report card", () => {
       await cardMapStyle;
       await page.waitForLoadState("networkidle");
 
-      // The action is the first row of the bar's ⋯ menu, for a reader with no
-      // session too — and no longer a button over the map.
-      const more = page.getByRole("button", { name: "More actions" });
-      await expect(more).toBeVisible({ timeout: 30_000 });
-      await more.click();
-      await expect(
-        page.getByRole("menuitem", { name: "Climbs and glides" })
-      ).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(
-        page.getByRole("link", { name: /Open full track in the analysis map/ })
-      ).toHaveCount(0);
-
-      // The same link is in the markup with the menu closed (the bar's
-      // visually hidden "Page actions" list), which is where its href is read.
-      const link = page
-        .getByRole("navigation", { name: "Page actions" })
-        .getByRole("link", { name: "Climbs and glides" });
-      await expect(link).toHaveCount(1);
+      // A row on the page, for a reader with no session too, and not a row
+      // of ⋯ or a button over the map.
+      const places = page.getByRole("navigation", { name: "See this flight" });
+      const link = places.getByRole("link", { name: "Climbs and glides" });
+      await expect(link).toBeVisible({ timeout: 30_000 });
+      await expect(places.getByRole("link", { name: "3D replay" })).toHaveAttribute(
+        "href",
+        `/replay?comp=${fixture.compId}&task=${fixture.taskId}`
+      );
+      // Everything a pilot can do from here is on the page: no empty ⋯.
+      await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
       // `pilotId` is what narrows the viewer to this one track, which is what
       // keeps its panel in single-track mode. Without it the reader lands on
       // the whole field and the per-track tabs are replaced by a score table
@@ -708,9 +700,7 @@ test.describe("the pilot report card", () => {
           `&pilotId=${cardPilot.comp_pilot_id}`
       );
 
-      // Follow it here rather than in the new tab it asks for — the URL is the
-      // thing under test, and a second tab only complicates the assertions.
-      await page.goto((await link.getAttribute("href"))!);
+      await link.click();
 
       // Not bounced. This is the assertion the whole issue is about.
       await expect(page).toHaveURL(/\/analysis\?compId=/);

@@ -83,6 +83,8 @@ export interface ReportCard {
   /** What the data-quality checks made of this tracklog — soft findings show
    * on an otherwise normal page, so this is set on every path. */
   trackQuality: TrackQualityData | null;
+  /** False for a manual flight: there is no tracklog to open on a map. */
+  hasTrack: boolean;
 }
 
 /**
@@ -277,6 +279,7 @@ export function buildReportCard(
       scoreStale: score.stale,
       altitudeCleaning: null,
       trackQuality,
+      hasTrack: !analysis.manual_flight,
     };
   }
 
@@ -341,6 +344,7 @@ export function buildReportCard(
       scoreStale: score.stale,
       altitudeCleaning: analysis.altitude_cleaning ?? null,
       trackQuality,
+      hasTrack: !analysis.manual_flight,
     };
   }
 
@@ -415,6 +419,7 @@ export function buildReportCard(
       scoreStale: score.stale,
       altitudeCleaning: analysis.altitude_cleaning ?? null,
       trackQuality,
+      hasTrack: !analysis.manual_flight,
     };
   }
 
@@ -472,5 +477,6 @@ export function buildReportCard(
     scoreStale: score.stale,
     altitudeCleaning: analysis.altitude_cleaning ?? null,
     trackQuality,
+    hasTrack: !analysis.manual_flight,
   };
 }

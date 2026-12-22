@@ -17,6 +17,7 @@ import { ChartColumnIcon, RefreshCwIcon } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
+import { PlaceList } from "@/react/rac/nav-list";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { ClassPicker } from "./ClassPicker";
 import { cn } from "@/react/lib/utils";
@@ -236,24 +237,13 @@ export function TaskAnalysisFrame({
           (slug) => isEmptySection(bundle, slug)
         );
 
-  // The trail goes up to the task, so the whole-comp report — the other half
-  // of this page's kinship, and where the other tasks' chapters are listed —
-  // is the first row of ⋯. Recompute is the organiser's.
+  // Recompute is the organiser's.
   const actions: BarAction[] = [];
-  if (compId) {
-    actions.push({
-      id: "comp-analysis",
-      label: COMP_ANALYSIS_LABEL,
-      icon: ChartColumnIcon,
-      to: compAnalysisPath(compUrlId(comp, compId), comp?.name),
-    });
-  }
   if (isAdmin) {
     actions.push({
       id: "recompute",
       icon: RefreshCwIcon,
       label: "Recompute",
-      group: true,
       onAction: refresh,
       isDisabled: refreshing,
     });
@@ -354,10 +344,43 @@ export function TaskAnalysisFrame({
                 {children({ active, report })}
               </div>
             ) : null}
+
+            {/* A page with the screen to itself has no foot. */}
+            {fill || !compId ? null : (
+              <CompAnalysisLink compUrlId={compUrlId(comp, compId)} compName={comp?.name} />
+            )}
           </>
         )}
       </Page>
     </PilotHighlightProvider>
+  );
+}
+
+/**
+ * The way from one task's analysis to the whole competition's, at the foot of
+ * the page. The trail goes up to the task, so the comp analysis (where the
+ * other tasks' analyses are listed) is not in it.
+ */
+export function CompAnalysisLink({
+  compUrlId,
+  compName,
+}: {
+  compUrlId: string;
+  compName: string | null | undefined;
+}) {
+  return (
+    <PlaceList
+      label="The whole competition"
+      className="mt-8"
+      places={[
+        {
+          label: COMP_ANALYSIS_LABEL,
+          description: "Every task’s analysis, together",
+          icon: ChartColumnIcon,
+          to: compAnalysisPath(compUrlId, compName),
+        },
+      ]}
+    />
   );
 }
 

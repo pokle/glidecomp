@@ -29,7 +29,7 @@ Each line is a rule. The number is the section that explains it.
 **The bar and its actions**
 
 - One bar on every page: the way out on the left, the title in the centre, the action on the right. ([5.3](#53-one-bar-no-tab-bar))
-- A page's actions go in ⋯, each with its icon from the table. ([5.4](#54-actions-go-in-), [5.5](#55-every--row-has-an-icon))
+- A page's actions go in ⋯, each with its icon from the table. The pages to look at from here are large rows on the page. ([5.4](#54-actions-go-in-), [5.5](#55-every--row-has-an-icon))
 - "Submit your track" is a labelled button of the bar on an open competition and its tasks. ([5.4](#54-actions-go-in-))
 - A form's commit button is in the bar, and again at the foot of the form. It is live only when there is something to commit, and says Save, Create, Add or Done. A commit that sends, imports or fetches is named for that act. ([5.6](#56-forms))
 
@@ -744,7 +744,8 @@ the current view.
 `src/react/rac/page-bar.tsx`, and nothing at the bottom. The owner's
 principle: **the page is for information, and every action goes in the
 bar.** People learn to look in one place for what they can do. (Owner's
-decision, 15 November 2026, #863.)
+decision, 15 November 2026, #863.) A place to look is not an action: it is
+on the page ([5.4](#54-actions-go-in-)).
 
 One action is drawn twice: a form's commit, in the bar and at the foot of
 the form ([5.6](#56-forms)).
@@ -778,7 +779,7 @@ the form ([5.6](#56-forms)).
 - **The content pages, the analysis page and the 3D replay have the same
   bar** in plain markup. Sign in, Onboarding and the OAuth consent page have
   none.
-- On the analysis page the title and the ⋯ rows that open it name what it
+- On the analysis page the title and the rows that open it name what it
   shows: "Climbs and glides" for one pilot's track, "All tracks" for a
   task's field. "Analysis" stays the task's and the comp's word.
 
@@ -789,6 +790,17 @@ this [More] menu if you really need it."
 
 **Here**: a page's actions go in ⋯, so there is one place to look.
 
+- **A page the reader opens to see something is a row on the page, not a row
+  of ⋯** (owner's decision, 22 December 2026). The test is what they go there
+  for, not whether a page opens: the 3D replay is to see, and "Edit route" is
+  to do, so it stays in ⋯. In ⋯ the replay went unfound. The rows are
+  `PlaceList` (`rac/nav-list.tsx`): a large icon, the name, and one line that
+  says what is there. The task page, the report card and the competition page
+  have them, and each task analysis page has one at its foot, to the comp
+  analysis.
+  - Each is in one place: never in ⋯ as well.
+  - On the task page they are above the route, once the task has a track. A
+    task still to be flown opens on its route.
 - Rows are grouped by rules. Rare rows go behind one row.
 - **"Submit your track" is a labelled button of the bar, after ⋯**, on the
   competition and task pages while the reader may submit (the bar's
@@ -828,13 +840,15 @@ this [More] menu if you really need it."
 **HIG**: "Use menu item icons sparingly and with purpose", and within a group
 give every item an icon or none.
 
-**Here**: every ⋯ row carries a line icon from Lucide, and one icon means one
-thing everywhere.
+**Here**: every ⋯ row, and every row of a `PlaceList`, carries a line icon
+from Lucide, and one icon means one thing everywhere.
 
 | Icon | Means |
 |---|---|
-| `MapIcon` | Opens tracks on a map, the 3D replay included |
+| `MapIcon` | Opens tracks on a map |
+| `Rotate3dIcon` | The 3D replay |
 | `ChartColumnIcon` | Task analysis and comp analysis, and nothing else |
+| `UsersIcon`, `CalendarDaysIcon`, `TrophyIcon`, `MapPinIcon` | A competition's pilots, tasks, scores and waypoints: the rows of its page |
 | `ShareIcon`, `QrCodeIcon` | Sharing |
 | `CloudUploadIcon` | Submit your track: the bar's button, not a ⋯ row |
 | `CopyIcon` | Copy between competitions |
@@ -1165,6 +1179,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | One bar, three slots ([5.3](#53-one-bar-no-tab-bar)) | `rac/page-bar.tsx`, `SiteHeader.astro` | `e2e/page-bar.spec.ts` |
 | The trail ([5.3](#53-one-bar-no-tab-bar)) | `lib/crumbs.ts` | `src/react/interaction-guide.test.ts`: no page starts a trail by hand |
 | Actions in ⋯ ([5.4](#54-actions-go-in-)) | `rac/page-bar.tsx` | `src/react/interaction-guide.test.ts`, for the files in `pages/`: it records every button a page draws for itself. A component under `comp/` is found only in review |
+| Places to look are rows on the page ([5.4](#54-actions-go-in-)) | `PlaceList` in `rac/nav-list.tsx` | `e2e/report-card.spec.ts`, `e2e/comp-detail.spec.ts`, `e2e/ssr.spec.ts` |
 | One icon, one meaning ([5.5](#55-every--row-has-an-icon)) | The table of icons, labels and meanings in `src/react/interaction-guide.test.ts` | `src/react/interaction-guide.test.ts` |
 | The commit button and its words ([5.6](#56-forms)) | `FormPage` in `rac/form-page.tsx` | `e2e/comp-settings-pages.spec.ts` for "live only when changed". `src/react/interaction-guide.test.ts` for the words, and for the pages whose commit is in the bar only |
 | The destructive action, last on the page in its own card ([5.6](#56-forms)) | `DangerCard` in `rac/form.tsx`, `danger` on `rac/form-page.tsx` | `e2e/forms.spec.ts`: it is under the foot's commit and apart from it. No test finds a Remove drawn outside the card |
@@ -1195,7 +1210,7 @@ Interaction (docs/interaction-guide.md)
 - [ ] Platform: a new screen is a page with a URL; a reload and a shared link show it
 - [ ] Back: nothing catches it; the page leaves through useLeave(); a save leaves, a delete and a create replace
 - [ ] URL: what the reader chose to look at is in it
-- [ ] Bar: the page's actions are in ⋯ with an icon from the table; the commit button is in the right slot and says Save, Create, Add or Done (or Submit, Import, Fill, Load for those acts)
+- [ ] Bar: the page's actions are in ⋯ with an icon from the table; a page to look at is a row on the page; the commit button is in the right slot and says Save, Create, Add or Done (or Submit, Import, Fill, Load for those acts)
 - [ ] Forms: built on rac/form.tsx; a refusal lands under its field or in the banner, never in a toast; the commit is at the foot too; a destructive action is in the danger card
 - [ ] Phone: designed at phone width first; no sideways scroll; one layout at every width
 - [ ] Keyboard: every new control is reachable and operable; no focus trap; focus returns when a dialog closes

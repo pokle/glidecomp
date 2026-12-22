@@ -108,9 +108,7 @@ export interface BarAction {
   /**
    * A line icon at the start of the row (Lucide). Every ⋯ row has one, and
    * one icon means one thing across the app (docs/interaction-guide.md 5.5):
-   * `MapIcon` for a page that shows tracks on a map (the 3D
-   * replay included), `ChartColumnIcon` for an analysis and nothing else,
-   * `MountainIcon` for anything about altitudes, `Trash2Icon` for clearing,
+   * `SettingsIcon` for settings, `MountainIcon` for anything about altitudes, `Trash2Icon` for clearing,
    * and so on. In a menu where any row has one, a row without keeps an empty
    * slot, so the labels line up.
    */

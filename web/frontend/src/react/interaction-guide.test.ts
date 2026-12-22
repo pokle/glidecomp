@@ -199,9 +199,15 @@ function iconUses(): { icon: string; label: string; file: string }[] {
 // Filled in below, so the meanings read as one table.
 Object.assign(ICON_MEANINGS, {
   MapIcon: {
-    means: "Opens tracks on a map, the 3D replay included",
-    labels: ["Climbs and glides", "All tracks", "Replay the task in 3D"],
+    means: "Opens tracks on a map",
+    labels: ["Climbs and glides", "All tracks"],
   },
+  Rotate3dIcon: { means: "The 3D replay", labels: ["3D replay"] },
+  // The competition page's rows.
+  UsersIcon: { means: "The competition's pilots", labels: ["Pilots"] },
+  CalendarDaysIcon: { means: "The competition's tasks", labels: ["Tasks"] },
+  TrophyIcon: { means: "The competition's scores", labels: ["Scores"] },
+  MapPinIcon: { means: "The competition's waypoints", labels: ["Waypoints"] },
   ChartColumnIcon: {
     means: "Task analysis and comp analysis, and nothing else",
     labels: ["COMP_ANALYSIS_LABEL", "TASK_ANALYSIS_LABEL"],

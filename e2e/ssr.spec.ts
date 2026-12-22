@@ -294,6 +294,10 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     expect(html).toContain('aria-label="Page actions"');
     expect(html).toMatch(new RegExp(`href="/comp/[a-z0-9-]+-${compId}/task/[a-z0-9-]+-${taskId}/qr"`));
     expect(html).not.toContain('aria-label="Task navigation"');
+    // The other views of a flown task are rows on the page, in the server's
+    // HTML, so they do not push the route down when the browser takes over.
+    expect(html).toContain('aria-label="See the flights"');
+    expect(html).toContain(`href="/replay?comp=${compId}&amp;task=${taskId}"`);
   });
 
   // The route diagram had a page of its own for two weeks of November 2026
@@ -342,11 +346,11 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     // One <h1>, and it is the bar's: the pilot's name.
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
     // The bar's closed menus still leave real links in the markup (issue
-    // #863): the trail, and under ⋯ the link into the analysis viewer, in the
-    // one URL shape that opens with no session (issue #666). React escapes
-    // `&` in attributes.
+    // #863): the trail. The link into the analysis viewer is a row on the
+    // page, in the one URL shape that opens with no session (issue #666).
+    // React escapes `&` in attributes.
     expect(html).toContain('aria-label="Breadcrumb"');
-    expect(html).toContain('aria-label="Page actions"');
+    expect(html).toContain('aria-label="See this flight"');
     expect(html).toContain(
       `href="/analysis?compId=${compId}&amp;taskId=${taskId}&amp;pilotId=${pilotId}"`
     );
@@ -774,10 +778,10 @@ test.describe("SSR — comp & task analysis (public)", () => {
     expect(html).toContain('id="__SSR_DATA__"');
     expect(html).toContain("Task analysis —");
     // The bar is there warm or cold: one <h1>, the trail as real links, and
-    // under ⋯ the link to the whole-comp report (issue #863).
+    // at the page's foot the link to the whole-comp report.
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Breadcrumb"');
-    expect(html).toContain('aria-label="Page actions"');
+    expect(html).toContain('aria-label="The whole competition"');
     expect(html).toContain("Comp analysis");
     // Branch on the actual server HTML (race-free): warm renders the summary's
     // section boxes and is indexable; cold renders the pending notice and is
