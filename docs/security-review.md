@@ -80,6 +80,9 @@ disclosed and are being fixed first.
 | SEC-89 | The browser-error endpoint could be made to write many log lines per request | 2026-12-14 |
 | SEC-90 | CI installed whatever Bun release was newest on every run | 2026-12-14 |
 | SEC-91 | The dev server could serve local secret files to a dev-tunnel visitor | 2026-12-16 |
+| SEC-92 | Text from a browser error report could start an automated workflow | 2026-12-23 |
+| SEC-93 | Dependency advisories, high (build and test tooling) | 2026-12-23 |
+| SEC-94 | glidecomp.com did not send a Strict-Transport-Security header | 2026-12-23 |
 
 **Closed without a fix:** SEC-09 (`Math.random()` used where nothing depends on
 it being unpredictable), SEC-14 (a misleading code comment), SEC-19

@@ -84,6 +84,7 @@ Run static analysis with the full set of categories in mind. The list below is n
 - **Headers**: `_headers` file on Pages with CSP, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`. HSTS at the zone level (note for operator).
 - **Audit logging**: every mutating handler calls `audit()` with `describeChange()`-style descriptions. No secrets or full emails in audit payloads.
 - **Service bindings**: internal-only headers must be unreachable from public routes. Check every worker's `wrangler.toml` for `[[routes]]` against the trust model.
+- **Text from outside that reaches an agent**: any routine or workflow that reads text a stranger can write (log lines, issues, comments, web pages, dependency changelogs) and holds a write credential is in scope every round. Follow that text to every place an `on:` trigger in `.github/workflows/` reads it, and check what each credential along the way may do.
 - **Dependencies**: run `bun audit` and record the result. If it flags something, fix in this PR.
 - **Advisories `bun audit` does not see**: search the web for advisories and incidents published since the last round against the libraries and tools the site runs on: better-auth, hono, jose, react, react-aria-components, vite, astro, dompurify, lit-html, mapbox-gl, three, pdf-lib, kysely, wrangler and workerd, Node and Bun (the versions in `.node-version` and `.bun-version`), and the GitHub Actions in `.github/`. Search too for npm supply-chain waves (compromised maintainers, worms) and hijacked action tags. Compare each with the locked version (`grep '"<pkg>@' bun.lock`), and for a compromised-package wave check whether the lockfile ever resolved a named version (`git log -S'"<pkg>@<version>"' -- bun.lock`). Sources often disagree on version ranges: call a package unaffected only when its locked version is above the highest fixed version any source gives. Record the table in the private round file.
 
@@ -99,7 +100,7 @@ If you do fix a finding inline, mark it in the doc as `~~Open~~ **Fixed (<date>,
 
 ## 7. Write the round file and update the index (private repo)
 
-In `pokle/glidecomp-security`, create `docs/security-review/rounds/<YYYY-MM-DD>.md` (never rewrite an earlier round file — they are history). Start it with the same two-line archived-round preamble the existing files carry, then:
+In `pokle/glidecomp-security`, create `docs/security-review/rounds/<YYYY-MM-DD>.md` (never rewrite an earlier round file — they are history; a second round on the same day is `<YYYY-MM-DD>-ii.md`). Start it with the same two-line archived-round preamble the existing files carry, then:
 
 - **Methodology** — what you read, what you ran (`bun audit`, diffs), and what you explicitly did *not* do.
 - **Executive summary** — one paragraph. Lead with the worst new finding. If `bun audit` was clean, say so. If you fixed Critical issues inline, say so.
