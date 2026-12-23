@@ -50,11 +50,11 @@ export function legalNoticeEffectiveDate(notice: LegalNotice): string {
   return new Date(start + LEGAL_NOTICE_DAYS * DAY_MS).toISOString().slice(0, 10);
 }
 
-const PUBLISHED = "2026-10-31";
+const PUBLISHED = "2026-12-24";
 
 export const LEGAL_NOTICE: LegalNotice = {
   version: PUBLISHED,
-  message: `We're updating our Terms and Privacy Policy, including what you can delete yourself. The changes take effect on ${formatLegalDate(
+  message: `We're updating our Privacy Policy: when a competition is deleted, we will keep a private record of who deleted it. The change takes effect on ${formatLegalDate(
     legalNoticeEffectiveDate({ version: PUBLISHED, message: "" })
   )}.`,
 };
