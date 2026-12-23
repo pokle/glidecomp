@@ -102,6 +102,14 @@ export function shardOfJob(name: string): string | null {
   return m && m[1] !== "SSR" ? m[1] : null;
 }
 
+/**
+ * The jobs that ran. Every run skips one of the two deploy jobs (`Deploy` on
+ * master, `Deploy (production)` on a branch), and a skipped job took no time.
+ */
+export function jobsThatRan<T extends { conclusion: string | null }>(jobs: T[]): T[] {
+  return jobs.filter((j) => j.conclusion !== "skipped");
+}
+
 // ── GitHub ────────────────────────────────────────────────────────────────────
 
 interface Run {
@@ -207,7 +215,7 @@ if (import.meta.main) {
   const recent: Array<{ run: Run; jobs: Job[] }> = [];
   for (const run of runs) {
     if (recent.length >= nRuns) break;
-    const jobs = jobsOf(run.id);
+    const jobs = jobsThatRan(jobsOf(run.id));
     if (jobs.every((j) => j.conclusion === "success" && j.completed_at)) recent.push({ run, jobs });
   }
   const jobTimes = new Map<string, number[]>();

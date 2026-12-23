@@ -8,11 +8,34 @@ name: Deploy
 # git-sha smoke check silently rot on master while it was green on branches.
 #
 # Job graph: `test`, the two `test-workspaces` jobs, the seven `e2e` shards
-# and `e2e-ssr` all start together; `deploy` waits on `test` and
-# `test-workspaces`. Making E2E queue behind the tests would add them to every
-# build's wall clock while consuming nothing they produced — each job builds
-# its own stack from the checkout. Every job's Node, Bun and `bun install`
-# come from .github/actions/setup.
+# and `e2e-ssr` all start together. Making E2E queue behind the tests would
+# add them to every build's wall clock while consuming nothing they produced —
+# each job builds its own stack from the checkout. Every job's Node, Bun and
+# `bun install` come from .github/actions/setup.
+#
+# Then one of two deploy jobs runs, and they share one list of steps (a YAML
+# anchor), so there is still a single definition:
+#
+#   - `deploy`, on every branch but master, waits on `test` and
+#     `test-workspaces` only, so a preview is up before the E2E ends.
+#   - `deploy-production`, on master, waits on every other job. Nothing
+#     reaches production unless all of them passed in that run. It used to
+#     wait on the same two as a preview, and twice in December 2026 code went
+#     live while an E2E job in the same run failed (47052454171, 50794023371).
+#
+# They are two jobs because `needs` can't vary by branch. Branch protection
+# requires the check named `Deploy`, which is the preview job: a pull
+# request's commit is always built as a branch. The other shows as skipped
+# there, and must not be made a required check, because a skipped job reports
+# as passing.
+#
+# If an E2E test flakes on master, use "Re-run failed jobs": GitHub re-runs
+# the failed job and then the jobs that wait on it, the deploy included.
+#
+# Two master runs can finish their tests in either order. The production job's
+# `concurrency` group deploys one at a time, and web/scripts/production-order.ts
+# stops an older run deploying over a newer one. That also applies to
+# re-running an old run: to go back to old code, revert on master.
 #
 # E2E was the long pole by a wide margin until it was sharded: on run
 # 32355085390 the job ran 11m04s while every other job finished inside 5
@@ -30,10 +53,13 @@ name: Deploy
 # (it had reached 1.2 GB and cost 25–37s to restore in every job), and the
 # vitest suites moved off the Test job onto runners of their own.
 #
-# The floor worth chasing is the tests → `deploy` chain. In December the Test
+# On a branch the floor worth chasing is the tests → `deploy` chain. In December the Test
 # job's median was 3m52s and Deploy's 1m38s; the vitest suites were about
 # 3m20s of that Test job, which is why they now run beside it. A shard that
-# ends before that chain costs nothing. `bun web/scripts/ci-timings.ts`
+# ends before that chain costs a preview nothing. On master the slowest job
+# of all plus the deploy is the time to production: over 29 runs in December
+# 2026, a median of 3m53s when the deploy didn't wait for the E2E, and an
+# estimated 6m54s now that it does. `bun web/scripts/ci-timings.ts`
 # prints these numbers from recent runs, and the monthly build-speed check
 # (.claude/commands/build-speed-check.md) reads them.
 #
@@ -44,8 +70,8 @@ name: Deploy
 # once now queue a job or two briefly. Total runner time per push hardly
 # changes with a split, so a burst drains about as fast.
 #
-# The trade is that a commit failing unit tests still burns E2E minutes; the
-# deploy is still gated, so nothing reaches Cloudflare on a red suite.
+# The trade is that a commit failing unit tests still burns E2E minutes. It
+# deploys nothing, not even a preview.
 on:
   push:
     branches:
@@ -367,21 +393,33 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+  # Branch previews. See the note at the top on why there are two deploy jobs.
   deploy:
     name: Deploy
+    if: github.ref_name != 'master'
     runs-on: ubuntu-latest
     needs: [test, test-workspaces]
     permissions:
       contents: read
       deployments: write
       pull-requests: write
-    steps:
+    # `deploy-production` below runs this same list. A step for one of them only
+    # says so with an `if:` on the branch name.
+    steps: &deploy-steps
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       # Node, Bun, the Bun package cache and `bun install`, shared by every
       # job (.github/actions/setup/action.yml explains the cache key).
       - name: Set up Node, Bun and dependencies
         uses: ./.github/actions/setup
+
+      # Before anything is deployed, and inside the job's concurrency group, so
+      # no other run can start deploying between this answer and the deploy.
+      - name: Check no newer commit has been deployed
+        if: github.ref_name == 'master'
+        run: bun web/scripts/production-order.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Validate required secrets
         run: |
@@ -531,3 +569,27 @@ jobs:
             args+=(--scores-api https://glidecomp.com)
           fi
           bash web/scripts/smoke-test.sh "${args[@]}"
+
+  # Production. `needs` must list every other job but `deploy`
+  # (web/scripts/production-order.test.ts checks it). The `if:` must not call
+  # always(), failure() or cancelled(): without them GitHub also requires every
+  # needed job to have succeeded.
+  deploy-production:
+    name: Deploy (production)
+    if: github.ref_name == 'master'
+    runs-on: ubuntu-latest
+    needs: [test, test-workspaces, e2e, e2e-ssr]
+    # One production deploy at a time, and never a cancelled one: stopping part
+    # way could leave a D1 migration applied without the Worker that needs it.
+    # `queue: max` matters. By default a job joining the queue cancels the one
+    # already waiting, so an older run arriving late would cancel a newer one.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      deployments: write
+      # For production-order.ts, which reads the other runs' jobs.
+      actions: read
+    steps: *deploy-steps
