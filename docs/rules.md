@@ -75,6 +75,10 @@ The writing rules (Australian English, never respelling code) are in
   include the subject name and, where available, old and new values via
   `describeChange()`. The audit log is publicly visible for non-test comps and is
   the competition's transparency record. Adding the audit call is part of "done".
+  - Deleting a competition takes no `audit()`, because its log goes with it. It
+    goes through `deleteComp()` (`competition-api/src/comp-deletion.ts`), which
+    records who did it in the private `comp_deletion` table
+    ([database.md](database.md#competition-deletions)).
 - **Every mutation that changes a scoring input MUST also mark the materialized
   scores stale.** Scores are stale-first rows in D1 (`task_scores`,
   [docs/score-caching-stale-first-plan.md](score-caching-stale-first-plan.md));

@@ -205,7 +205,8 @@ export default {
       console.log(
         `[retention] purged ${purged.sessions} sessions, ` +
           `${purged.verifications} sign-in codes, ${purged.rateLimits} rate-limit rows, ` +
-          `${purged.refreshTokens} MCP refresh tokens, ${purged.oauthClients} unused MCP clients`
+          `${purged.refreshTokens} MCP refresh tokens, ${purged.oauthClients} unused MCP clients, ` +
+          `${purged.deletionActors} names on competition deletions`
       );
     }
     const drained = await drainSearchIndex(env.DB, DRAIN_PASSES_PER_CRON);

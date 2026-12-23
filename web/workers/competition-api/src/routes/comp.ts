@@ -27,6 +27,7 @@ import {
 } from "@glidecomp/engine";
 import { timezoneForXctsk } from "@glidecomp/engine/timezone";
 import { deleteTrackFiles, trackFileKeys } from "../track-files";
+import { deleteComp } from "../comp-deletion";
 import { classRefusal } from "../pilot-classes";
 import { removeDroppedTaskClasses } from "../task-classes";
 
@@ -1084,10 +1085,9 @@ export const compRoutes = new Hono<AuthedEnv>()
     async (c) => {
       const compId = c.var.ids.comp_id!;
 
-      // Note: no audit write here — the audit_log rows cascade-delete with
-      // the comp, so the entry would be wiped immediately. Deletion is
-      // tracked by the comp's absence in listings; if needed later we could
-      // move audit_log to its own retention table.
+      // No audit() here: the comp's audit_log rows cascade away with it, so the
+      // entry would go too. deleteComp() records the deletion instead, in the
+      // private comp_deletion table.
 
       // D1 cascade deletes handle child rows; the track files are R2's, so
       // name them before the cascade removes the rows that do.
@@ -1096,9 +1096,7 @@ export const compRoutes = new Hono<AuthedEnv>()
         "task_id IN (SELECT task_id FROM task WHERE comp_id = ?)",
         compId
       );
-      await c.env.DB.prepare("DELETE FROM comp WHERE comp_id = ?")
-        .bind(compId)
-        .run();
+      await deleteComp(c.env.DB, c.var.user, compId);
       await deleteTrackFiles(c.env.R2, trackKeys);
 
       return c.json({ success: true });

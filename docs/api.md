@@ -134,7 +134,9 @@ endpoints return an `ETag`; send it back as `If-None-Match` to get a cheap
 | `GET` | `/api/comp/:comp_id/audit` | The comp's transparency log: every change, who made it, when |
 
 Every mutation above is audit-logged and, where it can move a score, marks the
-affected scores stale — see [the audit rules](../CLAUDE.md).
+affected scores stale — see [the audit rules](../CLAUDE.md). Deleting a
+competition is the exception: its log goes with it. From 7 January 2027 GlideComp
+keeps a [private record](database.md#competition-deletions) of the deletion.
 
 All examples below work anonymously for public (non-test) competitions.
 
