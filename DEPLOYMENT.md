@@ -97,12 +97,23 @@ the preview and production paths can't drift:
 - `test` (`bun run test`: the bun tests and every typecheck), the two
   `test-workspaces` jobs (the vitest suites: competition-api on its own,
   auth-api with the frontend), the seven `e2e` shards (`bun run test:e2e`) and
-  `e2e-ssr` all start together; `deploy` waits on `test` and
-  `test-workspaces` only. Every job's Node, Bun and `bun install` come from
-  one shared action, `.github/actions/setup/action.yml`.
+  `e2e-ssr` all start together. Every job's Node, Bun and `bun install` come
+  from one shared action, `.github/actions/setup/action.yml`.
+- On a branch, the `Deploy` job waits on `test` and `test-workspaces` only, so
+  the preview is up before the browser tests finish.
+- On `master`, the `Deploy (production)` job waits on all of them. If any test
+  job fails, nothing is deployed: no Worker, no D1 migration, no Pages. The two
+  jobs share one list of steps.
+- If a browser test flakes on `master`, choose **Re-run failed jobs** on the
+  run. When the re-run passes, the deploy goes ahead.
+- Production deploys run one at a time and are never cancelled part-way. A run
+  older than one that has already started deploying stops with "Not deployed: a
+  newer commit got there first" (`web/scripts/production-order.ts`). So
+  re-running an old run does not roll production back; revert the commit on
+  `master` instead.
 - The production steps are gated on `github.ref_name == 'master'`, and run in
   this order: **airscore-api → D1 migrations → auth-api → competition-api →
-  Pages**. Workers before Pages is load-bearing — the Pages Functions' service
+  mcp-api → browser-errors → Pages**. Workers before Pages is load-bearing — the Pages Functions' service
   bindings require the Workers to already exist. Branch previews skip the
   Worker deploys entirely and bind to the production Workers.
 - The Pages deploy runs for every branch (`pages deploy --branch=<ref>`);

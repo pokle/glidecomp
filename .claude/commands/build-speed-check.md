@@ -33,7 +33,9 @@ The report has five parts. Read it in this order:
 1. **The weekly table.** The median of green first-attempt runs, a row per
    week. Compare the last four weeks with the month before. A rise of a
    minute or more is worth finding; so is a p90 far above the median, which
-   means some runs wait or retry.
+   means some runs wait or retry. The `master` column is the time to
+   production. It is longer than a branch's since late December 2026, when the
+   production deploy began to wait for the e2e jobs.
 2. **The job table.** `last` is how many of the sampled runs that job
    finished last in: that job is the long pole, and only the long pole sets
    the build's time. Making any other job faster saves nothing.
@@ -51,12 +53,18 @@ The report has five parts. Read it in this order:
 
 ## 3. Work out what to change
 
-The build's time is the longer of two chains, so look at both:
+On a branch, the build's time is the longer of two chains, so look at both:
 
 - **the slowest e2e job** (a shard, or `E2E Tests (SSR)`), and
 - **the tests → Deploy chain**: the slowest of `Test` and the two
   `Test (…)` jobs, plus `Deploy`. This was about 5 minutes in December 2026,
   and it is the floor: a shard that finishes before it costs nothing.
+
+On master the two are one chain: `Deploy (production)` waits for every test
+job, so the time to production is the slowest job of all plus that deploy.
+Every second off the slowest e2e job comes straight off it. In the job table
+the two deploy jobs are separate rows, and `Deploy (production)` finishes last
+in every master run.
 
 Then, in order of what usually pays:
 
