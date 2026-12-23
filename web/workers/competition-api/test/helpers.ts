@@ -157,6 +157,8 @@ export async function clearCompData(): Promise<void> {
     env.DB.prepare("DELETE FROM comp_waypoints"),
     env.DB.prepare("DELETE FROM comp_area_features"),
     env.DB.prepare("DELETE FROM comp"),
+    // After comp: from 7 January 2027 a trigger writes a row here for each one.
+    env.DB.prepare("DELETE FROM comp_deletion"),
     env.DB.prepare("DELETE FROM pilot"),
     // The search index (migration 0026) mostly cascades away with its comps,
     // but the reindex queue is keyed by text and does not — left behind, it

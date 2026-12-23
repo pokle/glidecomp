@@ -76,12 +76,14 @@ svg{--bg:#fff;--ink:#101418;--mute:#5b6670;--line:#7b8792;--card:#fff;--act:#d24
 <line class="e soft" x1="659.0" y1="120.0" x2="804.7" y2="235.0"/>
 <line class="e soft" x1="858.0" y1="845.0" x2="942.0" y2="775.0"/>
 <line class="e soft" x1="1079.0" y1="845.0" x2="981.0" y2="775.0"/>
+<line class="e soft" x1="673.1" y1="463.3" x2="762.3" y2="468.4"/>
 <g class="n"><rect x="58.6" y="320.0" width="72.8" height="30" rx="7"/><text x="95" y="339.5" text-anchor="middle">account</text></g>
 <g class="n"><rect x="62.3" y="395.0" width="65.5" height="30" rx="7"/><text x="95" y="414.5" text-anchor="middle">apikey</text></g>
 <g class="n"><rect x="571.4" y="515.0" width="87.3" height="30" rx="7"/><text x="615" y="534.5" text-anchor="middle">audit_log</text><circle class="actor" cx="658.6" cy="515.0" r="5.5"/></g>
 <g class="n hub"><rect x="762.3" y="450.0" width="55.3" height="40" rx="10"/><text x="790" y="474.5" text-anchor="middle">comp</text></g>
 <g class="n"><rect x="552.8" y="375.0" width="94.5" height="30" rx="7"/><text x="600" y="394.5" text-anchor="middle">comp_admin</text></g>
 <g class="n"><rect x="693.8" y="625.0" width="152.5" height="30" rx="7"/><text x="770" y="644.5" text-anchor="middle">comp_area_features</text></g>
+<g class="n"><rect x="556.9" y="445.0" width="116.3" height="30" rx="7"/><text x="615" y="464.5" text-anchor="middle">comp_deletion</text><circle class="actor" cx="673.1" cy="445.0" r="5.5"/></g>
 <g class="n hub"><rect x="777.3" y="235.0" width="105.4" height="40" rx="10"/><text x="830" y="259.5" text-anchor="middle">comp_pilot</text></g>
 <g class="n"><rect x="548.3" y="610.0" width="123.5" height="30" rx="7"/><text x="610" y="629.5" text-anchor="middle">comp_waypoints</text></g>
 <g class="n alone"><rect x="454.5" y="775.0" width="51.0" height="30" rx="7"/><text x="480" y="794.5" text-anchor="middle">jwks</text></g>
@@ -124,6 +126,7 @@ svg{--bg:#fff;--ink:#101418;--mute:#5b6670;--line:#7b8792;--card:#fff;--act:#d24
 <text class="el h-bg" x="731.8" y="181.5" text-anchor="middle">copied onto, never joined</text>
 <text class="el h-search" x="900.0" y="814.0" text-anchor="middle">trigger-fed</text>
 <text class="el h-search" x="1030.0" y="814.0" text-anchor="middle">trigger-fed</text>
+<text class="el h-comp" x="717.7" y="469.9" text-anchor="middle">trigger-fed</text>
 <g transform="translate(30 968)">
 <line class="e" x1="0" y1="0" x2="44" y2="0"/><path class="e" d="M11 0L0 -6M11 0L0 6"/><text class="lg" x="54" y="4">many to one (fork at the many end)</text>
 <line class="e one" x1="270" y1="0" x2="314" y2="0"/><text class="lg" x="324" y="4">one to one</text>

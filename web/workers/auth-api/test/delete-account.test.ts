@@ -154,6 +154,30 @@ describe("POST /api/auth/delete-account R2 cleanup", () => {
     expect(flight).toEqual({ set_by_user_id: null, set_by_name: "Scorekeeper" });
   });
 
+  // Otherwise somebody could delete a competition, then their account, and
+  // leave no trace. The name goes within 12 months (competition-api's
+  // data-retention.ts), as /legal section 9 says.
+  test("keeps the name on a competition the account deleted, without the link", async () => {
+    const cookie = await loginAs("delete-comp-deleter@test.com");
+    const { id: userId } = await getMe(cookie);
+    await env.glidecomp_auth
+      .prepare(
+        `INSERT INTO comp_deletion (comp_id, comp_name, was_hidden, deleted_at,
+           task_count, pilot_count, track_count, in_app, actor_user_id, actor_name)
+         VALUES (987, 'Gone Cup', 0, '2027-02-01T00:00:00.000Z', 1, 1, 1, 1, ?, 'Deleter')`
+      )
+      .bind(userId)
+      .run();
+
+    const res = await request("POST", "/api/auth/delete-account", { cookie });
+    expect(res.status).toBe(200);
+
+    const row = await env.glidecomp_auth
+      .prepare("SELECT actor_user_id, actor_name FROM comp_deletion WHERE comp_id = 987")
+      .first();
+    expect(row).toEqual({ actor_user_id: null, actor_name: "Deleter" });
+  });
+
   // The list delete-account de-links is written by hand, and a migration that
   // adds another column referencing "user" with no ON DELETE action breaks
   // account deletion for whoever it points at — silently, until they try. So

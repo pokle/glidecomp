@@ -44,6 +44,7 @@
     "audit_log":            { "group": "comp",   "x": 615,  "y": 530 },
     "comp_waypoints":       { "group": "comp",   "x": 610,  "y": 625 },
     "comp_area_features":   { "group": "comp",   "x": 770,  "y": 640 },
+    "comp_deletion":        { "group": "comp",   "x": 615,  "y": 460 },
 
     "task":                 { "group": "task",   "x": 1130, "y": 470, "hub": true },
     "task_class":           { "group": "task",   "x": 1215, "y": 580 },
@@ -62,6 +63,7 @@
   "links": [
     { "from": "pilot_ranking", "to": "comp_pilot", "label": "copied onto, never joined" },
     { "from": "search_fts",    "to": "search_doc", "label": "trigger-fed" },
-    { "from": "search_dirty",  "to": "search_doc", "label": "trigger-fed" }
+    { "from": "search_dirty",  "to": "search_doc", "label": "trigger-fed" },
+    { "from": "comp_deletion", "to": "comp",       "label": "trigger-fed" }
   ]
 }

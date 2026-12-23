@@ -109,14 +109,15 @@ export const AUDIT_SUBJECT_REFS: Record<string, TransferRef> = {
 
 /**
  * Tables that name a competition's rows and deliberately do not travel, each
- * with the reason. All four are rebuilt by the instance that receives the
- * competition, from the rows that do travel.
+ * with the reason. The derived ones are rebuilt by the instance that receives
+ * the competition, from the rows that do travel.
  */
 export const NOT_TRANSFERRED: Record<string, string> = {
   task_scores: "derived: the receiving instance scores the task itself",
   task_analysis: "derived: the receiving instance analyses the task itself",
   track_analysis: "derived: a per-track cache keyed by a track id that changes",
   search_doc: "derived: the search index maintains itself from triggers",
+  comp_deletion: "private: the record of deleted competitions, which have nothing left to export",
 };
 
 /** A database row as SQLite returns it. No transferred table holds a BLOB. */

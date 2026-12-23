@@ -24,6 +24,7 @@ import { GeneralSettings } from "./GeneralSettings";
 import { ClassesSettings } from "./ClassesSettings";
 import { ScoringSettings } from "./ScoringSettings";
 import { AccessSettings } from "./AccessSettings";
+import { deleteCompMessage } from "./delete-comp-message";
 
 export const SETTINGS_GROUPS = [
   "general",
@@ -92,7 +93,7 @@ export function CompSettingsIndex({
   async function deleteComp() {
     const confirmed = await confirm({
       title: "Delete this competition?",
-      message: "All its tasks and tracks will be deleted. This cannot be undone.",
+      message: deleteCompMessage(Date.now()),
       confirmLabel: "Delete",
       destructive: true,
     });

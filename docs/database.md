@@ -56,6 +56,8 @@ are in [sample-data.md](sample-data.md#what-is-bundled).
 
 `POST /api/auth/delete-account` first lists and deletes every R2 object under `u/{userId}/`, so per-user track payloads don't outlive the account, then deletes the `user` row from D1. CASCADE foreign keys clean up `session`, `account`, `user_preferences`, `user_track`, `user_task`, and `user_annotation` rows. The frontend also clears `localStorage` and deletes any leftover `glidecomp` IndexedDB database.
 
+`comp_deletion` keeps the person's name but not the link to the account (`ON DELETE SET NULL`), until the 12 months below are up.
+
 ### Future storage checklist
 
 When adding new user data storage, update the delete-account endpoint in `web/workers/auth-api/src/index.ts` to clean up:
@@ -63,6 +65,36 @@ When adding new user data storage, update the delete-account endpoint in `web/wo
 - **R2 buckets:** Delete all objects under the user's prefix. `u/{userId}/...` is wired up (covers user IGC tracks); add new prefixes here if you introduce more user-owned blobs.
 - **New D1 tables:** Add `ON DELETE CASCADE` FK constraints to `userId`, or delete manually before the user row.
 - **External services:** Revoke tokens or delete data before the user row is removed.
+
+## Competition deletions
+
+Deleting a competition erases its `audit_log` with it. `comp_deletion` keeps one
+row that says which competition went, when, how many tasks, pilots and tracks it
+had, and who deleted it.
+
+- **A trigger writes the row**, so a competition deleted with direct SQL is
+  recorded too. The delete route adds the person in the same batch
+  (`competition-api/src/comp-deletion.ts`). `in_app = 0` means something other
+  than that route deleted it.
+- **Nothing is recorded before 7 January 2027 (UTC)**, when the privacy policy
+  that describes the record takes effect. The date is in the trigger.
+- **The name goes within 12 months**, cleared nightly by `data-retention.ts`.
+  The rest of the row stays.
+- **It is private.** No route reads it, and it names hidden competitions, so
+  don't copy a row into an issue or a PR.
+- **A migration that rebuilds `comp` must create the trigger again**: dropping
+  the table drops it.
+
+It does not cover deletions before that date, somebody editing the table itself,
+or a database restored to an earlier time.
+
+To read it:
+
+```bash
+bunx wrangler d1 execute taskscore-auth \
+  --config web/workers/competition-api/wrangler.toml --remote \
+  --command "SELECT * FROM comp_deletion ORDER BY deletion_id DESC LIMIT 20"
+```
 
 ## CI Deployment (GitHub Actions)
 
@@ -98,7 +130,7 @@ after the initial schema.
 | Group | Tables |
 |-------|--------|
 | Auth (Better Auth) | `user`, `session`, `account`, `verification`, `apikey` (0002), `rateLimit` (0017 — the D1-backed request limiter; in-memory counters reset with every workerd isolate), `jwks` (0034), and the OAuth provider behind the MCP endpoint (0040): `oauthClient`, `oauthResource`, `oauthClientResource`, `oauthRefreshToken`, `oauthAccessToken`, `oauthConsent`, `oauthClientAssertion`. See [mcp.md](mcp.md) |
-| Competition | `pilot`, `comp`, `comp_admin`, `comp_pilot`, `comp_waypoints` (0015), `comp_area_features` (0043), `task`, `task_class`, `task_track`, `task_manual_flight` (0014), `task_pilot_status` (0006), `audit_log` (0005) |
+| Competition | `pilot`, `comp`, `comp_admin`, `comp_pilot`, `comp_waypoints` (0015), `comp_area_features` (0043), `task`, `task_class`, `task_track`, `task_manual_flight` (0014), `task_pilot_status` (0006), `audit_log` (0005), `comp_deletion` (0045) |
 | Derived, stale-first | `task_scores` (0012), `track_analysis` (0012), `task_analysis` (0019, renamed 0033), `task_weather` (0023) |
 | Derived, trigger-fed | `search_doc` + `search_fts` + `search_dirty` (0026) — the site search index. The only derived store that maintains itself: SQL triggers queue the changed keys, so no route handler calls it. See [2026-08-01-site-search.md](2026-08-01-site-search.md) |
 | Rankings | `pilot_ranking` (0025) — the FAI/CIVL monthly world ranking; deliberately standalone, no FK to `pilot`/`comp_pilot`. A roster COPIES a pilot's WPRS score out of it onto `comp_pilot.wprs_points` + `civl_ranking_slug`/`_date` (0029, 0030) rather than joining, so a competition's launch order does not move when CIVL publishes. See [civl-rankings.md](civl-rankings.md) |
@@ -143,3 +175,4 @@ This list maps only the notable ones.
 | `0042_task_track_logger_id` | Adds `task_track.logger_id`, the recording device from each file's A record (`igcLoggerId()`), as `MFR:serial`; NULL is not read yet, `''` names no device. The only mapping from loggers to pilots: a query over the newest active tracks, no second table. The upload path writes it; the hourly cron backfills NULL rows from R2 (`scanLoggerIds()`), because SQL cannot read R2. Proposes a pilot, never decides one: not a scoring input, so no score bump, and the backfill writes no audit entry. Two partial indexes: one for the lookup, one that is empty once the backfill has finished. See `competition-api/src/track-logger.ts` and [track-submission.md](track-submission.md#which-logger-is-this) |
 | `0043_comp_area_features` | The comp's hazards and areas of interest: one row for each comp, holding a GeoJSON `FeatureCollection` (`features`) and where it came from (`source`, a Google My Maps map id or a file name, with the layers that were chosen). A copy made at import, not a live link: an organiser imports again to refresh it. Audited, but not a scoring input, so no score bump; not in the search index. See [area-features.md](area-features.md) |
 | `0044_task_track_penalty_percent` | Adds `task_track.penalty_percent`: a percentage penalty (positive) or bonus (negative) on the pilot's task score, in percent, beside `penalty_points` (FAI S7F §13.5, issue #265). The percentage is applied first, then the points, then the score is rounded to 0.1 and floored at 0. Defaults to 0, which scores exactly as before. A scoring input: the penalty route audit-logs a change and bumps the task's scores, and a non-zero value joins the score state key |
+| `0045_comp_deletion` | Adds `comp_deletion`, a private record of each deleted competition, and the trigger on `comp` that writes it from 7 January 2027. See [Competition deletions](#competition-deletions) |
