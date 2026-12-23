@@ -72,7 +72,7 @@ import {
 import {
   FloatDragFooter,
   FloatingMapBox,
-  FullMapPage,
+  FullMapSlot,
 } from "../comp/FloatingMapFrame";
 import { cn } from "@/react/lib/utils";
 import { TrackScrubber, nearestFixIndexByTime } from "../score-detail/TrackScrubber";
@@ -718,7 +718,9 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       <>
         {floatingContent}
         {/* The map under the bar, as wide and as tall as the screen. */}
-        <FullMapPage float={float} ariaLabel="Track map" bar={bar} />
+        <Page fill="viewport" bar={bar}>
+          <FullMapSlot float={float} ariaLabel="Track map" />
+        </Page>
       </>
     );
   }

@@ -109,7 +109,7 @@ import {
 import {
   FloatDragFooter,
   FloatingMapBox,
-  FullMapPage,
+  FullMapSlot,
 } from "../comp/FloatingMapFrame";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { Page, PageBar, commitClass, type BarAction, type BarAdd } from "@/react/rac/page-bar";
@@ -604,9 +604,8 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             does not scroll and every drag belongs to the map, which is as
             wide and as tall as the screen under the bar. Add from map is
             the bar's one action, and the bar's Back is the way out. */}
-        <FullMapPage
-          float={float}
-          ariaLabel="Waypoint map"
+        <Page
+          fill="viewport"
           bar={
             <PageBar
               title="Waypoint map"
@@ -616,7 +615,9 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
               }
             />
           }
-        />
+        >
+          <FullMapSlot float={float} ariaLabel="Waypoint map" />
+        </Page>
       </>
     );
   }

@@ -135,7 +135,7 @@ import {
 } from "./use-route-editor";
 import { DraftNotices } from "./DraftNotices";
 import { RouteMapPane, useRouteGeometry } from "./RouteMapPane";
-import { FullMapPage } from "./FloatingMapFrame";
+import { FullMapSlot } from "./FloatingMapFrame";
 import { RouteGoalSettings, RouteStartSettings } from "./RouteSettings";
 import { assembleDraft, useSaveRoute } from "./use-save-route";
 import { parseCoords } from "./coords";
@@ -566,9 +566,8 @@ export function RouteEditor({
         {/* The page is the bar and the map (#863): `fill`, so the page does
             not scroll and every drag belongs to the map, which is as wide and
             as tall as the screen under the bar. */}
-        <FullMapPage
-          float={float}
-          ariaLabel="Route map"
+        <Page
+          fill="viewport"
           bar={
             <PageBar
               title="Route map"
@@ -580,7 +579,9 @@ export function RouteEditor({
               }}
             />
           }
-        />
+        >
+          <FullMapSlot float={float} ariaLabel="Route map" />
+        </Page>
       </>
     );
   }

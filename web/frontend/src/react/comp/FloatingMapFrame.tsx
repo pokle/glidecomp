@@ -1,7 +1,8 @@
 /**
  * Shared frame around a floating Mapbox map (`components/FloatingWindow.tsx`):
  * the lazy viewport gate, inert picture behaviour when docked on a phone,
- * the draggable footer row in the large window, and the full-size map page.
+ * the draggable footer row in the large window, and the map's place on its
+ * full-size page.
  *
  * Call sites keep `FloatingContent` first in their fragment on both the main
  * view and `view === "map"` so React Router keeps the map instance (WebGL
@@ -15,7 +16,6 @@ import {
   type FloatingDetail,
 } from "@/react/components/FloatingWindow";
 import { cn } from "@/react/lib/utils";
-import { Page } from "@/react/rac/page-bar";
 import { useInView } from "../lib/use-in-view";
 import { floatMapClass, inertWhenPicture } from "./float-map";
 
@@ -102,28 +102,27 @@ export function FloatDragFooter({
 }
 
 /**
- * Full-size map page (`view === "map"`): the page bar with the map filling
- * the rest of the viewport. Render after `FloatingContent` in the caller's
- * fragment so the map instance stays mounted across view transitions.
+ * The map's place on its full-size page (`view === "map"`): the rest of the
+ * screen under the bar. The caller draws the `<Page fill="viewport">` around
+ * it, because the page has to be the same element, in the same place in the
+ * tree, as in the caller's loading state and its main view. A component here
+ * that drew the page would make React mount the bar again when the data
+ * arrives, and focus in the bar would be lost.
  */
-export function FullMapPage({
+export function FullMapSlot({
   float,
   ariaLabel,
-  bar,
 }: {
   float: FloatingDetail;
   ariaLabel: string;
-  bar: ReactNode;
 }) {
   return (
-    <Page fill="viewport" bar={bar}>
-      <FloatSlot
-        float={float}
-        kind="full"
-        role="region"
-        aria-label={ariaLabel}
-        className="flex min-h-0 w-full flex-1 flex-col overflow-hidden border-t border-border"
-      />
-    </Page>
+    <FloatSlot
+      float={float}
+      kind="full"
+      role="region"
+      aria-label={ariaLabel}
+      className="flex min-h-0 w-full flex-1 flex-col overflow-hidden border-t border-border"
+    />
   );
 }
