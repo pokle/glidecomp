@@ -19,7 +19,7 @@ import { TextField } from "@/react/rac/field";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/react/vendor/input-otp";
 import { Card } from "@/react/rac/card";
 import { Badge } from "@/react/rac/badge";
-import { Form, FormErrorBanner, SubmitButton, UNREACHABLE, refusal } from "@/react/rac/form";
+import { Form, FormErrorBanner, SubmitButton, refusal } from "@/react/rac/form";
 import {
   sendSignInOtp,
   signInWithGoogle,
@@ -35,8 +35,12 @@ import { DEV_SIGN_IN_ENABLED, signInAsDev, useUser } from "../lib/user";
 import { safeNext } from "../lib/safe-next";
 import { oauthResumePath } from "@/react/lib/oauth-resume";
 import { useDocumentTitle } from "../lib/use-document-title";
-
-const RESEND_COOLDOWN_S = 60;
+import {
+  sendOtpErrorMessage,
+  settleOtpCall,
+  useEmailOtpState,
+  verifyOtpErrorMessage,
+} from "../lib/use-email-otp";
 
 /**
  * Tags the method this browser last signed in with (auth/last-sign-in.ts).
@@ -53,26 +57,6 @@ function LastUsedPill() {
       Last used
     </Badge>
   );
-}
-
-/** A request that never got an answer, as opposed to a refusal. */
-const UNREACHED = Symbol("unreached");
-
-/**
- * Run a Better Auth client call and return its error, if any. Its client
- * answers a refusal with `{ error }` but lets a dropped connection THROW out
- * of `fetch` — which used to escape both handlers here, leaving the button
- * busy with no message at all. That is `UNREACHED`: not the address's fault,
- * not the code's, so the page says the kit's standard sentence instead.
- */
-async function settle<E>(
-  call: () => Promise<{ error: E | null }>
-): Promise<E | typeof UNREACHED | null> {
-  try {
-    return (await call()).error;
-  } catch {
-    return UNREACHED;
-  }
 }
 
 function parseOtpHash(hash: string): { otp: string; email: string } | null {
@@ -96,8 +80,7 @@ export function SignIn() {
   const [error, setError] = useState<string | null>(null);
   /** Announced via aria-live; also the "code sent" confirmation. */
   const [status, setStatus] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(0);
-  const otpRef = useRef<HTMLInputElement>(null);
+  const { cooldown, startCooldown, otpRef } = useEmailOtpState(step === "code", busy);
   // The emailed deep link is single-shot: consume it once, then behave like
   // a normal manual visit (a failed link degrades to the code form).
   const consumedHash = useRef(false);
@@ -124,22 +107,12 @@ export function SignIn() {
     setBusy(true);
     setError(null);
     setStatus("Checking code…");
-    const err = await settle(() => signInWithOtp(targetEmail, otp));
+    const err = await settleOtpCall(() => signInWithOtp(targetEmail, otp));
     if (err) {
       setBusy(false);
       setCode("");
       setStatus(null);
-      setError(
-        err === UNREACHED
-          ? UNREACHABLE
-          : err.code === "OTP_EXPIRED"
-          ? "That code has expired. Send yourself a new one."
-          : err.code === "TOO_MANY_ATTEMPTS"
-            ? "Too many attempts with that code. Send yourself a new one."
-            : err.status === 429
-              ? "Too many tries in a row. Wait a minute, then try again."
-              : "That code didn't work. Check it and try again."
-      );
+      setError(verifyOtpErrorMessage(err));
       otpRef.current?.focus();
       return;
     }
@@ -152,18 +125,14 @@ export function SignIn() {
   async function send(targetEmail: string, isResend: boolean): Promise<string | null> {
     setBusy(true);
     setError(null);
-    const err = await settle(() => sendSignInOtp(targetEmail));
+    const err = await settleOtpCall(() => sendSignInOtp(targetEmail));
     setBusy(false);
     if (err) {
-      return err === UNREACHED
-        ? UNREACHABLE
-        : err.status === 429
-          ? "Too many codes requested. Wait a minute, then try again."
-          : "Could not send the code. Check the address and try again.";
+      return sendOtpErrorMessage(err);
     }
     setStep("code");
     setCode("");
-    setCooldown(RESEND_COOLDOWN_S);
+    startCooldown();
     setStatus(
       isResend
         ? `New code sent to ${targetEmail}.`
@@ -185,18 +154,6 @@ export function SignIn() {
     void verify(fromHash.email, fromHash.otp);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
-
-  // Focus the code input when the code step appears (not on deep-link
-  // auto-verify, where focus would fight the redirect).
-  useEffect(() => {
-    if (step === "code" && !busy) otpRef.current?.focus();
-  }, [step, busy]);
 
   if (loading || user) return <p role="status">Loading…</p>;
 

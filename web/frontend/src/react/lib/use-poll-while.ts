@@ -33,8 +33,33 @@ import { useEffect, useRef } from "react";
 const INITIAL_DELAY_MS = 3_000;
 /** The wait never grows past this. */
 const MAX_DELAY_MS = 10_000;
+/** Multiplier applied after each scheduled wait. */
+const BACKOFF = 1.5;
 /** Total time to keep asking before leaving it to a manual reload. */
 const GIVE_UP_AFTER_MS = 120_000;
+
+export interface PollWhileOptions {
+  /** First wait before re-asking. Defaults to 3s. */
+  initialDelayMs?: number;
+  /** The wait never grows past this. Defaults to 10s. */
+  maxDelayMs?: number;
+  /** Multiplier applied after each scheduled wait. Defaults to 1.5. */
+  backoff?: number;
+  /** Total time to keep asking before leaving it to a manual reload. Defaults to 120s. */
+  giveUpAfterMs?: number;
+  /** Optional cap on the number of ticks in one active poll episode. */
+  maxAttempts?: number;
+  /**
+   * What the tab coming back into view does. Defaults to false: nothing.
+   *   - `true`: tick at once, whatever is left of the wait.
+   *   - `"when-due"`: tick only if the wait ran out while the tab was hidden,
+   *     so a hidden tab spends one tick at most and a quick look away spends
+   *     none. For a poll with `maxAttempts`.
+   */
+  resumeOnVisible?: boolean | "when-due";
+  /** What is being polled for. A new value starts over, with the full budget. */
+  episodeKey?: unknown;
+}
 
 /**
  * While `active`, call `tick` on a backing-off schedule.
@@ -47,13 +72,24 @@ const GIVE_UP_AFTER_MS = 120_000;
 export function usePollWhile(
   active: boolean,
   tick: () => void,
-  restartKey: unknown
+  restartKey: unknown,
+  options?: PollWhileOptions
 ): void {
+  const initialDelayMs = options?.initialDelayMs ?? INITIAL_DELAY_MS;
+  const maxDelayMs = options?.maxDelayMs ?? MAX_DELAY_MS;
+  const backoff = options?.backoff ?? BACKOFF;
+  const giveUpAfterMs = options?.giveUpAfterMs ?? GIVE_UP_AFTER_MS;
+  const maxAttempts = options?.maxAttempts;
+  const resumeOnVisible = options?.resumeOnVisible ?? false;
+  const episodeKey = options?.episodeKey;
+
   // These outlive the effect on purpose. `restartKey` changing re-runs the
   // effect on every landed response, so anything held as an effect-local is
   // reset by the very thing whose repetition it is meant to be limiting.
   const startedAt = useRef<number | null>(null);
-  const delay = useRef(INITIAL_DELAY_MS);
+  const delay = useRef(initialDelayMs);
+  const attempts = useRef(0);
+  const episode = useRef(episodeKey);
 
   // Read through a ref so a fresh closure each render doesn't have to restart
   // the schedule to be seen.
@@ -64,22 +100,74 @@ export function usePollWhile(
     if (!active) {
       // Not pending any more — the next poll is a new one and starts over.
       startedAt.current = null;
-      delay.current = INITIAL_DELAY_MS;
+      delay.current = initialDelayMs;
+      attempts.current = 0;
       return;
     }
-    if (startedAt.current === null) startedAt.current = Date.now();
+    if (startedAt.current === null || episode.current !== episodeKey) {
+      episode.current = episodeKey;
+      startedAt.current = Date.now();
+      delay.current = initialDelayMs;
+      attempts.current = 0;
+    }
     const began = startedAt.current;
 
+    const withinBudget = () =>
+      Date.now() - began <= giveUpAfterMs &&
+      (maxAttempts === undefined || attempts.current < maxAttempts);
+
+    const fire = () => {
+      if (!withinBudget()) return;
+      attempts.current += 1;
+      tickRef.current();
+    };
+
     let timer: number | undefined;
+    // "when-due" only: the wait ran out while the tab was hidden.
+    let due = false;
     const schedule = () => {
-      if (Date.now() - began > GIVE_UP_AFTER_MS) return;
+      if (!withinBudget()) return;
       timer = window.setTimeout(() => {
-        if (!document.hidden) tickRef.current();
+        if (!document.hidden) fire();
+        else if (resumeOnVisible === "when-due") due = true;
         else schedule();
       }, delay.current);
-      delay.current = Math.min(delay.current * 1.5, MAX_DELAY_MS);
+      delay.current = Math.min(delay.current * backoff, maxDelayMs);
     };
-    schedule();
-    return () => window.clearTimeout(timer);
-  }, [active, restartKey]);
+
+    const onVisibility = () => {
+      if (resumeOnVisible === "when-due") {
+        if (document.hidden || !due) return;
+        due = false;
+        fire();
+        return;
+      }
+      window.clearTimeout(timer);
+      if (!document.hidden) fire();
+    };
+
+    if (resumeOnVisible) {
+      document.addEventListener("visibilitychange", onVisibility);
+      if (!document.hidden || resumeOnVisible === "when-due") schedule();
+    } else {
+      schedule();
+    }
+
+    return () => {
+      window.clearTimeout(timer);
+      if (resumeOnVisible) {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
+    };
+  }, [
+    active,
+    restartKey,
+    initialDelayMs,
+    maxDelayMs,
+    backoff,
+    giveUpAfterMs,
+    maxAttempts,
+    resumeOnVisible,
+    episodeKey,
+  ]);
 }

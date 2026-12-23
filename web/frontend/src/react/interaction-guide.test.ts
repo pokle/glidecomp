@@ -380,6 +380,7 @@ Object.assign(PAGE_BUTTONS, {
   "pages/DevImportCompPage.tsx": { count: 1, why: "Sign in to import a competition, for a signed-out reader (a development-only page)" },
   "pages/NewCompPage.tsx": { count: 1, why: "Sign in to start a competition, for a signed-out reader" },
   "pages/OAuthConsent.tsx": { count: 2, why: "No bar: Allow and Deny" },
+  "pages/PilotScoreDetail.tsx": { count: 1, why: "Show the whole flight, on the map itself when it is panned off the flight (converted from a raw button to RAC Button + TooltipTrigger)" },
   "pages/settings/ApiKeysPage.tsx": { count: 2, why: "Revoke on a row, and Copy beside a new key" },
   "pages/settings/ConnectedAssistantsPage.tsx": { count: 2, why: "Disconnect on a row, and Copy beside the MCP address" },
   "pages/SignIn.tsx": { count: 4, why: "No bar: the ways to sign in" },

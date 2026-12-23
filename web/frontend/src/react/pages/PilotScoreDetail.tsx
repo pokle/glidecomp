@@ -54,8 +54,10 @@ import {
   taskPilotsPath,
 } from "../lib/slug";
 import { useAdminView } from "../lib/user";
-import { LinkButton } from "@/react/rac/button";
+import { Button, LinkButton } from "@/react/rac/button";
+import { Tooltip, TooltipTrigger } from "@/react/rac/tooltip";
 import { useCanonicalPath } from "../lib/use-canonical-path";
+import { usePollWhile } from "../lib/use-poll-while";
 import { Timestamp } from "../components/Timestamp";
 import { NotFound } from "../components/NotFound";
 import type {
@@ -159,10 +161,16 @@ class DetailNotFoundError extends Error {
  * poll in comp/ScoreFreshness.tsx: quick at first, backing off, and giving up
  * rather than hammering a task whose revalidation has genuinely failed.
  */
-const PENDING_INITIAL_MS = 2_000;
-const PENDING_BACKOFF = 1.6;
-const PENDING_MAX_MS = 15_000;
 const PENDING_MAX_ATTEMPTS = 8;
+const PENDING_POLL_OPTIONS = {
+  initialDelayMs: 2_000,
+  backoff: 1.6,
+  maxDelayMs: 15_000,
+  maxAttempts: PENDING_MAX_ATTEMPTS,
+  giveUpAfterMs: Infinity,
+  // Not `true`: each look away would spend one of the attempts.
+  resumeOnVisible: "when-due",
+} as const;
 
 /** True for the statuses that mean "no such thing": a real 404, or a 400 from
  *  an id sqid that doesn't decode at all. */
@@ -220,7 +228,7 @@ async function loadDetail(
  * corner, as the window's own size buttons do (FloatingContent).
  */
 const MAP_CONTROL =
-  "absolute z-20 flex size-10 pointer-coarse:size-11 items-center justify-center rounded-md border border-black/20 bg-white text-[#333] shadow-md print:hidden";
+  "absolute z-20 flex size-10 pointer-coarse:size-11 items-center justify-center rounded-md border border-black/20 bg-white text-[#333] shadow-md print:hidden data-hovered:bg-[#f2f2f2] data-hovered:text-[#333] dark:data-hovered:bg-[#f2f2f2]";
 
 /**
  * `view="map"` is the same page with the map alone, at full size
@@ -276,6 +284,9 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     return { key: idsKey, state: seeded() };
   });
   const state = held.key === idsKey ? held.state : LOADING;
+  const readyData = state.kind === "ready" ? state.data : null;
+  // The id every link carries: a hidden comp's share key rides along.
+  const urlId = readyData ? compUrlId(readyData.comp, compId) : compId;
   const seededRef = useRef(initial != null);
   // Bumped by the pending poll below; re-runs the load effect. Counted for
   // one set of ids: new ids start again at 0, so their first load clears the
@@ -316,7 +327,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // where it sat on top of the map's own "Find my location", and then a row
   // of the bar's ⋯, where it went unfound.
   const analysisUrl = `/analysis?compId=${encodeURIComponent(
-    compId,
+    urlId,
   )}&taskId=${encodeURIComponent(taskId)}&pilotId=${encodeURIComponent(pilotId)}`;
 
   useEffect(() => {
@@ -366,31 +377,12 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // Backoff and give-up match ScoreFreshness's rescore poll: a revalidation is
   // usually under a second, but it queues behind whatever else the task is
   // doing. Pauses with the tab, because nobody is reading a hidden page.
-  useEffect(() => {
-    if (state.kind !== "pending") return;
-    if (pendingAttempt >= PENDING_MAX_ATTEMPTS) return;
-    const delay = Math.min(
-      PENDING_INITIAL_MS * Math.pow(PENDING_BACKOFF, pendingAttempt),
-      PENDING_MAX_MS,
-    );
-    let onVisible: (() => void) | null = null;
-    const again = () =>
-      setPending((p) => ({ key: idsKey, attempt: (p.key === idsKey ? p.attempt : 0) + 1 }));
-    const timer = window.setTimeout(() => {
-      if (!document.hidden) return again();
-      // Hidden when the timer fired: wait for the reader to come back rather
-      // than dropping the poll, which would leave the page saying "recomputing"
-      // forever.
-      onVisible = () => {
-        if (!document.hidden) again();
-      };
-      document.addEventListener("visibilitychange", onVisible);
-    }, delay);
-    return () => {
-      window.clearTimeout(timer);
-      if (onVisible) document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [state.kind, pendingAttempt, idsKey]);
+  usePollWhile(
+    state.kind === "pending",
+    () => setPending((p) => ({ key: idsKey, attempt: (p.key === idsKey ? p.attempt : 0) + 1 })),
+    pendingAttempt,
+    PENDING_POLL_OPTIONS,
+  );
 
   // The tracklog is only needed to draw the flight on the map — the
   // explanation renders from the analysis endpoint without it, so load it
@@ -430,11 +422,10 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
 
   // Settle the address bar on the canonical `${slug}-${id}` once the names are
   // known. Must run before the early returns below (hooks are unconditional).
-  const readyData = state.kind === "ready" ? state.data : null;
   useCanonicalPath(
     readyData && compId && taskId && pilotId
       ? (view === "map" ? pilotMapPath : pilotPath)(
-          compUrlId(readyData.comp, compId),
+          urlId,
           readyData.comp.name,
           taskId,
           readyData.task.name,
@@ -452,9 +443,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
 
   // Generic labels until the data arrives; the links work either way. The
   // bar is there in every state, so the page does not jump when it loads.
-  const ready = state.kind === "ready" ? state.data : null;
-  // The id every link carries: a hidden comp's share key rides along.
-  const urlId = ready ? compUrlId(ready.comp, compId) : compId;
+  const ready = readyData;
   const actions: BarAction[] = [];
   if (isAdmin && ready) {
     actions.push({
@@ -681,22 +670,25 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
         {/* Off the flight: one press puts the whole of it back in view. Not
             on the small window, whose map takes no touch. */}
         {mapFramed || docked || mode === "small" || mode === "tucked" ? null : (
-          <button
-            type="button"
-            title="Show the whole flight"
-            aria-label="Show the whole flight"
-            onClick={() => setRefitNonce((n) => n + 1)}
-            className={cn(
-              MAP_CONTROL,
-              mode === "large"
-                ? // Under the window's own buttons.
-                  "top-12 right-1.5 pointer-coarse:top-14"
-                : // In the foot's right corner, above the attribution.
-                  "right-2 bottom-8"
-            )}
-          >
-            <FocusIcon aria-hidden className="size-5" />
-          </button>
+          <TooltipTrigger>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Show the whole flight"
+              onPress={() => setRefitNonce((n) => n + 1)}
+              className={cn(
+                MAP_CONTROL,
+                mode === "large"
+                  ? // Under the window's own buttons.
+                    "top-12 right-1.5 pointer-coarse:top-14"
+                  : // In the foot's right corner, above the attribution.
+                    "right-2 bottom-8"
+              )}
+            >
+              <FocusIcon aria-hidden className="size-5" />
+            </Button>
+            <Tooltip>Show the whole flight</Tooltip>
+          </TooltipTrigger>
         )}
       </div>
       {!scrubber || mode === "small" || mode === "tucked" ? null : mode === "large" ? (
@@ -796,7 +788,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
           label: "3D replay",
           description: "Watch the whole task over the terrain",
           icon: Rotate3dIcon,
-          to: `/replay?comp=${encodeURIComponent(compId)}&task=${encodeURIComponent(taskId)}`,
+          to: `/replay?comp=${encodeURIComponent(urlId)}&task=${encodeURIComponent(taskId)}`,
         },
       ]
     : [];

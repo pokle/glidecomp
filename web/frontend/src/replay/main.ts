@@ -50,7 +50,8 @@ import { installStaleDeployReload } from '../react/lib/stale-deploy';
 import { installBrowserErrorReporting } from '../browser-errors';
 import { html, renderElement } from '../render-html';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
-import { byId, compTrail, setPageName, setTrail, setupBarMenus } from '../analysis/page-bar';
+import { byId, compTrail } from '../analysis/page-bar';
+import { renderBarTrail, setupDisclosureMenus } from '../vanilla-page-bar';
 
 declare const __GIT_SHA__: string;
 
@@ -150,13 +151,13 @@ async function fetchThermalShapes(): Promise<ThermalShapeSummary[] | null> {
  * sample (no ?comp/?task) keeps the markup's trail: Home.
  */
 async function setupPageBar(): Promise<void> {
-  setupBarMenus();
-  setPageName('3D replay');
+  const menus = Array.from(document.querySelectorAll<HTMLDetailsElement>('[data-bar-menu]'));
+  setupDisclosureMenus(menus);
   const q = new URLSearchParams(location.search);
   const comp = q.get('comp');
   const task = q.get('task');
   if (!comp || !task) return;
-  setTrail(compTrail(comp, null, task, null));
+  renderBarTrail(compTrail(comp, null, task, null), '3D replay');
   try {
     const res = await fetch(`/api/comp/${encodeURIComponent(comp)}`);
     if (!res.ok) return;
@@ -165,7 +166,7 @@ async function setupPageBar(): Promise<void> {
       tasks?: Array<{ task_id: string; name: string }>;
     };
     const taskName = detail.tasks?.find((t) => t.task_id === task)?.name ?? null;
-    setTrail(compTrail(comp, detail.name, task, taskName));
+    renderBarTrail(compTrail(comp, detail.name, task, taskName), '3D replay');
   } catch {
     // Offline / API hiccup — the generic names still link to the right pages.
   }

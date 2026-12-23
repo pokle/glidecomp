@@ -36,6 +36,12 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/react/vendor/input-otp"
 import { refetchCurrentUser, sendSignInOtp, signInWithOtp } from "../../auth/client";
 import { useUser } from "../lib/user";
 import {
+  sendOtpErrorMessage,
+  settleOtpCall,
+  useEmailOtpState,
+  verifyOtpErrorMessage,
+} from "../lib/use-email-otp";
+import {
   ROSTER_ID_KINDS,
   SUBMIT_FIELD,
   registrationProfilePatch,
@@ -44,7 +50,6 @@ import {
   type RosterIdKind,
 } from "./submit-track";
 
-const RESEND_COOLDOWN_S = 60;
 /** The account's limit (auth-api /set-name), checked before a code is sent. */
 const MAX_NAME_CHARS = 128;
 
@@ -91,22 +96,11 @@ export function RegisterInline({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(0);
   // Signed in, but the profile or the page has still to catch up: the next
   // press finishes rather than asking for a code that is already spent.
   const [signedIn, setSignedIn] = useState(false);
-  const otpRef = useRef<HTMLInputElement>(null);
+  const { cooldown, startCooldown, otpRef } = useEmailOtpState(step === "code", busy);
   const finishing = useRef(false);
-
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
-
-  useEffect(() => {
-    if (step === "code" && !busy) otpRef.current?.focus();
-  }, [step, busy]);
 
   /**
    * Signed in: save what was typed, then tell the page who this is. The page
@@ -183,27 +177,16 @@ export function RegisterInline({
     }
     setBusy(true);
     setError(null);
-    let failed: { status?: number } | null;
-    try {
-      failed = (await sendSignInOtp(target)).error;
-    } catch {
-      setBusy(false);
-      setError(UNREACHABLE);
-      return;
-    }
+    const failed = await settleOtpCall(() => sendSignInOtp(target));
     setBusy(false);
     if (failed) {
-      setError(
-        failed.status === 429
-          ? "Too many codes requested. Wait a minute, then try again."
-          : "Could not send the code. Check the address and try again."
-      );
+      setError(sendOtpErrorMessage(failed));
       return;
     }
     setSentTo(target);
     setStep("code");
     setCode("");
-    setCooldown(RESEND_COOLDOWN_S);
+    startCooldown();
     setStatus(
       isResend
         ? `New code sent to ${target}.`
@@ -215,29 +198,12 @@ export function RegisterInline({
     setBusy(true);
     setError(null);
     setStatus("Checking code…");
-    let failed: { status?: number; code?: string } | null;
-    try {
-      failed = (await signInWithOtp(sentTo, otp)).error;
-    } catch {
-      setBusy(false);
-      setCode("");
-      setStatus(null);
-      setError(UNREACHABLE);
-      return;
-    }
+    const failed = await settleOtpCall(() => signInWithOtp(sentTo, otp));
     if (failed) {
       setBusy(false);
       setCode("");
       setStatus(null);
-      setError(
-        failed.code === "OTP_EXPIRED"
-          ? "That code has expired. Send yourself a new one."
-          : failed.code === "TOO_MANY_ATTEMPTS"
-            ? "Too many attempts with that code. Send yourself a new one."
-            : failed.status === 429
-              ? "Too many tries in a row. Wait a minute, then try again."
-              : "That code didn't work. Check it and try again."
-      );
+      setError(verifyOtpErrorMessage(failed));
       otpRef.current?.focus();
       return;
     }
