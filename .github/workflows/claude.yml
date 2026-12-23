@@ -11,13 +11,18 @@ on:
     types: [submitted]
 
 # Actions are pinned by SHA (see deploy.yml for why).
+#
+# An issue labelled `browser-error` does not start a run when it is opened: the
+# daily check files those as a record, for a person to triage
+# (.claude/commands/browser-errors-check.md). To put Claude on one, say so in a
+# comment.
 jobs:
   claude:
     if: |
       (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
       (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
       (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
-      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+      (github.event_name == 'issues' && !contains(github.event.issue.labels.*.name, 'browser-error') && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
     runs-on: ubuntu-latest
     permissions:
       # Write, or Claude cannot post its answer or push a branch — the run

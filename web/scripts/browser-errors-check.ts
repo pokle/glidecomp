@@ -34,7 +34,9 @@
  * Observability Read). Reads issues with `gh api`.
  *
  * Every string it prints has share keys masked (`vzuq_[key]`): a hidden
- * comp's key travels in its URLs, and the issues are public.
+ * comp's key travels in its URLs, and the issues are public. An `@` is printed
+ * as `[at]`, and Markdown's code fences and HTML comments are broken up
+ * (`inertForIssue`), so text from a log line is only ever text in an issue.
  */
 import { createHash } from "node:crypto";
 import { redactForLog, redactShareKeys } from "../workers/shared/src/redact";
@@ -134,6 +136,21 @@ function tally(values: (string | undefined)[]): [string, number][] {
 
 const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
 const iso = (t: number) => new Date(t).toISOString();
+
+/**
+ * Text from the logs, made plain for a GitHub issue:
+ *
+ * - `@name` becomes `[at]name`, so it mentions nobody, in a title or in a code
+ *   block. The `@` before a URL in a Safari or Firefox stack (`fn@https://…`) stays;
+ * - three backticks become three quotes, so a code block ends where we end it;
+ * - `<!--` becomes `<! --`, as our own markers are HTML comments.
+ */
+export function inertForIssue(text: string): string {
+  return text
+    .replace(/@(?!https?:\/\/)/g, "[at]")
+    .replace(/`{3,}/g, "'''")
+    .replace(/<!--/g, "<! --");
+}
 
 /** The fields of a line's details worth reading, cut to length and masked. */
 export function sampleOf(detail: Record<string, unknown> | null): Record<string, unknown> {
@@ -315,6 +332,7 @@ if (import.meta.main) {
     kinds,
     quiet_open_issues: quietIssues(kinds, issues),
   };
-  // Mask once more over everything, as the issues are public.
-  console.log(redactShareKeys(JSON.stringify(report, null, 2)));
+  // Mask once more over everything, as the issues are public. A kind's key was
+  // hashed from its title before this, so it does not change.
+  console.log(inertForIssue(redactShareKeys(JSON.stringify(report, null, 2))));
 }

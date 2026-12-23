@@ -31,6 +31,9 @@ describe("DEV_FS_DENY", () => {
     "local.sqlite",
     "local.sqlite-wal",
     ".claude/settings.local.json",
+    ".claude/agent-memory/some-agent/MEMORY.md",
+    ".claude/worktrees/some-branch/web/workers/auth-api/.dev.vars",
+    ".claude/worktrees/some-branch/.claude/settings.local.json",
     ".env",
     ".env.local",
     ".git/config",
@@ -44,6 +47,7 @@ describe("DEV_FS_DENY", () => {
     "web/frontend/src/app.html",
     "node_modules/react/index.js",
     "package.json",
+    ".claude/worktrees/some-branch/web/engine/src/geo.ts",
   ])("still serves %s", async (path) => {
     expect(await serves(path)).toBe(true);
   });
