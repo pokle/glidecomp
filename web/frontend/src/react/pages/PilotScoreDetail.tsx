@@ -168,7 +168,8 @@ const PENDING_POLL_OPTIONS = {
   maxDelayMs: 15_000,
   maxAttempts: PENDING_MAX_ATTEMPTS,
   giveUpAfterMs: Infinity,
-  resumeOnVisible: true,
+  // Not `true`: each look away would spend one of the attempts.
+  resumeOnVisible: "when-due",
 } as const;
 
 /** True for the statuses that mean "no such thing": a real 404, or a 400 from
@@ -227,7 +228,7 @@ async function loadDetail(
  * corner, as the window's own size buttons do (FloatingContent).
  */
 const MAP_CONTROL =
-  "absolute z-20 flex size-10 pointer-coarse:size-11 items-center justify-center rounded-md border border-black/20 bg-white text-[#333] shadow-md print:hidden";
+  "absolute z-20 flex size-10 pointer-coarse:size-11 items-center justify-center rounded-md border border-black/20 bg-white text-[#333] shadow-md print:hidden data-hovered:bg-[#f2f2f2] data-hovered:text-[#333] dark:data-hovered:bg-[#f2f2f2]";
 
 /**
  * `view="map"` is the same page with the map alone, at full size

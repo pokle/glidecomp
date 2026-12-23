@@ -49,8 +49,16 @@ export interface PollWhileOptions {
   giveUpAfterMs?: number;
   /** Optional cap on the number of ticks in one active poll episode. */
   maxAttempts?: number;
-  /** Clear any pending timer and tick immediately when the tab becomes visible. Defaults to false. */
-  resumeOnVisible?: boolean;
+  /**
+   * What the tab coming back into view does. Defaults to false: nothing.
+   *   - `true`: tick at once, whatever is left of the wait.
+   *   - `"when-due"`: tick only if the wait ran out while the tab was hidden,
+   *     so a hidden tab spends one tick at most and a quick look away spends
+   *     none. For a poll with `maxAttempts`.
+   */
+  resumeOnVisible?: boolean | "when-due";
+  /** What is being polled for. A new value starts over, with the full budget. */
+  episodeKey?: unknown;
 }
 
 /**
@@ -73,6 +81,7 @@ export function usePollWhile(
   const giveUpAfterMs = options?.giveUpAfterMs ?? GIVE_UP_AFTER_MS;
   const maxAttempts = options?.maxAttempts;
   const resumeOnVisible = options?.resumeOnVisible ?? false;
+  const episodeKey = options?.episodeKey;
 
   // These outlive the effect on purpose. `restartKey` changing re-runs the
   // effect on every landed response, so anything held as an effect-local is
@@ -80,6 +89,7 @@ export function usePollWhile(
   const startedAt = useRef<number | null>(null);
   const delay = useRef(initialDelayMs);
   const attempts = useRef(0);
+  const episode = useRef(episodeKey);
 
   // Read through a ref so a fresh closure each render doesn't have to restart
   // the schedule to be seen.
@@ -94,9 +104,11 @@ export function usePollWhile(
       attempts.current = 0;
       return;
     }
-    if (startedAt.current === null) {
+    if (startedAt.current === null || episode.current !== episodeKey) {
+      episode.current = episodeKey;
       startedAt.current = Date.now();
       delay.current = initialDelayMs;
+      attempts.current = 0;
     }
     const began = startedAt.current;
 
@@ -111,23 +123,32 @@ export function usePollWhile(
     };
 
     let timer: number | undefined;
+    // "when-due" only: the wait ran out while the tab was hidden.
+    let due = false;
     const schedule = () => {
       if (!withinBudget()) return;
       timer = window.setTimeout(() => {
         if (!document.hidden) fire();
+        else if (resumeOnVisible === "when-due") due = true;
         else schedule();
       }, delay.current);
       delay.current = Math.min(delay.current * backoff, maxDelayMs);
     };
 
     const onVisibility = () => {
+      if (resumeOnVisible === "when-due") {
+        if (document.hidden || !due) return;
+        due = false;
+        fire();
+        return;
+      }
       window.clearTimeout(timer);
       if (!document.hidden) fire();
     };
 
     if (resumeOnVisible) {
       document.addEventListener("visibilitychange", onVisibility);
-      if (!document.hidden) schedule();
+      if (!document.hidden || resumeOnVisible === "when-due") schedule();
     } else {
       schedule();
     }
@@ -147,5 +168,6 @@ export function usePollWhile(
     giveUpAfterMs,
     maxAttempts,
     resumeOnVisible,
+    episodeKey,
   ]);
 }

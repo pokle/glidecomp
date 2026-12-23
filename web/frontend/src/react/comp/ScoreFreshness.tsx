@@ -44,7 +44,6 @@ function useRescorePoll(
 
   useEffect(() => {
     generationRef.current += 1;
-    setPollTick(0);
     setState(stale ? "rescoring" : "idle");
   }, [stale, etag, url]);
 
@@ -79,7 +78,9 @@ function useRescorePoll(
       })();
     },
     pollTick,
-    POLL_OPTIONS
+    // Another stale body is another re-score to wait for: its own two minutes,
+    // and its own timer even if the last body's poll is still in flight.
+    { ...POLL_OPTIONS, episodeKey: `${etag} ${url}` }
   );
 
   return state;

@@ -245,6 +245,44 @@ describe("usePollWhile", () => {
     expect(probe.ticks.count).toBe(2);
   });
 
+  it("spends no attempt on a look away shorter than the wait when resumeOnVisible is when-due", () => {
+    const probe = mount(true, { maxAttempts: 2, resumeOnVisible: "when-due" });
+    const show = (visible: boolean) => {
+      hidden = !visible;
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    };
+
+    for (let i = 0; i < 8; i++) {
+      show(false);
+      show(true);
+    }
+    expect(probe.ticks.count).toBe(0);
+    act(() => void vi.advanceTimersByTime(3_000));
+    expect(probe.ticks.count).toBe(1);
+
+    // The wait runs out while hidden: one tick, on return.
+    probe.update(true, true);
+    show(false);
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(probe.ticks.count).toBe(1);
+    show(true);
+    expect(probe.ticks.count).toBe(2);
+  });
+
+  it("starts over with the full budget when episodeKey changes", () => {
+    const probe = mount(true, { maxAttempts: 1, episodeKey: "a" });
+    act(() => void vi.advanceTimersByTime(200_000));
+    expect(probe.ticks.count).toBe(1);
+
+    probe.update(true, false, { maxAttempts: 1, episodeKey: "b" });
+    act(() => void vi.advanceTimersByTime(2_999));
+    expect(probe.ticks.count).toBe(1);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(probe.ticks.count).toBe(2);
+  });
+
   it("does not tick on visibilitychange when resumeOnVisible is false", () => {
     const probe = mount(true);
     hidden = true;
