@@ -7,73 +7,43 @@
  * restore rule.
  */
 
-import { getEventStyle, getOptimizedSegmentDistances, sinksFromGlides, type FlightEvent, type FlightEventType, type FlightSegments, type XCTask, type TurnpointSequenceResult, type FixIndexDetails, type GlideEventDetails, type WaypointRecord, type TaskScoreResult, type GapTaskScoreResult, type OpenDistanceTaskScoreResult } from '@glidecomp/engine';
-import { formatAltitude, formatSpeed, formatDistance, formatClimbRate } from './units-browser';
-import { config } from './config';
-import { createTaskEditor } from './task-editor';
-import { html, nothing, renderInto, type TemplateResult } from '../render-html';
 import {
-  docLink, formatHMS, gapHelpRow, gapSummaryBoxes, pts, STICKY_NAME, STICKY_RANK, STICKY_TICK,
-} from './panel-score-tables';
-import { findNearestSegmentEvent } from './segment-pick';
-import { restorePanelTab, type PanelTabType } from './panel-tab';
-import type { FieldTrack, PublishedClass, PublishedField, PublishedRow } from './field-scores';
-import { formatRankedScore } from '../react/lib/format';
-import { revealTab, watchTabOverflow } from './tab-overflow';
-import { penaltyFigures } from '../react/comp/ruling-strings';
-import { formatClock } from './clock';
+  getOptimizedSegmentDistances,
+  sinksFromGlides,
+  type FixIndexDetails,
+  type FlightEvent,
+  type FlightSegments,
+  type GlideEventDetails,
+  type TurnpointSequenceResult,
+  type WaypointRecord,
+  type XCTask,
+} from '@glidecomp/engine';
+import { html, renderInto, type TemplateResult } from '../render-html';
 import { altitudeTicks, timeTicks } from './chart-axis';
+import { config } from './config';
+import {
+  renderCompetitionScoreView,
+  type CompScoringFormat,
+  type FieldScoreView,
+  type OpenDistancePilotStats,
+} from './panel-comp-score-views';
+import { formatTimeShort, generateAltitudeSparkline } from './panel-formatters';
+import {
+  HIDDEN_EVENT_TYPES,
+  renderClimbsView,
+  renderEventsView,
+  renderGlidesView,
+  renderSinksView,
+  type SegmentSelection,
+} from './panel-segment-views';
+import { renderSingleScoreView } from './panel-single-score-view';
+import { restorePanelTab, type PanelTabType } from './panel-tab';
+import { findNearestSegmentEvent } from './segment-pick';
+import { revealTab, watchTabOverflow } from './tab-overflow';
+import { createTaskEditor } from './task-editor';
+import { formatAltitude, formatDistance } from './units-browser';
 
-export type { PanelTabType };
-
-/**
- * What the score tab says when a competition task has no published scores to
- * show. In one place because wording is the owner's call: change it here.
- */
-const COPY = {
-  /** The score fetch failed after its retries. */
-  unavailable: 'The published scores could not be loaded.',
-  retry: 'Try again',
-  /** The server answered that the task has no scores. */
-  none: 'This task has no published scores.',
-  /** Heading over pilots with a track here and no published result. */
-  unranked: 'No published result',
-} as const;
-
-/** Which scoring format the multi-track score tab should present */
-export type CompScoringFormat = 'gap' | 'open_distance';
-
-/**
- * What the whole-field score tab shows. field-scores.ts decides which.
- *
- * `published` is a competition task's published scores. `local` is a score
- * computed in this browser, for a sample or the reader's own files. The other
- * two are a competition task with no scores to show: the tab says so, lists
- * the pilots with no rank, and never fills the gap with a local score.
- */
-export type FieldScoreView =
-  | {
-      mode: 'published';
-      field: PublishedField;
-      /** The page that explains a pilot's published score: their report card. */
-      pilotHref: (compPilotId: string, pilotName: string) => string;
-    }
-  | { mode: 'local'; result: TaskScoreResult }
-  | { mode: 'unavailable' | 'none'; tracks: FieldTrack[] };
-
-/**
- * Per-pilot open-distance display stats that a score alone doesn't carry:
- * what the pilot actually flew (track length and airtime) alongside the
- * straight-line scored distance.
- */
-export interface OpenDistancePilotStats {
-  /** Distance flown along the track (takeoff → landing), metres */
-  flownTrackDistance: number;
-  /** Time in the air (takeoff → landing), seconds; null when unknown */
-  airtimeSeconds: number | null;
-  /** False when the pilot never left the take-off cylinder (scores 0) */
-  leftTakeoff: boolean;
-}
+export type { CompScoringFormat, FieldScoreView, OpenDistancePilotStats, PanelTabType };
 
 export interface AnalysisPanelOptions {
   container: HTMLElement;
@@ -140,159 +110,7 @@ export interface AnalysisPanel {
 }
 
 /**
- * Format time as HH:MM:SS, in the page's clock zone (see clock.ts)
- */
-function formatTime(date: Date): string {
-  return formatClock(date);
-}
-
-/**
- * Unified metadata for flight event types.
- * Each entry provides the display label and SVG icon for a given event type.
- */
-const EVENT_METADATA: Record<FlightEventType, { label: string; icon: TemplateResult }> = {
-  takeoff: {
-    label: 'Takeoff',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.5 19h19v2h-19v-2zm19.57-9.36c-.21-.8-1.04-1.28-1.84-1.06L14.92 10l-6.9-6.43-1.93.51 4.14 7.17-4.97 1.33-1.97-1.54-1.45.39 1.82 3.16.77 1.33 1.6-.43 5.31-1.42 4.35-1.16L21 11.49c.81-.23 1.28-1.05 1.07-1.85z"/></svg>`,
-  },
-  landing: {
-    label: 'Landing',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.5 19h19v2h-19v-2zm17.16-5.84l-7.29 1.95-6.41-6.14-1.93.52 4.14 7.17-4.97 1.33-1.97-1.54-1.45.39 1.82 3.16.77 1.33 1.6-.43L9.4 19.4l7.29-1.95 3.49-.93c.81-.22 1.28-1.04 1.07-1.84-.22-.81-1.04-1.28-1.84-1.06l-.75.2z"/></svg>`,
-  },
-  thermal_entry: {
-    label: 'Thermal Entry',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z"/></svg>`,
-  },
-  thermal_exit: {
-    label: 'Thermal Exit',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z"/></svg>`,
-  },
-  glide_start: {
-    label: 'Glide Start',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8-8-8z"/></svg>`,
-  },
-  glide_end: {
-    label: 'Glide End',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4l1.41 1.41L7.83 11H20v2H7.83l5.58 5.59L12 20l-8-8 8-8z"/></svg>`,
-  },
-  turnpoint_entry: {
-    label: 'TP Entry',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
-  },
-  turnpoint_exit: {
-    label: 'TP Exit',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
-  },
-  start_crossing: {
-    label: 'Start',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6z"/></svg>`,
-  },
-  goal_crossing: {
-    label: 'Goal',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg>`,
-  },
-  start_reaching: {
-    label: 'Start (scored)',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>`,
-  },
-  turnpoint_reaching: {
-    label: 'TP Reached',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>`,
-  },
-  ess_reaching: {
-    label: 'ESS Reached',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>`,
-  },
-  goal_reaching: {
-    label: 'Goal Reached',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>`,
-  },
-  max_altitude: {
-    label: 'Max Alt',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z"/></svg>`,
-  },
-  min_altitude: {
-    label: 'Min Alt',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z"/></svg>`,
-  },
-  max_climb: {
-    label: 'Max Climb',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>`,
-  },
-  max_sink: {
-    label: 'Max Sink',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 18l2.29-2.29-4.88-4.88-4 4L2 7.41 3.41 6l6 6 4-4 6.3 6.29L22 12v6z"/></svg>`,
-  },
-  circle_complete: {
-    label: 'Circle',
-    icon: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>`,
-  },
-};
-
-/** Default icon used when an event type has no specific icon */
-const DEFAULT_EVENT_ICON = html`<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>`;
-
-function getEventTypeLabel(type: FlightEventType): string {
-  return EVENT_METADATA[type]?.label || type;
-}
-
-function getEventIcon(type: FlightEventType): TemplateResult {
-  return EVENT_METADATA[type]?.icon || DEFAULT_EVENT_ICON;
-}
-
-/**
- * Format duration in mm:ss
- */
-function formatDuration(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
-}
-
-/**
- * Generate an SVG altitude sparkline (area chart) from an array of altitude values.
- * Returns an SVG string with a vertical gradient fill matching the track altitude colors.
- */
-function generateAltitudeSparkline(altitudes: number[]): string {
-  if (altitudes.length < 2) return '';
-
-  // Downsample to ~200 points for performance
-  const maxPoints = 200;
-  const step = Math.max(1, Math.floor(altitudes.length / maxPoints));
-  const sampled: number[] = [];
-  for (let i = 0; i < altitudes.length; i += step) {
-    sampled.push(altitudes[i]);
-  }
-  if (sampled[sampled.length - 1] !== altitudes[altitudes.length - 1]) {
-    sampled.push(altitudes[altitudes.length - 1]);
-  }
-
-  let minAlt = Infinity;
-  let maxAlt = -Infinity;
-  for (const a of sampled) {
-    if (a < minAlt) minAlt = a;
-    if (a > maxAlt) maxAlt = a;
-  }
-  const altRange = maxAlt - minAlt || 1;
-
-  const w = sampled.length - 1;
-  const h = 100;
-
-  // Build area path: altitude line then close to bottom
-  let path = `M0,${h}`;
-  for (let i = 0; i < sampled.length; i++) {
-    const x = (i / (sampled.length - 1)) * w;
-    const y = h - ((sampled[i] - minAlt) / altRange) * h;
-    path += ` L${x.toFixed(1)},${y.toFixed(1)}`;
-  }
-  path += ` L${w},${h} Z`;
-
-  // Vertical gradient: same color stops as getAltitudeColorNormalized
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><defs><linearGradient id="ag" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="rgb(139,90,43)"/><stop offset="25%" stop-color="rgb(67,160,71)"/><stop offset="50%" stop-color="rgb(3,155,229)"/><stop offset="75%" stop-color="rgb(41,182,246)"/><stop offset="100%" stop-color="rgb(79,195,247)"/></linearGradient></defs><path d="${path}" fill="url(#ag)" opacity="0.4"/></svg>`;
-}
-
-/**
- * Create the analysis panel
+ * Create the analysis panel.
  */
 export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPanel {
   const { container, onEventClick } = options;
@@ -426,7 +244,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   const TAB_STORAGE_KEY = 'glidecomp-active-tab';
   // A stored tab is only as good as the tab still existing — see panel-tab.ts.
   let currentTab: PanelTabType = restorePanelTab(localStorage.getItem(TAB_STORAGE_KEY));
-  let selectedSegment: { startIndex: number; endIndex: number } | null = null;
+  let selectedSegment: SegmentSelection | null = null;
   let currentScore: TurnpointSequenceResult | null = null;
   let sparklineDataUri = '';
   let fixCount = 0;
@@ -447,14 +265,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   });
 
   /**
-   * Format a time as HH:MM (24h, in the clock zone to match the event list)
-   */
-  function formatTimeShort(date: Date): string {
-    return formatClock(date, { seconds: false });
-  }
-
-  /**
-   * Render Y-axis (altitude) labels with tick marks
+   * Render Y-axis (altitude) labels with tick marks.
    */
   function renderYAxisLabels(minAlt: number, maxAlt: number): void {
     sparklineYAxis.replaceChildren();
@@ -474,7 +285,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   }
 
   /**
-   * Render X-axis (time) labels with tick marks
+   * Render X-axis (time) labels with tick marks.
    */
   function renderXAxisLabels(timestamps: number[]): void {
     sparklineXAxis.replaceChildren();
@@ -497,7 +308,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   }
 
   /**
-   * Apply altitude sparkline into the dedicated sparkline container
+   * Apply altitude sparkline into the dedicated sparkline container.
    */
   function applySparklineBackground(altitudes: number[], timestamps?: number[]): void {
     fixCount = altitudes.length;
@@ -534,16 +345,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   }
 
   /**
-   * Get the fix index for an event (segment start or point fixIndex)
-   */
-  function getEventFixIndex(event: FlightEvent): number | null {
-    if (event.segment) return event.segment.startIndex;
-    const details = event.details as FixIndexDetails | undefined;
-    return details?.fixIndex ?? null;
-  }
-
-  /**
-   * Update the sparkline with a vertical marker line at the given fix index
+   * Update the sparkline with a vertical marker line at the given fix index.
    */
   function updateSparklineMarker(fixIndex: number | null): void {
     if (!sparklineDataUri) return;
@@ -563,7 +365,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   }
 
   /**
-   * Switch to a tab (unified tab system)
+   * Switch to a tab (unified tab system).
    */
   function switchTabInternal(tab: PanelTabType): void {
     currentTab = tab;
@@ -642,7 +444,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   sparklineInner.style.cursor = 'crosshair';
 
   /**
-   * Hide the panel
+   * Hide the panel.
    */
   function hidePanel(): void {
     isPanelHidden = true;
@@ -650,7 +452,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   }
 
   /**
-   * Show the panel
+   * Show the panel.
    */
   function showPanel(): void {
     isPanelHidden = false;
@@ -658,498 +460,70 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   }
 
   /**
-   * Event types to hide from the event list (raw crossings are
-   * superseded by the scored reaching events).
-   */
-  const hiddenEventTypes: Set<FlightEventType> = new Set([
-    'turnpoint_entry',
-    'turnpoint_exit',
-    'start_crossing',
-    'goal_crossing',
-    'circle_complete',
-  ]);
-
-  /**
-   * Update filtered events
+   * Update filtered events.
    */
   function updateFilteredEvents(): void {
-    filteredEvents = allEvents.filter(e => !hiddenEventTypes.has(e.type));
+    filteredEvents = allEvents.filter(e => !HIDDEN_EVENT_TYPES.has(e.type));
   }
 
   /**
-   * Main render function for track panel
+   * Main render function for track panel.
    */
   function renderTrack(): void {
+    const ctx = {
+      listContainer,
+      eventCountEl,
+      allEvents,
+      filteredEvents,
+      segments,
+      selectedSegment,
+      onSelect: (event: FlightEvent, segment: SegmentSelection | null, fixIndex: number | null) => {
+        onEventClick(event);
+        selectedSegment = segment;
+        updateSparklineMarker(fixIndex);
+      },
+    };
+
     if (currentTab === 'glides') {
-      renderGlides();
+      renderGlidesView(ctx);
     } else if (currentTab === 'climbs') {
-      renderClimbs();
+      renderClimbsView(ctx);
     } else if (currentTab === 'sinks') {
-      renderSinks();
+      renderSinksView(ctx);
     } else {
-      renderEvents();
+      renderEventsView(ctx);
     }
   }
 
-  /**
-   * Render the event list
-   */
-  function renderEvents(): void {
-    if (filteredEvents.length === 0) {
-      renderInto(listContainer, html`
-        <div class="flex h-full items-center justify-center p-6 text-center text-muted-foreground">
-          ${allEvents.length === 0 ? 'Load an IGC file to see events' : 'No events in current view'}
-        </div>
-      `);
-      eventCountEl.textContent = `${allEvents.length} events`;
-      return;
-    }
-
-    eventCountEl.textContent = `${filteredEvents.length} of ${allEvents.length} events`;
-
-    const items = filteredEvents.map((event) => {
-      const style = getEventStyle(event.type);
-      return html`
-        <button class="event-item" data-event-id=${event.id}>
-          <span class="event-icon" style="color: ${style.color}">
-            ${getEventIcon(event.type)}
-          </span>
-          <div class="event-content">
-            <span class="event-type">${getEventTypeLabel(event.type)}</span>
-            <span class="event-desc">${event.description}</span>
-            <span class="event-meta">
-              ${formatTime(event.time)} | ${formatAltitude(event.altitude).withUnit}
-            </span>
-          </div>
-        </button>
-      `;
-    });
-    renderInto(listContainer, html`<div class="space-y-1">${items}</div>`);
-
-    // Add click handlers
-    listContainer.querySelectorAll('.event-item').forEach(item => {
-      item.addEventListener('click', () => {
-        const eventId = item.getAttribute('data-event-id');
-        const event = allEvents.find(e => e.id === eventId);
-        if (event) {
-          onEventClick(event);
-          selectedSegment = event.segment || null;
-          updateSparklineMarker(getEventFixIndex(event));
-          listContainer.querySelectorAll('.event-item').forEach(el => el.classList.remove('selected'));
-          item.classList.add('selected');
-        }
-      });
-    });
-
-    // Restore selection
-    if (selectedSegment) {
-      const matchingEvent = filteredEvents.find(e =>
-        e.segment?.startIndex === selectedSegment!.startIndex &&
-        e.segment?.endIndex === selectedSegment!.endIndex
-      );
-      if (matchingEvent) {
-        const item = listContainer.querySelector(`[data-event-id="${matchingEvent.id}"]`);
-        if (item) {
-          item.classList.add('selected');
-          item.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-        }
-      }
-    }
-  }
-
-  /**
-   * Generic renderer for segment lists (glides, climbs, sinks).
-   * Handles empty state, click handlers, and selection restore.
-   */
-  function renderSegmentList<T extends { id: string; sourceEvent: FlightEvent; segment: { startIndex: number; endIndex: number } }>(opts: {
-    items: T[];
-    itemClass: string;
-    dataAttr: string;
-    emptyLabel: string;
-    countLabel: string;
-    sortDescription: string;
-    renderItem: (item: T, index: number) => TemplateResult;
-  }): void {
-    if (opts.items.length === 0) {
-      renderInto(listContainer, html`
-        <div class="flex h-full items-center justify-center p-6 text-center text-muted-foreground">
-          ${allEvents.length === 0 ? `Load an IGC file to see ${opts.countLabel}` : opts.emptyLabel}
-        </div>
-      `);
-      eventCountEl.textContent = `0 ${opts.countLabel}`;
-      return;
-    }
-
-    eventCountEl.textContent = `${opts.items.length} ${opts.countLabel}`;
-
-    renderInto(listContainer, html`<div class="space-y-2">
-      <div class="text-xs text-muted-foreground px-1 pb-2">${opts.sortDescription}</div>
-      ${opts.items.map((item, i) => opts.renderItem(item, i))}
-    </div>`);
-
-    // Add click handlers
-    listContainer.querySelectorAll(`.${opts.itemClass}`).forEach(el => {
-      el.addEventListener('click', () => {
-        const id = el.getAttribute(opts.dataAttr);
-        const item = opts.items.find(it => it.id === id);
-        if (item) {
-          onEventClick(item.sourceEvent);
-          selectedSegment = item.segment;
-          updateSparklineMarker(item.segment.startIndex);
-          listContainer.querySelectorAll(`.${opts.itemClass}`).forEach(e => e.classList.remove('selected'));
-          el.classList.add('selected');
-        }
-      });
-    });
-
-    // Restore selection
-    if (selectedSegment) {
-      const match = opts.items.find(it =>
-        it.segment.startIndex === selectedSegment!.startIndex &&
-        it.segment.endIndex === selectedSegment!.endIndex
-      );
-      if (match) {
-        const el = listContainer.querySelector(`[${opts.dataAttr}="${match.id}"]`);
-        if (el) {
-          el.classList.add('selected');
-          el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-        }
-      }
-    }
-  }
-
-  function renderGlides(): void {
-    renderSegmentList({
-      items: segments.glides,
-      itemClass: 'glide-item',
-      dataAttr: 'data-glide-id',
-      emptyLabel: 'No glides detected',
-      countLabel: 'glides',
-      sortDescription: 'Sorted by distance (longest first)',
-      renderItem: (glide, i) => {
-        const distanceStr = formatDistance(glide.distance).withUnit;
-        const speedStr = formatSpeed(glide.averageSpeed).withUnit;
-        const glideRatioStr = glide.glideRatio !== undefined && glide.glideRatio > 0 ? glide.glideRatio.toFixed(1) : '∞';
-        const altLostStr = formatAltitude(glide.altitudeLost).withUnit;
-        const startAltStr = formatAltitude(glide.startAltitude).withUnit;
-        const endAltStr = formatAltitude(glide.endAltitude).withUnit;
-        return html`
-          <button class="glide-item" data-glide-id=${glide.id}>
-            <div class="glide-rank">#${i + 1}</div>
-            <div class="glide-details">
-              <div class="glide-primary">
-                <span class="glide-distance">${distanceStr}</span>
-                <span class="glide-time">${formatTime(glide.startTime)} → ${formatTime(glide.endTime)}</span>
-              </div>
-              <div class="glide-stats">
-                <span class="glide-stat" title="Glide Ratio"><strong>L/D</strong> ${glideRatioStr}:1</span>
-                <span class="glide-stat" title="Speed"><strong>Spd</strong> ${speedStr}</span>
-                <span class="glide-stat" title="Altitude Lost"><strong>Alt</strong> -${altLostStr}</span>
-                <span class="glide-stat" title="Duration"><strong>Dur</strong> ${formatDuration(glide.duration)}</span>
-              </div>
-              <div class="glide-altitudes">${startAltStr} → ${endAltStr}</div>
-            </div>
-          </button>
-        `;
-      },
-    });
-  }
-
-  function renderClimbs(): void {
-    renderSegmentList({
-      items: segments.climbs,
-      itemClass: 'climb-item',
-      dataAttr: 'data-climb-id',
-      emptyLabel: 'No thermals detected',
-      countLabel: 'climbs',
-      sortDescription: 'Sorted by altitude gain (highest first)',
-      renderItem: (climb, i) => {
-        const altGainStr = formatAltitude(climb.altitudeGain).withUnit;
-        const climbRateStr = formatClimbRate(climb.avgClimbRate).withUnit;
-        const startAltStr = formatAltitude(climb.startAltitude).withUnit;
-        const endAltStr = formatAltitude(climb.endAltitude).withUnit;
-        return html`
-          <button class="climb-item" data-climb-id=${climb.id}>
-            <div class="climb-rank">#${i + 1}</div>
-            <div class="climb-details">
-              <div class="climb-primary">
-                <span class="climb-gain">+${altGainStr}</span>
-                <span class="climb-time">${formatTime(climb.startTime)} → ${formatTime(climb.endTime)}</span>
-              </div>
-              <div class="climb-stats">
-                <span class="climb-stat" title="Average Climb Rate"><strong>Avg</strong> ${climbRateStr}</span>
-                <span class="climb-stat" title="Duration"><strong>Dur</strong> ${formatDuration(climb.duration)}</span>
-              </div>
-              <div class="climb-altitudes">${startAltStr} → ${endAltStr}</div>
-            </div>
-          </button>
-        `;
-      },
-    });
-  }
-
-  function renderSinks(): void {
-    renderSegmentList({
-      items: sinksFromGlides(segments.glides, config.getThresholds().glide.maxGlideRatioForSink),
-      itemClass: 'sink-item',
-      dataAttr: 'data-sink-id',
-      emptyLabel: 'No descents detected',
-      countLabel: 'sinks',
-      sortDescription: `Glides with L/D \u2264 ${config.getThresholds().glide.maxGlideRatioForSink}:1, sorted by altitude lost`,
-      renderItem: (sink, i) => {
-        const distanceStr = formatDistance(sink.distance).withUnit;
-        const speedStr = formatSpeed(sink.averageSpeed).withUnit;
-        const glideRatioStr = sink.glideRatio > 0 ? sink.glideRatio.toFixed(1) : '0';
-        const altLostStr = formatAltitude(sink.altitudeLost).withUnit;
-        const sinkRateStr = formatClimbRate(-sink.avgSinkRate).withUnit;
-        const startAltStr = formatAltitude(sink.startAltitude).withUnit;
-        const endAltStr = formatAltitude(sink.endAltitude).withUnit;
-        return html`
-          <button class="sink-item" data-sink-id=${sink.id}>
-            <div class="sink-rank">#${i + 1}</div>
-            <div class="sink-details">
-              <div class="sink-primary">
-                <span class="sink-drop">-${altLostStr}</span>
-                <span class="sink-time">${formatTime(sink.startTime)} → ${formatTime(sink.endTime)}</span>
-              </div>
-              <div class="sink-stats">
-                <span class="sink-stat" title="Glide Ratio"><strong>L/D</strong> ${glideRatioStr}:1</span>
-                <span class="sink-stat" title="Average Sink Rate"><strong>Avg</strong> ${sinkRateStr}</span>
-                <span class="sink-stat" title="Distance"><strong>Dist</strong> ${distanceStr}</span>
-                <span class="sink-stat" title="Speed"><strong>Spd</strong> ${speedStr}</span>
-                <span class="sink-stat" title="Duration"><strong>Dur</strong> ${formatDuration(sink.duration)}</span>
-              </div>
-              <div class="sink-altitudes">${startAltStr} → ${endAltStr}</div>
-            </div>
-          </button>
-        `;
-      },
-    });
-  }
-
-  /**
-   * Get human-readable label for a turnpoint by task index
-   */
-  function getTurnpointLabel(taskIndex: number): string {
-    if (!currentTask) return `TP${taskIndex + 1}`;
-    const tp = currentTask.turnpoints[taskIndex];
-    if (!tp) return `TP${taskIndex + 1}`;
-    if (tp.type === 'SSS') return 'SSS';
-    if (tp.type === 'ESS') return 'ESS';
-    if (tp.type === 'TAKEOFF') return 'Takeoff';
-    // Last turnpoint is implicitly the goal
-    if (taskIndex === currentTask.turnpoints.length - 1) return 'Goal';
-    return `TP${taskIndex + 1}`;
-  }
-
-  /**
-   * Render the Score panel content
-   */
   function renderScore(): void {
-    if (!currentScore || !currentTask) {
-      eventCountEl.textContent = 'No score';
-      renderInto(scorePanelContent, html`
-        <div class="flex h-full items-center justify-center p-6 text-center text-muted-foreground">
-          Load a task and track to see scoring
-        </div>
-      `);
-      return;
-    }
-
-    const result = currentScore;
-    eventCountEl.textContent = result.madeGoal ? 'Goal' : result.sequence.length > 0 ? `${result.sequence.length} TPs reached` : 'Not started';
-
-    const out: TemplateResult[] = [];
-
-    // A. Status banner
-    if (result.madeGoal) {
-      out.push(html`<div class="rounded-lg bg-success/15 px-3 py-2 text-sm font-medium text-positive">Goal</div>`);
-    } else if (result.sequence.length > 0) {
-      const lastTP = result.sequence[result.sequence.length - 1];
-      const tpName = currentTask.turnpoints[lastTP.taskIndex]?.waypoint.name || getTurnpointLabel(lastTP.taskIndex);
-      out.push(html`<div class="rounded-lg bg-warning/15 px-3 py-2 text-sm font-medium text-caution">${getTurnpointLabel(lastTP.taskIndex)} reached &ndash; ${tpName}</div>`);
-    } else {
-      out.push(html`<div class="rounded-lg bg-muted px-3 py-2 text-sm font-medium text-muted-foreground">Not started</div>`);
-    }
-
-    // A2. Task-setup fallbacks — explain scoring decisions made because the
-    // task is missing its SSS/ESS turnpoint types.
-    const fallbackNotes: string[] = [];
-    if (result.startFallback === 'track_start') {
-      fallbackNotes.push('No Start (SSS) turnpoint in this task — the track began outside the first turnpoint, so scoring starts at the first fix.');
-    } else if (result.startFallback === 'first_turnpoint') {
-      fallbackNotes.push('No Start (SSS) turnpoint in this task — the first turnpoint is treated as the start.');
-    }
-    if (result.essFallback) {
-      fallbackNotes.push('No ESS turnpoint in this task — the speed section ends at the last turnpoint (goal).');
-    }
-    if (fallbackNotes.length > 0) {
-      out.push(html`<div class="rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 space-y-0.5">${
-        fallbackNotes.map(n => html`<div class="text-xs text-caution">&#9888; ${n}</div>`)
-      }</div>`);
-    }
-
-    // B. Distance bar
-    // For non-goal pilots, show completed leg distance (sum of completed legs)
-    // rather than the CIVL GAP flownDistance which can be misleading
-    const completedLegs = result.legs.filter(l => l.completed);
-    const completedLegDistance = completedLegs.reduce((sum, l) => sum + l.distance, 0);
-    const displayDistance = result.madeGoal ? result.taskDistance : completedLegDistance;
-    const flownStr = formatDistance(displayDistance).withUnit;
-    const taskStr = formatDistance(result.taskDistance).withUnit;
-    const pct = result.taskDistance > 0 ? Math.min(100, (displayDistance / result.taskDistance) * 100) : 0;
-
-    out.push(html`
-      <div class="rounded-lg border border-border bg-muted/30 p-3">
-        <div class="flex items-baseline justify-between text-sm">
-          <span>${flownStr} / ${taskStr}</span>
-          <span class="font-medium">${pct.toFixed(0)}%</span>
-        </div>
-        <div class="mt-1.5 h-2 rounded-full bg-muted overflow-hidden">
-          <div class="h-full rounded-full bg-primary transition-all" style="width: ${pct.toFixed(1)}%"></div>
-        </div>
-        <div class="text-xs text-muted-foreground mt-1">${completedLegs.length} of ${result.legs.length} legs completed</div>
-      </div>
-    `);
-
-    // C. Speed section
-    if (result.speedSectionTime !== null) {
-      out.push(html`
-        <div class="rounded-lg border border-border bg-muted/30 p-3">
-          <div class="text-xs text-muted-foreground mb-1">Speed section</div>
-          <div class="text-sm font-medium">${formatHMS(result.speedSectionTime)}</div>
-        </div>
-      `);
-    }
-
-    // D. Legs
-    const tpWithLabel = (name: string | undefined, label: string) =>
-      name ? html`${name} <span class="text-xs text-muted-foreground">(${label})</span>` : label;
-    const legRows = result.legs.map((leg) => {
-      const fromName = tpWithLabel(currentTask!.turnpoints[leg.fromTaskIndex]?.waypoint.name, getTurnpointLabel(leg.fromTaskIndex));
-      const toName = tpWithLabel(currentTask!.turnpoints[leg.toTaskIndex]?.waypoint.name, getTurnpointLabel(leg.toTaskIndex));
-      const legDist = formatDistance(leg.distance).withUnit;
-      const icon = leg.completed
-        ? html`<span class="text-positive">&#10003;</span>`
-        : html`<span class="text-muted-foreground">&#10007;</span>`;
-      return html`
-        <div class="flex items-center justify-between py-1 text-sm">
-          <span>${fromName} &rarr; ${toName}</span>
-          <span class="flex items-center gap-2"><span class="text-muted-foreground">${legDist}</span>${icon}</span>
-        </div>
-      `;
+    renderSingleScoreView({
+      container: scorePanelContent,
+      eventCountEl,
+      score: currentScore,
+      task: currentTask,
+      onEventClick,
     });
-    out.push(html`<div class="rounded-lg border border-border bg-muted/30 p-3">
-      <div class="text-xs text-muted-foreground mb-2">Legs</div>
-      ${legRows}
-    </div>`);
+  }
 
-    // E. Sequence (reachings)
-    if (result.sequence.length > 0) {
-      const reachingRows = result.sequence.map((reaching) => {
-        const tp = currentTask!.turnpoints[reaching.taskIndex];
-        const tpLabel = getTurnpointLabel(reaching.taskIndex);
-        const tpName = tp?.waypoint.name || tpLabel;
-        const timeStr = formatTime(reaching.time);
-        const altStr = formatAltitude(reaching.altitude).withUnit;
-
-        let reasonStr = '';
-        if (reaching.selectionReason === 'last_before_next' && reaching.candidateCount > 1) {
-          reasonStr = `Last of ${reaching.candidateCount} crossings`;
-        } else if (reaching.selectionReason === 'last_before_next') {
-          reasonStr = 'Start';
-        } else if (reaching.selectionReason === 'first_after_gate' && reaching.candidateCount > 1) {
-          reasonStr = `First crossing after the start gate, of ${reaching.candidateCount}`;
-        } else if (reaching.selectionReason === 'first_after_gate') {
-          reasonStr = 'Start';
-        } else if (reaching.selectionReason === 'first_after_previous' && reaching.candidateCount > 1) {
-          reasonStr = `First of ${reaching.candidateCount} crossings`;
-        } else if (reaching.selectionReason === 'first_crossing' && reaching.candidateCount > 1) {
-          reasonStr = `First of ${reaching.candidateCount} crossings`;
-        } else if (reaching.selectionReason === 'already_inside') {
-          reasonStr = 'Already inside when the previous turnpoint was reached';
-        } else if (reaching.selectionReason === 'already_outside') {
-          reasonStr = 'Already outside the exit cylinder when the previous turnpoint was reached';
-        } else if (reaching.selectionReason === 'track_start') {
-          reasonStr = 'Track began outside the start cylinder — measured from first fix';
-        }
-
-        return html`
-          <button class="score-reaching-item w-full text-left py-1.5 cursor-pointer hover:bg-muted/50 rounded transition-colors" data-reaching-idx=${reaching.taskIndex} data-lat=${reaching.latitude} data-lon=${reaching.longitude} data-alt=${reaching.altitude} data-time=${reaching.time.getTime()}>
-            <div class="flex items-baseline gap-2 text-sm">
-              <span class="shrink-0 text-muted-foreground">${timeStr}</span>
-              <span class="font-medium">${tpLabel}</span>
-              <span class="truncate text-muted-foreground">${tpName}</span>
-              <span class="ml-auto shrink-0 text-muted-foreground">${altStr}</span>
-            </div>
-            ${reasonStr ? html`<div class="text-xs text-muted-foreground mt-0.5 pl-[4.5rem]">${reasonStr}</div>` : nothing}
-          </button>
-        `;
-      });
-      out.push(html`<div class="rounded-lg border border-border bg-muted/30 p-3">
-        <div class="text-xs text-muted-foreground mb-2">Sequence</div>
-        ${reachingRows}
-      </div>`);
-    }
-
-    // F. Best progress (non-goal only)
-    if (!result.madeGoal && result.bestProgress) {
-      const distToGoalStr = formatDistance(result.bestProgress.distanceToGoal).withUnit;
-      const creditStr = formatDistance(result.flownDistance).withUnit;
-      const timeStr = formatTime(result.bestProgress.time);
-      out.push(html`
-        <button class="score-best-progress w-full rounded-lg border border-border bg-muted/30 p-3 text-left cursor-pointer hover:bg-muted/50 transition-colors" data-lat=${result.bestProgress.latitude} data-lon=${result.bestProgress.longitude} data-time=${result.bestProgress.time.getTime()}>
-          <div class="text-xs text-muted-foreground mb-1">Best progress</div>
-          <div class="text-sm">${distToGoalStr} from goal at ${timeStr}</div>
-          <div class="text-xs text-muted-foreground mt-1">Distance credit: ${creditStr}</div>
-        </button>
-      `);
-    }
-
-    renderInto(scorePanelContent, html`<div class="space-y-3">${out}</div>`);
-
-    // Click handlers for reachings
-    scorePanelContent.querySelectorAll('.score-reaching-item').forEach(item => {
-      item.addEventListener('click', () => {
-        const lat = parseFloat(item.getAttribute('data-lat') || '0');
-        const lon = parseFloat(item.getAttribute('data-lon') || '0');
-        const alt = parseFloat(item.getAttribute('data-alt') || '0');
-        const time = new Date(parseInt(item.getAttribute('data-time') || '0', 10));
-        const idx = parseInt(item.getAttribute('data-reaching-idx') || '0', 10);
-        const syntheticEvent: FlightEvent = {
-          id: `score-reaching-${idx}`,
-          type: 'turnpoint_reaching',
-          time,
-          latitude: lat,
-          longitude: lon,
-          altitude: alt,
-          description: '',
-        };
-        onEventClick(syntheticEvent);
-      });
+  function renderCompetitionScore(): void {
+    renderCompetitionScoreView({
+      container: compScorePanelContent,
+      eventCountEl,
+      view: currentFieldScore,
+      task: currentTask,
+      selectedPilots,
+      openDistanceStats,
+      onPilotSelectionChange: (next) => {
+        selectedPilots = next;
+        renderCompetitionScore();
+        options.onPilotSelectionChanged?.(selectedPilots);
+      },
+      onRetryPublishedScores: options.onRetryPublishedScores,
     });
-
-    // Click handler for best progress
-    const bpEl = scorePanelContent.querySelector('.score-best-progress');
-    if (bpEl && result.bestProgress) {
-      bpEl.addEventListener('click', () => {
-        const bp = result.bestProgress!;
-        const syntheticEvent: FlightEvent = {
-          id: 'score-best-progress',
-          type: 'max_altitude',
-          time: bp.time,
-          latitude: bp.latitude,
-          longitude: bp.longitude,
-          altitude: 0,
-          description: '',
-        };
-        onEventClick(syntheticEvent);
-      });
-    }
   }
 
   /**
-   * Render task turnpoints list (delegates to task editor)
+   * Render task turnpoints list (delegates to task editor).
    */
   function renderTask(): void {
     // Update the count bar
@@ -1218,7 +592,7 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
   }
 
   /**
-   * Internal implementation of selectByFixIndex, used by the public method
+   * Internal implementation of selectByFixIndex, used by the public method.
    */
   function selectByFixIndexInternal(fixIndex: number, selectOptions?: { skipPan?: boolean }): void {
     if (allEvents.length === 0) return;
@@ -1294,510 +668,6 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
 
       options.onEventClick(matchingEvent, selectOptions?.skipPan ? { skipPan: true } : undefined);
     }
-  }
-
-  /**
-   * Render the competition score tab (multi-track mode): a competition
-   * task's published scores, or the score of a sample or the reader's own
-   * files, as a GAP breakdown or an open-distance table.
-   */
-  function renderCompetitionScore(): void {
-    const view = currentFieldScore;
-    if (!view) {
-      eventCountEl.textContent = 'No competition score';
-      renderInto(compScorePanelContent, html`
-        <div class="flex h-full items-center justify-center p-6 text-center text-muted-foreground">
-          Load multiple tracks and a task to see competition scores
-        </div>
-      `);
-      return;
-    }
-
-    if (view.mode === 'published') {
-      renderPublishedScore(view.field, view.pilotHref);
-    } else if (view.mode === 'local') {
-      // Branch on the result's own discriminant, not the comp record — a GAP
-      // renderer pointed at an open-distance result would print validity and
-      // parameters the result does not have.
-      if (view.result.format === 'open-distance') {
-        renderOpenDistanceScore(view.result);
-      } else {
-        renderGapCompetitionScore(view.result);
-      }
-    } else {
-      renderNoPublishedScore(view.mode, view.tracks);
-    }
-  }
-
-  /**
-   * Wire the select-all + per-pilot checkboxes of a rendered score table.
-   * Shared by every renderer; all emit the same `.comp-select-all` /
-   * `.comp-pilot-cb` controls. `allKeys` is every track the table lists, by
-   * `LoadedTrack.filename`: a pilot is selected by their track, never by
-   * their name, which two pilots can share.
-   */
-  function wirePilotSelection(allKeys: string[]): void {
-    compScorePanelContent.querySelectorAll<HTMLInputElement>('.comp-select-all').forEach(selectAllCb => {
-      selectAllCb.addEventListener('change', () => {
-        if (selectAllCb.checked) {
-          selectedPilots = null; // all selected
-        } else {
-          selectedPilots = new Set(); // none selected
-        }
-        renderCompetitionScore();
-        options.onPilotSelectionChanged?.(selectedPilots);
-      });
-    });
-
-    compScorePanelContent.querySelectorAll('.comp-pilot-cb').forEach(cb => {
-      cb.addEventListener('change', () => {
-        const input = cb as HTMLInputElement;
-        const pilot = input.dataset.pilot!;
-
-        if (selectedPilots === null) {
-          // Transitioning from "all selected" to individual selection:
-          // populate the set with everyone, then toggle this one off
-          selectedPilots = new Set(allKeys);
-          selectedPilots.delete(pilot);
-        } else if (input.checked) {
-          selectedPilots.add(pilot);
-          // If all are now checked, go back to null (= all selected)
-          if (selectedPilots.size === allKeys.length) {
-            selectedPilots = null;
-          }
-        } else {
-          selectedPilots.delete(pilot);
-        }
-
-        renderCompetitionScore();
-        options.onPilotSelectionChanged?.(selectedPilots);
-      });
-    });
-  }
-
-  // ── Whole-field score tables ──
-
-  /** The tick for a pilot's track. A pilot scored without a track here (a
-   *  manual flight) has nothing to show on the map, so gets an empty cell. */
-  const tickCell = (trackKey: string | null, pilotName: string): TemplateResult =>
-    html`<td class="${STICKY_TICK} bg-background">${trackKey === null
-      ? nothing
-      : html`<label class="touch-target inline-flex align-middle"><input type="checkbox" class="comp-pilot-cb accent-primary" aria-label="Show ${pilotName}" data-pilot=${trackKey} ?checked=${isPilotShown(trackKey)}></label>`}</td>`;
-  const tickHead = (): TemplateResult =>
-    html`<th class="${STICKY_TICK} text-left font-medium bg-muted/50"><label class="touch-target inline-flex align-middle"><input type="checkbox" class="comp-select-all accent-primary" aria-label="Show all pilots" ?checked=${selectedPilots === null}></label></th>`;
-  const isPilotShown = (trackKey: string | null): boolean =>
-    trackKey === null || selectedPilots === null || selectedPilots.has(trackKey);
-  const rowClass = (trackKey: string | null): string =>
-    `border-t border-border hover:bg-muted/30${isPilotShown(trackKey) ? '' : ' opacity-40'}`;
-
-  /**
-   * Render a competition task's published scores: one table for each class,
-   * as the scores page has them, then the pilots the scores do not name.
-   * Nothing here is computed from a track except what is a fact of the track
-   * (how far it flew along its path, and for how long).
-   */
-  function renderPublishedScore(
-    field: PublishedField,
-    pilotHref: (compPilotId: string, pilotName: string) => string,
-  ): void {
-    const openDistance = field.format === 'open_distance';
-    const rows = field.classes.flatMap(cls => cls.rows);
-    const showClassName = field.classes.length > 1;
-
-    if (openDistance) {
-      const best = rows.reduce((max, r) => Math.max(max, r.entry.total_score), 0);
-      eventCountEl.textContent = `${rows.length} pilots · best ${formatDistance(best).withUnit}`;
-    } else {
-      eventCountEl.textContent = `${rows.length} pilots · ${rows.filter(r => r.entry.made_goal).length} in goal`;
-    }
-
-    /** A pilot's name: the way to their report card, which explains the score. */
-    const nameCell = (row: PublishedRow, extra: TemplateResult | typeof nothing = nothing): TemplateResult => {
-      const { entry } = row;
-      const name = typeof entry.pilot_name === 'string' ? entry.pilot_name : '';
-      const excluded = entry.track_excluded
-        ? html` <span class="rounded bg-destructive/10 px-1 text-xs text-danger dark:bg-destructive/20" title=${entry.track_excluded.reasons.join('; ')}>Excluded</span>`
-        : nothing;
-      return html`<td class="${STICKY_NAME} truncate max-w-[160px] bg-background" title=${name}><a href=${pilotHref(entry.comp_pilot_id, name)} class="touch-target underline decoration-dotted hover:text-foreground">${name}</a>${extra}${excluded}</td>`;
-    };
-    const rankCell = (rank: number | null): TemplateResult =>
-      html`<td class="${STICKY_RANK} tabular-nums bg-background">${rank ?? '—'}</td>`;
-    const heading = (cls: PublishedClass): TemplateResult | typeof nothing =>
-      showClassName ? html`<h3 class="px-1 text-sm font-semibold">${cls.score.pilot_class}</h3>` : nothing;
-
-    const gapClass = (cls: PublishedClass): TemplateResult => {
-      const { score } = cls;
-      const params = score.gap_params ?? null;
-      const inputs = score.validity_inputs;
-      const entries = cls.rows.map(r => r.entry);
-      const showLC = params ? params.useLeading : entries.some(e => typeof e.leading_coefficient === 'number');
-      const showArrival = params ? params.scoring === 'HG' : entries.some(e => (e.arrival_points ?? 0) > 0);
-      const showPenalty = entries.some(e => (e.penalty_points ?? 0) !== 0 || !!e.penalty_percent);
-
-      const tableRows = cls.rows.map(row => {
-        const e = row.entry;
-        const goalIcon = e.made_goal ? html`<span class="text-positive ml-1" title="Goal">&#10003;</span>` : nothing;
-        const distPtsCell = (e.distance_difficulty_points ?? 0) > 0
-          ? html`<span class="cursor-help underline decoration-dotted" title="${pts(e.distance_linear_points)} linear + ${pts(e.distance_difficulty_points)} difficulty">${pts(e.distance_points)}</span>`
-          : pts(e.distance_points);
-        return html`<tr class=${rowClass(row.trackKey)} data-pilot-id=${e.comp_pilot_id}>
-          ${tickCell(row.trackKey, e.pilot_name)}
-          ${rankCell(e.rank)}
-          ${nameCell(row, goalIcon)}
-          <td class="px-2 py-1.5 text-right tabular-nums">${typeof e.flown_distance === 'number' ? formatDistance(e.flown_distance).withUnit : '—'}</td>
-          <td class="px-2 py-1.5 text-right tabular-nums">${e.made_goal && typeof e.speed_section_time === 'number' ? formatHMS(e.speed_section_time) : e.reached_ess ? 'ESS' : 'LO'}</td>
-          <td class="px-2 py-1.5 text-right tabular-nums">${distPtsCell}</td>
-          <td class="px-2 py-1.5 text-right tabular-nums">${pts(e.time_points)}</td>
-          <td class="px-2 py-1.5 text-right tabular-nums">${pts(e.leading_points)}</td>
-          ${showLC ? html`<td class="px-2 py-1.5 text-right tabular-nums text-muted-foreground">${typeof e.leading_coefficient === 'number' && isFinite(e.leading_coefficient) ? e.leading_coefficient.toFixed(3) : '—'}</td>` : nothing}
-          ${showArrival ? html`<td class="px-2 py-1.5 text-right tabular-nums">${pts(e.arrival_points)}</td>` : nothing}
-          ${showPenalty ? html`<td class="px-2 py-1.5 text-right tabular-nums text-caution" title=${e.penalty_reason ?? nothing}>${penaltyFigures({ points: e.penalty_points ?? 0, percent: e.penalty_percent })}</td>` : nothing}
-          <td class="px-2 py-1.5 text-right font-medium tabular-nums">${formatRankedScore(e.total_score, 'gap')}</td>
-        </tr>`;
-      });
-
-      return html`
-        ${heading(cls)}
-        ${gapSummaryBoxes({
-          params,
-          validity: score.task_validity,
-          available: score.available_points,
-          weights: inputs?.weights ?? null,
-          stats: inputs
-            ? {
-                numPresent: inputs.num_present,
-                numFlying: inputs.num_flying,
-                numInGoal: inputs.num_in_goal,
-                numReachedESS: inputs.num_reached_ess,
-                goalRatio: inputs.goal_ratio,
-                taskDistance: inputs.task_distance,
-                bestDistance: inputs.best_distance,
-                bestTime: inputs.best_time,
-              }
-            : null,
-          fromTracklogs: false,
-        })}
-        <div class="rounded-lg border border-border overflow-x-auto overflow-y-hidden">
-          <table class="text-sm">
-            <thead class="bg-muted/50"><tr>
-              ${tickHead()}
-              <th class="${STICKY_RANK} bg-muted/50">#</th>
-              <th class="${STICKY_NAME} text-left font-medium bg-muted/50">Pilot</th>
-              <th class="px-2 py-1.5 text-right font-medium">Dist</th>
-              <th class="px-2 py-1.5 text-right font-medium" title="Speed Section Time">SS Time</th>
-              <th class="px-2 py-1.5 text-right font-medium">${docLink('distance-points', 'Dist Pts')}</th>
-              <th class="px-2 py-1.5 text-right font-medium">${docLink('time-points', 'Time Pts')}</th>
-              <th class="px-2 py-1.5 text-right font-medium">${docLink('leading-points', 'Lead')}</th>
-              ${showLC ? html`<th class="px-2 py-1.5 text-right font-medium" title="Leading coefficient — lower means more time spent out front">${docLink('leading-coefficient', 'LC')}</th>` : nothing}
-              ${showArrival ? html`<th class="px-2 py-1.5 text-right font-medium">${docLink('arrival-points', 'Arr')}</th>` : nothing}
-              ${showPenalty ? html`<th class="px-2 py-1.5 text-right font-medium">Penalty</th>` : nothing}
-              <th class="px-2 py-1.5 text-right font-medium">${docLink('total-score', 'Total')}</th>
-            </tr></thead>
-            <tbody>${tableRows}</tbody>
-          </table>
-        </div>`;
-    };
-
-    const openDistanceClass = (cls: PublishedClass): TemplateResult => {
-      const best = cls.rows.reduce((max, r) => Math.max(max, r.entry.total_score), 0);
-      // The score says who never left: a null furthest point. A body stored
-      // before that field existed says nothing, and nobody is marked.
-      const neverLeft = cls.rows.filter(r => r.entry.furthest_point === null).length;
-      const tableRows = cls.rows.map(row => {
-        const e = row.entry;
-        const od = row.trackKey === null ? undefined : openDistanceStats?.get(row.trackKey);
-        const stayedMark = e.furthest_point === null
-          ? html`<span class="text-caution" title="Never left the take-off cylinder — open distance is measured from the cylinder exit, so this flight scores 0">*</span>`
-          : nothing;
-        return html`<tr class=${rowClass(row.trackKey)} data-pilot-id=${e.comp_pilot_id}>
-          ${tickCell(row.trackKey, e.pilot_name)}
-          ${rankCell(e.rank)}
-          ${nameCell(row)}
-          <td class="px-2 py-1.5 text-right font-medium tabular-nums">${formatDistance(e.total_score).withUnit}${stayedMark}</td>
-          <td class="px-2 py-1.5 text-right tabular-nums">${od ? formatDistance(od.flownTrackDistance).withUnit : '—'}</td>
-          <td class="px-2 py-1.5 text-right tabular-nums">${od && od.airtimeSeconds !== null ? formatHMS(od.airtimeSeconds) : '—'}</td>
-        </tr>`;
-      });
-      return html`
-        ${heading(cls)}
-        <div class="rounded-lg border border-border bg-muted/30 p-3">
-          <div class="text-xs text-muted-foreground mb-1">Stats</div>
-          <div class="flex gap-3 text-sm flex-wrap">
-            <span>Pilots: ${cls.rows.length}</span>
-            <span>Best dist: ${formatDistance(best).withUnit}</span>
-            ${neverLeft > 0 ? html`<span title="Pilots who never left the take-off cylinder score 0">Never left launch: ${neverLeft}</span>` : nothing}
-          </div>
-        </div>
-        <div class="rounded-lg border border-border overflow-x-auto overflow-y-hidden">
-          <table class="text-sm">
-            <thead class="bg-muted/50"><tr>
-              ${tickHead()}
-              <th class="${STICKY_RANK} bg-muted/50">#</th>
-              <th class="${STICKY_NAME} text-left font-medium bg-muted/50">Pilot</th>
-              <th class="px-2 py-1.5 text-right font-medium" title="Straight-line distance from the take-off cylinder exit to the furthest point reached — this is the score">Scored</th>
-              <th class="px-2 py-1.5 text-right font-medium" title="Distance actually flown along the track">Flown</th>
-              <th class="px-2 py-1.5 text-right font-medium" title="Time in the air (takeoff to landing)">Airtime</th>
-            </tr></thead>
-            <tbody>${tableRows}</tbody>
-          </table>
-        </div>`;
-    };
-
-    renderInto(compScorePanelContent, html`<div class="space-y-3">
-      ${openDistance
-        ? html`<div class="flex justify-end"><a href="/scoring-open-distance.html" target="_blank" rel="noopener noreferrer" class="touch-target flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>How Open Distance works</a></div>`
-        : gapHelpRow}
-      ${field.classes.map(openDistance ? openDistanceClass : gapClass)}
-      ${unrankedTable(field.unranked)}
-      ${openDistance
-        ? html`<p class="text-xs text-muted-foreground px-1">Scored distance is the straight line from where the pilot exits the take-off cylinder to the furthest point they reached, drawn on the map as a dashed line. Pilots who never leave the take-off cylinder score 0.</p>`
-        : nothing}
-    </div>`);
-
-    wirePilotSelection([
-      ...rows.flatMap(r => (r.trackKey === null ? [] : [r.trackKey])),
-      ...field.unranked.map(t => t.key),
-    ]);
-  }
-
-  /**
-   * The pilots who have a track on the map and no published result. They are
-   * listed so their tracks can still be shown and hidden, and they are given
-   * no rank: the page does not rank a pilot by a guess of its own.
-   */
-  function unrankedTable(tracks: FieldTrack[], headed = true): TemplateResult | typeof nothing {
-    if (tracks.length === 0) return nothing;
-    return html`
-      ${headed ? html`<h3 class="px-1 text-sm font-semibold">${COPY.unranked}</h3>` : nothing}
-      <div class="rounded-lg border border-border overflow-x-auto overflow-y-hidden">
-        <table class="text-sm w-full">
-          <thead class="bg-muted/50"><tr>
-            ${tickHead()}
-            <th class="${STICKY_RANK} bg-muted/50">#</th>
-            <th class="${STICKY_NAME} text-left font-medium bg-muted/50 w-full">Pilot</th>
-          </tr></thead>
-          <tbody>${tracks.map(t => html`<tr class=${rowClass(t.key)}>
-            ${tickCell(t.key, t.pilotName)}
-            <td class="${STICKY_RANK} tabular-nums bg-background"><span aria-hidden="true">—</span><span class="sr-only">${COPY.unranked}</span></td>
-            <td class="${STICKY_NAME} truncate max-w-[220px] bg-background" title=${t.pilotName}>${t.pilotName}</td>
-          </tr>`)}</tbody>
-        </table>
-      </div>`;
-  }
-
-  /**
-   * A competition task with no published scores to show: the fetch failed
-   * after its retries (`unavailable`), or the server answered that there are
-   * none (`none`). Say which, and list the pilots with no rank. A score
-   * computed here is never shown in their place.
-   */
-  function renderNoPublishedScore(mode: 'unavailable' | 'none', tracks: FieldTrack[]): void {
-    eventCountEl.textContent = `${tracks.length} pilots`;
-    const message = mode === 'unavailable'
-      ? html`<div role="alert" class="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm flex flex-wrap items-center justify-between gap-2">
-          <span>${COPY.unavailable}</span>
-          <button type="button" class="comp-retry-btn btn btn-secondary">${COPY.retry}</button>
-        </div>`
-      : html`<div role="status" class="rounded-lg border border-border bg-muted/30 p-3 text-sm">${COPY.none}</div>`;
-    renderInto(compScorePanelContent, html`<div class="space-y-3">
-      ${message}
-      ${unrankedTable(tracks, false)}
-    </div>`);
-    compScorePanelContent.querySelector('.comp-retry-btn')?.addEventListener('click', () => {
-      options.onRetryPublishedScores?.();
-    });
-    wirePilotSelection(tracks.map(t => t.key));
-  }
-
-  /**
-   * Render the open-distance score table: every pilot's straight-line scored
-   * distance next to what they actually flew (track distance and airtime).
-   */
-  function renderOpenDistanceScore(result: OpenDistanceTaskScoreResult): void {
-    const stats = result.stats;
-    const allSelected = selectedPilots === null;
-    const neverLeft = result.pilotScores.filter(
-      ps => openDistanceStats?.get(ps.trackFile)?.leftTakeoff === false
-    ).length;
-
-    eventCountEl.textContent =
-      `${result.pilotScores.length} pilots · best ${formatDistance(stats.bestDistance).withUnit}`;
-
-    const rows = result.pilotScores.map((ps) => {
-      const isChecked = allSelected || selectedPilots!.has(ps.trackFile);
-      const od = openDistanceStats?.get(ps.trackFile);
-      const stayedMark = od?.leftTakeoff === false
-        ? html`<span class="text-caution" title="Never left the take-off cylinder — open distance is measured from the cylinder exit, so this flight scores 0">*</span>`
-        : nothing;
-      return html`<tr class="border-t border-border hover:bg-muted/30${!isChecked ? ' opacity-40' : ''}">
-        <td class="px-2 py-1.5 sticky left-0 z-10 bg-background"><label class="touch-target inline-flex align-middle"><input type="checkbox" class="comp-pilot-cb accent-primary" aria-label="Show ${ps.pilotName}" data-pilot=${ps.trackFile} ?checked=${isChecked}></label></td>
-        <td class="px-2 py-1.5 text-right font-medium tabular-nums sticky left-[28px] z-10 bg-background">${ps.rank}</td>
-        <td class="px-2 py-1.5 truncate max-w-[140px] sticky left-[52px] z-10 bg-background after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-border" title=${ps.pilotName}>${ps.pilotName}</td>
-        <td class="px-2 py-1.5 text-right font-medium tabular-nums">${formatDistance(ps.flownDistance).withUnit}${stayedMark}</td>
-        <td class="px-2 py-1.5 text-right tabular-nums">${od ? formatDistance(od.flownTrackDistance).withUnit : '—'}</td>
-        <td class="px-2 py-1.5 text-right tabular-nums">${od && od.airtimeSeconds !== null ? formatHMS(od.airtimeSeconds) : '—'}</td>
-      </tr>`;
-    });
-
-    renderInto(compScorePanelContent, html`<div class="space-y-3">
-      <div class="flex justify-end"><a href="/scoring-open-distance.html" target="_blank" rel="noopener noreferrer" class="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>How Open Distance works</a></div>
-
-      <div class="rounded-lg border border-border bg-muted/30 p-3">
-        <div class="text-xs text-muted-foreground mb-1">Stats</div>
-        <div class="flex gap-3 text-sm flex-wrap">
-          <span title="Pilots with a tracklog${stats.numPresent !== stats.numFlying ? ` (of ${stats.numPresent} present)` : ''}">Pilots: ${stats.numFlying}${stats.numPresent !== stats.numFlying ? ` / ${stats.numPresent}` : ''}</span>
-          <span>Best dist: ${formatDistance(stats.bestDistance).withUnit}</span>
-          ${neverLeft > 0 ? html`<span title="Pilots who never left the take-off cylinder score 0">Never left launch: ${neverLeft}</span>` : nothing}
-        </div>
-      </div>
-
-      <div class="rounded-lg border border-border overflow-x-auto overflow-y-hidden">
-        <table class="text-sm">
-          <thead class="bg-muted/50"><tr>
-            <th class="px-2 py-1.5 text-left font-medium sticky left-0 z-10 bg-muted/50"><label class="touch-target inline-flex align-middle"><input type="checkbox" id="comp-select-all" class="comp-select-all accent-primary" aria-label="Show all pilots" ?checked=${allSelected}></label></th>
-            <th class="px-2 py-1.5 text-right font-medium sticky left-[28px] z-10 bg-muted/50">#</th>
-            <th class="px-2 py-1.5 text-left font-medium sticky left-[52px] z-10 bg-muted/50 after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-border">Pilot</th>
-            <th class="px-2 py-1.5 text-right font-medium" title="Straight-line distance from the take-off cylinder exit to the furthest point reached — this is the score">Scored</th>
-            <th class="px-2 py-1.5 text-right font-medium" title="Distance actually flown along the track">Flown</th>
-            <th class="px-2 py-1.5 text-right font-medium" title="Time in the air (takeoff to landing)">Airtime</th>
-          </tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>
-
-      <p class="text-xs text-muted-foreground px-1">Scored distance is the straight line from where the pilot exits the take-off cylinder to the furthest point they reached, drawn on the map as a dashed line. Pilots who never leave the take-off cylinder score 0.</p>
-    </div>`);
-
-    wirePilotSelection(result.pilotScores.map(ps => ps.trackFile));
-  }
-
-  /**
-   * Render the GAP competition score table (multi-track mode)
-   */
-  function renderGapCompetitionScore(result: GapTaskScoreResult): void {
-    const params = result.parameters;
-    const stats = result.stats;
-
-    eventCountEl.textContent = `${result.pilotScores.length} pilots \u00b7 ${stats.numInGoal} in goal`;
-
-    const summary = gapSummaryBoxes({
-      params,
-      validity: result.taskValidity,
-      available: result.availablePoints,
-      weights: result.weights,
-      stats,
-      fromTracklogs: true,
-    });
-
-    // Ranked scores table
-    const allSelected = selectedPilots === null;
-    const tableHead = html`<thead class="bg-muted/50"><tr>
-      <th class="px-2 py-1.5 text-left font-medium sticky left-0 z-10 bg-muted/50"><label class="touch-target inline-flex align-middle"><input type="checkbox" id="comp-select-all" class="comp-select-all accent-primary" aria-label="Show all pilots" ?checked=${allSelected}></label></th>
-      <th class="px-2 py-1.5 text-right font-medium sticky left-[28px] z-10 bg-muted/50">#</th>
-      <th class="px-2 py-1.5 text-left font-medium sticky left-[52px] z-10 bg-muted/50 after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-border">Pilot</th>
-      <th class="px-2 py-1.5 text-right font-medium">Dist</th>
-      <th class="px-2 py-1.5 text-right font-medium" title="Speed Section Time">SS Time</th>
-      <th class="px-2 py-1.5 text-right font-medium">${docLink('distance-points', 'Dist Pts')}</th>
-      <th class="px-2 py-1.5 text-right font-medium">${docLink('time-points', 'Time Pts')}</th>
-      <th class="px-2 py-1.5 text-right font-medium">${docLink('leading-points', 'Lead')}</th>
-      ${params.useLeading ? html`<th class="px-2 py-1.5 text-right font-medium" title="Leading coefficient — lower means more time spent out front">${docLink('leading-coefficient', 'LC')}</th>` : nothing}
-      ${params.scoring === 'HG' ? html`<th class="px-2 py-1.5 text-right font-medium">${docLink('arrival-points', 'Arr')}</th>` : nothing}
-      <th class="px-2 py-1.5 text-right font-medium">${docLink('total-score', 'Total')}</th>
-    </tr></thead>`;
-
-    const colCount = 9 + (params.useLeading ? 1 : 0) + (params.scoring === 'HG' ? 1 : 0);
-
-    // Expandable per-pilot breakdown (legs, sequence, points split, raw crossings).
-    const renderDetail = (ps: (typeof result.pilotScores)[number]): TemplateResult => {
-      const tr = ps.turnpointResult;
-      const floored = tr.flownDistance < params.minimumDistance;
-      const legsDone = tr.legs.filter(l => l.completed).length;
-
-      const parts: TemplateResult[] = [
-        html`<span>${docLink('distance-points', 'Distance')} ${ps.distancePoints.toFixed(1)}${ps.distanceDifficultyPoints > 0 ? html` <span class="text-muted-foreground">(${ps.distanceLinearPoints.toFixed(1)} linear + ${ps.distanceDifficultyPoints.toFixed(1)} difficulty)</span>` : nothing}</span>`,
-        html`<span>${docLink('time-points', 'Time')} ${ps.timePoints.toFixed(1)}</span>`,
-      ];
-      if (params.useLeading) {
-        parts.push(html`<span>${docLink('leading-points', 'Leading')} ${ps.leadingPoints.toFixed(1)} <span class="text-muted-foreground">(LC ${isFinite(ps.leadingCoefficient) ? ps.leadingCoefficient.toFixed(3) : '—'})</span></span>`);
-      }
-      if (params.scoring === 'HG') {
-        parts.push(html`<span>${docLink('arrival-points', 'Arrival')} ${ps.arrivalPoints.toFixed(1)}</span>`);
-      }
-      parts.push(html`<span>${docLink('total-score', 'Total')} <span class="font-medium">${ps.totalScore}</span></span>`);
-
-      const status = ps.madeGoal ? 'Made goal' : ps.reachedESS ? 'Reached ESS (no goal)' : 'Landed out';
-      const statusBits: TemplateResult[] = [html`<span>${status}</span>`, html`<span>Legs ${legsDone}/${tr.legs.length}</span>`];
-      if (floored) statusBits.push(html`<span title="Flew ${formatDistance(tr.flownDistance).withUnit}, raised to the ${formatDistance(params.minimumDistance).withUnit} minimum">Min-distance floored</span>`);
-      if (!ps.madeGoal && tr.bestProgress) statusBits.push(html`<span>${formatDistance(tr.bestProgress.distanceToGoal).withUnit} from goal</span>`);
-
-      const seq = tr.sequence.map(r => {
-        const name = currentTask?.turnpoints[r.taskIndex]?.waypoint.name || '';
-        const reason = r.candidateCount > 1 ? html` <span class="text-muted-foreground">(chosen from ${r.candidateCount})</span>` : nothing;
-        return html`<span class="mr-3 whitespace-nowrap"><span class="text-muted-foreground">${formatTime(r.time)}</span> <span class="font-medium">${getTurnpointLabel(r.taskIndex)}</span>${name ? html` <span class="text-muted-foreground">${name}</span>` : nothing}${reason}</span>`;
-      });
-
-      return html`
-        <div class="space-y-2 text-xs">
-          <div class="flex flex-wrap gap-x-4 gap-y-1">${parts}</div>
-          <div class="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">${statusBits}</div>
-          ${seq.length > 0 ? html`<div class="leading-6"><span class="text-muted-foreground">Sequence: </span>${seq}</div>` : nothing}
-          <div class="text-muted-foreground">${tr.crossings.length} raw cylinder crossing${tr.crossings.length === 1 ? '' : 's'} detected</div>
-        </div>`;
-    };
-
-    const rows = result.pilotScores.map((ps) => {
-      const isChecked = allSelected || selectedPilots!.has(ps.trackFile);
-      const goalIcon = ps.madeGoal ? html`<span class="text-positive ml-1" title="Goal">&#10003;</span>` : nothing;
-      const floored = ps.turnpointResult.flownDistance < params.minimumDistance;
-      const distMark = floored ? html`<span class="text-caution" title="Raised to minimum distance">*</span>` : nothing;
-      const distPtsCell = ps.distanceDifficultyPoints > 0
-        ? html`<span class="cursor-help underline decoration-dotted" title="${ps.distanceLinearPoints.toFixed(1)} linear + ${ps.distanceDifficultyPoints.toFixed(1)} difficulty">${ps.distancePoints.toFixed(1)}</span>`
-        : ps.distancePoints.toFixed(1);
-      return html`<tr class="border-t border-border hover:bg-muted/30${!isChecked ? ' opacity-40' : ''}">
-        <td class="px-2 py-1.5 sticky left-0 z-10 bg-background"><label class="touch-target inline-flex align-middle"><input type="checkbox" class="comp-pilot-cb accent-primary" aria-label="Show ${ps.pilotName}" data-pilot=${ps.trackFile} ?checked=${isChecked}></label></td>
-        <td class="px-2 py-1.5 text-right font-medium tabular-nums sticky left-[28px] z-10 bg-background">${ps.rank}</td>
-        <td class="comp-detail-toggle px-2 py-1.5 truncate max-w-[120px] sticky left-[52px] z-10 bg-background cursor-pointer select-none after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-border" data-pilot=${ps.trackFile} title="Show scoring breakdown for ${ps.pilotName}"><span class="comp-caret inline-block text-muted-foreground transition-transform">&#9656;</span> ${ps.pilotName}${goalIcon}</td>
-        <td class="px-2 py-1.5 text-right tabular-nums">${formatDistance(ps.flownDistance).withUnit}${distMark}</td>
-        <td class="px-2 py-1.5 text-right tabular-nums">${ps.madeGoal && ps.speedSectionTime !== null ? formatHMS(ps.speedSectionTime) : ps.reachedESS ? 'ESS' : 'LO'}</td>
-        <td class="px-2 py-1.5 text-right tabular-nums">${distPtsCell}</td>
-        <td class="px-2 py-1.5 text-right tabular-nums">${ps.timePoints.toFixed(1)}</td>
-        <td class="px-2 py-1.5 text-right tabular-nums">${ps.leadingPoints.toFixed(1)}</td>
-        ${params.useLeading ? html`<td class="px-2 py-1.5 text-right tabular-nums text-muted-foreground">${isFinite(ps.leadingCoefficient) ? ps.leadingCoefficient.toFixed(3) : '—'}</td>` : nothing}
-        ${params.scoring === 'HG' ? html`<td class="px-2 py-1.5 text-right tabular-nums">${ps.arrivalPoints.toFixed(1)}</td>` : nothing}
-        <td class="px-2 py-1.5 text-right font-medium tabular-nums">${ps.totalScore}</td>
-      </tr>
-      <tr class="comp-detail-row hidden bg-muted/20" data-detail-for=${ps.trackFile}>
-        <td colspan=${colCount} class="px-3 py-2 border-t border-border/40">${renderDetail(ps)}</td>
-      </tr>`;
-    });
-
-    renderInto(compScorePanelContent, html`<div class="space-y-3">
-      ${gapHelpRow}
-      ${summary}
-      <div class="rounded-lg border border-border overflow-x-auto overflow-y-hidden">
-        <table class="text-sm">
-          ${tableHead}
-          <tbody>${rows}</tbody>
-        </table>
-      </div>
-    </div>`);
-
-    // Wire checkbox handlers
-    wirePilotSelection(result.pilotScores.map(ps => ps.trackFile));
-
-    // Wire per-pilot detail toggles
-    compScorePanelContent.querySelectorAll('.comp-detail-toggle').forEach(cell => {
-      cell.addEventListener('click', () => {
-        const pilot = (cell as HTMLElement).dataset.pilot ?? '';
-        const detail = compScorePanelContent.querySelector(
-          `.comp-detail-row[data-detail-for="${CSS.escape(pilot)}"]`
-        );
-        if (!detail) return;
-        const nowHidden = detail.classList.toggle('hidden');
-        const caret = cell.querySelector('.comp-caret') as HTMLElement | null;
-        if (caret) caret.style.transform = nowHidden ? '' : 'rotate(90deg)';
-      });
-    });
   }
 
   return {
@@ -1979,6 +849,5 @@ export function createAnalysisPanel(options: AnalysisPanelOptions): AnalysisPane
       }
       options.onPilotSelectionChanged?.(selectedPilots);
     },
-
   };
 }

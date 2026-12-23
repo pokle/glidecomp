@@ -10,22 +10,18 @@
  * - Event detection and display
  */
 
-import { parseIGC, parseXCTask, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type WaypointRecord, type PilotFlight, type TaskScoreResult, type GAPParameters, DEFAULT_GAP_PARAMETERS } from '@glidecomp/engine';
-import { SAMPLE_COMPS } from '@glidecomp/samples';
+import { parseIGC, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type WaypointRecord, type PilotFlight, type TaskScoreResult, type GAPParameters, DEFAULT_GAP_PARAMETERS } from '@glidecomp/engine';
 import { getCurrentUserOnce, needsOnboarding } from '../auth/client';
-import { fetchTaskByCodeWithRaw } from './xctsk-fetch';
 import { isPublicCompLink } from './public-deep-link';
-import { settleLimited } from './settle-limited';
 import { createMapProvider, type MapProvider, type LoadedTrack, type OpenDistanceLine } from './map-provider';
 import { createAnalysisPanel, AnalysisPanel, FlightInfo, type FieldScoreView, type OpenDistancePilotStats } from './analysis-panel';
 import { bestPublishedDistance, fieldScoreMode, localStandings, pairPublishedField, publishedEntryFor, publishedStandings, tracksInStandingOrder, unrankedStandings, type FieldScoreMode, type FieldTrack, type PublishedField, type TrackStanding } from './field-scores';
-import { fetchScoreBody, type ScoreFetch } from '../published-scores';
+import { fetchScoreBody } from '../published-scores';
 import { pilotPath } from '../react/lib/slug';
 import { loadCorryongWaypoints } from './waypoint-loader';
 import { config } from './config';
 import { formatAltitude, formatDistance, onUnitsChanged } from './units-browser';
-import { storage, AuthRequiredError, QuotaExceededError, gunzipResponse } from './storage';
-import { fetchAirScoreTask, fetchAirScoreTrack, parseAirScoreUrl } from './airscore-client';
+import { storage, AuthRequiredError, QuotaExceededError } from './storage';
 import { downloadTask } from './task-editor';
 
 // Import styles
@@ -34,13 +30,32 @@ import '../analysis.css';
 // Command palette behavior (vanilla, local)
 import { setupSettingsDialog } from './settings-dialog';
 import { setupSidebar } from './sidebar';
-import { byId, compTrail, MY_FLIGHTS, pulse, setPageMode, setPressed, setTrail, setupBarMenus } from './page-bar';
+import { byId, compTrail, MY_FLIGHTS, pulse, setPageMode, setTrail, setupBarMenus } from './page-bar';
+import {
+  hideStatus,
+  setupFileDropAndInput,
+  setupImportDialogs,
+  setupKeyboardShortcuts,
+  showFirstVisitAnalysisHint,
+  showStatus,
+  wireCloseControls,
+} from './analysis-dialogs';
+import { setupAnnotationToggle, setupFeatureToggles } from './analysis-feature-toggles';
+import {
+  createAnalysisLoaders,
+  hasNoLoadParams,
+  loadFromQueryParams,
+  nextPaint,
+  wireSampleButtons,
+  type CompLinkPrefetch,
+  type CompTaskView,
+  type SampleScoring,
+} from './analysis-loaders';
 import { installStaleDeployReload } from '../react/lib/stale-deploy';
 import { installBrowserErrorReporting } from '../browser-errors';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
-import { clearSharedFiles, readSharedFiles } from '../share-target';
 import { registerServiceWorker } from '../register-sw';
-import { formatClock, setClockZone } from './clock';
+import { formatClock } from './clock';
 
 declare const __GIT_SHA__: string;
 
@@ -80,14 +95,6 @@ interface AppState {
   /** The tracks the reader ticked in the score table (null = all), by
    *  `LoadedTrack.filename`. */
   fieldSelection: Set<string> | null;
-}
-
-interface CompTaskView {
-  compId: string;
-  compName: string | null;
-  taskId: string;
-  taskName: string | null;
-  scores: ScoreFetch;
 }
 
 const state: AppState = {
@@ -131,11 +138,8 @@ let loadingCompTask = false;
 
 /** A bundled sample competition's GAP parameters, for scoring it here. Null
  *  for the reader's own files, which are scored with the stock parameters. */
-let sampleScoring: { gapParameters: Partial<GAPParameters>; nominalDistancePct: number } | null = null;
+let sampleScoring: SampleScoring | null = null;
 let waypointDatabase: WaypointRecord[] = [];
-
-/** How many of a whole field's tracklogs download at once (settle-limited.ts). */
-const TRACK_DOWNLOADS_AT_ONCE = 6;
 
 /**
  * The competition deep link's requests, sent as this module loads.
@@ -147,17 +151,6 @@ const TRACK_DOWNLOADS_AT_ONCE = 6;
  * download while the page signs in and draws the map, and loadCompTask()
  * takes them up. Null for any other URL.
  */
-interface CompLinkPrefetch {
-  compId: string;
-  taskId: string;
-  pilotId: string | null;
-  comp: Promise<Response>;
-  task: Promise<Response>;
-  list: Promise<Response>;
-  /** The pilot's own track, by the id in the URL. */
-  own: Promise<Response> | null;
-}
-
 let compLinkPrefetch: CompLinkPrefetch | null = (() => {
   if (!isPublicCompLink(window.location.search)) return null;
   const params = new URLSearchParams(window.location.search);
@@ -193,23 +186,6 @@ function takeCompLinkPrefetch(compId: string, taskId: string): CompLinkPrefetch 
   return pre && pre.compId === compId && pre.taskId === taskId ? pre : null;
 }
 
-// Feature toggle state, keyed by URL parameter name
-const featureState: Record<string, boolean> = {};
-
-/** Configuration for a single feature toggle in the command menu */
-interface FeatureToggleConfig {
-  menuId: string;
-  urlParam: string;
-  /** Whether the feature is on by default (affects URL param parsing) */
-  defaultOn: boolean;
-  /** Optional capability check; the menu item is hidden when it returns false */
-  isSupported?: (map: MapProvider) => boolean;
-  /** Push the new state to the map */
-  apply: (map: MapProvider, enabled: boolean) => void;
-  /** Called after each toggle with the new state */
-  onToggle?: (enabled: boolean) => void;
-}
-
 /**
  * Initialize the application
  */
@@ -242,18 +218,9 @@ async function init(): Promise<void> {
 
   const mapContainer = byId('map');
   const eventPanelContainer = byId('event-panel-container');
-  const igcFileInput = byId<HTMLInputElement>('igc-file');
-  const dropZone = byId('drop-zone');
-  const importTaskDialog = byId<HTMLDialogElement>('import-task-dialog');
-  const importTaskInput = byId<HTMLInputElement>('import-task-input');
-  const importAirscoreDialog = byId<HTMLDialogElement>('import-airscore-dialog');
-  const importAirscoreInput = byId<HTMLInputElement>('import-airscore-input');
 
   // Menu items
   const menuFeedback = byId('menu-feedback');
-  const menuOpenIgc = byId('menu-open-igc');
-  const menuImportTask = byId('menu-import-task');
-  const menuImportAirscore = byId('menu-import-airscore');
   const menuDownloadTask = byId('menu-download-task');
 
   // Settings dialog
@@ -370,115 +337,10 @@ async function init(): Promise<void> {
 
   // Set up feature toggles from config (data-driven approach)
   const params = new URLSearchParams(window.location.search);
-
-  const featureToggles: FeatureToggleConfig[] = [
-    {
-      menuId: 'menu-3d-track',
-      urlParam: '3d',
-      defaultOn: false,
-      isSupported: (map) => map.supports3D,
-      apply: (map, enabled) => map.set3DMode(enabled),
-      onToggle: () => analysisPanel?.clearSelection(),
-    },
-    {
-      menuId: 'menu-toggle-task',
-      urlParam: 'task-visible',
-      defaultOn: true,
-      apply: (map, enabled) => map.setTaskVisibility(enabled),
-    },
-    {
-      menuId: 'menu-toggle-track',
-      urlParam: 'track-visible',
-      defaultOn: true,
-      apply: (map, enabled) => map.setTrackVisibility(enabled),
-      onToggle: (enabled) => { if (!enabled) analysisPanel?.clearSelection(); },
-    },
-    {
-      menuId: 'menu-show-speed',
-      urlParam: 'speed',
-      defaultOn: false,
-      apply: (map, enabled) => map.setSpeedOverlay(enabled),
-      onToggle: (enabled) => {
-        // Clear glide segment selection when enabling speed overlay
-        if (enabled) {
-          analysisPanel?.clearSelection();
-        }
-      },
-    },
-  ];
-
-  for (const toggle of featureToggles) {
-    const menuEl = byId(toggle.menuId);
-
-    // If the feature requires provider support and it's missing, hide the menu item
-    if (toggle.isSupported && !toggle.isSupported(mapRenderer)) {
-      if (menuEl) (menuEl.closest('li') ?? menuEl).classList.add('hidden');
-      continue;
-    }
-
-    if (!menuEl) continue;
-
-    // Read initial state from URL params
-    const paramValue = params.get(toggle.urlParam);
-    const enabled = toggle.defaultOn
-      ? paramValue !== '0'   // on-by-default: only '0' disables
-      : paramValue === '1';  // off-by-default: only '1' enables
-    featureState[toggle.urlParam] = enabled;
-    setPressed(menuEl, enabled);
-
-    // Apply initial state to provider
-    toggle.apply(mapRenderer, enabled);
-
-    // Apply initial side-effects (e.g. speed label text)
-    if (enabled) {
-      toggle.onToggle?.(enabled);
-    }
-
-    // Set up click handler
-    menuEl.addEventListener('click', () => {
-      const newState = !featureState[toggle.urlParam];
-      featureState[toggle.urlParam] = newState;
-      setPressed(menuEl, newState);
-
-      if (mapRenderer) toggle.apply(mapRenderer, newState);
-
-      // The URL is updated whatever the map did with the state. It used to sit
-      // inside a `typeof providerFn === 'function'` guard, so a toggle whose
-      // provider method was missing reported itself on, recorded itself on, and
-      // left the URL saying otherwise. With the method required there is no such
-      // case left, and no reason to make the address bar wait on the map.
-      //
-      // For on-by-default features, remove param when on (default); set '0' when off
-      // For off-by-default features, set '1' when on; remove param when off (default)
-      const urlValue = toggle.defaultOn
-        ? (newState ? null : '0')
-        : (newState ? '1' : null);
-      updateUrlParam(toggle.urlParam, urlValue);
-
-      toggle.onToggle?.(newState);
-    });
-  }
-
-  // Annotation mode toggle
-  const annotateRow = byId('menu-annotate');
-
-  function toggleAnnotation() {
-    const layer = mapRenderer?.getAnnotationLayer();
-    if (!layer) return;
-    const newState = !layer.isEnabled();
-    layer.setEnabled(newState);
-    setPressed(annotateRow, newState);
-  }
-
-  // Sync menu status when annotation is toggled via the map button
-  mapRenderer?.getAnnotationLayer()?.onToggle((on) => {
-    setPressed(annotateRow, on);
+  const featureToggles = setupFeatureToggles(mapRenderer, params, {
+    clearSelection: () => analysisPanel?.clearSelection(),
   });
-
-  annotateRow?.addEventListener('click', () => {
-    toggleAnnotation();
-  });
-
+  const annotationToggle = setupAnnotationToggle(mapRenderer);
 
   // The settings dialog: units and detection thresholds (settings-dialog.ts).
   const settings = setupSettingsDialog();
@@ -488,7 +350,6 @@ async function init(): Promise<void> {
 
   // Clear current task and track (reset to initial state)
   menuClearSession?.addEventListener('click', () => {
-
     // Clear state
     state.igcFile = null;
     state.task = null;
@@ -514,10 +375,7 @@ async function init(): Promise<void> {
     }
 
     // Reset speed overlay state (must call setSpeedOverlay to clear provider flag)
-    featureState['speed'] = false;
-    mapRenderer?.setSpeedOverlay(false);
-    setPressed(byId('menu-show-speed'), false);
-    updateUrlParam('speed', null);
+    featureToggles.resetSpeedOverlay();
 
     // Clear analysis panel
     analysisPanel?.setMultiTrackMode(false);
@@ -648,35 +506,13 @@ async function init(): Promise<void> {
   });
 
   // First-visit tooltip on Analysis button
-  if (!localStorage.getItem('glidecomp-seen-analysis-hint')) {
-    // Under the bar's Analysis button
-    const panelToggleContainer = byId('analysis-toggle');
-    if (panelToggleContainer) {
-      (panelToggleContainer as HTMLElement).style.position = 'relative';
-      const tooltip = document.createElement('div');
-      tooltip.className = 'analysis-tooltip';
-      // A hint for the eye, not part of the button's name.
-      tooltip.setAttribute('aria-hidden', 'true');
-      tooltip.textContent = 'View flight analysis here';
-      panelToggleContainer.appendChild(tooltip);
-
-      const dismissTooltip = () => {
-        tooltip.remove();
-        localStorage.setItem('glidecomp-seen-analysis-hint', '1');
-        document.removeEventListener('click', dismissTooltip);
-      };
-
-      // Auto-dismiss after 4s or on any click
-      setTimeout(dismissTooltip, 4000);
-      document.addEventListener('click', dismissTooltip);
-    }
-  }
+  showFirstVisitAnalysisHint();
 
   // Register track click handler to select events when clicking on the track
   mapRenderer.onTrackClick((fixIndex: number) => {
     // Don't allow glide segment selection when speed overlay is active,
     // but still allow HUD stats
-    if (!featureState['speed']) {
+    if (!featureToggles.state['speed']) {
       // Debug: show clicked fix details before any segment lookup
       if (state.fixes.length > 0 && fixIndex >= 0 && fixIndex < state.fixes.length) {
         const fix = state.fixes[fixIndex];
@@ -718,199 +554,6 @@ async function init(): Promise<void> {
   function updateDownloadTaskVisibility(): void {
     menuDownloadTask?.closest('li')?.classList.toggle('hidden', !state.task);
   }
-
-  // Open IGC menu item triggers hidden file input
-  menuOpenIgc?.addEventListener('click', () => {
-    igcFileInput?.click();
-  });
-
-  // File input handler (supports multiple file selection)
-  igcFileInput?.addEventListener('change', async (e) => {
-    const files = (e.target as HTMLInputElement).files;
-    if (!files || files.length === 0) return;
-
-    const igcFiles: File[] = [];
-    for (const file of files) {
-      const name = file.name.toLowerCase();
-      if (name.endsWith('.xctsk')) {
-        await loadXCTaskFile(file);
-      } else if (name.endsWith('.igc')) {
-        igcFiles.push(file);
-      }
-    }
-
-    if (igcFiles.length > 0) {
-      await loadMultipleIGCFiles(igcFiles);
-    }
-  });
-
-  // Drag and drop handlers - listen on document to work regardless of map library
-  document.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    dropZone?.classList.add('drag-over');
-  });
-
-  document.addEventListener('dragleave', (e) => {
-    // Only hide if leaving the document entirely (relatedTarget is null)
-    if (e.relatedTarget === null) {
-      dropZone?.classList.remove('drag-over');
-    }
-  });
-
-  document.addEventListener('drop', async (e) => {
-    e.preventDefault();
-    dropZone?.classList.remove('drag-over');
-
-    const files = e.dataTransfer?.files;
-    if (!files?.length) return;
-
-    let recognized = false;
-    const igcFiles: File[] = [];
-
-    for (const file of files) {
-      const name = file.name.toLowerCase();
-      if (name.endsWith('.igc')) {
-        recognized = true;
-        igcFiles.push(file);
-      } else if (name.endsWith('.xctsk')) {
-        recognized = true;
-        await loadXCTaskFile(file);
-      }
-    }
-
-    if (igcFiles.length > 0) {
-      await loadMultipleIGCFiles(igcFiles);
-    }
-
-    if (!recognized) {
-      showStatus('Please drop IGC or XCTask files', 'warning');
-    }
-  });
-
-  // Import task menu item -> opens import dialog
-  menuImportTask?.addEventListener('click', () => {
-    if (importTaskInput) {
-      importTaskInput.value = '';
-    }
-    importTaskDialog?.showModal();
-    importTaskInput?.focus();
-  });
-
-  // Import task dialog input handler
-  importTaskInput?.addEventListener('keydown', async (e: Event) => {
-    const keyEvent = e as KeyboardEvent;
-    if (keyEvent.key === 'Enter') {
-      keyEvent.preventDefault();
-      keyEvent.stopPropagation();
-      const code = importTaskInput.value.trim();
-      if (code) {
-        importTaskDialog?.close();
-        await loadTask(code);
-      }
-    } else if (keyEvent.key === 'Escape') {
-      importTaskDialog?.close();
-    }
-  });
-
-  // Import AirScore menu item -> opens AirScore dialog
-  menuImportAirscore?.addEventListener('click', () => {
-    if (importAirscoreInput) {
-      importAirscoreInput.value = '';
-    }
-    importAirscoreDialog?.showModal();
-    importAirscoreInput?.focus();
-  });
-
-  // Import AirScore dialog input handler
-  importAirscoreInput?.addEventListener('keydown', async (e: Event) => {
-    const keyEvent = e as KeyboardEvent;
-    if (keyEvent.key === 'Enter') {
-      keyEvent.preventDefault();
-      keyEvent.stopPropagation();
-      const url = importAirscoreInput.value.trim();
-      if (url) {
-        importAirscoreDialog?.close();
-        await loadAirScoreFromUrl(url);
-      }
-    } else if (keyEvent.key === 'Escape') {
-      importAirscoreDialog?.close();
-    }
-  });
-
-  // Keyboard shortcut for command menu (Cmd/Ctrl + K)
-  document.addEventListener('keydown', (e) => {
-    // Skip shortcuts when typing in inputs, textareas, or contenteditable
-    const tag = (e.target as HTMLElement).tagName;
-    const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement).isContentEditable;
-
-    if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-      e.preventDefault();
-      barMenus.toggleMore();
-      return;
-    }
-    // Cmd+, (or Ctrl+,) opens settings
-    if ((e.metaKey || e.ctrlKey) && e.key === ',') {
-      e.preventDefault();
-      settings.open();
-      return;
-    }
-
-    // --- Annotation keyboard shortcuts ---
-    const layer = mapRenderer?.getAnnotationLayer();
-
-    // Undo/redo only when annotation mode is active (avoid hijacking browser undo)
-    if (layer?.isEnabled()) {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'z') {
-        e.preventDefault();
-        layer.redo();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && (e.key === 'y' || e.key === 'Y')) {
-        e.preventDefault();
-        layer.redo();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
-        e.preventDefault();
-        layer.undo();
-        return;
-      }
-      // Ctrl+Shift+Delete = clear all annotations
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'Delete') {
-        e.preventDefault();
-        layer.clearAll();
-        return;
-      }
-    }
-
-    // Don't fire single-key shortcuts when typing in inputs
-    if (isInput) return;
-
-    // 'D' toggles annotation mode (draw shortcut)
-    if (e.key === 'd' || e.key === 'D') {
-      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        toggleAnnotation();
-        return;
-      }
-    }
-
-    if (layer?.isEnabled()) {
-      // 'E' switches to eraser
-      if ((e.key === 'e' || e.key === 'E') && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        layer.setMode('erase');
-        return;
-      }
-      // Escape or 'V' exits annotation mode
-      if (e.key === 'Escape' || e.key === 'v' || e.key === 'V') {
-        e.preventDefault();
-        layer.setEnabled(false);
-        setPressed(annotateRow, false);
-        return;
-      }
-    }
-  });
 
   // --- State sync helpers ---
 
@@ -1001,78 +644,6 @@ async function init(): Promise<void> {
 
     // Pulse the Analysis button to draw attention to the newly available data
     pulse(byId('analysis-toggle'));
-  }
-
-  /**
-   * Load and parse an XCTask file
-   */
-  async function loadXCTaskFile(file: File): Promise<void> {
-
-    try {
-      const rawJson = await file.text();
-      const task = parseXCTask(rawJson);
-      applyTask(task);
-    } catch (err) {
-      console.error('Failed to parse task file:', err);
-      showStatus(`Failed to parse task file: ${err}`, 'error');
-    }
-  }
-
-  /**
-   * Let the browser paint a pending status message before a long synchronous
-   * parse/analysis blocks the main thread.
-   */
-  function nextPaint(): Promise<void> {
-    return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-  }
-
-  /**
-   * Load and parse an IGC file
-   */
-  async function loadIGCFile(file: File): Promise<void> {
-    try {
-      showStatus(`Analyzing ${file.name}...`, 'info');
-      await nextPaint();
-      const content = await file.text();
-      await loadIGCContent(content, file.name, true);
-      showStatus(`Loaded ${file.name}`, 'success');
-    } catch (err) {
-      console.error('Failed to parse IGC file:', err);
-      showStatus(`Failed to parse IGC file: ${err}`, 'error');
-    }
-  }
-
-  /**
-   * Load IGC content (from file or storage)
-   * @param shouldStore - whether to store in browser storage (true for new files, false for loading from storage)
-   */
-  async function loadIGCContent(content: string, filename: string, shouldStore: boolean): Promise<void> {
-    const igcFile = parseIGC(content);
-
-    // If IGC file has a declared task and no external task is loaded, use it
-    if (igcFile.task && igcFile.task.start && !state.task) {
-      const xcTask = igcTaskToXCTask(igcFile.task, { waypoints: waypointDatabase });
-      applyTask(xcTask);
-    }
-
-    applyTrack(igcFile);
-
-    // Store for future use. Anonymous users skip this (AuthRequiredError is
-    // swallowed). Quota errors surface as a status toast.
-    if (shouldStore && storage.isAvailable()) {
-      try {
-        const id = await storage.storeTrack(filename, content, igcFile);
-        updateUrlParam('storedTrack', id);
-        updateUrlParam('track', null);
-        setAnnotationTrack(id);
-      } catch (err) {
-        handlePersistError(err, 'track');
-      }
-    } else {
-      // No persistence — clear any prior annotation track and run in-memory.
-      setAnnotationTrack(null);
-    }
-
   }
 
   /**
@@ -1470,314 +1041,6 @@ async function init(): Promise<void> {
   }
 
   /**
-   * Update the track selector dropdown on the map
-   */
-  /**
-   * Load a stored track by ID
-   */
-  async function loadStoredTrack(id: string): Promise<void> {
-    try {
-      showStatus('Loading track...', 'info');
-      const stored = await storage.getTrack(id);
-      if (!stored) {
-        showStatus('Track not found in storage', 'error');
-        return;
-      }
-
-      showStatus(`Analyzing ${stored.filename}...`, 'info');
-      await nextPaint();
-      await storage.touchTrack(id);
-      await loadIGCContent(stored.content, stored.filename, false);
-      showStatus(`Loaded ${stored.filename}`, 'success');
-      updateUrlParam('storedTrack', id);
-      updateUrlParam('track', null);
-      // Wire annotation layer to the loaded track. Public-link mode is set
-      // by loadFromQueryParams before this runs (or by an explicit caller).
-      setAnnotationTrack(id, { readonly: storage.isPublicMode() });
-    } catch (err) {
-      console.error('Failed to load stored track:', err);
-      showStatus(`Failed to load stored track: ${err}`, 'error');
-    }
-  }
-
-  /**
-   * Load a competition task straight from the competition API: the task
-   * definition (xctsk), every uploaded track, and the task's published
-   * scores. The whole-field view shows those scores and never scores the
-   * field itself (field-scores.ts says why). Used by the "View" links on the
-   * task and scores pages. Tracks are not stored in browser storage (they
-   * aren't the viewer's own uploads); everything runs in-memory like a
-   * public-link view.
-   *
-   * When pilotId is given, only that pilot's track is loaded: the report
-   * card they came from already shows their score.
-   */
-  async function loadCompTask(
-    compId: string,
-    taskId: string,
-    pilotId: string | null
-  ): Promise<void> {
-    loadingCompTask = true;
-    try {
-      await loadCompTaskInner(compId, taskId, pilotId);
-    } finally {
-      loadingCompTask = false;
-    }
-  }
-
-  async function loadCompTaskInner(
-    compId: string,
-    taskId: string,
-    pilotId: string | null
-  ): Promise<void> {
-    // The bar's links work at once, under generic names that name nothing:
-    // a hidden comp's task says not-found below without naming the comp.
-    const pilot = pilotId ? { id: pilotId, name: null } : undefined;
-    // Named for what the link asks for before any track arrives: one pilot's,
-    // or the whole field's.
-    setPageMode(pilot ? 'one' : 'field');
-    setTrail(compTrail(compId, null, taskId, null, pilot));
-    setClockZone(null);
-    try {
-      showStatus('Loading competition task...', 'info');
-      const taskBase = `/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}`;
-      const pre = takeCompLinkPrefetch(compId, taskId);
-      const [compRes, taskRes, listRes] = await Promise.all([
-        pre?.comp ?? fetch(`/api/comp/${encodeURIComponent(compId)}`),
-        pre?.task ?? fetch(taskBase),
-        pre?.list ?? fetch(`${taskBase}/igc`),
-      ]);
-      // A 404 is the whole answer for a hidden `test` comp: all four routes
-      // give a non-admin the same "Not found" they give for an id that never
-      // existed, and nothing has been read that could name the competition —
-      // the breadcrumbs below are only built once the task really resolved.
-      // Say not-found and stop; anything else is a genuine failure.
-      if (taskRes.status === 404 || listRes.status === 404) {
-        showStatus('Competition task not found', 'error');
-        return;
-      }
-      if (!taskRes.ok || !listRes.ok) {
-        showStatus('Failed to load competition task', 'error');
-        return;
-      }
-      const taskDetail = (await taskRes.json()) as { name?: string; xctsk: unknown | null };
-      const { tracks: trackList } = (await listRes.json()) as {
-        tracks: Array<{ comp_pilot_id: string; pilot_name: string }>;
-      };
-
-      // Task definition (a task may not have an xctsk set yet)
-      if (taskDetail.xctsk) {
-        try {
-          applyTask(parseXCTask(JSON.stringify(taskDetail.xctsk)));
-        } catch (err) {
-          console.error('Failed to parse competition task definition:', err);
-          showStatus(`Failed to parse task definition: ${err}`, 'error');
-        }
-      }
-
-      // The comp record gives the trail its name and says which format the
-      // task is scored in. Its GAP parameters are not read: the page shows
-      // the published scores, which were computed with the right ones.
-      let compName: string | null = null;
-      if (compRes.ok) {
-        const comp = (await compRes.json()) as {
-          name?: string;
-          scoring_format?: string | null;
-          timezone?: string | null;
-        };
-        compName = comp.name ?? null;
-        // Every time of day on the page reads in the competition's zone, as
-        // the replay and the comp pages do (clock.ts).
-        setClockZone(comp.timezone);
-        state.compScoringFormat = comp.scoring_format === 'open_distance' ? 'open_distance' : 'gap';
-      }
-      // The task resolved: name the trail. With a pilot, Back is their report card.
-      const pilotName = pilotId
-        ? trackList.find((t) => t.comp_pilot_id === pilotId)?.pilot_name ?? null
-        : null;
-      setTrail(
-        compTrail(compId, compName, taskId, taskDetail.name ?? null, pilot && { id: pilot.id, name: pilotName }),
-      );
-      if (trackList.length === 0) {
-        showStatus('No tracks uploaded for this task yet', 'warning');
-        return;
-      }
-
-      // A pilotId means the visitor came from that pilot's report card to study
-      // THAT flight, so load only their track. One track keeps the panel in
-      // single-track mode, which is where Events, Glides, Climbs and Sinks
-      // live; the whole field swaps those for the competition score table the
-      // report card already shows.
-      let wantedTracks = trackList;
-      if (pilotId) {
-        const own = trackList.filter((t) => t.comp_pilot_id === pilotId);
-        if (own.length > 0) {
-          wantedTracks = own;
-        } else {
-          showStatus('That pilot has no track on this task — showing the whole field', 'warning');
-        }
-      }
-
-      // The whole field shows the task's published scores, so ask for them
-      // while the tracks download. One pilot's track shows no score table.
-      const scoresPromise: Promise<ScoreFetch> | null =
-        wantedTracks.length > 1 ? fetchScoreBody(compId, taskId) : null;
-
-      let loaded = 0;
-      const fetchResults = await settleLimited(
-        wantedTracks,
-        TRACK_DOWNLOADS_AT_ONCE,
-        async (t) => {
-          const res =
-            pre?.own && t.comp_pilot_id === pre.pilotId
-              ? await pre.own
-              : await fetch(`${taskBase}/igc/${encodeURIComponent(t.comp_pilot_id)}/download`);
-          if (!res.ok) throw new Error(`HTTP ${res.status} for ${t.pilot_name}`);
-          // gunzipResponse reads the bytes, not the header: it takes off any
-          // gzip layer fetch() left in place (see gunzip.ts).
-          const content = await gunzipResponse(res);
-          loaded++;
-          showStatus(`Loading tracks: ${loaded}/${wantedTracks.length}`, 'info');
-          return new File([content], `${t.comp_pilot_id}.igc`, { type: 'text/plain' });
-        }
-      );
-
-      const files: File[] = [];
-      for (const result of fetchResults) {
-        if (result.status === 'fulfilled') {
-          files.push(result.value);
-        } else {
-          console.warn('Failed to load track:', result.reason);
-        }
-      }
-      if (files.length === 0) {
-        showStatus('No tracks loaded', 'error');
-        return;
-      }
-
-      state.compTask = scoresPromise
-        ? {
-            compId,
-            compName,
-            taskId,
-            taskName: taskDetail.name ?? null,
-            scores: await scoresPromise,
-          }
-        : null;
-
-      // Registered pilot names (keyed by download filename) beat IGC header
-      // names so tracks match the official roster, and the pilot's public id
-      // is what a published result is paired to its track by.
-      const roster = new Map(
-        wantedTracks.map((t) => [
-          `${t.comp_pilot_id}.igc`,
-          { pilotName: t.pilot_name, compPilotId: t.comp_pilot_id },
-        ]),
-      );
-      await loadMultipleIGCFiles(files, true, roster);
-
-      // Some tracks are missing from the map. The scores are still whole:
-      // they are the published ones, not a score of what loaded.
-      if (files.length < wantedTracks.length) {
-        showStatus(`Loaded ${files.length} of ${wantedTracks.length} tracks — some downloads failed`, 'warning');
-      }
-    } catch (err) {
-      console.error('Failed to load competition task:', err);
-      showStatus(`Failed to load competition task: ${err}`, 'error');
-    }
-  }
-
-  /**
-   * Load task by code
-   */
-  async function loadTask(code: string): Promise<void> {
-
-
-    try {
-      // Check storage first (signed in only — anonymous users always fetch fresh)
-      const stored = storage.isAvailable() ? await storage.getTask(code) : null;
-      let task: XCTask;
-
-      if (stored) {
-        task = stored.task;
-        await storage.touchTask(code);
-      } else {
-        // Fetch from XContest
-        const result = await fetchTaskByCodeWithRaw(code);
-        task = result.task;
-
-        // Store for future use (signed-in users only)
-        if (storage.isAvailable()) {
-          try {
-            await storage.storeTask(code, task, result.rawJson);
-          } catch (err) {
-            handlePersistError(err, 'task');
-          }
-        }
-      }
-
-      applyTask(task);
-      updateUrlParam('task', code);
-      updateUrlParam('storedTask', null);
-    } catch (err) {
-      console.error('Failed to load task:', err);
-      showStatus(`Failed to load task: ${err}`, 'error');
-    }
-  }
-
-  /**
-   * Load a stored task by ID (code)
-   */
-  async function loadStoredTask(code: string): Promise<void> {
-
-
-    try {
-      const stored = await storage.getTask(code);
-      if (!stored) {
-        showStatus('Task not found in storage', 'error');
-        return;
-      }
-
-      await storage.touchTask(code);
-      applyTask(stored.task);
-      updateUrlParam('storedTask', code);
-      updateUrlParam('task', null);
-    } catch (err) {
-      console.error('Failed to load stored task:', err);
-      showStatus(`Failed to load stored task: ${err}`, 'error');
-    }
-  }
-
-  /**
-   * Load task and track from AirScore URL
-   */
-  async function loadAirScoreFromUrl(url: string): Promise<void> {
-    const params = parseAirScoreUrl(url);
-
-    if (!params) {
-      showStatus('Invalid AirScore URL. Expected format: https://xc.highcloud.net/tracklog_map.html?trackid=...&comPk=...&tasPk=...', 'error');
-      return;
-    }
-
-
-
-    try {
-      // Fetch task data first
-      const taskData = await fetchAirScoreTask(params.comPk, params.tasPk);
-
-      applyTask(taskData.task);
-
-      // Now fetch the track
-      const igcContent = await fetchAirScoreTrack(params.trackId, params.comPk, params.tasPk);
-      const igcFile = parseIGC(igcContent);
-      applyTrack(igcFile);
-    } catch (err) {
-      console.error('Failed to load from AirScore:', err);
-      showStatus(`Failed to load from AirScore: ${err}`, 'error');
-    }
-  }
-
-  /**
    * Update flight info display
    */
   function updateFlightInfo(): void {
@@ -1829,115 +1092,39 @@ async function init(): Promise<void> {
     }
   }
 
-  /**
-   * Show status message
-   */
-  function showStatus(message: string, variant: 'info' | 'success' | 'warning' | 'error'): void {
-    const statusEl = byId('status');
-    const statusMessageEl = byId('status-message');
-
-    if (!statusEl || !statusMessageEl) return;
-
-    statusMessageEl.textContent = message;
-
-    // Update alert styling based on variant
-    statusEl.classList.remove('hidden', 'alert-info', 'alert-success', 'alert-warning', 'alert-destructive');
-
-    const variantClasses: Record<string, string> = {
-      info: '',
-      success: 'alert-success',
-      warning: 'alert-warning',
-      error: 'alert-destructive',
-    };
-
-    if (variantClasses[variant]) {
-      statusEl.classList.add(variantClasses[variant]);
-    }
-
-    // Auto-hide for success messages
-    if (variant === 'success') {
-      setTimeout(() => {
-        statusEl.classList.add('hidden');
-      }, 3000);
-    }
-  }
-
-  /** Take the status message down. */
-  function hideStatus(): void {
-    byId('status')?.classList.add('hidden');
-  }
-
-  /**
-   * Update URL parameter without reloading
-   */
-  function updateUrlParam(key: string, value: string | null): void {
-    const params = new URLSearchParams(window.location.search);
-    if (value) {
-      params.set(key, value);
-    } else {
-      params.delete(key);
-    }
-    const newUrl = `${window.location.pathname}?${params.toString()}`;
-    window.history.replaceState({}, '', newUrl);
-  }
-
-
-  // Sample flights
-  const sampleFiles: Record<string, string> = {
-    'sample-tushar': '2025-01-05-Tushar-Corryong.igc',
-    'sample-bells-apollo': '2026-03-08-Tushar-bells-to-apollo.IGC'
-  };
-
-  // Map sample track filenames to local task files (by competition date)
-  const sampleTaskMap: Record<string, string> = {
-  };
-
-  async function loadLocalTask(taskFile: string): Promise<void> {
-    try {
-      const response = await fetch(`/data/tasks/${taskFile}.xctsk`);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch task: ${response.status}`);
-      }
-      const rawJson = await response.text();
-      const task = parseXCTask(rawJson);
-      applyTask(task);
-      updateUrlParam('task', taskFile);
-      updateUrlParam('storedTask', null);
-    } catch (err) {
-      console.warn('Failed to load local task:', err);
-      throw err;
-    }
-  }
-
-  const loadSampleFile = (filename: string) => {
-    const params = new URLSearchParams(window.location.search);
-    const taskFile = sampleTaskMap[filename];
-    if (taskFile) {
-      params.set('task', taskFile);
-      params.delete('storedTask');
-    } else {
-      params.delete('task');
-      params.delete('storedTask');
-    }
-    params.set('track', filename);
-    params.delete('storedTrack');
-    window.location.search = params.toString();
-  };
-
-  Object.entries(sampleFiles).forEach(([id, filename]) => {
-    byId(id)?.addEventListener('click', () => loadSampleFile(filename));
+  // Bind async task/track loaders to page state
+  const loaders = createAnalysisLoaders({
+    getTask: () => state.task,
+    getWaypointDatabase: () => waypointDatabase,
+    applyTask,
+    applyTrack,
+    loadMultipleIGCFiles,
+    handlePersistError,
+    setAnnotationTrack,
+    setCompTask: (compTask) => { state.compTask = compTask; },
+    setCompScoringFormat: (format) => { state.compScoringFormat = format; },
+    setSampleScoring: (scoring) => { sampleScoring = scoring; },
+    setLoadingCompTask: (loading) => { loadingCompTask = loading; },
+    takeCompLinkPrefetch,
   });
 
-  // Sample competition buttons
-  byId('sample-comp-corryong')?.addEventListener('click', () => {
-    const params = new URLSearchParams(window.location.search);
-    params.set('sampleComp', 'corryong-cup-2026-open-t1');
-    params.delete('task');
-    params.delete('track');
-    params.delete('storedTask');
-    params.delete('storedTrack');
-    window.location.search = params.toString();
+  // Wire file input, drag-and-drop, import dialogs, shortcuts and sample buttons
+  setupFileDropAndInput({
+    onLoadTaskFile: loaders.loadXCTaskFile,
+    onLoadIGCFiles: loadMultipleIGCFiles,
   });
+  setupImportDialogs({
+    onLoadTask: loaders.loadTask,
+    onLoadAirScore: loaders.loadAirScoreFromUrl,
+  });
+  setupKeyboardShortcuts({
+    toggleMore: () => barMenus.toggleMore(),
+    openSettings: () => settings.open(),
+    getAnnotationLayer: () => mapRenderer?.getAnnotationLayer(),
+    toggleAnnotation: annotationToggle.toggle,
+    onAnnotationExit: annotationToggle.setInactive,
+  });
+  wireSampleButtons();
 
   // Load sample competition if specified (exclusive — skips individual track/task params)
   const sampleCompId = params.get('sampleComp');
@@ -1949,17 +1136,23 @@ async function init(): Promise<void> {
   const compTrackTaskId = params.get('taskId');
   const compTrackPilotId = params.get('pilotId');
   if (sampleCompId) {
-    await loadSampleComp(sampleCompId);
+    await loaders.loadSampleComp(sampleCompId);
   } else if (compTrackCompId && compTrackTaskId) {
-    await loadCompTask(compTrackCompId, compTrackTaskId, compTrackPilotId);
+    await loaders.loadCompTask(compTrackCompId, compTrackTaskId, compTrackPilotId);
   } else {
     // Load from query params if present (e.g., ?task=buje&track=sample.igc)
-    await loadFromQueryParams(loadTask, loadLocalTask, loadIGCFile, loadStoredTrack, loadStoredTask);
+    await loadFromQueryParams(
+      loaders.loadTask,
+      loaders.loadLocalTask,
+      loaders.loadIGCFile,
+      loaders.loadStoredTrack,
+      loaders.loadStoredTask,
+    );
   }
 
   // Handle files received via Web Share Target (mobile share button)
   if (params.get('shared') === '1') {
-    await loadSharedFiles();
+    await loaders.loadSharedFiles();
     // Clean the URL so a refresh doesn't re-trigger
     params.delete('shared');
     const cleanUrl = params.toString()
@@ -1969,222 +1162,13 @@ async function init(): Promise<void> {
   }
 
   // If no task or track was loaded, open the command menu to guide users
-  if (!params.get('task') && !params.get('track') && !params.get('storedTrack') && !params.get('storedTask') && !params.get('sampleComp') && !params.get('compId') && params.get('shared') !== '1' && !state.igcFile && !state.task) {
+  if (hasNoLoadParams(params) && !state.igcFile && !state.task) {
     barMenus.openMore();
-  }
-
-  /**
-   * Load a complete sample competition: task + all IGC tracks.
-   */
-  async function loadSampleComp(compId: string): Promise<void> {
-    const comp = SAMPLE_COMPS[compId];
-    if (!comp) {
-      showStatus(`Unknown sample competition: ${compId}`, 'error');
-      return;
-    }
-
-    const baseUrl = `/data/comps/${compId}`;
-    showStatus(`Loading ${comp.name}...`, 'info');
-
-    // 1. Load the task
-    try {
-      const taskResponse = await fetch(`${baseUrl}/${comp.taskFile}`);
-      if (!taskResponse.ok) throw new Error(`HTTP ${taskResponse.status}`);
-      const rawJson = await taskResponse.text();
-      const task = parseXCTask(rawJson);
-      applyTask(task);
-    } catch (err) {
-      showStatus(`Failed to load task for ${comp.name}: ${err}`, 'error');
-      return;
-    }
-
-    // 2. Score the sample with its competition's GAP parameters, from the
-    // manifest (nominal distance converted from metres to % of task distance).
-    const taskDist = calculateOptimizedTaskDistance(state.task!);
-    sampleScoring = {
-      gapParameters: {
-        scoring: comp.gapParams.scoring,
-        nominalTime: comp.gapParams.nominalTime,
-        minimumDistance: comp.gapParams.minimumDistance,
-        useLeading: comp.gapParams.useLeading,
-        useArrival: comp.gapParams.useArrival,
-      },
-      nominalDistancePct: taskDist > 0
-        ? Math.round((comp.gapParams.nominalDistance / taskDist) * 100)
-        : 70,
-    };
-
-    // 3. Fetch all IGC files concurrently with progress
-    let loaded = 0;
-    const fetchResults = await Promise.allSettled(
-      comp.igcFiles.map(async (filename) => {
-        const response = await fetch(`${baseUrl}/${filename}`);
-        if (!response.ok) throw new Error(`HTTP ${response.status} for ${filename}`);
-        const content = await response.text();
-        loaded++;
-        showStatus(`Loading ${comp.name}: ${loaded}/${comp.igcFiles.length} tracks`, 'info');
-        return new File([content], filename, { type: 'text/plain' });
-      })
-    );
-
-    const files: File[] = [];
-    for (const result of fetchResults) {
-      if (result.status === 'fulfilled') {
-        files.push(result.value);
-      } else {
-        console.warn('Failed to load track:', result.reason);
-      }
-    }
-
-    if (files.length === 0) {
-      showStatus('No tracks loaded', 'error');
-      return;
-    }
-
-    // 4. Load all tracks (skip IndexedDB storage for sample data)
-    await loadMultipleIGCFiles(files, true);
-    showStatus(`Loaded ${comp.name}: ${files.length} tracks`, 'success');
-  }
-
-  /**
-   * Load files that were shared via the Web Share Target API: a task, or
-   * several files. One track alone goes to /submit instead (public/sw.js).
-   * The service worker stores them in a dedicated cache bucket
-   * (src/share-target.ts).
-   */
-  async function loadSharedFiles(): Promise<void> {
-    try {
-      for (const file of await readSharedFiles()) {
-        const name = file.name.toLowerCase();
-        if (name.endsWith('.xctsk')) {
-          await loadXCTaskFile(file);
-        } else if (name.endsWith('.igc')) {
-          await loadIGCFile(file);
-        } else {
-          showStatus(`Unsupported file type: ${file.name}`, 'warning');
-        }
-      }
-
-      // Clean up the cache
-      await clearSharedFiles();
-    } catch (err) {
-      console.error('Failed to load shared files:', err);
-      showStatus(`Failed to load shared files: ${err}`, 'error');
-    }
-  }
-}
-
-/**
- * Parse URL query parameters and load task/track if specified
- */
-async function loadFromQueryParams(
-  loadTask: (code: string) => Promise<void>,
-  loadLocalTask: (taskFile: string) => Promise<void>,
-  loadIGCFile: (file: File) => Promise<void>,
-  loadStoredTrack: (id: string) => Promise<void>,
-  loadStoredTask: (code: string) => Promise<void>
-): Promise<void> {
-  const params = new URLSearchParams(window.location.search);
-
-  const taskCode = params.get('task');
-  const trackFile = params.get('track');
-  const storedTrackId = params.get('storedTrack');
-  const storedTaskCode = params.get('storedTask');
-  const publicUser = params.get('u');
-
-  // Public-by-link: ?u={username}&track={track_id} (sha256 hex) or
-  // ?u={username}&task={task_code}. We re-interpret the existing `track` /
-  // `task` params under that namespace. If the value doesn't match the
-  // public-id shape, fall through to the legacy meaning (sample filename /
-  // XContest code).
-  const PUBLIC_USERNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9-]{1,18}[a-zA-Z0-9]$/;
-  const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
-  const TASK_CODE_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-  const publicTrackId = trackFile && SHA256_HEX_RE.test(trackFile) ? trackFile : null;
-  const publicTaskCode = taskCode && TASK_CODE_RE.test(taskCode.toLowerCase())
-    ? taskCode.toLowerCase()
-    : null;
-
-  if (publicUser && PUBLIC_USERNAME_RE.test(publicUser) && (publicTrackId || publicTaskCode)) {
-    storage.setPublicNamespace(publicUser);
-    if (publicTaskCode) await loadStoredTask(publicTaskCode);
-    if (publicTrackId) await loadStoredTrack(publicTrackId);
-    return;
-  }
-
-  // Load stored task from IndexedDB (e.g. from dashboard link)
-  if (storedTaskCode) {
-    await loadStoredTask(storedTaskCode);
-  }
-  // Load task by code - try local file first, then remote
-  else if (taskCode) {
-    try {
-      await loadLocalTask(taskCode);
-    } catch {
-      await loadTask(taskCode);
-    }
-  }
-
-  // Load stored track from IndexedDB (e.g. from dashboard link)
-  if (storedTrackId) {
-    await loadStoredTrack(storedTrackId);
-  }
-  // Load track from samples folder if specified
-  else if (trackFile) {
-    // Security: validate filename to prevent directory traversal
-    const safeFilenamePattern = /^[a-zA-Z0-9_\-\.]+\.igc$/i;
-
-    if (!safeFilenamePattern.test(trackFile) || trackFile.includes('..')) {
-      console.error('Invalid track filename:', trackFile);
-      return;
-    }
-
-    try {
-      const response = await fetch(`/data/tracks/${trackFile}`);
-      if (!response.ok) {
-        console.error(`Failed to fetch track: ${response.status}`);
-        return;
-      }
-
-      const content = await response.text();
-      const file = new File([content], trackFile, { type: 'text/plain' });
-      await loadIGCFile(file);
-    } catch (err) {
-      console.error('Failed to load track from URL:', err);
-    }
   }
 }
 
 // Register service worker (enables PWA install + Web Share Target)
 registerServiceWorker();
-
-/**
- * The markup's close controls, declared with data attributes rather than
- * inline `onclick=` handlers, which the CSP's `script-src 'self'`
- * (public/_headers) refuses:
- * - `data-dismiss-alert` hides its enclosing `.alert`;
- * - `data-close-dialog` closes its enclosing `<dialog>`;
- * - `data-backdrop-close` on a `<dialog>` closes it on a click on the
- *   backdrop (the dialog element itself, not its content).
- */
-function wireCloseControls(): void {
-  document.addEventListener('click', (e) => {
-    const target = e.target;
-    if (!(target instanceof Element)) return;
-    if (target instanceof HTMLDialogElement && target.hasAttribute('data-backdrop-close')) {
-      target.close();
-      return;
-    }
-    const alertButton = target.closest('[data-dismiss-alert]');
-    if (alertButton) {
-      alertButton.closest('.alert')?.classList.add('hidden');
-      return;
-    }
-    if (target.closest('[data-close-dialog]')) {
-      target.closest('dialog')?.close();
-    }
-  });
-}
 
 // Initialize when DOM is ready
 if (document.readyState === 'loading') {
