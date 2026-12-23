@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+  inertForIssue,
   issueKeys,
   kindKey,
   marker,
@@ -115,6 +118,23 @@ describe("browser-errors-check", () => {
     expect(old.sample.build).toBe("bbb");
     expect(kinds[0].issue).toBeNull();
     expect(kinds[2].lines_24h).toBe(0);
+  });
+
+  test("log text is plain text in an issue", () => {
+    expect(inertForIssue("[browser-error] error Error: @claude and @someone")).toBe(
+      "[browser-error] error Error: [at]claude and [at]someone"
+    );
+    expect(inertForIssue("render@https://glidecomp.com/assets/app.js:1:2")).toBe(
+      "render@https://glidecomp.com/assets/app.js:1:2"
+    );
+    expect(inertForIssue("a\n```\nb ````text")).toBe("a\n'''\nb '''text");
+    expect(issueKeys(inertForIssue(marker("0123456789ab")))).toEqual([]);
+  });
+
+  test("an issue the daily check files does not start the Claude workflow", () => {
+    const yml = readFileSync(join(import.meta.dir, "../../.github/workflows/claude.yml"), "utf8");
+    const line = yml.split("\n").find((l) => l.includes("github.event_name == 'issues'"));
+    expect(line).toContain("!contains(github.event.issue.labels.*.name, 'browser-error') &&");
   });
 
   test("an open issue whose kinds were not logged this week is quiet", () => {

@@ -30,6 +30,9 @@ export const DEV_FS_DENY: string[] = [
   "**/.wrangler/**",
   "*.{sqlite,sqlite3,db}",
   "*.{sqlite,sqlite3,db}-*",
-  // Claude Code's local settings and session data.
-  "**/.claude/**",
+  // Claude Code's local settings and its agents' notes. Not all of `.claude/`:
+  // a git worktree lives in `.claude/worktrees/`, and a dev server started in
+  // one must serve its source. The patterns above still hold inside it.
+  "**/.claude/*",
+  "**/.claude/agent-memory*/**",
 ];
