@@ -27,8 +27,7 @@ import {
   MapIcon,
   Rotate3dIcon,
 } from "lucide-react";
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { useInView } from "../lib/use-in-view";
+import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   parseIGC,
@@ -67,12 +66,14 @@ import type {
   TaskScoreData,
 } from "../comp/types";
 import {
-  FloatSlot,
   FloatingContent,
-  floatDragRow,
   useFloatingDetail,
 } from "../components/FloatingWindow";
-import { floatMapClass, inertWhenPicture } from "../comp/float-map";
+import {
+  FloatDragFooter,
+  FloatingMapBox,
+  FullMapPage,
+} from "../comp/FloatingMapFrame";
 import { cn } from "@/react/lib/utils";
 import { TrackScrubber, nearestFixIndexByTime } from "../score-detail/TrackScrubber";
 import {
@@ -300,9 +301,6 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   const [trackSettled, setTrackSettled] = useState(false);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
-  // Mapbox (764 KB) waits until the map panel nears the viewport — the page's
-  // narrative is what the visitor came for. See lib/use-in-view.
-  const [mapRef, mapInView] = useInView<HTMLDivElement>();
   // On a phone the map is a floating window (see FloatingWindow.tsx). Held
   // here because the page lays the map out for it, and brings it back when
   // the reader picks a step it had been put away for.
@@ -598,27 +596,6 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     }
   };
 
-  const mapFallback = (
-    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-      Loading map…
-    </div>
-  );
-  const map = (
-    <Suspense fallback={mapFallback}>
-      <ScoreDetailMap
-        task={data.mapTask}
-        fixes={fixes}
-        trackPending={!trackSettled}
-        events={markerEvents}
-        focus={focus}
-        scrubIndex={scrubIndex}
-        openDistanceLine={data.openDistanceLine}
-        bestProgressRoute={data.bestProgressRoute}
-        refitNonce={refitNonce}
-        onFramingChange={setMapFramed}
-      />
-    </Suspense>
-  );
   const scrubber =
     fixes && fixes.length > 1 ? (
       <TrackScrubber
@@ -655,54 +632,58 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   const docked = float.docked ? "picture" : null;
   const detail = (
     <>
-      <div
-        ref={mapRef}
-        {...inertWhenPicture(docked)}
-        className={cn(
-          mode == null
-            ? "relative h-56 overflow-hidden rounded-lg border sm:h-72 @5xl:h-[calc(100vh-8rem)]"
-            : // The window, or the page, is the frame: the map fills it.
-              "relative min-h-0 flex-1 overflow-hidden",
-          floatMapClass(mode, docked)
-        )}
+      <FloatingMapBox
+        mode={mode}
+        docked={docked}
+        flowClassName="relative h-56 overflow-hidden rounded-lg border sm:h-72 @5xl:h-[calc(100vh-8rem)]"
+        overlay={
+          /* Off the flight: one press puts the whole of it back in view. Not
+             on the small window, whose map takes no touch. */
+          mapFramed || docked || mode === "small" || mode === "tucked" ? null : (
+            <TooltipTrigger>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Show the whole flight"
+                onPress={() => setRefitNonce((n) => n + 1)}
+                className={cn(
+                  MAP_CONTROL,
+                  mode === "large"
+                    ? // Under the window's own buttons.
+                      "top-12 right-1.5 pointer-coarse:top-14"
+                    : // In the foot's right corner, above the attribution.
+                      "right-2 bottom-8"
+                )}
+              >
+                <FocusIcon aria-hidden className="size-5" />
+              </Button>
+              <Tooltip>Show the whole flight</Tooltip>
+            </TooltipTrigger>
+          )
+        }
       >
-        {mode == null && !mapInView ? mapFallback : map}
-        {/* Off the flight: one press puts the whole of it back in view. Not
-            on the small window, whose map takes no touch. */}
-        {mapFramed || docked || mode === "small" || mode === "tucked" ? null : (
-          <TooltipTrigger>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Show the whole flight"
-              onPress={() => setRefitNonce((n) => n + 1)}
-              className={cn(
-                MAP_CONTROL,
-                mode === "large"
-                  ? // Under the window's own buttons.
-                    "top-12 right-1.5 pointer-coarse:top-14"
-                  : // In the foot's right corner, above the attribution.
-                    "right-2 bottom-8"
-              )}
-            >
-              <FocusIcon aria-hidden className="size-5" />
-            </Button>
-            <Tooltip>Show the whole flight</Tooltip>
-          </TooltipTrigger>
-        )}
-      </div>
-      {!scrubber || mode === "small" || mode === "tucked" ? null : mode === "large" ? (
-        // The window can be held by its last row, as by its grabber:
-        // anywhere but the slider (FloatingContent reads the mark).
-        <div {...floatDragRow} className={cn(floatDragRow.className, "min-h-11 shrink-0 px-3")}>
+        <ScoreDetailMap
+          task={data.mapTask}
+          fixes={fixes}
+          trackPending={!trackSettled}
+          events={markerEvents}
+          focus={focus}
+          scrubIndex={scrubIndex}
+          openDistanceLine={data.openDistanceLine}
+          bestProgressRoute={data.bestProgressRoute}
+          refitNonce={refitNonce}
+          onFramingChange={setMapFramed}
+        />
+      </FloatingMapBox>
+      {scrubber ? (
+        <FloatDragFooter
+          mode={mode}
+          largeClassName="min-h-11 shrink-0 px-3"
+          className={mode === "full" ? "shrink-0 px-4 py-2" : "mt-1.5"}
+        >
           {scrubber}
-        </div>
-      ) : mode === "full" ? (
-        // The page's last row, in its flow: nothing is fixed to the bottom.
-        <div className="shrink-0 px-4 py-2">{scrubber}</div>
-      ) : (
-        <div className="mt-1.5">{scrubber}</div>
-      )}
+        </FloatDragFooter>
+      ) : null}
       {mode == null ? (
         <p className="mt-1 hidden text-xs text-muted-foreground @5xl:block">
           Click any highlighted step in the explanation to see where it
@@ -737,15 +718,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       <>
         {floatingContent}
         {/* The map under the bar, as wide and as tall as the screen. */}
-        <Page fill="viewport" bar={bar}>
-          <FloatSlot
-            float={float}
-            kind="full"
-            role="region"
-            aria-label="Track map"
-            className="flex min-h-0 w-full flex-1 flex-col overflow-hidden border-t border-border"
-          />
-        </Page>
+        <FullMapPage float={float} ariaLabel="Track map" bar={bar} />
       </>
     );
   }

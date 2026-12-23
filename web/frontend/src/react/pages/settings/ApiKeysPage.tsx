@@ -9,6 +9,8 @@ import { useConfirm } from "../../lib/confirm";
 import { underSettings } from "../../lib/crumbs";
 import { FormPage } from "@/react/rac/form-page";
 import { readJson } from "../../lib/read-json";
+import { fetchWithRetry } from "@/react/lib/retry";
+import { useCopyFeedback } from "@/react/lib/use-copy-feedback";
 import { formatDate, viewerTimeZone } from "../../lib/format";
 import { SettingsPage } from "../../components/SettingsPage";
 import { useGoToSignIn, useUser } from "../../lib/user";
@@ -60,24 +62,48 @@ export function ApiKeysPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   // Revoke's refusal, beside the list it was pressed in (rac/form.tsx).
   const revoke = useAction();
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | null>(null);
 
   const loadKeys = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
     setLoadError(null);
     try {
-      const res = await fetch("/api/auth/api-key/list", { credentials: "include" });
+      // Through fetchWithRetry: a dropped request or 5xx is not a failure (#481).
+      const res = await fetchWithRetry(
+        () =>
+          fetch("/api/auth/api-key/list", {
+            credentials: "include",
+            signal: controller.signal,
+          }),
+        { signal: controller.signal }
+      );
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       if (!res.ok) {
         setLoadError("Failed to load API keys.");
         return;
       }
       const data = (await res.json()) as { apiKeys: ApiKey[] };
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setKeys(data.apiKeys);
     } catch {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setLoadError("Network error loading API keys.");
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadKeys();
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+      loadAbortRef.current?.abort();
+    };
   }, [loadKeys]);
 
   async function handleRevoke(keyId: string) {
@@ -215,7 +241,7 @@ export function NewApiKeyPage() {
   // ONLY: never the URL, history state or storage, so a reload — or Back and
   // Forward — shows the form without it, as the warning beside it promises.
   const [createdKey, setCreatedKey] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyFeedback();
   const createdRef = useRef<HTMLHeadingElement>(null);
 
   useDocumentTitle("New API key");
@@ -260,14 +286,7 @@ export function NewApiKeyPage() {
             {createdKey}
           </code>
           <div>
-            <Button
-              onPress={() => {
-                void navigator.clipboard.writeText(createdKey).then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                });
-              }}
-            >
+            <Button onPress={() => void copy(createdKey)}>
               {copied ? "Copied!" : "Copy"}
             </Button>
           </div>
@@ -294,7 +313,6 @@ export function NewApiKeyPage() {
       onSuccess={async (res) => {
         const data = await readJson<{ key: string }>(res);
         setKeyName("");
-        setCopied(false);
         setCreatedKey(data.key);
       }}
       dirty={keyName !== ""}
