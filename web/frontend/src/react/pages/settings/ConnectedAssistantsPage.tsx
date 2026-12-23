@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/react/rac/button";
 import { ActionErrorBanner, useAction } from "@/react/rac/form";
 import { Loading } from "@/react/rac/progress";
+import { fetchWithRetry } from "@/react/lib/retry";
+import { useCopyFeedback } from "@/react/lib/use-copy-feedback";
 import { underSettings } from "../../lib/crumbs";
 import { formatDate, viewerTimeZone } from "../../lib/format";
 import { SettingsPage } from "../../components/SettingsPage";
@@ -30,30 +32,54 @@ function connectedOn(iso: string | null): string | null {
 // address to connect is always shown, not only while the list is empty — the
 // second assistant needs it as much as the first.
 export function ConnectedAssistantsPage() {
-  const mcpUrl = `${window.location.origin}/mcp`;
-  const [copied, setCopied] = useState(false);
+  const mcpUrl = `${typeof window === "undefined" ? "" : window.location.origin}/mcp`;
+  const { copied, copy } = useCopyFeedback();
   const [assistants, setAssistants] = useState<ConnectedAssistant[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Disconnect's refusal, beside the list it was pressed in (rac/form.tsx).
   const disconnect = useAction();
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
     setLoadError(null);
     try {
-      const res = await fetch("/api/auth/connected-assistants", { credentials: "include" });
+      // Through fetchWithRetry: a dropped request or 5xx is not a failure (#481).
+      const res = await fetchWithRetry(
+        () =>
+          fetch("/api/auth/connected-assistants", {
+            credentials: "include",
+            signal: controller.signal,
+          }),
+        { signal: controller.signal }
+      );
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       if (!res.ok) {
         setLoadError("Failed to load connected assistants.");
         return;
       }
       const data = (await res.json()) as { assistants: ConnectedAssistant[] };
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setAssistants(data.assistants);
     } catch {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setLoadError("Network error loading connected assistants.");
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+      loadAbortRef.current?.abort();
+    };
   }, [load]);
 
   async function handleDisconnect(clientId: string) {
@@ -126,12 +152,7 @@ export function ConnectedAssistantsPage() {
             variant="outline"
             size="sm"
             className="align-middle"
-            onPress={() => {
-              void navigator.clipboard.writeText(mcpUrl).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              });
-            }}
+            onPress={() => void copy(mcpUrl)}
           >
             {copied ? "Copied!" : "Copy"}
           </Button>{" "}

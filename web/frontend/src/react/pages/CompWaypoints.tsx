@@ -77,10 +77,9 @@
  * Nothing is saved until Save. Leaving the editor by a link with edits
  * outstanding asks first; Back and a reload keep the draft for later.
  */
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { lazy, useCallback, useMemo, useRef, useState } from "react";
 import { cn } from "@/react/lib/utils";
 import { useNavigate } from "react-router-dom";
-import { useInView } from "../lib/use-in-view";
 import { NotFound } from "@/react/components/NotFound";
 import {
   DownloadIcon,
@@ -104,12 +103,14 @@ import { Alert, AlertDescription } from "@/react/rac/alert";
 import { MasterDetail } from "@/react/components/MasterDetail";
 import { SectionHeader } from "@/react/components/SectionHeader";
 import {
-  FloatSlot,
   FloatingContent,
-  floatDragRow,
   useFloatingDetail,
 } from "@/react/components/FloatingWindow";
-import { floatMapClass, inertWhenPicture } from "../comp/float-map";
+import {
+  FloatDragFooter,
+  FloatingMapBox,
+  FullMapSlot,
+} from "../comp/FloatingMapFrame";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { Page, PageBar, commitClass, type BarAction, type BarAdd } from "@/react/rac/page-bar";
 import { SearchField } from "@/react/rac/field";
@@ -206,8 +207,6 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
 
   const rows = draft.rows;
   const altitudeCheck = useAltitudeCheck(editor);
-  // Mapbox (764 KB) waits until the panel nears the viewport — see use-in-view.
-  const [mapRef, mapInView] = useInView<HTMLDivElement>();
   const { addMode, setAddMode } = useAddFromMap(view);
   const [fitNonce, setFitNonce] = useState(0);
   // The records the save in flight is sending: the new baseline once it lands.
@@ -348,12 +347,6 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
     if (!addMode && (mode === "small" || mode === "tucked")) reveal(null, "large");
     setAddMode(!addMode);
   }
-
-  const mapFallback = (
-    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-      Loading map…
-    </div>
-  );
 
   // The two ways to add a waypoint are buttons of the bar, beside ⋯, and not
   // rows inside it (owner's decision, 28 November 2026): adding is what an
@@ -508,56 +501,42 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
     ) : null;
   const detail = (
     <>
-      <div
-        ref={mapRef}
-        {...inertWhenPicture(docked)}
-        className={cn(
-          mode == null
-            ? // Its place in the page on a phone, and the column side by
-              // side. An explicit height: Mapbox renders nothing into an
-              // unsized container.
-              "h-64 sm:h-80 @5xl:h-[520px]"
-            : // The window, or the page, is the frame: the map fills it.
-              "relative min-h-0 flex-1 overflow-hidden",
-          // The column has the way to the full-size page in its corner only
-          // for an organiser; a visitor's keeps the map's own controls there.
-          (mode != null || fullTo || docked) && floatMapClass(mode, docked)
-        )}
+      <FloatingMapBox
+        mode={mode}
+        docked={docked}
+        flowClassName="h-64 sm:h-80 @5xl:h-[520px]"
+        // The column has the way to the full-size page in its corner only
+        // for an organiser; a visitor's keeps the map's own controls there.
+        applyFloatClass={mode != null || Boolean(fullTo) || docked != null}
       >
-        {mode == null && !mapInView ? (
-          mapFallback
-        ) : (
-          <Suspense fallback={mapFallback}>
-            <RouteMap
-              task={null}
-              waypoints={mapWaypoints}
-              areaFeatures={shownArea}
-              addMode={addMode}
-              fitNonce={fitNonce}
-              focus={focus}
-              // Not on a picture, which takes no input, nor in the page on a
-              // phone, where it would come and go with Add from map.
-              placeSearch={isAdmin && live && !float.docked}
-              // The map's top right corner has the size buttons.
-              searchBelow
-              // The same ground in view when the window changes size.
-              keepView
-              // Where the map was left when it was last mounted, if it was:
-              // coming back from Add waypoint or a waypoint's page.
-              initialCamera={waypointCameras.get(bareId) ?? null}
-              onCameraChange={(camera) => waypointCameras.set(bareId, camera)}
-              onWaypointPick={() => {}}
-              onMapPick={(lat, lon, details) => {
-                // On the list one tap places one point; the full-size page
-                // stays armed for the next.
-                if (view !== "map") setAddMode(false);
-                navigate(
-                  compWaypointsNewPath(urlId, compName, newWaypointSearch(lat, lon, details)));
-              }}
-            />
-          </Suspense>
-        )}
-      </div>
+        <RouteMap
+          task={null}
+          waypoints={mapWaypoints}
+          areaFeatures={shownArea}
+          addMode={addMode}
+          fitNonce={fitNonce}
+          focus={focus}
+          // Not on a picture, which takes no input, nor in the page on a
+          // phone, where it would come and go with Add from map.
+          placeSearch={isAdmin && live && !float.docked}
+          // The map's top right corner has the size buttons.
+          searchBelow
+          // The same ground in view when the window changes size.
+          keepView
+          // Where the map was left when it was last mounted, if it was:
+          // coming back from Add waypoint or a waypoint's page.
+          initialCamera={waypointCameras.get(bareId) ?? null}
+          onCameraChange={(camera) => waypointCameras.set(bareId, camera)}
+          onWaypointPick={() => {}}
+          onMapPick={(lat, lon, details) => {
+            // On the list one tap places one point; the full-size page
+            // stays armed for the next.
+            if (view !== "map") setAddMode(false);
+            navigate(
+              compWaypointsNewPath(urlId, compName, newWaypointSearch(lat, lon, details)));
+          }}
+        />
+      </FloatingMapBox>
       {mode == null ? (
         isAdmin ? (
           <div className="flex flex-wrap items-center gap-2 p-2">
@@ -567,31 +546,17 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
         ) : (
           <p className="p-2 text-xs text-muted-foreground">{countLine}</p>
         )
-      ) : mode === "large" && placing ? (
-        // The window can be held by its last row, as by its grabber:
-        // anywhere but the button (FloatingContent reads the mark).
-        <div
-          {...floatDragRow}
-          className={cn(
-            floatDragRow.className,
-            "flex min-h-11 shrink-0 items-center gap-2 border-t border-border bg-card pr-1 pl-3"
-          )}
-        >
-          {placing}
-        </div>
-      ) : mode === "full" ? (
+      ) : (
         <>
-          {placing ? (
-            <div className="flex shrink-0 items-center gap-2 border-t border-border bg-card py-1 pr-1 pl-4">
-              {placing}
-            </div>
+          {placing ? <FloatDragFooter mode={mode}>{placing}</FloatDragFooter> : null}
+          {mode === "full" ? (
+            <p className="shrink-0 border-t border-border px-gutter-safe py-2 text-xs text-muted-foreground">
+              {countOf(rows.length, "waypoint")} · nothing is saved until you
+              press Save
+            </p>
           ) : null}
-          <p className="shrink-0 border-t border-border px-gutter-safe py-2 text-xs text-muted-foreground">
-            {countOf(rows.length, "waypoint")} · nothing is saved until you
-            press Save
-          </p>
         </>
-      ) : null}
+      )}
     </>
   );
   // First in the tree on the list AND on the full-size page, so the router
@@ -651,13 +616,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             />
           }
         >
-          <FloatSlot
-            float={float}
-            kind="full"
-            role="region"
-            aria-label="Waypoint map"
-            className="flex min-h-0 w-full flex-1 flex-col overflow-hidden border-t border-border"
-          />
+          <FullMapSlot float={float} ariaLabel="Waypoint map" />
         </Page>
       </>
     );

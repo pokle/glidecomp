@@ -16,17 +16,15 @@
  * The map library is lazy: it loads when the map's box nears the screen, and
  * never enters the server-rendered task page's bundle.
  */
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import type { WaypointFileRecord, XCTask } from "@glidecomp/engine";
 import type { MapWaypoint } from "../../analysis/map-provider";
 import { Button } from "@/react/rac/button";
-import { cn } from "@/react/lib/utils";
-import { floatDragRow, type FloatMode } from "@/react/components/FloatingWindow";
-import { useInView } from "../lib/use-in-view";
+import type { FloatMode } from "@/react/components/FloatingWindow";
 import { taskRouteAddWaypointPath } from "../lib/slug";
 import { newWaypointSearch } from "./AddWaypointForm";
-import { floatMapClass, inertWhenPicture } from "./float-map";
+import { FloatDragFooter, FloatingMapBox } from "./FloatingMapFrame";
 import { appendTurnpoint } from "./route-draft";
 import { buildRoute } from "./route-editor";
 import { draftFromRecord, inferAddedType } from "./turnpoint-draft";
@@ -98,9 +96,6 @@ export function RouteMapPane({
 }) {
   const navigate = useNavigate();
   const { update, urlId, compName, taskId, taskName, openDistance } = editor;
-  // Mapbox waits until its box nears the screen (lib/use-in-view.ts): its
-  // place under the list, or the window.
-  const [mapRef, mapInView] = useInView<HTMLDivElement>();
   /** A map the reader can work: not the small window's picture, nor the
    * picture in the page. */
   const live = mode !== "small" && mode !== "tucked" && docked !== "picture";
@@ -146,12 +141,6 @@ export function RouteMapPane({
     onNote(`Added ${rec.code} as turnpoint ${place}.`);
   }
 
-  const fallback = (
-    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-      Loading map…
-    </div>
-  );
-
   // Armed, the map says so under itself, with the way to stop: under, so
   // that nothing sits on the map's top right corner, which has the size
   // buttons, or its top edge, which has the window's grabber. Not on the
@@ -179,62 +168,36 @@ export function RouteMapPane({
             "flex min-h-0 flex-1 flex-col"
       }
     >
-      <div
-        ref={mapRef}
-        {...inertWhenPicture(docked)}
-        className={cn("relative min-h-0 flex-1 overflow-hidden", floatMapClass(mode, docked))}
-      >
-        {mode == null && !mapInView ? (
-          fallback
-        ) : (
-          <Suspense fallback={fallback}>
-            <RouteMap
-              task={mapTask}
-              waypoints={mapWaypoints}
-              addMode={addMode}
-              fitNonce={fitNonce}
-              // Not on a picture, which takes no input, nor in the page on a
-              // phone, where it would come and go with arming the map.
-              placeSearch={live && !docked}
-              // The map's top right corner has the size buttons.
-              searchBelow
-              // The same ground in view when the window changes size.
-              keepView
-              onWaypointPick={pickWaypoint}
-              onMapPick={(lat, lon, details) => {
-                // Leaving add-mode on would keep the crosshair when this page
-                // comes back, so turn it off on the way out.
-                setAddMode(false);
-                void navigate(
-                  taskRouteAddWaypointPath(
-                    urlId,
-                    compName,
-                    taskId,
-                    taskName,
-                    newWaypointSearch(lat, lon, details)
-                  ));
-              }}
-            />
-          </Suspense>
-        )}
-      </div>
-      {placing == null ? null : mode === "large" ? (
-        // The window can be held by its last row, as by its grabber:
-        // anywhere but the button (FloatingContent reads the mark).
-        <div
-          {...floatDragRow}
-          className={cn(
-            floatDragRow.className,
-            "flex min-h-11 shrink-0 items-center gap-2 border-t border-border bg-card pr-1 pl-3"
-          )}
-        >
-          {placing}
-        </div>
-      ) : (
-        <div className="flex shrink-0 items-center gap-2 border-t border-border bg-card py-1 pr-1 pl-4">
-          {placing}
-        </div>
-      )}
+      <FloatingMapBox mode={mode} docked={docked}>
+        <RouteMap
+          task={mapTask}
+          waypoints={mapWaypoints}
+          addMode={addMode}
+          fitNonce={fitNonce}
+          // Not on a picture, which takes no input, nor in the page on a
+          // phone, where it would come and go with arming the map.
+          placeSearch={live && !docked}
+          // The map's top right corner has the size buttons.
+          searchBelow
+          // The same ground in view when the window changes size.
+          keepView
+          onWaypointPick={pickWaypoint}
+          onMapPick={(lat, lon, details) => {
+            // Leaving add-mode on would keep the crosshair when this page
+            // comes back, so turn it off on the way out.
+            setAddMode(false);
+            void navigate(
+              taskRouteAddWaypointPath(
+                urlId,
+                compName,
+                taskId,
+                taskName,
+                newWaypointSearch(lat, lon, details)
+              ));
+          }}
+        />
+      </FloatingMapBox>
+      {placing ? <FloatDragFooter mode={mode}>{placing}</FloatDragFooter> : null}
       {mode === "full" ? footer : null}
     </div>
   );

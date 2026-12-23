@@ -3,6 +3,7 @@ import { CardGrid } from "@/react/rac/card";
 import { FieldGroup, TextField } from "@/react/rac/field";
 import type { Answer } from "@/react/rac/form";
 import { Loading } from "@/react/rac/progress";
+import { fetchWithRetry } from "@/react/lib/retry";
 import { api } from "../../../comp/api";
 import { underSettings } from "../../lib/crumbs";
 import { FormPage } from "@/react/rac/form-page";
@@ -33,14 +34,21 @@ export function ProfilePage() {
   const [savedMessage, setSavedMessage] = useState(false);
 
   useEffect(() => {
-    (async () => {
+    const controller = new AbortController();
+    void (async () => {
       try {
-        const res = await api.api.comp.pilot.$get();
+        // Through fetchWithRetry: a dropped request or 5xx is not a failure (#481).
+        const res = await fetchWithRetry(
+          () => api.api.comp.pilot.$get(undefined, { init: { signal: controller.signal } }),
+          { signal: controller.signal }
+        );
+        if (controller.signal.aborted) return;
         if (!res.ok) {
           setState("error");
           return;
         }
         const profile = (await res.json()) as Record<string, string | null>;
+        if (controller.signal.aborted) return;
         const loaded = Object.fromEntries(
           PROFILE_FIELDS.map((f) => [f.key, profile[f.key] ?? ""])
         ) as ProfileValues;
@@ -48,9 +56,10 @@ export function ProfilePage() {
         setSavedValues(loaded);
         setState("ready");
       } catch {
-        setState("error");
+        if (!controller.signal.aborted) setState("error");
       }
     })();
+    return () => controller.abort();
   }, []);
 
   const dirty =

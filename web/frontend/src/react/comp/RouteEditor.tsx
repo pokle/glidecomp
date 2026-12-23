@@ -135,6 +135,7 @@ import {
 } from "./use-route-editor";
 import { DraftNotices } from "./DraftNotices";
 import { RouteMapPane, useRouteGeometry } from "./RouteMapPane";
+import { FullMapSlot } from "./FloatingMapFrame";
 import { RouteGoalSettings, RouteStartSettings } from "./RouteSettings";
 import { assembleDraft, useSaveRoute } from "./use-save-route";
 import { parseCoords } from "./coords";
@@ -212,6 +213,13 @@ export function RouteEditor({
   const docked = float.docked ? (addMode ? "live" : "picture") : null;
   const mapSection = useRef<HTMLElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (scrollTimer.current !== null) clearTimeout(scrollTimer.current);
+    },
+    []
+  );
 
   const { save, saved } = useSaveRoute(editor);
 
@@ -405,7 +413,11 @@ export function RouteEditor({
       if (mode === "small" || mode === "tucked") reveal(null, "large");
       // Under the list.
       else if (mode == null) {
-        setTimeout(() => mapSection.current?.scrollIntoView({ block: "start" }), 150);
+        if (scrollTimer.current !== null) clearTimeout(scrollTimer.current);
+        scrollTimer.current = setTimeout(() => {
+          scrollTimer.current = null;
+          mapSection.current?.scrollIntoView({ block: "start" });
+        }, 150);
       }
     },
   };
@@ -568,13 +580,7 @@ export function RouteEditor({
             />
           }
         >
-          <FloatSlot
-            float={float}
-            kind="full"
-            role="region"
-            aria-label="Route map"
-            className="flex min-h-0 w-full flex-1 flex-col overflow-hidden border-t border-border"
-          />
+          <FullMapSlot float={float} ariaLabel="Route map" />
         </Page>
       </>
     );
