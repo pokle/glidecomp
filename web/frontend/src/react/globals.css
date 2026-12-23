@@ -20,6 +20,7 @@
    @font-face rules load here; browsers fetch the file on first use of the
    family, and unicode-range keeps latin-ext off pages that don't need it. */
 @import "../fonts.css";
+@import "../base-utilities.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -332,45 +333,8 @@
   @apply ring-3 ring-ring/50;
 }
 
-/*
- * ---------------------------------------------------------------------------
- * Touch targets (issue #641)
- * ---------------------------------------------------------------------------
- *
- * The accessibility standard's §4.5 floor is WCAG 2.5.8's 24px, which every
- * control already clears. On a phone 24px is still fiddly, so a control gets
- * 44px of POINTER target on a coarse pointer — the floor `rac/nav-list.tsx`
- * rows have always had.
- *
- * Two techniques, and the choice between them is about the neighbours:
- *   - Where the control can simply grow, grow it with a `pointer-coarse:`
- *     size utility (the NumberField steppers, the calendar day cells, the
- *     pilot-class chips). A real 44px box cannot overlap anything.
- *   - Where growing would move the layout around it — the ⓘ trigger sitting
- *     inline in a table header — use `touch-target` below, which paints
- *     nothing and only widens what the finger may land on.
- *
- * Coarse pointers only: a mouse is already precise at 24px, and on the desktop
- * an invisible 44px box would only steal clicks from its neighbours.
- */
-@utility touch-target {
-  @media (pointer: coarse) {
-    position: relative;
-
-    /* Centred on the control, so it grows symmetrically and never shifts the
-       target off the glyph. `max()` keeps a control that is ALREADY bigger
-       than 44px from being shrunk by its own hit area. */
-    &::after {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: max(100%, 44px);
-      height: max(100%, 44px);
-      transform: translate(-50%, -50%);
-    }
-  }
-}
+/* `touch-target` and the app-wide `prefers-reduced-motion` reset live in
+   src/base-utilities.css so replay.css shares the same rules. */
 
 /*
  * ---------------------------------------------------------------------------
@@ -604,24 +568,5 @@
       transparent 0 4px,
       var(--background) 4px 8px
     );
-  }
-}
-
-/* Reduced motion (WCAG 2.3.3, docs/interaction-guide.md 3.8). When the user has
-   asked their OS to minimise motion, neutralise non-essential transitions and
-   animations app-wide: collapse durations to a near-zero value (kept non-zero
-   so `transitionend`/`animationend` listeners still fire), stop looping
-   animations after one iteration, and disable smooth scrolling. State changes
-   stay instant rather than animated. Imported by analysis.css and the static
-   pages' global.css, so it covers the SPA, the analysis map and the content
-   pages; the standalone 3D replay carries its own copy in replay.css. */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }

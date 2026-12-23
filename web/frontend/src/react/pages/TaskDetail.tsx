@@ -321,13 +321,13 @@ export function TaskDetail() {
         label: "3D replay",
         description: "Watch every flight over the terrain",
         icon: Rotate3dIcon,
-        to: `/replay?comp=${encodeURIComponent(compId)}&task=${encodeURIComponent(taskId)}`,
+        to: `/replay?comp=${encodeURIComponent(urlId)}&task=${encodeURIComponent(taskId)}`,
       },
       {
         label: "All tracks",
         description: "Every track on one map",
         icon: MapIcon,
-        to: `/analysis.html?compId=${encodeURIComponent(compId)}&taskId=${encodeURIComponent(taskId)}`,
+        to: `/analysis.html?compId=${encodeURIComponent(urlId)}&taskId=${encodeURIComponent(taskId)}`,
       },
       // The task analysis is a page of its own under this task; the comp
       // analysis collects every task's, and is linked from its foot.

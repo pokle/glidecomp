@@ -9,18 +9,22 @@
  * data swap: rankings reordering under the reader is more disorienting
  * than an explicit reload.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
 import { Button } from "@/react/rac/button";
 import { ProgressBar } from "@/react/rac/progress";
 import { Timestamp } from "../components/Timestamp";
+import { usePollWhile } from "../lib/use-poll-while";
 
 /** Poll cadence: every ~4s backing off to ~15s, giving up after ~2 minutes
  * (the notice stays; the next manual reload picks up whatever is newest). */
-const POLL_INITIAL_MS = 4_000;
-const POLL_MAX_MS = 15_000;
-const POLL_BACKOFF = 1.6;
-const POLL_GIVE_UP_MS = 120_000;
+const POLL_OPTIONS = {
+  initialDelayMs: 4_000,
+  maxDelayMs: 15_000,
+  backoff: 1.6,
+  giveUpAfterMs: 120_000,
+  resumeOnVisible: true,
+} as const;
 
 type RescoreState = "idle" | "rescoring" | "landed";
 
@@ -35,64 +39,48 @@ function useRescorePoll(
   url: string | null
 ): RescoreState {
   const [state, setState] = useState<RescoreState>(stale ? "rescoring" : "idle");
+  const [pollTick, setPollTick] = useState(0);
+  const generationRef = useRef(0);
 
   useEffect(() => {
-    if (!stale) {
-      setState("idle");
-      return;
-    }
-    setState("rescoring");
-    // Without an ETag or URL we can't poll cheaply — leave the notice up;
-    // the reader's next reload shows whatever is newest.
-    if (!etag || !url) return;
-
-    let cancelled = false;
-    let timer: number | undefined;
-    let delay = POLL_INITIAL_MS;
-    const deadline = Date.now() + POLL_GIVE_UP_MS;
-
-    const schedule = () => {
-      if (cancelled || document.hidden || Date.now() > deadline) return;
-      timer = window.setTimeout(poll, delay);
-      delay = Math.min(delay * POLL_BACKOFF, POLL_MAX_MS);
-    };
-
-    const poll = async () => {
-      if (cancelled || document.hidden) return;
-      try {
-        const res = await fetch(url, {
-          headers: { "If-None-Match": etag },
-          credentials: "include",
-        });
-        if (cancelled) return;
-        if (res.ok) {
-          // The served identity changed — the re-score landed. (The ETag
-          // folds the staleness label in, so this fires even for a re-score
-          // that reproduced identical scores.)
-          setState("landed");
-          return;
-        }
-        // 304: same stale body, still re-scoring. Anything else: keep trying.
-      } catch {
-        // Transient network error — keep polling.
-      }
-      schedule();
-    };
-
-    const onVisibility = () => {
-      if (cancelled) return;
-      window.clearTimeout(timer);
-      if (!document.hidden && Date.now() <= deadline) void poll();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    schedule();
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
+    generationRef.current += 1;
+    setPollTick(0);
+    setState(stale ? "rescoring" : "idle");
   }, [stale, etag, url]);
+
+  const active = stale && state === "rescoring" && Boolean(etag && url);
+
+  usePollWhile(
+    active,
+    () => {
+      if (!etag || !url) return;
+      const gen = generationRef.current;
+      void (async () => {
+        try {
+          const res = await fetch(url, {
+            headers: { "If-None-Match": etag },
+            credentials: "include",
+          });
+          if (generationRef.current !== gen) return;
+          if (res.ok) {
+            // The served identity changed — the re-score landed. (The ETag
+            // folds the staleness label in, so this fires even for a re-score
+            // that reproduced identical scores.)
+            setState("landed");
+            return;
+          }
+          // 304: same stale body, still re-scoring. Anything else: keep trying.
+        } catch {
+          // Transient network error — keep polling.
+        }
+        if (generationRef.current === gen) {
+          setPollTick((t) => t + 1);
+        }
+      })();
+    },
+    pollTick,
+    POLL_OPTIONS
+  );
 
   return state;
 }

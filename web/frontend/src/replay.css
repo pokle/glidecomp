@@ -11,28 +11,14 @@
  * which needs these @font-face rules registered) and the DOM rank badges
  * pinned to the pilot cones. The page chrome keeps the system stack. */
 @import "./fonts.css";
+@import "./base-utilities.css";
 
 #badges {
   font-family: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Reduced motion (WCAG 2.3.3, docs/interaction-guide.md 3.8). The replay is a
-   standalone Vite entry that doesn't import globals.css, so it carries its own
-   copy of the app-wide rule: neutralise non-essential DOM transitions and
-   animations for the page chrome when the OS asks to minimise motion. The
-   camera fly-throughs are gated separately in terrain-backend.ts, and the
-   flight playback itself is essential content (user-initiated), so it's left
-   untouched. */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
+/* `touch-target` and the app-wide `prefers-reduced-motion` reset live in
+   src/base-utilities.css so replay.css shares the same rules as globals.css. */
 
 /* A row of the page bar's title menu (#869): 44 px at every pointer, body
    size, and it may wrap — the app's bar exactly (react/rac/page-bar.tsx). */
@@ -49,30 +35,6 @@ html.light .bar-row {
 html.light a.bar-row:hover,
 html.light a.bar-row:focus-visible {
   background-color: rgba(15, 23, 42, 0.1);
-}
-
-/* A bigger hit area without a bigger control, for a small control whose
-   neighbours would re-flow if it grew (a text toggle on a section's heading
-   row, the callout's ✕). The replay does not import react/globals.css, so this
-   is a copy of its `touch-target` utility; keep the two alike.
-
-   Coarse pointers only: a mouse is already precise at 24px, and on the desktop
-   an invisible 44px box would only steal clicks from its neighbours
-   (accessibility standard §4.5). */
-@utility touch-target {
-  @media (pointer: coarse) {
-    position: relative;
-
-    &::after {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: max(100%, 44px);
-      height: max(100%, 44px);
-      transform: translate(-50%, -50%);
-    }
-  }
 }
 
 /* The point popup (replay/point-popup.ts): a long press or right-click on the
