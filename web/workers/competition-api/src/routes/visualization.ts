@@ -8,7 +8,19 @@ import { firstRow, readVisibleComp } from "../comp-visibility";
 import { SAMPLE_COMP_NAME } from "../sample";
 import { encodeId } from "../sqids";
 import { buildTask3dvisBundle, compute3dvisCacheKey, NoTracksToPack } from "../visualization";
-import { diagramTrackResolution, diagramTracks, parseXCTask, readTraces, tracesReach } from "@glidecomp/engine";
+import {
+  diagramTrackResolution,
+  diagramTracks,
+  overviewTracks,
+  parseXCTask,
+  readTraces,
+  tracesReach,
+  type DiagramTracks,
+  type PilotTrace,
+} from "@glidecomp/engine";
+import type { LatLon } from "@glidecomp/base-map/frame";
+import { paintCompMaps, recordTaskReach } from "../comp-map";
+import { afterResponse } from "../lib/after-response";
 import type { Context } from "hono";
 
 /**
@@ -123,7 +135,7 @@ function etagMatches(ifNoneMatch: string, cacheKey: string): boolean {
  * when the rule or the answer's shape changes, so every cached answer is
  * made again.
  */
-const DIAGRAM_TRACKS_REV = 2;
+const DIAGRAM_TRACKS_REV = 3;
 
 /**
  * KV key and ETag of a task's diagram tracks: the 3D replay bundle's key,
@@ -160,6 +172,25 @@ async function visibleTask(
   if (!task) return c.json({ error: "Task not found" }, 404);
   if (!task.xctsk) return c.json({ error: "Task has no xctsk defined" }, 422);
   return { taskId, xctsk: task.xctsk };
+}
+
+/** The points of the flights in these tracks, without the drives round them. */
+function* flownPlaces(traces: PilotTrace[]): Generator<LatLon> {
+  for (const { points, flight } of traces) {
+    const [first, last] = flight ?? [0, points.length / 2 - 1];
+    for (let i = first; i <= last; i++) yield { lat: points[i * 2], lon: points[i * 2 + 1] };
+  }
+}
+
+/** A task's thinned tracks as JSON: { grid_m, tolerance_m, tracks }. */
+function tracksJson(thinned: { gridMetres: number; toleranceMetres: number; tracks: unknown[] }): string {
+  return JSON.stringify({ grid_m: thinned.gridMetres, tolerance_m: thinned.toleranceMetres, tracks: thinned.tracks });
+}
+
+/** The same body cut down for `?detail=overview` (engine overviewTracks). */
+function overviewJson(json: string): string {
+  const full = JSON.parse(json) as { grid_m: number; tolerance_m: number; tracks: DiagramTracks["tracks"] };
+  return tracksJson(overviewTracks({ gridMetres: full.grid_m, toleranceMetres: full.tolerance_m, tracks: full.tracks }));
 }
 
 export const visualizationRoutes = new Hono<AuthedEnv>()
@@ -234,7 +265,11 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
   // same freshness (its key derives from the bundle's), and the same 404
   // when the task has no track to draw. Also read by assistants through
   // mcp-api's get_task_tracks (middleware/mcp-fence.ts). JSON:
-  // { grid_m, tolerance_m, tracks: [{ id, name, steps }] }.
+  // { grid_m, tolerance_m, tracks: [{ id, name, steps, flight? }] }, where
+  // `flight` says which points are the flight when the logger also recorded a
+  // drive. `?detail=overview` answers with the flights alone, thinned to a
+  // three hundredth and with no names, for the competition page's map of
+  // every task at once.
   .get(
     "/api/comp/:comp_id/task/:task_id/diagram-tracks",
     optionalAuth,
@@ -244,17 +279,19 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
       if (visible instanceof Response) return visible;
       const { taskId, xctsk } = visible;
 
+      const overview = c.req.query("detail") === "overview";
       const key = diagramTracksKey(await compute3dvisCacheKey(taskId, c.env.DB));
+      const etag = overview ? `${key}:overview` : key;
       const headers = {
         "Content-Type": "application/json",
         "Cache-Control": bundleHeaders(key, c.var.user != null)["Cache-Control"],
-        ETag: `"${key}"`,
+        ETag: `"${etag}"`,
       };
       const ifNoneMatch = c.req.header("If-None-Match");
-      if (ifNoneMatch && etagMatches(ifNoneMatch, key)) return c.body(null, 304, headers);
+      if (ifNoneMatch && etagMatches(ifNoneMatch, etag)) return c.body(null, 304, headers);
 
       const cached = await c.env.glidecomp_scores_cache.get(key, "text");
-      if (cached) return c.body(cached, 200, { ...headers, "X-Cache": "HIT" });
+      if (cached) return c.body(overview ? overviewJson(cached) : cached, 200, { ...headers, "X-Cache": "HIT" });
 
       const served = await serve3dvisOrNothing(c.env, taskId);
       if (!served?.body) return c.json({ error: "No tracks to draw" }, 404);
@@ -262,14 +299,17 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
       if (!takeoff) return c.json({ error: "Task has no take-off" }, 422);
       // Read finely first: the thinning depends on how far the field went,
       // and that is only known once the tracks are.
-      const traces = await readTraces(served.body, 5);
+      const traces = await readTraces(served.body, 5, { flights: true });
       const thinned = diagramTracks(traces, takeoff, diagramTrackResolution(tracesReach(traces, takeoff)));
-      const json = JSON.stringify({
-        grid_m: thinned.gridMetres,
-        tolerance_m: thinned.toleranceMetres,
-        tracks: thinned.tracks,
-      });
+      const json = tracksJson(thinned);
       await c.env.glidecomp_scores_cache.put(key, json, { expirationTtl: 604800 });
-      return c.body(json, 200, { ...headers, "X-Cache": "MISS" });
+      // Now that the flights have been read, the map's picture can reach as
+      // far as they did.
+      const compId = c.var.ids.comp_id!;
+      afterResponse(
+        c,
+        recordTaskReach(c.env.DB, compId, taskId, flownPlaces(traces)).then(() => paintCompMaps(c.env, { compId }))
+      );
+      return c.body(overview ? overviewJson(json) : json, 200, { ...headers, "X-Cache": "MISS" });
     }
   );

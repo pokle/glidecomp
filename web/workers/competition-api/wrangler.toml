@@ -70,6 +70,13 @@ migrations_dir = "../../db/migrations"
 binding = "R2"
 bucket_name = "glidecomp"
 
+# Map tiles, and the map pictures painted from them (src/comp-map.ts). The
+# bucket is the results record's (docs/results-record.md): the pictures lie
+# under comp-maps/, which its lifecycle rules do not cover.
+[[r2_buckets]]
+binding = "BASE_MAP"
+bucket_name = "glidecomp-basemap"
+
 # Cloudflare Email Service (Email Sending) — delivers the "your track was
 # replaced" notice after an anonymous submission overwrites a pilot's track.
 # That notice is the detection channel for the one thing anonymous submission

@@ -117,6 +117,9 @@ export const NOT_TRANSFERRED: Record<string, string> = {
   task_analysis: "derived: the receiving instance analyses the task itself",
   track_analysis: "derived: a per-track cache keyed by a track id that changes",
   search_doc: "derived: the search index maintains itself from triggers",
+  comp_map: "derived: the receiving instance paints its own picture",
+  comp_map_dirty: "derived: triggers queue the received competition's picture",
+  task_reach: "derived: measured from the tracks when they are first drawn",
   comp_deletion: "private: the record of deleted competitions, which have nothing left to export",
 };
 

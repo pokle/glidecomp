@@ -87,7 +87,7 @@ fi
 # go stale if the image is rebuilt elsewhere) is an acceptable trade for not
 # paying a container spin-up on every invocation.
 deps_hash=$(cat bun.lock package.json \
-                web/engine/package.json web/frontend/package.json \
+                web/base-map/package.json web/engine/package.json web/frontend/package.json \
                 web/samples/package.json web/workers/*/package.json \
                 patches/* 2>/dev/null | shasum -a 256 | cut -c1-16)
 stamp="web/.wrangler/container-preview-${IMAGE}.deps"

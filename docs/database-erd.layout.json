@@ -10,6 +10,7 @@
     "comp":   { "label": "Competition",                   "x": 540, "y": 205, "w": 425, "h": 475, "light": "#fdf6e3", "dark": "#262212" },
     "task":   { "label": "Task, tracks & derived results", "x": 905, "y": 110, "w": 505, "h": 490, "light": "#eef7f0", "dark": "#15241a" },
     "search": { "label": "Search index",                  "x": 760, "y": 715, "w": 450, "h": 195, "light": "#f4f4f2", "dark": "#1d1f20" },
+    "map":    { "label": "Map picture",                   "x": 602, "y": 715, "w": 146, "h": 195, "light": "#eef7f0", "dark": "#15241a" },
     "bridge": { "label": null }
   },
   "tables": {
@@ -45,8 +46,11 @@
     "comp_waypoints":       { "group": "comp",   "x": 610,  "y": 625 },
     "comp_area_features":   { "group": "comp",   "x": 770,  "y": 640 },
     "comp_deletion":        { "group": "comp",   "x": 615,  "y": 460 },
+    "comp_map":             { "group": "map",    "x": 675,  "y": 770 },
+    "comp_map_dirty":       { "group": "map",    "x": 675,  "y": 860 },
 
     "task":                 { "group": "task",   "x": 1130, "y": 470, "hub": true },
+    "task_reach":           { "group": "task",   "x": 1050, "y": 570 },
     "task_class":           { "group": "task",   "x": 1215, "y": 580 },
     "task_manual_flight":   { "group": "task",   "x": 985,  "y": 170 },
     "task_track":           { "group": "task",   "x": 1160, "y": 330 },
@@ -64,6 +68,7 @@
     { "from": "pilot_ranking", "to": "comp_pilot", "label": "copied onto, never joined" },
     { "from": "search_fts",    "to": "search_doc", "label": "trigger-fed" },
     { "from": "search_dirty",  "to": "search_doc", "label": "trigger-fed" },
-    { "from": "comp_deletion", "to": "comp",       "label": "trigger-fed" }
+    { "from": "comp_deletion", "to": "comp",       "label": "trigger-fed" },
+    { "from": "comp_map_dirty", "to": "comp_map",  "label": "trigger-fed" }
   ]
 }

@@ -165,6 +165,7 @@ export async function clearCompData(): Promise<void> {
     // makes the next test's first mutation do somebody else's work.
     env.DB.prepare("DELETE FROM search_doc"),
     env.DB.prepare("DELETE FROM search_dirty"),
+    env.DB.prepare("DELETE FROM comp_map_dirty"),
     // Anonymous-submission budgets are keyed by comp/pilot/IP, not by comp id
     // alone, so they outlive the rows they were charged against and would make
     // one test's uploads count against the next one's.

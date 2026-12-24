@@ -120,7 +120,8 @@ endpoints return an `ETag`; send it back as `If-None-Match` to get a cheap
 |---|---|---|
 | `GET` | `/api/comp` | Public comps from the last 24 months, newest first |
 | `POST` | `/api/comp` | Create a competition; you become its administrator. It starts hidden (`"test": true`) unless you send `"test": false` |
-| `GET` | `/api/comp/:comp_id` | One comp, with its tasks, pilot count and admins |
+| `GET` | `/api/comp/:comp_id` | One comp, with its tasks, pilot count and admins. `map` is the ground its maps are drawn on, or `null` until a picture has been painted |
+| `GET` | `/api/comp/:comp_id/map/:file` | The competition's map picture, WebP: `<picture>-large.webp` or `<picture>-small.webp`, where `<picture>` is `map.picture` of the competition |
 | `PATCH` | `/api/comp/:comp_id` | Edit name, category, dates, classes, scoring format, GAP params — **admin**. A save that sends `pilot_classes` also takes every class that is not in the list off the competition's tasks, logs each task and rescores it. A task whose only classes are dropped ones keeps them |
 | `DELETE` | `/api/comp/:comp_id` | Delete the comp and everything under it — **admin** |
 | `POST` | `/api/comp/:comp_id/share-key` | Reset a hidden comp's link: a new `share_key`, and every link shared before stops working — **admin** |
@@ -198,7 +199,7 @@ start, goal), or `null` if none is set yet.
 | `GET` | `/api/comp/:comp_id/task/:task_id/analysis/thermals` | The task analysis's thermal shapes, for each class |
 | `POST` | `/api/comp/:comp_id/task/:task_id/analysis/refresh` | Recompute one task analysis — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/3dvis` | Packed 3D track data for the replay viewer |
-| `GET` | `/api/comp/:comp_id/task/:task_id/diagram-tracks` | Every pilot's track, thinned to a thousandth of the field's reach (at most 250 m), for an open-distance task's diagram and mcp-api's `get_task_tracks` |
+| `GET` | `/api/comp/:comp_id/task/:task_id/diagram-tracks` | Every pilot's track, thinned to a thousandth of the field's reach (at most 250 m), for an open-distance task's diagram, the scores page's map and mcp-api's `get_task_tracks`. `?detail=overview` answers with the flights alone, thinned to a three hundredth and without names, for the competition page's map |
 | `GET` | `/api/comp/sample-3dvis` | The bundled sample pack, for trying the replay without a comp |
 
 Scores are **stale-first**: a read never computes, it serves the last result

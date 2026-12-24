@@ -39,6 +39,85 @@ export interface PilotTrace {
   name: string;
   /** Latitude and longitude in degrees, alternating: [lat, lon, lat, lon, …]. */
   points: number[];
+  /**
+   * Which of `points` are the flight, as the numbers of its first and last
+   * point (inclusive): the rest is the logger in a car. Present only when
+   * asked for (`readTraces(…, { flights: true })`).
+   */
+  flight?: [first: number, last: number];
+}
+
+/** A logger that stays within this many metres… */
+const STOP_RADIUS_M = 60;
+/** …for this many seconds is standing still. A glider parked into the wind
+ * drifts further than that, or climbs and sinks through STOP_HEIGHT_M. */
+const STOP_SECONDS = 180;
+const STOP_HEIGHT_M = 25;
+
+/**
+ * Where the flight begins and ends in a recording, as fix numbers
+ * (inclusive). Loggers are switched on in the car park and left on for the
+ * drive home, so the first and last fix are often on a road, and a pin at
+ * the last one would say the pilot landed at the pub.
+ *
+ * The recording is cut wherever the logger stood still, and the flight is the
+ * piece that holds the highest fix: a hill launch is the highest place a
+ * pilot stands, so a flight that never climbed begins at it, and one that
+ * climbed is above every road. Speed cannot tell the two apart (a car and a
+ * glider both do 60 km/h), and the takeoff detector is for scoring a flight,
+ * not for finding one between two drives.
+ *
+ * For drawing only. Nothing here is scored.
+ *
+ * `fixes` is [x, height, z, seconds] per fix, metres, as the replay bundle
+ * holds them, `stride` numbers apart, starting at `from`.
+ */
+export function flightSpan(
+  fixes: ArrayLike<number>,
+  from: number,
+  count: number,
+  stride: number
+): [first: number, last: number] {
+  const x = (i: number) => fixes[from + i * stride];
+  const y = (i: number) => fixes[from + i * stride + 1];
+  const z = (i: number) => fixes[from + i * stride + 2];
+  const t = (i: number) => fixes[from + i * stride + 3];
+
+  // The last fix at the greatest height, so the wait on a hill launch lies
+  // before it and the flight off it after.
+  let top = 0;
+  for (let i = 1; i < count; i++) if (y(i) >= y(top)) top = i;
+
+  let first = 0;
+  let last = count - 1;
+  let i = 0;
+  while (i < count) {
+    // How long the logger stays put from fix i on.
+    let j = i;
+    let low = y(i);
+    let high = y(i);
+    while (j + 1 < count) {
+      const dx = x(j + 1) - x(i);
+      const dz = z(j + 1) - z(i);
+      if (dx * dx + dz * dz > STOP_RADIUS_M * STOP_RADIUS_M) break;
+      const h = y(j + 1);
+      if (Math.max(high, h) - Math.min(low, h) > STOP_HEIGHT_M) break;
+      low = Math.min(low, h);
+      high = Math.max(high, h);
+      j++;
+    }
+    if (t(j) - t(i) >= STOP_SECONDS) {
+      if (i > top) {
+        last = i;
+        break;
+      }
+      // A stop before the top, or the wait on launch that holds it.
+      first = j;
+      i = j + 1;
+    } else i++;
+  }
+  // Nothing after the last stop: a recording with no flight in it, drawn whole.
+  return first < last ? [first, last] : [0, count - 1];
 }
 
 /**
@@ -51,11 +130,37 @@ export function traceToleranceMetres(reachMetres: number): number {
   return Math.max(5, reachMetres / 2000);
 }
 
+/** Thin a line in pieces cut at `cuts` (point numbers), so that each cut
+ * survives. Returns the points kept and where each cut now is. */
+function simplifyInPieces(
+  xy: ArrayLike<number>,
+  cuts: readonly number[],
+  tolerance: number
+): { points: number[]; cuts: number[] } {
+  const flat = Array.from(xy);
+  const points: number[] = [];
+  const at: number[] = [];
+  let start = 0;
+  for (const end of [...cuts, flat.length / 2 - 1]) {
+    const piece = simplifyLine(flat.slice(start * 2, (end + 1) * 2), tolerance);
+    // The piece begins where the one before it ended.
+    points.push(...(points.length > 0 ? piece.slice(2) : piece));
+    at.push(points.length / 2 - 1);
+    start = end;
+  }
+  return { points, cuts: at.slice(0, cuts.length) };
+}
+
 /**
  * Read a 3D replay bundle into one trace per pilot, each thinned to
- * `toleranceMetres` (see traceToleranceMetres).
+ * `toleranceMetres` (see traceToleranceMetres). With `flights`, each also
+ * says which part of it is the flight (flightSpan).
  */
-export async function readTraces(bundle: ArrayBuffer, toleranceMetres: number): Promise<PilotTrace[]> {
+export async function readTraces(
+  bundle: ArrayBuffer,
+  toleranceMetres: number,
+  { flights = false }: { flights?: boolean } = {}
+): Promise<PilotTrace[]> {
   if (bundle.byteLength < 4) throw new Error("3dvis bundle truncated");
   // The engine is built without the DOM's types; the browser, Node, Bun and
   // workerd all have these globals.
@@ -79,14 +184,20 @@ export async function readTraces(bundle: ArrayBuffer, toleranceMetres: number): 
       xz[i * 2] = data[o];
       xz[i * 2 + 1] = data[o + 2];
     }
-    const kept = simplifyLine(xz, toleranceMetres);
+    let kept: number[];
+    let flight: [number, number] | undefined;
+    if (flights) {
+      const cut = simplifyInPieces(xz, flightSpan(data, pilot.vertexOffset * fpv, pilot.vertexCount, fpv), toleranceMetres);
+      kept = cut.points;
+      flight = [cut.cuts[0], cut.cuts[1]];
+    } else kept = simplifyLine(xz, toleranceMetres);
     const points: number[] = [];
     for (let i = 0; i < kept.length; i += 2) {
       // The packer's projection, inverted: x = (lon − lon0)·m/°lon,
       // z = (lat0 − lat)·m/°lat.
       points.push(lat0 - kept[i + 1] / mPerDegLat, lon0 + kept[i] / mPerDegLon);
     }
-    return { id: pilot.id, name: pilot.name, points };
+    return { id: pilot.id, name: pilot.name, points, ...(flight ? { flight } : {}) };
   });
 }
 
@@ -215,6 +326,12 @@ export interface DiagramTracks {
     name: string;
     /** [east, north, dEast, dNorth, dEast, dNorth, …] in grid steps. */
     steps: number[];
+    /**
+     * Which points of `steps` are the flight, its first and last by number
+     * (a point is a pair). The last is where the pilot landed. Absent when
+     * the whole of it is, or when the traces did not say.
+     */
+    flight?: [first: number, last: number];
   }>;
 }
 
@@ -232,22 +349,73 @@ export function diagramTracks(
     }
     // Thinned again on the take-off's own plane, so the tolerance holds in
     // the drawing's frame and not only the bundle's.
-    const thin = simplifyLine(en, toleranceMetres);
+    const cut = simplifyInPieces(en, trace.flight ?? [], toleranceMetres);
+    const thin = cut.points;
     const steps: number[] = [];
+    // Where each kept point went, since two on one grid step become one.
+    const placed: number[] = [];
     let lastE = 0;
     let lastN = 0;
     for (let i = 0; i < thin.length; i += 2) {
       const e = Math.round(thin[i] / gridMetres);
       const n = Math.round(thin[i + 1] / gridMetres);
       // Two points on one grid step draw nothing between them.
-      if (i > 0 && e === lastE && n === lastN) continue;
-      steps.push(e - lastE, n - lastN);
-      lastE = e;
-      lastN = n;
+      if (i === 0 || e !== lastE || n !== lastN) {
+        steps.push(e - lastE, n - lastN);
+        lastE = e;
+        lastN = n;
+      }
+      placed.push(steps.length / 2 - 1);
     }
-    return steps.length >= 4 ? [{ id: trace.id, name: trace.name, steps }] : [];
+    if (steps.length < 4) return [];
+    const flight = cut.cuts.map((c) => placed[c]) as [number, number] | [];
+    const whole = flight.length === 0 || (flight[0] === 0 && flight[1] === steps.length / 2 - 1);
+    return [{ id: trace.id, name: trace.name, steps, ...(whole ? {} : { flight: flight as [number, number] }) }];
   });
   return { gridMetres, toleranceMetres, tracks };
+}
+
+/** An overview is thinned to this share of how far the field went. */
+const OVERVIEW_SHARE = 300;
+
+/**
+ * The same tracks for a map of a whole competition, where every task is drawn
+ * at once a few hundred points across: only the flights, thinned to a three
+ * hundredth of the field's reach, and no names. About a tenth of the size.
+ */
+export function overviewTracks(full: DiagramTracks): {
+  gridMetres: number;
+  toleranceMetres: number;
+  tracks: Array<{ id: string; steps: number[] }>;
+} {
+  const flown = full.tracks.map((t) => {
+    const metres = diagramTrackMetres(t.steps, full.gridMetres);
+    return { id: t.id, metres: t.flight ? metres.slice(t.flight[0] * 2, t.flight[1] * 2 + 2) : metres };
+  });
+  let reach = 0;
+  for (const { metres } of flown) {
+    for (let i = 0; i < metres.length; i += 2) reach = Math.max(reach, Math.hypot(metres[i], metres[i + 1]));
+  }
+  const toleranceMetres = Math.max(full.toleranceMetres, Math.round(reach / OVERVIEW_SHARE));
+  const gridMetres = toleranceMetres / GRID_PER_TOLERANCE;
+  return {
+    gridMetres,
+    toleranceMetres,
+    tracks: flown.map(({ id, metres }) => {
+      const thin = simplifyLine(metres, toleranceMetres);
+      const steps: number[] = [];
+      let e = 0;
+      let n = 0;
+      for (let i = 0; i < thin.length; i += 2) {
+        const nextE = Math.round(thin[i] / gridMetres);
+        const nextN = Math.round(thin[i + 1] / gridMetres);
+        steps.push(nextE - e, nextN - n);
+        e = nextE;
+        n = nextN;
+      }
+      return { id, steps };
+    }),
+  };
 }
 
 /** Undo diagramTracks' encoding: metres east and north, [e, n, e, n, …]. */

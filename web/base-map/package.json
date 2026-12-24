@@ -1,0 +1,33 @@
+{
+  "name": "@glidecomp/base-map",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./frame": {
+      "types": "./src/frame.ts",
+      "default": "./src/frame.ts"
+    },
+    "./picture": {
+      "types": "./src/picture.ts",
+      "default": "./src/picture.ts"
+    },
+    "./terrain-png": {
+      "types": "./src/terrain-png.ts",
+      "default": "./src/terrain-png.ts"
+    },
+    "./tiles": {
+      "types": "./src/tiles.ts",
+      "default": "./src/tiles.ts"
+    }
+  },
+  "dependencies": {
+    "@glidecomp/engine": "workspace:*",
+    "@mapbox/vector-tile": "2.0.4",
+    "fflate": "0.8.4",
+    "pbf": "4.0.1",
+    "pmtiles": "4.5.0"
+  }
+}

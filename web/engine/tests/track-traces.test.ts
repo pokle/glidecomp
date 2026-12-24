@@ -4,6 +4,8 @@ import {
   diagramTrackMetres,
   diagramTrackResolution,
   diagramTracks,
+  flightSpan,
+  overviewTracks,
   tracesReach,
   localEastNorth,
   packTracks,
@@ -189,5 +191,95 @@ describe('simplifyLine', () => {
   test('a tolerance never below what a GPS fix means', () => {
     expect(traceToleranceMetres(0)).toBe(5);
     expect(traceToleranceMetres(100_000)).toBe(50);
+  });
+});
+
+/** A day with the logger on throughout: a drive up at 50 km/h, an hour on
+ * launch, a flight, ten minutes packing up, and a drive home. */
+function wholeDay(lat0: number, lon0: number): { fixes: TrackFix[]; launch: number; landing: number } {
+  const fixes: TrackFix[] = [];
+  let t = 1_700_000_000;
+  let [north, east, alt] = [0, 0, 300];
+  const add = (n: number, dNorth: number, dEast: number, dAlt: number) => {
+    for (let i = 0; i < n; i++) {
+      north += dNorth;
+      east += dEast;
+      alt += dAlt;
+      fixes.push({ lat: lat0 + north / 111_000, lon: lon0 + east / 90_000, alt, t });
+      t += 5;
+    }
+  };
+  add(240, 70, 0, 2);
+  add(720, 0, 0, 0);
+  const launch = fixes.length - 1;
+  add(300, 20, 30, 4);
+  add(600, 10, 55, -3.4);
+  const landing = fixes.length - 1;
+  add(120, 0, 0, 0);
+  add(400, -30, -70, 0.2);
+  return { fixes, launch, landing };
+}
+
+const packed = (fixes: TrackFix[]) => {
+  const { manifest, data } = packTracks({ pilots: [{ id: 'p', name: 'P', fixes }] });
+  return { data, count: manifest.pilots[0].vertexCount, stride: manifest.floatsPerVertex };
+};
+
+describe('flightSpan', () => {
+  test('leaves out the drive to launch and the drive home', () => {
+    const day = wholeDay(-36, 148);
+    const { data, count, stride } = packed(day.fixes);
+    const [first, last] = flightSpan(data, 0, count, stride);
+    // Within what counts as standing still: 60 metres, a few fixes.
+    expect(Math.abs(first - day.launch)).toBeLessThanOrEqual(3);
+    expect(Math.abs(last - day.landing)).toBeLessThanOrEqual(3);
+  });
+
+  test('is the whole recording when the logger was only on in the air', () => {
+    const { data, count, stride } = packed(flight(-36, 148));
+    expect(flightSpan(data, 0, count, stride)).toEqual([0, count - 1]);
+  });
+
+  test('a glider parked into the wind is still flying', () => {
+    // Five minutes over one spot, climbing: then on.
+    const fixes: TrackFix[] = [];
+    for (let i = 0; i < 100; i++) fixes.push({ lat: -36 + i * 0.0005, lon: 148, alt: 1000 + i, t: i * 5 });
+    for (let i = 0; i < 60; i++) fixes.push({ lat: -35.95, lon: 148, alt: 1100 - i * 3, t: 500 + i * 5 });
+    for (let i = 0; i < 100; i++) fixes.push({ lat: -35.95 + i * 0.0005, lon: 148, alt: 920 - i * 5, t: 800 + i * 5 });
+    const { data, count, stride } = packed(fixes);
+    expect(flightSpan(data, 0, count, stride)).toEqual([0, count - 1]);
+  });
+
+  test('a logger left on a table is drawn whole', () => {
+    const fixes = Array.from({ length: 200 }, (_, i) => ({ lat: -36, lon: 148, alt: 300, t: i * 5 }));
+    const { data, count, stride } = packed(fixes);
+    expect(flightSpan(data, 0, count, stride)).toEqual([0, 199]);
+  });
+});
+
+describe('a flight between two drives', () => {
+  const takeoff = { lat: -36, lon: 148 };
+
+  test('is marked in the thinned track, and alone in the overview', async () => {
+    const day = wholeDay(takeoff.lat, takeoff.lon);
+    const landed = day.fixes[day.landing];
+    const at = localEastNorth(takeoff.lat, takeoff.lon, landed.lat, landed.lon);
+    const traces = await readTraces(await bundleOf([{ id: 'p', name: 'P', fixes: day.fixes }]), 5, { flights: true });
+    const full = diagramTracks(traces, takeoff, diagramTrackResolution(tracesReach(traces, takeoff)));
+    const [track] = full.tracks;
+    const metres = diagramTrackMetres(track.steps, full.gridMetres);
+    const [, last] = track.flight!;
+    expect(Math.hypot(metres[last * 2] - at.east, metres[last * 2 + 1] - at.north)).toBeLessThan(100);
+
+    const small = overviewTracks(full);
+    const flown = diagramTrackMetres(small.tracks[0].steps, small.gridMetres);
+    expect(Math.hypot(flown.at(-2)! - at.east, flown.at(-1)! - at.north)).toBeLessThan(100 + small.gridMetres);
+    expect(small.tracks[0]).not.toHaveProperty('name');
+  });
+
+  test('a track that is all flight says nothing', async () => {
+    const traces = await readTraces(await bundleOf([{ id: 'p', name: 'P', fixes: flight(-36, 148) }]), 5, { flights: true });
+    const full = diagramTracks(traces, takeoff, { gridMetres: 5, toleranceMetres: 25 });
+    expect(full.tracks[0]).not.toHaveProperty('flight');
   });
 });

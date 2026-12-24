@@ -100,6 +100,27 @@ describe("diagram-tracks", () => {
     expect(revalidated.status).toBe(304);
   });
 
+  test("?detail=overview is the same tracks, smaller, under its own ETag", async () => {
+    const { compId, taskId } = await seedTask(2);
+    const path = `/api/comp/${compId}/task/${taskId}/diagram-tracks`;
+    // Asked for first, so it is made from tracks nobody has cached.
+    const small = await request("GET", `${path}?detail=overview`);
+    expect(small.status).toBe(200);
+    const smallText = await small.text();
+    const full = await request("GET", path);
+    expect(full.headers.get("X-Cache")).toBe("HIT");
+    const fullText = await full.text();
+    expect(smallText.length).toBeLessThan(fullText.length / 2);
+    const a = JSON.parse(smallText) as Body;
+    const b = JSON.parse(fullText) as Body;
+    expect(a.tracks.map((t) => t.id)).toEqual(b.tracks.map((t) => t.id));
+    expect(a.tolerance_m).toBeGreaterThan(b.tolerance_m);
+    expect(Object.keys(a.tracks[0]).sort()).toEqual(["id", "steps"]);
+    expect(small.headers.get("ETag")).not.toBe(full.headers.get("ETag"));
+    const again = await request("GET", `${path}?detail=overview`);
+    expect(await again.text()).toBe(smallText);
+  });
+
   test("a task with no track answers 404, as the bundle does", async () => {
     const { compId, taskId } = await seedTask(0);
     const res = await request("GET", `/api/comp/${compId}/task/${taskId}/diagram-tracks`);

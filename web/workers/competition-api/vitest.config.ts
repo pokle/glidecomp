@@ -106,7 +106,7 @@ export default defineConfig(async () => {
             SAMPLE_IGC_FILES,
             TEST_SESSION_SIGNING_JWK: JSON.stringify(privateJwk),
           },
-          r2Buckets: ["R2"],
+          r2Buckets: ["R2", "BASE_MAP"],
           kvNamespaces: ["glidecomp_scores_cache"],
           // Allow access to the root directory for samples
           unsafeNodeModules: ["node:fs", "node:path"],

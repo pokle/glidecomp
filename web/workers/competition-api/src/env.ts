@@ -9,6 +9,12 @@ export type Env = {
   SQIDS_ALPHABET: string;
   glidecomp_scores_cache: KVNamespace;
   /**
+   * The base map bucket: the map tiles a competition's map picture is painted
+   * from, and the pictures (comp-map.ts). The results record's own bucket.
+   * Optional: with none, or an empty one, no picture is painted.
+   */
+  BASE_MAP?: R2Bucket;
+  /**
    * Cloudflare Email Service, for the "your track was replaced" notice.
    * Optional: absent in local dev and in the worker tests, where sending
    * no-ops rather than needing a mail mock.
