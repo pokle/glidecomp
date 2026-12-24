@@ -96,7 +96,7 @@ and a shell with no `__SSR_DATA__` means the client creates a fresh root instead
 of hydrating markup the search is about to replace. The bare `/comp` is
 unaffected.
 
-`public/_routes.json` hands `/comp*` and `/sitemap.xml` to Functions.
+`public/_routes.json` hands `/comp*`, `/sitemap.xml` and `/` to Functions.
 
 **Non-goals** — auth-gated pages, the analysis page and the 3D replay stay pure
 SPA.
@@ -207,6 +207,34 @@ know the area. Public like the waypoints, cookie-forwarded, and mirrored in
 dev by the same `resultsRecordDev`. One handler,
 `serveWaypointsMap()` in `src/results-record/waypoints-map.ts`. Full
 account: [waypoints-map.md](waypoints-map.md).
+
+## The home page's competitions
+
+`/` is prerendered, except the list of six competitions near the top, which
+changes by the day. The built page carries a sentence between two comments
+(`<!--home-comps-->` in `static/src/pages/index.astro`), and
+`functions/index.ts` puts the list there as it sends the page. So the list is
+in the HTML and needs no script. `src/home-comps.ts` holds the choice of six,
+their words and their markup. The page's own stylesheet styles them.
+
+- **Which six**: those being flown today (in the competition's own zone), then
+  the order of `/comp`.
+- **Hidden competitions are never in it**, for anyone. The list is asked for
+  with no cookie, so an admin gets the public list too, and `pickHomeComps()`
+  drops a `test` comp as well.
+- **The page does not wait for the list.** The Function sends everything above
+  the list at once, then the rest when the list is known. The list is kept for
+  60 seconds in the edge cache (`caches.default`), so a competition that is
+  hidden or deleted leaves the page within a minute.
+- **No list, whole page.** After three seconds, or on an error, the sentence
+  stays, with the link to every competition under it. A failure is never
+  cached.
+- The page has no `ETag`: the built file's would answer 304 for a list that
+  has changed.
+
+`vite dev` and the e2e server put the list in too (`fillHomePage()` in
+`src/dev-routing.ts`), without the cache or the streaming.
+`src/home-page-function.test.ts` and `e2e/ssr.spec.ts` check the Function.
 
 ## Verifying
 

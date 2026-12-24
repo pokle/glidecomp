@@ -7,7 +7,8 @@
  * routed to Functions — _routes.json includes the indexable static content
  * pages (/, /about, /assistant, /legal, /scoring/*) alongside /api/*, /comp* and
  * /sitemap.xml precisely so they get this redirect (Pages _redirects can't
- * match on host); on any other hostname next() falls through to the asset.
+ * match on host); on any other hostname next() falls through to the asset, or
+ * for / to index.ts, which adds the competitions list to it.
  *
  * It also gives HTML the site's security headers, CSP included. Pages applies
  * public/_headers to static assets only, never to a Function's response, so

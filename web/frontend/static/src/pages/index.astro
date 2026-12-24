@@ -1,8 +1,15 @@
 ---
 /**
  * Landing page — Apple-style marketing layout inspired by get-inscribe.com:
- * glass nav (Base/SiteHeader), big hero with accent line, framed screenshot
- * with a blue glow, trust strip, FAQ, CTA band, full footer (Base/SiteFooter).
+ * glass nav (Base/SiteHeader), big hero with accent line, the competitions on
+ * now, framed screenshot with a blue glow, trust strip, FAQ, CTA band, full
+ * footer (Base/SiteFooter).
+ *
+ * One part of this page is not in the built file: the list of competitions,
+ * which changes by the day. The server that sends the page puts it between the
+ * two home-comps comments, so it is in the HTML with JavaScript off
+ * (src/home-comps.ts, functions/index.ts). What stands between them here is
+ * what a visitor reads when the list could not be read.
  *
  * Screenshots live in static/src/assets/screenshots/ (captured from the real
  * app) — in src/, NOT public/, so Astro's image pipeline transcodes them. They
@@ -44,21 +51,19 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
 
 <Base
   page="home"
-  title="GlideComp — same air, same task, see where the race was really won"
-  description="GlideComp analyses every track flown in a hang gliding or paragliding competition — how the fast pilots climbed, glided and chose their lines — and scores the comp with GAP or open distance, every point explained."
+  title="GlideComp — same air, same task, see where the race was won"
+  description="GlideComp scores hang gliding and paragliding competitions from the pilots' tracks, with GAP or open distance, and shows where each point came from."
 >
   <!-- ===================== Hero ===================== -->
   <section class="hero">
     <div class="container">
       <h1 class="hero-title fade-in">
           Same air. Same task.
-          <span class="accent">See where the race was really won.</span>
+          <span class="accent">See where the race was won.</span>
       </h1>
       <p class="hero-description fade-in" style="--delay:.05s">
-        GlideComp compares every track flown on the day — who climbed better,
-        who glided smarter, whose decisions paid off — so you can see what the
-        fast pilots did differently and take it to your next comp. Scoring is
-        built in: GAP or open distance, with every point explained.
+        GlideComp scores hang gliding and paragliding competitions from the
+        pilots' tracks, and shows where each point came from.
       </p>
       <div class="hero-cta fade-in" style="--delay:.1s">
         {/* The hero speaks to pilots, so its actions are a pilot's: Submit
@@ -76,7 +81,28 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
         Free · Submit a track and read the scores without an account
       </p>
     </div>
-    <div class="hero-stage fade-in" style="--delay:.2s">
+  </section>
+
+  <!-- ===================== Competitions ===================== -->
+  <!-- No reveal here: this is what a pilot in a hurry came for. -->
+  <section class="comps" id="competitions" aria-labelledby="competitions-title">
+    <div class="container"><div class="comps-column">
+      <h2 id="competitions-title">Competitions</h2>
+      <!--home-comps-->
+      <p class="comps-none">
+        Every competition's tasks and scores are on the competitions page.
+      </p>
+      <!--/home-comps-->
+      <a class="stage-link" href="/comp">
+        All competitions
+        <span aria-hidden="true">→</span>
+      </a>
+    </div></div>
+  </section>
+
+  <!-- ===================== Report card ===================== -->
+  <section class="stage">
+    <div class="hero-stage fade-in">
       <div class="hero-glow"></div>
       <div class="stage-split">
         <div class="stage-caption">
@@ -110,8 +136,8 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
             sizes={HERO_SIZES}
             formats={["avif"]}
             fallbackFormat="webp"
-            loading="eager"
-            fetchpriority="high"
+            loading="lazy"
+            decoding="async"
           />
         </figure>
       </div>
@@ -565,16 +591,17 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
       <div class="fade-in">
         <h2>Fly it, score it, learn from it</h2>
         <p>
-          Create a competition, import your task, and have the scores — and
-          the day's analysis — waiting before the retrieve gets back.
+          Pilots submit their tracks. Organisers set the tasks and send pilots
+          the link. GlideComp does the scoring.
         </p>
         <div class="cta-buttons">
-          <button type="button" class="button button-primary button-large" data-signin>
-            Start a competition
-          </button>
-          <a class="button button-secondary button-large" href="/comp">Browse competitions</a>
+          <a class="button button-primary button-large" href="/submit">Submit your track</a>
+          <a class="button button-secondary button-large" href="/comp/new">Start a competition</a>
         </div>
-        <p class="cta-note">Free · Sign in with Google or an emailed code</p>
+        <p class="cta-note">
+          Free · You need an account to start a competition, but not to submit
+          a track
+        </p>
       </div>
     </div>
   </section>
@@ -678,13 +705,12 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     font-weight: 700;
     line-height: 1.03;
     letter-spacing: -0.035em;
-    max-width: 18ch;
     margin: 0 auto;
     text-wrap: balance;
   }
   .hero-title .accent {
     /* Own line at every width — the two halves are a pair of sentences, and
-       letting "Learn" wrap up beside "comp." reads as one run-on. */
+       letting "See" wrap up beside "task." reads as one run-on. */
     display: block;
     color: var(--link);
   }
@@ -708,6 +734,101 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     margin-top: 18px;
     font-size: 14px;
     color: var(--muted-foreground);
+  }
+
+  /* ---- Competitions ---- */
+  .comps {
+    padding: 64px 0 0;
+  }
+  .comps-column {
+    max-width: 1000px;
+    margin: 0 auto;
+  }
+  .comps h2 {
+    font-size: clamp(26px, 3.4vw, 34px);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+  }
+  .comps-none {
+    margin-top: 12px;
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+  }
+  /* Rows on a phone, the same rows side by side where there is room. */
+  .comp-list {
+    margin-top: 20px;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+    gap: 10px;
+  }
+  .comp-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 100%;
+    min-height: 44px;
+    padding: 14px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    color: var(--foreground);
+    text-decoration: none;
+    transition: background 0.18s ease;
+  }
+  .comp-row:hover {
+    background: var(--muted);
+  }
+  .comp-row:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .comp-row-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .comp-row-name,
+  .comp-row-facts {
+    display: block;
+    /* A name can be one long word. */
+    overflow-wrap: anywhere;
+  }
+  .comp-row-name {
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .comp-row-facts {
+    margin-top: 2px;
+    font-size: 15px;
+    line-height: 1.4;
+    color: var(--muted-foreground);
+  }
+  .comp-row-now {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 8px;
+    border-radius: 980px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--positive);
+    background: color-mix(in srgb, var(--success) 15%, var(--card));
+  }
+  .comp-row svg {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    color: var(--muted-foreground);
+  }
+
+  /* ---- Report card ---- */
+  .stage {
+    overflow: hidden;
   }
   .hero-stage {
     position: relative;
@@ -806,10 +927,11 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
   }
   .hero-glow {
     position: absolute;
-    inset: -12% -6% auto;
+    inset: 0 -6% auto;
     height: 80%;
+    /* Faded out by its own edges, so it stays clear of the list above it. */
     background: radial-gradient(
-      60% 80% at 50% 30%,
+      60% 55% at 50% 42%,
       color-mix(in srgb, var(--primary) 18%, transparent),
       transparent 70%
     );
@@ -1220,14 +1342,14 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
 </style>
 
 <script>
-  // Hero + CTA buttons route to the sign-in page (Google or an emailed
-  // code) rather than straight into Google OAuth.
-  for (const el of document.querySelectorAll("[data-signin]")) {
-    el.addEventListener("click", () => window.location.assign("/signin?next=/comp"));
-  }
-
   // Reveal-on-scroll. The `js` class arms the initial hidden state (CSS above),
-  // so content is never hidden for no-JS visitors or crawlers.
+  // so content is never hidden for no-JS visitors or crawlers. What is already
+  // on screen is marked revealed first: the page is painted before this runs,
+  // and hiding it to fade it in again is a blink. The wait can be a second
+  // when the competitions list is slow, because this script runs after it.
+  for (const el of document.querySelectorAll(".fade-in")) {
+    if (el.getBoundingClientRect().top < window.innerHeight) el.classList.add("in");
+  }
   document.documentElement.classList.add("js");
   const observer = new IntersectionObserver(
     (entries) => {
@@ -1240,7 +1362,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     },
     { rootMargin: "0px 0px -8% 0px", threshold: 0.1 }
   );
-  for (const el of document.querySelectorAll(".fade-in")) observer.observe(el);
+  for (const el of document.querySelectorAll(".fade-in:not(.in)")) observer.observe(el);
 
   // FAQ accordion.
   for (const item of document.querySelectorAll(".faq-item")) {

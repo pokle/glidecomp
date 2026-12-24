@@ -23,10 +23,11 @@
  * build, and web/scripts/smoke-test.sh checks the deployed `/` afterwards.
  */
 import { test, expect, type APIRequestContext } from "./fixtures/test";
+import { compPath } from "../web/frontend/src/react/lib/slug";
 
 /** Every content page, with a phrase only that page carries. */
 const PAGES = [
-  { path: "/", heading: "See where the race was really won." },
+  { path: "/", heading: "See where the race was won." },
   { path: "/about", heading: "About GlideComp" },
   { path: "/assistant", heading: "Use GlideComp from your AI assistant" },
   { path: "/legal", heading: "Privacy Policy &amp; Terms" },
@@ -129,19 +130,70 @@ test.describe("prerendered content (no browser)", () => {
   });
 });
 
+/**
+ * The home page's competitions. They are not in the built file: the server
+ * that sends the page puts them in (src/home-comps.ts). Here that server is
+ * the dev stand-in; ssr.spec.ts checks the real Pages Function.
+ */
+test.describe("the home page's competitions", () => {
+  test("up to six are in the HTML, each a link to its page, and none is hidden", async ({
+    request,
+  }) => {
+    const { comps } = (await (await request.get("/api/comp")).json()) as {
+      comps: Array<{ comp_id: string; name: string }>;
+    };
+    expect(comps.length, "the stack has a seeded public competition").toBeGreaterThan(0);
+    const body = await html(request, "/");
+    const hrefs = [...body.matchAll(/<a class="comp-row" href="([^"]+)"/g)].map((m) => m[1]);
+    expect(hrefs).toHaveLength(Math.min(comps.length, 6));
+    const known = new Set(comps.map((c) => compPath(c.comp_id, c.name)));
+    for (const href of hrefs) expect(known).toContain(href);
+    expect(body).toMatch(/<a class="stage-link" href="\/comp">\s*All competitions/);
+  });
+
+  test("they fit a 320px screen, with rows a finger can hit", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/");
+    const section = page.getByRole("region", { name: "Competitions" });
+    const row = section.getByRole("listitem").getByRole("link").first();
+    expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    ).toBe(true);
+    // The way to every competition stands after the rows.
+    await expect(section.getByRole("link", { name: "All competitions" })).toHaveAttribute(
+      "href",
+      "/comp"
+    );
+  });
+});
+
 test.describe("with JavaScript off", () => {
   test.use({ javaScriptEnabled: false });
 
   test("the homepage still reads: hero, charts and FAQ answers", async ({ page }) => {
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { level: 1, name: /See where the race was really won/ })
+      page.getByRole("heading", { level: 1, name: /See where the race was won/ })
     ).toBeVisible();
     // `.fade-in` is hidden only under `html.js`, which the enhancement script
     // adds. With no script there is no class, so nothing is invisible — the
     // reveal is an enhancement, never a gate.
     await expect(page.getByText("with no software to install")).toBeVisible();
     await expect(page.getByRole("tabpanel").first()).toBeVisible();
+  });
+
+  test("the home page ends in a link for a pilot and one for an organiser", async ({ page }) => {
+    await page.goto("/");
+    const end = page.locator("#start");
+    await expect(end.getByRole("link", { name: "Submit your track" })).toHaveAttribute(
+      "href",
+      "/submit"
+    );
+    await expect(end.getByRole("link", { name: "Start a competition" })).toHaveAttribute(
+      "href",
+      "/comp/new"
+    );
   });
 
   test("the bar's menu opens, and every link in it is reachable, on a phone", async ({ page }) => {
