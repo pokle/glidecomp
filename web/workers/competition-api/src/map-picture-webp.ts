@@ -7,9 +7,10 @@
  * deploy time, and handed to the codec's own factory.
  *
  * WebP and not AVIF: at the quality a picture under a drawing needs, AVIF is
- * about a sixth smaller, and its encoder is 3.5 MB of WebAssembly against
- * 0.35 MB, and takes many times the CPU (docs/comp-map.md, "The format").
+ * about an eighth smaller, and its encoder is 3.5 MB of WebAssembly against
+ * 0.35 MB, and takes many times the CPU (docs/comp-map.md, "The picture").
  */
+/// <reference path="./wasm.d.ts" />
 import codec from "@jsquash/webp/codec/enc/webp_enc_simd.js";
 import wasm from "@jsquash/webp/codec/enc/webp_enc_simd.wasm";
 import { defaultOptions } from "@jsquash/webp/meta.js";

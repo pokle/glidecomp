@@ -101,6 +101,9 @@ export default defineConfig(async () => {
         wrangler: { configPath: "./wrangler.toml" },
         miniflare: {
           bindings: {
+            // A developer's .dev.vars may name map tiles to paint from. No
+            // test goes out to the network for them.
+            COMP_MAP_PMTILES: "",
             TEST_MIGRATIONS: migrations,
             SAMPLE_TASK_XCTSK,
             SAMPLE_IGC_FILES,
