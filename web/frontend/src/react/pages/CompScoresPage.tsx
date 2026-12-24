@@ -75,6 +75,7 @@ export function CompScoresPage() {
     compName: comp?.name ?? null,
     timezone: comp?.timezone ?? null,
     tasks: comp?.tasks ?? [],
+    map: comp?.map,
     defaultTaskId: null,
   });
 

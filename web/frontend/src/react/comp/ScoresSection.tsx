@@ -1,157 +1,273 @@
 /**
- * One task's scores, a list per class: a row per pilot with their rank, what
- * they did (goal and time, or the distance flown) and their points. The whole
- * row is a link to the pilot's report card, which explains every point; open
- * distance has no goal, so its rows give the distance alone.
+ * One task's scores, one class at a time: a row per pilot with their rank,
+ * what they did (goal and time, or the distance flown) and their points, and
+ * beside the list a map of where each of them landed (LandingMap.tsx). The
+ * row is a link to the pilot's report card, which explains every point; the
+ * place at its left shows the pilot on the map. Open distance has no goal, so
+ * its rows give the distance alone.
+ *
+ * The chosen pilot is `?pilot=` and the class `?class=`, so a link shows what
+ * the sender saw. The list and the map are the same choice: choosing on one
+ * marks the other.
  */
-import { useEffect } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useRef } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { groundOf } from "@glidecomp/base-map/ground";
+import { boundsOf, unionBounds } from "@glidecomp/base-map/frame";
+import type { XCTask } from "@glidecomp/engine";
 import { Badge } from "@/react/rac/badge";
+import { Button } from "@/react/rac/button";
+import { MasterDetail } from "../components/MasterDetail";
+import { FloatingContent, useFloatingDetail } from "../components/FloatingWindow";
+import { ClassPicker } from "../analysis/ClassPicker";
+import { fitMap } from "../../comp-map/layout";
 import { formatDuration } from "../lib/format";
 import { formatTimeInZone } from "../lib/time";
 import { formatDistance, useUnits } from "../lib/units";
+import { useSetSearchParam } from "../lib/use-set-search-param";
+import { FloatDragFooter } from "./FloatingMapFrame";
+import { LandingMap, type LandedPilot } from "./LandingMap";
 import { ScoreFreshness } from "./ScoreFreshness";
-import { hasScoredPilots, useTaskScore } from "./use-task-score";
-import { compScoresPath, pilotPath } from "../lib/slug";
+import { useLandings } from "./use-landings";
+import { useTaskScore } from "./use-task-score";
+import { pilotPath } from "../lib/slug";
 import { useCompName } from "./comp-name-context";
-import { Points, ScoreLinkRow, ScoreList } from "./score-rows";
+import { Points, ScoreList, ScoreMapRow } from "./score-rows";
 import { penaltyFigures, penaltyKind } from "./ruling-strings";
-import type {
-  ClassScore,
-  ScoringFormat,
-  TaskScoreData,
-} from "./types";
-
-type ScoresState =
-  | { kind: "loading" }
-  | { kind: "no-route" }
-  | { kind: "unavailable" }
-  | { kind: "loaded"; data: TaskScoreData; etag: string | null };
+import type { ClassScore, CompDetailData, PilotScoreEntry, ScoringFormat, TaskSummary } from "./types";
 
 export function ScoresSection({
   compId,
-  taskId,
-  taskName = null,
-  refresh,
+  task,
+  map,
   timezone,
-  onReplayAvailable,
-  embedded = false,
-  initialScore,
 }: {
   compId: string;
-  taskId: string;
-  /** Task name, for canonical pilot links (falls back to a bare task segment). */
-  taskName?: string | null;
-  /** Bump to re-fetch scores (after uploads / penalties / deletes). */
-  refresh: number;
+  task: TaskSummary;
+  /** The competition's picture of the ground. */
+  map: CompDetailData["map"];
   /** Comp-local IANA zone for the computed-at timestamp. */
   timezone: string | null;
-  /** Reports whether the task has scored tracks (reveals the 3D replay link). */
-  onReplayAvailable: (available: boolean) => void;
-  /** Rendered inside the comp page's Scores tabs — skip the section heading. */
-  embedded?: boolean;
-  /** SSR-seeded task score so the table is in the first paint (task page). */
-  initialScore?: TaskScoreData;
 }) {
+  const [params] = useSearchParams();
+  const setParam = useSetSearchParam({ preventScrollReset: true });
   // Fetched through useTaskScore: retried through a blip, and an answer for
   // a task the tab has moved on from is not shown under this one.
-  const published = useTaskScore({ compId, taskId, refresh, seed: initialScore ?? null });
-  const compName = useCompName();
-  const state: ScoresState =
-    published.state === "ok"
-      ? published.score
-        ? { kind: "loaded", data: published.score, etag: published.etag }
-        : { kind: "unavailable" }
-      : { kind: published.state };
+  const { state, score, etag } = useTaskScore({ compId, taskId: task.task_id });
 
-  // Reveal the 3D replay link once the task has tracks to show (the bundle
-  // endpoint needs an xctsk + at least one track, both implied by a scored
-  // pilot).
-  useEffect(() => {
-    if (published.state === "ok") onReplayAvailable(hasScoredPilots(published));
-    // onReplayAvailable is a state setter from the parent — stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [published]);
+  if (state === "loading") return <p className="text-muted-foreground">Loading scores…</p>;
+  if (state === "no-route") return <p className="text-muted-foreground">No scores yet — no route set.</p>;
+  if (state === "unavailable" || !score) return <p className="text-muted-foreground">Scores not available</p>;
 
+  const classes = score.class_scores;
+  const cls = classes.find((c) => c.pilot_class === params.get("class")) ?? classes[0];
+  const list = cls ? { compId, task, cls, timezone, format: score.scoring_format ?? "gap" } : null;
   return (
-    <section>
-      {!embedded ? (
-        <h2 className="mt-8 text-lg font-bold">
-          Scores
-          {state.kind === "loaded" ? (
-            <>
-              {" "}
-              <Link
-                className="text-sm font-normal underline underline-offset-4"
-                to={compScoresPath(compId, compName)}
-              >
-                Full competition scores →
-              </Link>
-            </>
-          ) : null}
-        </h2>
-      ) : null}
-      {state.kind === "loading" ? (
-        <p className="mt-2 text-muted-foreground">Loading scores…</p>
-      ) : null}
-      {state.kind === "no-route" ? (
-        <p className="mt-2 text-muted-foreground">No scores yet — no route set.</p>
-      ) : null}
-      {state.kind === "unavailable" ? (
-        <p className="mt-2 text-muted-foreground">Scores not available</p>
-      ) : null}
-      {state.kind === "loaded" ? (
-        <ScoreFreshness
-          computedAt={state.data.computed_at}
-          stale={state.data.stale}
-          timezone={timezone}
-          etag={state.etag}
-          pollUrl={`/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}/score`}
+    <section className="flex flex-col gap-3">
+      {classes.length > 1 ? (
+        <ClassPicker
+          classes={classes.map((c) => c.pilot_class)}
+          value={cls.pilot_class}
+          onChange={(name) => setParam({ class: name === classes[0].pilot_class ? null : name, pilot: null })}
         />
       ) : null}
-      {state.kind === "loaded"
-        ? state.data.class_scores.map((cls) => (
-            <ScoreClassList
-              key={cls.pilot_class}
-              compId={compId}
-              taskId={taskId}
-              taskName={taskName}
-              cls={cls}
-              timezone={timezone}
-              showClassName={state.data.class_scores.length > 1}
-              format={state.data.scoring_format === "open_distance" ? "open_distance" : "gap"}
-            />
-          ))
-        : null}
-      {state.kind === "loaded" &&
-      state.data.class_scores.some((cls) => cls.pilots.length > 0) ? (
-        <p className="mt-2 text-sm text-muted-foreground">
-          Tap a row for the full breakdown.
-        </p>
+      {list && cls.pilots.length > 0 && task.route && task.route.turnpoints.length > 0 ? (
+        <ScoresAndMap {...list} route={task.route} map={map} />
+      ) : list ? (
+        <ScoreClassList {...list} />
       ) : null}
+      <ScoreFreshness
+        computedAt={score.computed_at}
+        stale={score.stale}
+        timezone={timezone}
+        etag={etag}
+        pollUrl={`/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(task.task_id)}/score`}
+      />
     </section>
   );
 }
 
-function ScoreClassList({
-  compId,
-  taskId,
-  taskName,
-  cls,
-  timezone,
-  showClassName,
-  format,
-}: {
+interface ClassListProps {
   compId: string;
-  taskId: string;
-  taskName: string | null;
+  task: TaskSummary;
   cls: ClassScore;
   /** Comp-local IANA zone. Passed explicitly (never the runtime default) —
    * this page is server-rendered, so an ESS time formatted in the server's
    * zone and then the viewer's would be a hydration mismatch. */
   timezone: string | null;
-  showClassName: boolean;
   format: ScoringFormat;
+}
+
+/** The names of the pilots who are not on the map, or how many. */
+const NAMED_AT_MOST = 5;
+
+// Where the column sticks: under a bar with the tabs as its second layer.
+const PANE_WRAP = "@5xl:top-[calc(8rem+env(safe-area-inset-top,0px))]";
+
+/** The list, and the map of where its pilots landed: a column beside it, and
+ * on a phone above it, floating once it has scrolled away (guide 2.8). */
+function ScoresAndMap({ route, map, ...list }: ClassListProps & { route: XCTask; map: CompDetailData["map"] }) {
+  const { compId, task, cls, format } = list;
+  const [params] = useSearchParams();
+  const setParam = useSetSearchParam({ preventScrollReset: true });
+  const compName = useCompName();
+  const units = useUnits();
+  const float = useFloatingDetail("landings");
+  const { mode } = float;
+  const rows = useRef<HTMLDivElement>(null);
+  const { places, tracks, settled, failed, retry } = useLandings({
+    compUrlId: compId,
+    taskId: task.task_id,
+    takeoff: route.turnpoints[0].waypoint,
+    pilots: cls.pilots,
+  });
+
+  const landed = useMemo(
+    () =>
+      cls.pilots.flatMap((p): LandedPilot[] => {
+        const place = places.get(p.comp_pilot_id);
+        return place ? [{ id: p.comp_pilot_id, rank: p.rank, name: p.pilot_name, inGoal: p.made_goal, place }] : [];
+      }),
+    [cls, places]
+  );
+  const fit = useMemo(() => {
+    const at = landed.map(({ place: [lat, lon] }) => ({ lat, lon }));
+    const ground = groundOf([{ turnpoints: route.turnpoints, reach: task.reach ?? null }]);
+    const bounds = at.length > 0 ? unionBounds(ground, boundsOf(at)) : ground;
+    return bounds ? fitMap(map, bounds) : null;
+  }, [landed, route, task.reach, map]);
+
+  const chosen = cls.pilots.find((p) => p.comp_pilot_id === params.get("pilot") && places.has(p.comp_pilot_id)) ?? null;
+  const chosenId = chosen?.comp_pilot_id ?? null;
+  const select = (id: string | null) => setParam({ pilot: id });
+  const onMap = (id: string) =>
+    places.has(id)
+      ? {
+          selected: id === chosenId,
+          onToggle: (pressed: Element) => {
+            select(id === chosenId ? null : id);
+            float.reveal(pressed);
+          },
+        }
+      : null;
+  const fromMap = (id: string | null) => {
+    select(id);
+    // Beside the list, or in a window over it, the pilot's row comes into
+    // view. With the map in the page on a phone it does not: the page would
+    // carry the map off from under the finger, and the line above the map
+    // says what the row says.
+    if (id && !float.docked) {
+      rows.current?.querySelector(`[data-pilot="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
+    }
+  };
+
+  if (!fit) return <ScoreClassList {...list} />;
+
+  const missing = settled && !failed ? cls.pilots.filter((p) => !places.has(p.comp_pilot_id)) : [];
+  const line = (
+    <div className="flex min-h-9 min-w-0 flex-1 items-center justify-between gap-3 text-sm text-muted-foreground pointer-coarse:min-h-11">
+      <p role="status" className="min-w-0 truncate">
+        {chosen ? (
+          <>
+            <span className="font-semibold text-foreground">
+              {chosen.rank}. {chosen.pilot_name}
+            </span>{" "}
+            · {resultOf(chosen, format, units)}
+          </>
+        ) : !settled ? (
+          "Loading landings…"
+        ) : failed ? (
+          "Some landings could not be loaded."
+        ) : landed.length === 0 ? (
+          "No landings to show."
+        ) : (
+          "Where each pilot landed. Tap a number."
+        )}
+      </p>
+      {chosen ? (
+        <Link
+          to={pilotPath(compId, compName, task.task_id, task.name, chosen.comp_pilot_id, chosen.pilot_name)}
+          className="inline-flex min-h-9 shrink-0 items-center text-link underline underline-offset-4 pointer-coarse:min-h-11"
+        >
+          Report card
+        </Link>
+      ) : settled && failed ? (
+        <Button variant="outline" size="sm" onPress={retry}>
+          Try again
+        </Button>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <>
+      <FloatingContent float={float} label="map" ariaLabel="Where each pilot landed" tallBar>
+        {mode == null ? <div className="flex px-3">{line}</div> : null}
+        <LandingMap
+          fit={fit}
+          compUrlId={compId}
+          route={route}
+          pilots={landed}
+          selectedId={chosenId}
+          track={(chosenId && tracks.get(chosenId)) || null}
+          onSelect={fromMap}
+          label={`Map of ${task.name}: its route, and where ${landed.length} of ${cls.pilots.length} pilots landed.`}
+          small={mode === "small" || mode === "tucked"}
+          className={
+            mode == null
+              ? "aspect-[4/3] w-full sm:aspect-[16/9] @5xl:aspect-auto @5xl:h-[min(36rem,calc(100vh-15rem))]"
+              : "flex-1"
+          }
+        />
+        {mode != null ? <FloatDragFooter mode={mode} largeClassName="flex min-h-11 shrink-0 items-center border-t border-border bg-card px-3">{line}</FloatDragFooter> : null}
+        {mode == null && missing.length > 0 ? (
+          <p className="px-3 py-2 text-sm text-muted-foreground">
+            No landing to show for{" "}
+            {missing.length <= NAMED_AT_MOST
+              ? missing.map((p) => p.pilot_name).join(", ")
+              : `${missing.length} pilots`}
+            .
+          </p>
+        ) : null}
+      </FloatingContent>
+      <MasterDetail
+        detailLabel="map"
+        storageKey="landings"
+        detailAriaLabel="Where each pilot landed"
+        floating={float}
+        bleed="page"
+        defaultMasterShare={0.5}
+        paneWidthClassName="w-full"
+        paneWrapClassName={PANE_WRAP}
+        paneClassName="max-h-none overflow-y-visible @5xl:max-h-[calc(100vh-9.5rem)] @5xl:overflow-y-auto"
+        master={
+          <div ref={rows}>
+            <ScoreClassList {...list} onMap={onMap} />
+          </div>
+        }
+      />
+    </>
+  );
+}
+
+/** What a pilot did, in a few words. */
+function resultOf(p: PilotScoreEntry, format: ScoringFormat, units: ReturnType<typeof useUnits>): string {
+  if (format === "open_distance" || !p.made_goal) {
+    return formatDistance(p.flown_distance, { decimals: 1, prefs: units }).withUnit;
+  }
+  return p.speed_section_time !== null ? `Goal in ${formatDuration(p.speed_section_time)}` : "Goal";
+}
+
+function ScoreClassList({
+  compId,
+  task,
+  cls,
+  timezone,
+  format,
+  onMap,
+}: ClassListProps & {
+  /** How a pilot's row stands to the map, or null if they are not on it. */
+  onMap?: (id: string) => { selected: boolean; onToggle: (pressed: Element) => void } | null;
 }) {
   const compName = useCompName();
   const units = useUnits();
@@ -178,73 +294,65 @@ function ScoreClassList({
     essFieldSize === 0;
 
   return (
-    <div className="mt-2">
-      {showClassName ? <h3 className="mt-4 mb-2 font-semibold">{cls.pilot_class}</h3> : null}
+    <div>
       {/* The table this replaced had up to thirteen columns, and on a phone
           the total was the ninth of them, off the right-hand edge. A row now
           says what the pilot did and what it scored; the points split
           (distance, time, leading, arrival) is the report card's job, and
           the row opens it. The CSV and the results record keep the grid. */}
       <ScoreList label={`Scores — ${cls.pilot_class}`}>
-        {cls.pilots.map((p) => {
-          const distance = formatDistance(p.flown_distance, { decimals: 1, prefs: units }).withUnit;
-          const result = isOpenDistance
-            ? distance
-            : p.made_goal
-              ? p.speed_section_time !== null
-                ? `Goal in ${formatDuration(p.speed_section_time)}`
-                : "Goal"
-              : distance;
-          return (
-            <ScoreLinkRow
-              key={p.comp_pilot_id}
-              href={pilotPath(compId, compName, taskId, taskName, p.comp_pilot_id, p.pilot_name)}
-              rank={p.rank}
-              title={
-                <>
-                  {p.pilot_name}
-                  {/* Without this, a 0 km / 0 pts row reads as a scoring bug
-                      rather than a withheld tracklog. The row already opens
-                      the explanation, so this is a signpost, not a dead end. */}
-                  {p.track_excluded ? (
-                    <Badge
-                      variant="destructive"
-                      className="ml-2 align-middle"
-                      title={p.track_excluded.reasons.join("; ")}
-                    >
-                      Excluded
-                    </Badge>
-                  ) : null}
-                </>
-              }
-              detail={
-                <>
-                  {result}
-                  {/* The order is BY the clock, so the clock time and the
-                      position it produced go together. */}
-                  {p.arrival_position != null && hasArrivalOrder ? (
-                    <>
-                      {" · ESS "}
-                      {p.ess_time_ms != null
-                        ? `${formatTimeInZone(new Date(p.ess_time_ms), timezone ?? undefined)} `
-                        : ""}
-                      (#{p.arrival_position})
-                    </>
-                  ) : null}
-                  {penaltyKind({ points: p.penalty_points, percent: p.penalty_percent }) ? (
-                    <span className="text-caution">
-                      {penaltyKind({ points: p.penalty_points, percent: p.penalty_percent }) === "bonus"
-                        ? " · Bonus "
-                        : " · Penalty "}
-                      {penaltyFigures({ points: p.penalty_points, percent: p.penalty_percent })}
-                    </span>
-                  ) : null}
-                </>
-              }
-              figure={<Points value={p.total_score} format={format} />}
-            />
-          );
-        })}
+        {cls.pilots.map((p) => (
+          <ScoreMapRow
+            key={p.comp_pilot_id}
+            id={p.comp_pilot_id}
+            name={p.pilot_name}
+            map={onMap?.(p.comp_pilot_id) ?? null}
+            href={pilotPath(compId, compName, task.task_id, task.name, p.comp_pilot_id, p.pilot_name)}
+            rank={p.rank}
+            title={
+              <>
+                {p.pilot_name}
+                {/* Without this, a 0 km / 0 pts row reads as a scoring bug
+                    rather than a withheld tracklog. The row already opens
+                    the explanation, so this is a signpost, not a dead end. */}
+                {p.track_excluded ? (
+                  <Badge
+                    variant="destructive"
+                    className="ml-2 align-middle"
+                    title={p.track_excluded.reasons.join("; ")}
+                  >
+                    Excluded
+                  </Badge>
+                ) : null}
+              </>
+            }
+            detail={
+              <>
+                {resultOf(p, format, units)}
+                {/* The order is BY the clock, so the clock time and the
+                    position it produced go together. */}
+                {p.arrival_position != null && hasArrivalOrder ? (
+                  <>
+                    {" · ESS "}
+                    {p.ess_time_ms != null
+                      ? `${formatTimeInZone(new Date(p.ess_time_ms), timezone ?? undefined)} `
+                      : ""}
+                    (#{p.arrival_position})
+                  </>
+                ) : null}
+                {penaltyKind({ points: p.penalty_points, percent: p.penalty_percent }) ? (
+                  <span className="text-caution">
+                    {penaltyKind({ points: p.penalty_points, percent: p.penalty_percent }) === "bonus"
+                      ? " · Bonus "
+                      : " · Penalty "}
+                    {penaltyFigures({ points: p.penalty_points, percent: p.penalty_percent })}
+                  </span>
+                ) : null}
+              </>
+            }
+            figure={<Points value={p.total_score} format={format} />}
+          />
+        ))}
       </ScoreList>
       {isOpenDistance ? (
         <p className="mt-2 text-sm text-muted-foreground">
@@ -275,6 +383,11 @@ function ScoreClassList({
           ) : null}
         </p>
       )}
+      {cls.pilots.length > 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Tap a row for the full breakdown{onMap ? ", or a pilot’s place to see where they landed" : ""}.
+        </p>
+      ) : null}
     </div>
   );
 }

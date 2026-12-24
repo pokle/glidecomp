@@ -5,7 +5,7 @@
  * rescore state machine (useCompScores) and the score views (per-class
  * scores, top-3, teams, scores-by-task: useScoresViews). View transforms (class rollups,
  * top-3, teams) come from the shared scores-views module; the "Scores by
- * task" tab reuses the task page's ScoresSection one task at a time. Built on
+ * task" tab is ScoresSection, one task at a time. Built on
  * the RAC kit: the view tabs are ARIA tabs, and each view is a LIST whose
  * whole rows are the links (comp/score-rows.tsx) — never a table of small
  * links that scrolls sideways on a phone.
@@ -43,7 +43,7 @@ import {
   detailHiddenClass,
   taskColumnsAt,
 } from "./score-rows";
-import { fetchWithRetry, type ScoringFormat, type TaskSummary } from "./types";
+import { fetchWithRetry, type CompDetailData, type ScoringFormat, type TaskSummary } from "./types";
 // Single source of truth for the /scores response shape, shared with the loader.
 import type { CompScores } from "../loaders";
 import { useSetSearchParam } from "../lib/use-set-search-param";
@@ -266,6 +266,7 @@ export function useScoresViews({
   compName,
   timezone,
   tasks,
+  map,
   defaultTaskId,
 }: {
   /** Null until the scores are ready, and when no class has any. */
@@ -278,6 +279,8 @@ export function useScoresViews({
   compName: string | null;
   timezone: string | null;
   tasks: TaskSummary[];
+  /** The competition's picture of the ground, for the map of one task. */
+  map: CompDetailData["map"];
   defaultTaskId: string | null;
 }): {
   tabsProps: { selectedKey: string; onSelectionChange: (key: Key) => void };
@@ -290,10 +293,10 @@ export function useScoresViews({
   const groups = classScores ? buildClassGroups(classScores) : [];
   const scorableTasks = tasks.filter((t) => t.has_xctsk);
   const hasScorableTasks = scorableTasks.length > 0;
-  const pickedTaskId =
-    (query.task && scorableTasks.some((t) => t.task_id === query.task) ? query.task : null) ??
-    defaultTaskId ??
-    scorableTasks[0]?.task_id ??
+  const pickedTask =
+    scorableTasks.find((t) => t.task_id === query.task) ??
+    scorableTasks.find((t) => t.task_id === defaultTaskId) ??
+    scorableTasks[0] ??
     null;
 
   // A view the comp does not have (Teams without teams, By task before any
@@ -375,16 +378,16 @@ export function useScoresViews({
         />
       </TabPanel>
 
-      {hasScorableTasks && pickedTaskId ? (
+      {pickedTask ? (
         <TabPanel id="bytask" className="flex flex-col gap-4">
           {/* One task at a time — every task's full list at once is too
               heavy for long comps. */}
           <Select
             label="Task"
             className="w-fit max-w-full"
-            selectedKey={pickedTaskId}
+            selectedKey={pickedTask.task_id}
             onSelectionChange={(key) => {
-              if (key != null) query.set({ view: "bytask", task: String(key) });
+              if (key != null) query.set({ view: "bytask", task: String(key), pilot: null });
             }}
           >
             {scorableTasks.map((t) => (
@@ -393,16 +396,7 @@ export function useScoresViews({
               </SelectItem>
             ))}
           </Select>
-          <ScoresSection
-            key={pickedTaskId}
-            compId={compId}
-            taskId={pickedTaskId}
-            taskName={scorableTasks.find((t) => t.task_id === pickedTaskId)?.name ?? null}
-            refresh={0}
-            timezone={timezone}
-            onReplayAvailable={() => {}}
-            embedded
-          />
+          <ScoresSection key={pickedTask.task_id} compId={compId} task={pickedTask} map={map} timezone={timezone} />
         </TabPanel>
       ) : null}
 
