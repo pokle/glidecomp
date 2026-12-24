@@ -659,6 +659,14 @@ WCAG 4.1.2, 4.1.3.
   chosen mark is named in the line **above** the plot, because a hand covers
   what is below a finger.
 - Chart colours meet 3:1 and can be told apart without colour.
+- **A map the reader only looks at is the pre-rendered one**
+  (`components/TerrainMap.tsx`, [comp-map.md](comp-map.md)). It is there with
+  the page, loads no map library, and takes no touch, so a finger on it
+  scrolls the page. Mapbox is for a map the reader pans, zooms or places a
+  point on.
+- **Several tasks on one map show tracks and no routes.** One task shows its
+  route (owner's decision, December 2026: route lines that cross are
+  confusing). The names of the tasks beside their colours are the picker.
 - Map interactions follow
   [mapbox-interactions-spec.md](mapbox-interactions-spec.md).
 - What a report-card chart may claim is in [rules.md](rules.md), under "The
@@ -1176,6 +1184,8 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | 44px in the kit on a coarse pointer ([3.9](#39-targets)) | The kit components | Partly: the specs that measure a target. No test finds a new control that is too small |
 | Chart labels at 11px ([3.13](#313-charts-maps-and-the-3d-scene)) | `charts/use-chart-box.ts`, `charts/use-chart-label-size.ts` | `e2e/analysis-charts.spec.ts`, `e2e/task-weather-charts.spec.ts`, `e2e/data-cleaning-charts.spec.ts` |
 | A mark is chosen by pointing near it ([3.13](#313-charts-maps-and-the-3d-scene)) | `charts/use-nearest-pointer.ts` | `e2e/analysis-charts.spec.ts` |
+| A map to look at, with no map library ([3.13](#313-charts-maps-and-the-3d-scene)) | `components/TerrainMap.tsx`, `comp-map/layout.ts` | `comp-map/layout.test.ts`, `e2e/comp-map.spec.ts` on a phone and a desktop |
+| One choice of more than five, that wraps ([3.12](#312-name-role-value-and-status)) | `rac/chip-choice.tsx` | `e2e/comp-map.spec.ts` |
 | One bar, three slots ([5.3](#53-one-bar-no-tab-bar)) | `rac/page-bar.tsx`, `SiteHeader.astro` | `e2e/page-bar.spec.ts` |
 | The trail ([5.3](#53-one-bar-no-tab-bar)) | `lib/crumbs.ts` | `src/react/interaction-guide.test.ts`: no page starts a trail by hand |
 | Actions in ⋯ ([5.4](#54-actions-go-in-)) | `rac/page-bar.tsx` | `src/react/interaction-guide.test.ts`, for the files in `pages/`: it records every button a page draws for itself. A component under `comp/` is found only in review |

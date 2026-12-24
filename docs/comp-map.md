@@ -1,0 +1,129 @@
+# The pre-rendered map
+
+A picture of the ground a competition is flown over, painted once on the
+server, with live routes, tracks, pins and names drawn over it as SVG and
+HTML. It is in the page's HTML and needs no map library. The interactive
+Mapbox map stays where a reader has to pan, zoom or place a point.
+
+On it now: **Where the days went**, on the competition page
+(`src/react/comp/WhereTheDaysWent.tsx`).
+
+## The parts
+
+| Part | Where |
+|---|---|
+| Where a picture lies on the earth, and which part of it to show | `web/base-map/src/frame.ts`, `ground.ts` |
+| Painting it from open data | `web/base-map/src/picture.ts`, `tiles.ts` |
+| When it is painted, where it is kept, how it is served | `competition-api/src/comp-map.ts`, `routes/comp-map.ts`, migration `0046` |
+| Placing things on it, with no React | `web/frontend/src/comp-map/layout.ts`, `comp-map.css` |
+| The React component | `src/react/components/TerrainMap.tsx` |
+| A task's route on it | `src/react/comp/RouteLines.tsx` |
+
+`@glidecomp/base-map` is also what the results record's PDF maps are drawn
+from ([results-record.md](results-record.md)), which is why it is a package.
+
+## The picture
+
+- **Open data only.** Mapbox's terms forbid storing what its tiles show. The
+  relief is computed from the AWS Terrain Tiles. Water, rivers, roads and
+  towns come from OpenStreetMap, through the extract in the
+  `glidecomp-basemap` bucket. The extract covers Australia and New Zealand;
+  elsewhere a picture is relief only.
+- **Two sizes, WebP**: up to 1600 px on the long side, and half that. For
+  Corryong they are 53 KB and 22 KB. AVIF was 12% smaller, but its encoder is
+  3.5 MB of wasm against 345 KB and is far slower, and a Worker's size and
+  CPU time are limited.
+- **No letters are in it.** Town names travel beside it as data, so the page
+  sets them in its own type, at a size a phone can read, clear of its pins.
+- **One picture for both themes.** Dark dims it with a CSS filter. It is not
+  inverted: that would light the hills from below.
+- **It is on a local east/north plane**, not Web Mercator. `project()` in
+  `frame.ts` is the only projection, for the painter and for the page.
+- **The frame** is the routes with their cylinders, and however far the
+  flights went (`task_reach`), with a margin. A competition with no route yet
+  shows its waypoints. Open distance shows both.
+
+## When it is painted
+
+Nobody waits for a picture. Painting reads 40 to 80 tiles and takes seconds.
+
+- Triggers put a competition in `comp_map_dirty` when its waypoints or a
+  route change. The migration queued every competition there was.
+- The queue is worked off after the response to the change, after the
+  response to a reader who opens a competition that is waiting, and hourly
+  (`MAPS_PER_CRON` at a time). A failure is tried again, later each time.
+- `task_reach` is written when a task's tracks are first drawn. If the
+  flights went off the picture, it is painted again, wider.
+- A picture that still shows all of the ground is kept, so moving a turnpoint
+  a little paints nothing.
+- **A change to how a picture looks bumps `MAP_PICTURE_REV`.** The nightly
+  sweep then queues them all, and deletes files no competition uses.
+
+**With no picture, a page draws the same routes and tracks on plain ground.**
+That is also what happens when a route goes off the picture it has.
+
+## Serving it
+
+`GET /api/comp/:id` carries `map` (`{ picture, frame, towns }`, or null), and
+for each task `has_tracks` and `reach`. The file is
+`GET /api/comp/:id/map/<picture>-small.webp` or `-large.webp`.
+
+`<picture>` is a hash of what decides how it looks. It names no competition,
+and what it names never changes, so a public competition's picture is cached
+for good. **A hidden competition's picture is gated as the competition is**
+(`readVisibleComp`): it needs the share key, and is `private, no-store`.
+
+## Using it
+
+```tsx
+const fit = fitMap(comp.map, bounds);         // bounds: groundOf(tasks)
+<TerrainMap fit={fit} compUrlId={urlId} label="…" className="aspect-[5/4]"
+  lines={<RouteLines frame={fit.frame} route={task.xctsk} />}
+  names={placeNames(fit, routeNames(fit.frame, task.xctsk))}
+/>
+```
+
+- Everything is in frame units. `project(frame, lat, lon)` gives them.
+  `linePath()` makes a path; `placeStyle()` places an HTML mark, as a
+  percentage of the ground.
+- The box is a CSS size container and the ground is placed in container units
+  (`comp-map.css`). So the map fits any box without being measured, and the
+  server's HTML is already right. Do not add a `ResizeObserver`.
+- `placeNames()` leaves out a name with no room. It is deterministic, for
+  hydration: it places for a phone.
+- `compUrlId` is `compUrlId(comp, id)`, so a hidden competition's key goes
+  with the picture's address.
+- **It takes no touch.** A finger on it scrolls the page.
+- **A static Astro page can use it too.** `layout.ts` and `comp-map.css` have
+  no React: write `.map-box`, `.map-plane` (with `mapStyle()`),
+  `.map-picture` and `.map-lines` as `TerrainMap.tsx` does.
+- **The credit is required** (`© OpenStreetMap and others`). It links to
+  `/about#map-data`, which names every source.
+
+## The task colours
+
+`--map-1` to `--map-10`, in light and dark. A task's colour is its place in
+the competition's list of tasks, so it stays when another task is picked.
+Each is 3:1 on the ground. No ten colours can all be told apart by everybody,
+so colour is never the only way: the chips under the map name each colour, and
+show any task alone. An eleventh task starts the colours again.
+
+## Tracks
+
+`diagram-tracks?detail=overview` gives a task's flights thinned to 1/300 of
+their reach, without the drives before and after (`flightSpan()` in the
+engine) and without names. Corryong Cup 2026, 150 flights over six tasks, is
+94 KB compressed. The browser asks three tasks at a time, once the map is
+near the screen.
+
+## Local development
+
+The local stack paints nothing, and tests never go out to the network. To see
+pictures, name a [Protomaps daily build](https://maps.protomaps.com/builds)
+in `web/workers/competition-api/.dev.vars`, and restart:
+
+```bash
+COMP_MAP_PMTILES=https://build.protomaps.com/<YYYYMMDD>.pmtiles
+```
+
+Then open a competition, and reload it some seconds later.

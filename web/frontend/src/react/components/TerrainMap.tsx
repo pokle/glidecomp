@@ -88,12 +88,14 @@ export function TerrainMap({
         {children}
       </div>
       {picture ? (
-        <a
-          href="/about#map-data"
-          className="absolute right-0 bottom-0 rounded-tl-md bg-card/80 px-1.5 py-1 text-[11px] leading-none text-muted-foreground"
-        >
-          © OpenStreetMap and others
-        </a>
+        <span className="absolute right-0 bottom-0 rounded-tl-md bg-card/80">
+          <a
+            href="/about#map-data"
+            className="touch-target flex min-h-6 items-center px-1.5 text-[11px] leading-none text-muted-foreground"
+          >
+            © OpenStreetMap and others
+          </a>
+        </span>
       ) : null}
     </div>
   );

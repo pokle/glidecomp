@@ -12,6 +12,8 @@ beyond it.
 - `web/engine` — pure TypeScript analysis library: IGC/XCTask parsing, event
   detection, GAP scoring, task analysis (`src/analysis/`), track quality,
   weather. No DOM; all track analysis runs in the browser.
+- `web/base-map` — paints a map from open data, for the pre-rendered map and
+  the PDF exports.
 - `web/frontend` — Vite app on Cloudflare Pages:
   - the SPA, `src/react/` (served from `src/app.html` via `public/_redirects`),
     on react-aria-components (`src/react/rac/`) and Tailwind (tokens in
@@ -222,6 +224,7 @@ These two are part of "done" for every mutating route handler.
 | RAC component kit conventions | [docs/2026-07-18-rac-adoption-guide.md](docs/2026-07-18-rac-adoption-guide.md) |
 | SSR'd public comp pages + `scores.csv` | [docs/ssr.md](docs/ssr.md) |
 | The results record (`scores.pdf`) | [docs/results-record.md](docs/results-record.md) |
+| The pre-rendered map (routes and tracks with no Mapbox) | [docs/comp-map.md](docs/comp-map.md) |
 | The waypoints map to print (`waypoints.pdf`) | [docs/waypoints-map.md](docs/waypoints-map.md) |
 | Track submission (incl. anonymous) | [docs/track-submission.md](docs/track-submission.md) |
 | Copying a comp, roster or route; cloning a task | [docs/comp-copy.md](docs/comp-copy.md) |

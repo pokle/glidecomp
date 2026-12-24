@@ -251,8 +251,8 @@ the map" for blanks.
 ## Reading the terrain: why there is a PNG decoder
 
 `web/frontend/src/analysis/terrain-elevation.ts` fetches Mapbox Terrain-RGB
-tiles at a fixed z13 and **decodes the PNG itself**: inflate plus unfilter, no
-canvas. A canvas gives the wrong answer here.
+tiles at a fixed z13 and **decodes the PNG itself**
+(`web/base-map/src/terrain-png.ts`): inflate plus unfilter, no canvas. A canvas gives the wrong answer here.
 
 A Terrain-RGB pixel is a 24-bit *number* spread over three bytes
 (`height = -10000 + (R*65536 + G*256 + B) * 0.1`), and the tiles are **RGBA**:
