@@ -46,6 +46,7 @@ import { fetchWithRetry } from "./types";
 import { exportCsvContent, pilotToRow, slugify, type CompPilot } from "./csv";
 import {
   bareCompId,
+  compNewTaskPath,
   compPilotPath,
   compPilotsCivlFillPath,
   compPilotsCopyPath,
@@ -243,6 +244,13 @@ export function PilotsSection({
     );
   }
 
+  function importCsv() {
+    // "Import CSV…" always starts at choosing a file: a file chosen earlier
+    // and left unapplied is not what was asked for.
+    rosterImportDraft.clear([bareCompId(compId)]);
+    navigate(compPilotsImportPath(compId, compName));
+  }
+
   // The trailing "…" marks an action that asks something before it acts
   // (see ScoresDownload's "Open in Google Sheets…").
   const actions: BarAction[] = pilots
@@ -264,12 +272,7 @@ export function PilotsSection({
           icon: ImportIcon,
           label: "Import CSV…",
           group: true,
-          onAction: () => {
-            // "Import CSV…" always starts at choosing a file: a file chosen
-            // earlier and left unapplied is not what was asked for.
-            rosterImportDraft.clear([bareCompId(compId)]);
-            navigate(compPilotsImportPath(compId, compName));
-          },
+          onAction: importCsv,
         },
         { id: "export", icon: FileSpreadsheetIcon, label: "Export CSV", onAction: exportCsv },
         {
@@ -325,6 +328,15 @@ export function PilotsSection({
             </div>
           }
         />
+      }
+      foot={
+        add
+          ? [
+              add,
+              { label: "Import CSV…", onAction: importCsv },
+              { label: "New task", to: compNewTaskPath(compId, compName) },
+            ]
+          : undefined
       }
     >
       <ActionErrorBanner action={addTestAction} className="mb-3" />

@@ -233,7 +233,7 @@ test("+ after a search that finds nobody adds a pilot with that name", async ({ 
   await search(page).fill("Zara New");
   await expect(list(page)).toContainText('No pilot matches "Zara New".');
 
-  await page.getByRole("link", { name: "Add a pilot named Zara New" }).click();
+  await page.locator("main header").getByRole("link", { name: "Add a pilot named Zara New" }).click();
   await expect(page).toHaveURL(/\/pilots\/new\?name=Zara/);
   const sheet = await editorFor(page, "New pilot");
   await expect(sheet.getByRole("textbox", { name: "Name" })).toHaveValue("Zara New");
@@ -483,7 +483,7 @@ test("a refusal lands under the field it is about, focused and in view", async (
   ]);
   await openPage(page, compId);
 
-  await page.getByRole("link", { name: "Add pilot" }).click();
+  await page.locator("main header").getByRole("link", { name: "Add pilot" }).click();
   const sheet = await editorFor(page, "New pilot");
   // Nothing to add yet: Add is not live until the pilot has a name.
   await expect(sheet.getByRole("button", { name: "Add", exact: true }).first()).toBeDisabled();
@@ -720,7 +720,7 @@ test("the page never scrolls sideways, its targets are thumb-sized, and the sear
   await openPage(page, compId);
   await expectNoSidewaysScroll(page);
 
-  await expectThumbSized(page, "the + button", await page.getByRole("link", { name: "Add pilot" }).boundingBox());
+  await expectThumbSized(page, "the + button", await page.locator("main header").getByRole("link", { name: "Add pilot" }).boundingBox());
   const searchBox = await page.getByRole("group").filter({ has: search(page) }).first().boundingBox();
   expect(searchBox!.height, "the search box height").toBeGreaterThanOrEqual(44);
   await expectThumbSized(page, "a pilot row", await rows(page).first().boundingBox());
@@ -728,7 +728,7 @@ test("the page never scrolls sideways, its targets are thumb-sized, and the sear
   // Scrolled to the end of the list, search and + are still on screen, at the
   // top: the bar is sticky in the page's flow, never fixed to the screen.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  const plus = await page.getByRole("link", { name: "Add pilot" }).boundingBox();
+  const plus = await page.locator("main header").getByRole("link", { name: "Add pilot" }).boundingBox();
   expect(plus!.y, "the + stays on screen").toBeGreaterThanOrEqual(0);
   expect(plus!.y, "the + stays near the top").toBeLessThan(200);
   // ... with the search box under it, in the bar's second layer.
@@ -738,7 +738,7 @@ test("the page never scrolls sideways, its targets are thumb-sized, and the sear
   );
   expect(scrolledSearch!.y, "the search box stays near the top").toBeLessThan(200);
   expect(
-    await page.getByRole("link", { name: "Add pilot" }).evaluate((el) => {
+    await page.locator("main header").getByRole("link", { name: "Add pilot" }).evaluate((el) => {
       for (let n: Element | null = el; n; n = n.parentElement) {
         if (getComputedStyle(n).position === "fixed") return true;
       }

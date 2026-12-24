@@ -67,13 +67,13 @@ import {
   formatSimilarity,
   similarityOnTrack,
 } from "../analysis/similarity-rows";
-import { underTaskAnalysis } from "../lib/crumbs";
+import { pageAfter, underTaskAnalysis } from "../lib/crumbs";
 import {
   compUrlId,
   taskAnalysisPath,
   taskSimilarityPairPath,
 } from "../lib/slug";
-import { CompAnalysisLink, reportViewState, taskAnalysisPages } from "../analysis/TaskAnalysisFrame";
+import { reportViewState, taskAnalysisFoot, taskAnalysisPages } from "../analysis/TaskAnalysisFrame";
 import { cn } from "../lib/utils";
 import {
   SIMILARITY_CLASS_PARAM,
@@ -86,6 +86,7 @@ import {
 import {
   FAMILY_ORDER,
   FAMILY_LABELS,
+  clusterPilotStyles,
   type MetricFamily,
 } from "../analysis/types";
 import { useDocumentTitle } from "../lib/use-document-title";
@@ -248,24 +249,29 @@ export function TaskPilotSimilarity() {
     false
   );
 
+  // The flying style comes after this page, and is empty on a small field.
+  const hasStyle = useMemo(() => (report ? clusterPilotStyles(report) !== null : false), [report]);
+
   if (status === "notFound") return <NotFound />;
 
   // The bar is there before the report is: the names fall back to generic
   // labels, and the links work from the ids alone. Back goes to the task
   // analysis this tool hangs off; the title's menu lists the report's other
   // pages beside it, with the class and the pilot being read.
+  const related = taskAnalysisPages(
+    compId,
+    comp?.name,
+    taskId,
+    task?.name,
+    reportViewState(searchParams),
+    "similar",
+    (slug) => slug === "style" && report !== null && !hasStyle
+  );
   const bar = (
     <PageBar
       title={SIMILARITY_LABEL}
       trail={underTaskAnalysis(compId, comp?.name, taskId, task?.name)}
-      related={taskAnalysisPages(
-        compId,
-        comp?.name,
-        taskId,
-        task?.name,
-        reportViewState(searchParams),
-        "similar"
-      )}
+      related={related}
     />
   );
 
@@ -315,7 +321,18 @@ export function TaskPilotSimilarity() {
   }
 
   return (
-    <Page width="wide" bar={bar} className="flex flex-col gap-4">
+    <Page
+      width="wide"
+      bar={bar}
+      foot={taskAnalysisFoot({
+        next: pageAfter(related),
+        compUrlId: compUrlId(comp, compId),
+        compName: comp?.name,
+        taskId,
+        taskName: task?.name,
+      })}
+      className="flex flex-col gap-4"
+    >
       <p className="text-sm text-muted-foreground">
         {task?.name ?? "This task"} — pilots ranked by how alike they flew, on
         the behaviours you pick. Scores aren&rsquo;t used.
@@ -668,8 +685,6 @@ export function TaskPilotSimilarity() {
           </Card>
         </>
       )}
-
-      <CompAnalysisLink compUrlId={compUrlId(comp, compId)} compName={comp?.name} />
     </Page>
   );
 }

@@ -68,6 +68,7 @@ import {
 import { Button, LinkButton, buttonVariants } from "./button";
 import { useFormState } from "./form";
 import { Menu, MenuHeader, MenuItem, MenuSection, MenuSeparator } from "./menu";
+import { PageFoot, type FootActions } from "./page-foot";
 import { useTabsCollectionPass } from "./tabs";
 import { cn } from "@/react/lib/utils";
 import { keyboardIsUp } from "@/react/lib/keyboard";
@@ -792,6 +793,7 @@ export function Page({
   bar,
   width = "narrow",
   fill = false,
+  foot,
   className,
   children,
 }: {
@@ -800,9 +802,13 @@ export function Page({
   /** `"viewport"`: as `fill`, and the content is as wide as the screen
    * too. The bar keeps the page's width. For a map with the page to itself. */
   fill?: boolean | "viewport";
+  /** The buttons the page ends in, main one first (rac/page-foot.tsx and the
+   * interaction guide's 5.4). Not drawn with `fill`: that page has no foot. */
+  foot?: FootActions;
   className?: string;
   children: ReactNode;
 }) {
+  const hasFoot = !fill && !!foot?.some(Boolean);
   return (
     <PageWidthContext.Provider value={width}>
       {bar}
@@ -815,11 +821,20 @@ export function Page({
             ? // The bar's height (44 px and its padding), then the rest of the screen.
               "flex h-[calc(100dvh-3.75rem-env(safe-area-inset-top,0px))] flex-col pb-safe"
             : "px-gutter-safe pt-3 pb-12",
+          hasFoot && "pb-0",
           className
         )}
       >
         {children}
       </div>
+      {/* In the page's column and in its flow, after everything on it. Its own
+          box, so a page's `className` (a gap, a grid) does not reach it. */}
+      {hasFoot ? (
+        <PageFoot
+          actions={foot!}
+          className={cn("mx-auto w-full px-gutter-safe pt-8 pb-12", WIDTH[width])}
+        />
+      ) : null}
     </PageWidthContext.Provider>
   );
 }

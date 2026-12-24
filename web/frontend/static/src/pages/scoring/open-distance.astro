@@ -1,6 +1,7 @@
 ---
 /** Open distance scoring guide. Ported from react/pages/ScoringOpenDistance.tsx. */
 import Base from "../../layouts/Base.astro";
+import PageFoot from "../../components/PageFoot.astro";
 ---
 
 <Base page="open-distance" title="GlideComp - How Open Distance Scoring Works">
@@ -171,6 +172,14 @@ import Base from "../../layouts/Base.astro";
         </div>
       </section>
 
+      <PageFoot
+        class="pb-6"
+        actions={[
+          { label: "Browse competitions", href: "/comp" },
+          { label: "How GAP scoring works", href: "/scoring/gap" },
+          { label: "How track data cleaning works", href: "/scoring/data-cleaning" },
+        ]}
+      />
     </div>
   </div>
 </Base>

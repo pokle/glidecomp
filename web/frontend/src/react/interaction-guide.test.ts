@@ -403,3 +403,112 @@ describe("5.4: a page's actions go in the bar", () => {
     expect(drawn).toEqual(recorded);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 5.4 The buttons at the foot of a page
+// ---------------------------------------------------------------------------
+
+/**
+ * The pages with no buttons at the foot, and why (owner's decision,
+ * 25 December 2026; the guide's 5.4). A page people read ends in what its
+ * reader most likely wants next. A new page has a `foot`, or a line here.
+ */
+const FORM = "A form: it ends in its commit button";
+const CHOICE = "Its rows are the choice the page asks for";
+const NO_BAR = "No bar and no way on but its own";
+const SITE_ADMIN = "A site admin's or developer's tool";
+const PENDING = "Read, and due a foot: being changed in another branch in December 2026";
+const NO_FOOT: Record<string, string> = {
+  "pages/AddWaypointChooser.tsx": CHOICE,
+  "pages/AdminCache.tsx": SITE_ADMIN,
+  "pages/AdminUsers.tsx": SITE_ADMIN,
+  "pages/CompAltitudeReviewPage.tsx": FORM,
+  "pages/CompCivlFillPage.tsx": FORM,
+  "pages/CompCopyPage.tsx": FORM,
+  "pages/CompDetail.tsx": PENDING,
+  "pages/CompHazardPage.tsx": FORM,
+  "pages/CompHazardsImportPage.tsx": FORM,
+  "pages/CompNewTaskPage.tsx": FORM,
+  "pages/CompPilotPage.tsx": FORM,
+  "pages/CompPilotsCopyPage.tsx": FORM,
+  "pages/CompRosterImportPage.tsx": FORM,
+  "pages/CompScoresPage.tsx": PENDING,
+  "pages/CompSettingsPage.tsx": "The index's rows are the choice, and each group is a form",
+  "pages/CompWaypointNewPage.tsx": FORM,
+  "pages/CompWaypointPage.tsx": FORM,
+  "pages/DevImportCompPage.tsx": SITE_ADMIN,
+  "pages/KitFormFixture.tsx": SITE_ADMIN,
+  "pages/ManualFlightPage.tsx": FORM,
+  "pages/NewCompPage.tsx": FORM,
+  "pages/OAuthConsent.tsx": NO_BAR,
+  "pages/Onboarding.tsx": NO_BAR,
+  "pages/PilotScoreDetail.tsx": PENDING,
+  "pages/Scores.tsx": "A redirect",
+  "pages/Settings.tsx": "The index's rows are the choice, and Delete account is last",
+  "pages/SignIn.tsx": NO_BAR,
+  "pages/TaskDetail.tsx": PENDING,
+  "pages/TaskPilotPenaltyPage.tsx": FORM,
+  "pages/TaskPilotsPage.tsx": CHOICE,
+  "pages/TaskRouteAddWaypointPage.tsx": FORM,
+  "pages/TaskRouteCopyPage.tsx": FORM,
+  "pages/TaskRoutePage.tsx": FORM,
+  "pages/TaskRouteQuickPage.tsx": FORM,
+  "pages/TaskRouteTurnpointPage.tsx": FORM,
+  "pages/TaskRouteXContestPage.tsx": FORM,
+  "pages/TaskSettingsPage.tsx": FORM,
+  "pages/TaskTestIgcPage.tsx": FORM,
+  "pages/TaskThermalMap.tsx": "A map with the screen to itself",
+  "pages/TaskWeatherPage.tsx": FORM,
+  "pages/settings/AccountPage.tsx": FORM,
+  "pages/settings/AppearancePage.tsx": FORM,
+  "pages/settings/DangerZone.tsx": "Part of the settings index, not a page",
+  "pages/settings/GroupLoading.tsx": "A page while it loads",
+  "pages/settings/ProfilePage.tsx": FORM,
+  "pages/settings/SavedFlash.tsx": "Part of a form, not a page",
+  "pages/settings/UnitsPage.tsx": FORM,
+};
+
+/** Where a page that hands its body on draws the foot. */
+const FOOT_IN: Record<string, string> = {
+  "pages/CompPilotsPage.tsx": "comp/PilotsSection.tsx",
+  "pages/SubmitTrack.tsx": "comp/SubmitTrackForm.tsx",
+  "pages/TaskAnalysis.tsx": "analysis/TaskAnalysisFrame.tsx",
+  "pages/TaskAnalysisFurthestPilot.tsx": "analysis/TaskAnalysisFrame.tsx",
+  "pages/TaskAnalysisMetricChart.tsx": "analysis/TaskAnalysisFrame.tsx",
+  "pages/TaskAnalysisSection.tsx": "analysis/TaskAnalysisFrame.tsx",
+};
+
+describe("5.4: a page people read ends in buttons for what comes next", () => {
+  const pages = FILES.filter(({ path }) => /^pages\/.*\.tsx$/.test(path)).map((f) => f.path);
+  const draws = (path: string) =>
+    /\bfoot=\{/.test(code(FILES.find((f) => f.path === path)?.src ?? ""));
+
+  it("every page has a foot, or a recorded reason for none", () => {
+    expect(pages.filter((p) => !draws(FOOT_IN[p] ?? p) && !(p in NO_FOOT))).toEqual([]);
+  });
+
+  it("no page on the list has gained one, and none is gone", () => {
+    const stale = Object.keys(NO_FOOT).filter((p) => !pages.includes(p) || draws(p));
+    expect(stale).toEqual([]);
+  });
+
+  it("only Page draws the row, so it is in the same place everywhere", () => {
+    const own = FILES.filter(
+      ({ path, src }) => path !== "rac/page-bar.tsx" && /<PageFoot\b/.test(code(src))
+    ).map((f) => f.path);
+    expect(own).toEqual([]);
+  });
+
+  it("every content page has one, and the home page's is its own", () => {
+    const dir = join(FRONTEND, "static", "src", "pages");
+    const astro = (d: string): string[] =>
+      readdirSync(d).flatMap((entry) => {
+        const full = join(d, entry);
+        return statSync(full).isDirectory() ? astro(full) : entry.endsWith(".astro") ? [full] : [];
+      });
+    const without = astro(dir)
+      .filter((path) => !/<PageFoot\b/.test(readFileSync(path, "utf8")))
+      .map((path) => relative(dir, path));
+    expect(without).toEqual(["index.astro"]);
+  });
+});

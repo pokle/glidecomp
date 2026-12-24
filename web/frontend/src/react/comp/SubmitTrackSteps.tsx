@@ -15,6 +15,7 @@ import { Card } from "@/react/rac/card";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
 import { Input, Label } from "@/react/rac/field";
 import { useOptionalFormState } from "@/react/rac/form";
+import type { FootActions } from "@/react/rac/page-foot";
 import { Loading } from "@/react/rac/progress";
 import { ChoiceList, SearchableChoiceList } from "@/react/rac/choice-list";
 import { useUnits } from "../lib/units";
@@ -340,13 +341,7 @@ export function RefusalHelp({ failure }: { failure: SubmitError }) {
  * There may be none yet: a track that got no answer is kept on the device
  * (SubmitOutbox.tsx says so above this), and its receipt arrives when it goes.
  */
-export function TracksAccepted({
-  results,
-  onAnother,
-}: {
-  results: readonly SubmitTrackResult[];
-  onAnother: () => void;
-}) {
+export function TracksAccepted({ results }: { results: readonly SubmitTrackResult[] }) {
   return (
     <div className="flex flex-col gap-4">
       {results.length > 1 ? (
@@ -356,20 +351,16 @@ export function TracksAccepted({
         results.length > 1 ? (
           <Card key={`${result.taskId}/${result.compPilotId}/${i}`}>
             <TrackReceipt result={result} />
+            <div>
+              <LinkButton variant="outline" href={scoreCardPath(result)}>
+                {SCORE_CARD_LABEL}
+              </LinkButton>
+            </div>
           </Card>
         ) : (
           <TrackReceipt key="only" result={result} />
         )
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* No "Go to the task" here. The report card is the answer to "what
-            did my track do", and the task page is one click on from it — a
-            second, equal-looking button next to it only asks the pilot to
-            choose between two things they cannot tell apart. */}
-        <Button variant="outline" onPress={onAnother}>
-          Submit another track
-        </Button>
-      </div>
       {results.length > 0 ? (
         <p className="text-sm text-muted-foreground">
           Scores are provisional — they move as other pilots submit.
@@ -379,7 +370,44 @@ export function TracksAccepted({
   );
 }
 
-/** One accepted track: what it was filed as, the flight, and its score card. */
+/** The way to what a submission made: the pilot's score card for the task. */
+export const SCORE_CARD_LABEL = "View provisional score card";
+export const scoreCardPath = (result: SubmitTrackResult) =>
+  pilotPath(
+    result.compId,
+    result.compName,
+    result.taskId,
+    result.taskName,
+    result.compPilotId,
+    result.pilotName
+  );
+
+/**
+ * The buttons under the receipts. One track's score card is the main one: it
+ * is the answer to "what did my track do". Several have one on each receipt,
+ * beside that day's facts.
+ *
+ * No "Go to the task" here. The task page is one click on from the score
+ * card, and a second button beside it only asks the pilot to choose between
+ * two things they cannot tell apart.
+ */
+export function tracksAcceptedFoot({
+  results,
+  onAnother,
+  signedIn,
+}: {
+  results: readonly SubmitTrackResult[];
+  onAnother: () => void;
+  signedIn: boolean;
+}): FootActions {
+  return [
+    results.length === 1 && { label: SCORE_CARD_LABEL, to: scoreCardPath(results[0]!) },
+    { label: "Submit another track", onAction: onAnother },
+    signedIn && { label: "My Flights", to: "/u/me" },
+  ];
+}
+
+/** One accepted track: what it was filed as, and the flight. */
 function TrackReceipt({ result }: { result: SubmitTrackResult }) {
   const s = result.flightSummary;
   const findings = result.trackQuality.findings;
@@ -479,21 +507,6 @@ function TrackReceipt({ result }: { result: SubmitTrackResult }) {
           pilot. Tell the organiser if this was not you.
         </p>
       ) : null}
-
-      <div>
-        <LinkButton
-          href={pilotPath(
-            result.compId,
-            result.compName,
-            result.taskId,
-            result.taskName,
-            result.compPilotId,
-            result.pilotName
-          )}
-        >
-          View provisional score card
-        </LinkButton>
-      </div>
     </div>
   );
 }

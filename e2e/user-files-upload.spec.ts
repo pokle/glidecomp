@@ -123,7 +123,7 @@ test("upload IGC file via the My Flights dashboard", async ({ page, request }) =
   // The + in the bar opens the file picker, and is named for the tab: a
   // top-level page, so the main menu is the bar's leading control.
   await expect(page.getByRole("button", { name: "Main menu" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add .igc track log" })).toBeVisible();
+  await expect(page.locator("main header").getByRole("button", { name: "Add .igc track log" })).toBeVisible();
 
   // setInputFiles fires the change event the dashboard listens for. Use the
   // file input directly — pressing + would open the OS file picker, which
@@ -145,7 +145,7 @@ test("upload XCTSK file via the Tasks tab", async ({ page, request }) => {
   // file input takes .xctsk only once the Tasks tab is selected.
   await page.getByRole("tab", { name: /Tasks/ }).click();
   await expect(page.getByText("No competition tasks yet")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add .xctsk task" })).toBeVisible();
+  await expect(page.locator("main header").getByRole("button", { name: "Add .xctsk task" })).toBeVisible();
   await page.setInputFiles('input[accept=".xctsk"]', SAMPLE_XCTSK);
 
   // Sample task has 5 turnpoints; assert the count rather than the name so the

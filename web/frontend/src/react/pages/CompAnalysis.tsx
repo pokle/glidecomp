@@ -46,11 +46,12 @@ import {
 import { ConsistencyChip } from "../analysis/ConsistencyChip";
 import { ConsistencyMap } from "../analysis/charts/ConsistencyMap";
 import { MetricGlossary, type GlossaryEntry } from "../analysis/MetricGlossary";
-import { underComp, compPages, COMP_ANALYSIS_LABEL } from "../lib/crumbs";
+import { underComp, compPages, COMP_ANALYSIS_LABEL, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
 import {
   compUrlId,
   compAnalysisBehaviourPath,
   compAnalysisPath,
+  compScoresPath,
   taskAnalysisPath,
 } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
@@ -215,8 +216,19 @@ export function CompAnalysis() {
     );
   }
 
+  // The latest task's own analysis. The list is at the top of a long page.
+  const lastTask = taskLinks.at(-1);
+
   return (
-    <Page width="wide" bar={bar} className="font-hyperlegible">
+    <Page
+      width="wide"
+      bar={bar}
+      foot={[
+        lastTask && { label: `${TASK_ANALYSIS_LABEL}: ${lastTask.name}`, to: lastTask.href },
+        { label: "Scores", to: compScoresPath(urlId, canonicalName) },
+      ]}
+      className="font-hyperlegible"
+    >
       <p className="text-sm text-muted-foreground">
         {data?.comp_name ?? "This competition"} — which behaviours went with
         better ranks, task by task.

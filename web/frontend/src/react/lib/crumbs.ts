@@ -42,6 +42,9 @@ export type Crumb = { label: string; to: string };
  */
 export const COMP_ANALYSIS_LABEL = "Comp analysis";
 export const TASK_ANALYSIS_LABEL = "Task analysis";
+/** The task's own page, on a button that leads to it: what is there. The
+ * trail and the bar's Back name the task instead. */
+export const TASK_PAGE_LABEL = "Route and scores";
 
 const COMPETITIONS: Crumb = { label: "Competitions", to: "/comp" };
 
@@ -253,6 +256,15 @@ export type RelatedPages = {
   as: "siblings" | "children";
   items: Array<Crumb & { current?: boolean }>;
 };
+
+/**
+ * The page after the open one in its own list, for the button at the foot of
+ * a page that is one of a series (rac/page-foot.tsx). Null on the last.
+ */
+export function pageAfter(related: RelatedPages | undefined): Crumb | null {
+  const at = related?.items.findIndex((item) => item.current) ?? -1;
+  return (at >= 0 && related?.items[at + 1]) || null;
+}
 
 /** The pages under a competition, by the name each has in the title's menu. */
 export type CompPage = "Scores" | "Waypoints" | "Pilots" | typeof COMP_ANALYSIS_LABEL | "Settings";

@@ -475,6 +475,9 @@ test.describe("the submit form asks for the file first", () => {
     });
     await expect(page.getByText(`Track submitted for ${nameOf("Several")}`)).toHaveCount(2);
     await expect(page.getByRole("link", { name: "View provisional score card" })).toHaveCount(2);
+    // Each score card's link is on its own track, so the foot has neither.
+    const foot = page.getByRole("navigation", { name: "Next steps" });
+    await expect(foot.getByRole("listitem")).toHaveText(["Submit another track"]);
     await expect(page.getByText(new RegExp(`Yesterday's Task, ${fixture.compName}`))).toBeVisible();
     await expect(page.getByText(new RegExp(`Today's Task, ${fixture.compName}`))).toBeVisible();
   });

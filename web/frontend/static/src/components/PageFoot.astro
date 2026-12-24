@@ -1,0 +1,39 @@
+---
+/**
+ * The buttons a content page ends in: what its reader most likely wants next
+ * (docs/interaction-guide.md 5.4). The plain-HTML twin of the app's
+ * `PageFoot` (src/react/rac/page-foot.tsx): the first is the main one, each is
+ * the full width of a phone's page, and from `sm` they are a row. Links only,
+ * so the row works with JavaScript off. Keep the two looking the same.
+ */
+interface Props {
+  actions: { label: string; href: string }[];
+  /** Placement, from the page: its margin, or a centred row. */
+  class?: string;
+  /** A centred page centres its row. */
+  centred?: boolean;
+}
+
+const { actions, class: className, centred = false } = Astro.props;
+
+const BUTTON =
+  "flex min-h-11 w-full items-center justify-center rounded-lg border px-5 py-2 text-center text-[0.9375rem] transition-all outline-none select-none focus-visible:border-ring focus-visible:focus-ring active:translate-y-px";
+const MAIN =
+  "border-transparent bg-primary bg-clip-padding font-semibold text-primary-foreground shadow-card hover:bg-primary/80";
+const QUIET =
+  "border-border bg-background bg-clip-padding font-medium hover:bg-muted dark:border-input dark:bg-input/30 dark:hover:bg-input/50";
+---
+
+<nav aria-label="Next steps" class:list={["print:hidden", className]}>
+  <ul class:list={["flex flex-col gap-3 sm:flex-row sm:flex-wrap", centred && "sm:justify-center"]}>
+    {
+      actions.map((action, i) => (
+        <li class="min-w-0 sm:max-w-full">
+          <a href={action.href} class:list={[BUTTON, i === 0 ? MAIN : QUIET]}>
+            {action.label}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</nav>

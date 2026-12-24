@@ -489,6 +489,10 @@ test.describe("submitting a track without an account", () => {
     await expect(
       page.getByRole("link", { name: "View provisional score card" })
     ).toBeVisible();
+    // It is the main button of the page's foot, and first.
+    await expect(
+      page.getByRole("navigation", { name: "Next steps" }).getByRole("listitem").first()
+    ).toHaveText("View provisional score card");
     // One destination, not two that look alike. The task page is a click on
     // from the report card for anyone who wants it.
     await expect(page.getByRole("link", { name: "Go to the task" })).toHaveCount(0);

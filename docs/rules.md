@@ -278,7 +278,8 @@ The writing rules (Australian English, never respelling code) are in
   - Thin wrappers over non-RAC third-party widgets live in `src/react/vendor/` —
     today the `input-otp` sign-in field and the `sonner` toaster.
   - **A pattern the guide names has ONE component, and a page uses it rather
-    than writing it again**: the page bar (`rac/page-bar.tsx`), leaving a
+    than writing it again**: the page bar (`rac/page-bar.tsx`), the
+    buttons a page ends in (`foot` on `Page`, `rac/page-foot.tsx`), leaving a
     page (`useLeave()` in `lib/leave.ts`), a list row's body (`RowContent` in
     `rac/grid-list.tsx`), a list of readings (`rac/reading-list.tsx`), a wait
     (`rac/progress.tsx`), a draft (`lib/draft-store.ts`,
@@ -292,8 +293,9 @@ The writing rules (Australian English, never respelling code) are in
     fails if the sheets come back, and
     `src/react/interaction-guide.test.ts` fails on a grid library. That
     second test also holds the words on a commit button, what each ⋯ icon
-    means, the trail, a row's body and the buttons a page draws for itself:
-    when it fails, the list it carries is the record to change on purpose.
+    means, the trail, a row's body, the buttons a page draws for itself and
+    the pages with no buttons at the foot: when it fails, the list it
+    carries is the record to change on purpose.
   - **Every form submits through the kit form, `rac/form.tsx`** (`Form`, on
     a page). What the reader sees when a save is refused is the guide's
     (5.6); how to build on it is here. The server's half is
