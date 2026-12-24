@@ -66,16 +66,16 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
         pilots' tracks, and shows where each point came from.
       </p>
       <div class="hero-cta fade-in" style="--delay:.1s">
-        {/* The hero speaks to pilots, so its actions are a pilot's: Submit
-            first, for the competitor told to "submit at glidecomp.com" who
+        {/* The hero speaks to pilots, so its one action is a pilot's: Submit,
+            for the competitor told to "submit at glidecomp.com" who
             arrives on a phone. Since the bar (#863) the nav's "Submit track"
             is inside the ☰ menu, a step a competitor shouldn't need to find.
-            Two buttons, not three: both must sit above the fold on an
-            iPhone (390x664 with Safari's toolbars), which e2e asserts.
+            There is no "Browse competitions": they start right below. The
+            button and the Competitions heading must both sit above the fold
+            on an iPhone (390x664 with Safari's toolbars), which e2e asserts.
             "Start a competition" is for organisers, and stays in the CTA
             band at the foot of the page and the + on /comp. */}
         <a class="button button-primary" href="/submit">Submit your track</a>
-        <a class="button button-secondary" href="/comp">Browse competitions</a>
       </div>
       <p class="hero-note fade-in" style="--delay:.15s">
         Free · Submit a track and read the scores without an account
@@ -744,8 +744,8 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
   }
-  /* On a phone the band's top edge shows above the fold, so the page is seen
-     to go on. */
+  /* On a phone the band's heading shows above the fold: it is how a pilot
+     finds the competitions. */
   @media (max-width: 640px) {
     .comps {
       margin-top: 32px;
