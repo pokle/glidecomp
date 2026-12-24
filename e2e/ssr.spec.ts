@@ -131,6 +131,24 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     expect(html).not.toContain('rel="canonical"');
   });
 
+  test("/ names the latest competitions, from the real Function", async ({ request }) => {
+    const { compId, compName } = await discover(request);
+    // A visitor's conditional request must not bring back a 304 about the
+    // built file, which has no list in it.
+    const res = await request.get("/", { headers: { "If-None-Match": "*" } });
+    expect(res.status()).toBe(200);
+    expect(res.headers()["etag"]).toBeUndefined();
+    expect(res.headers()["cache-control"]).toBe("public, max-age=0, must-revalidate");
+    expect(res.headers()["content-security-policy"]).toBe(CONTENT_SECURITY_POLICY);
+    const html = await res.text();
+    const { comps } = (await (await request.get("/api/comp")).json()) as { comps: unknown[] };
+    // Six at most, so the seeded comp is only sure to be named in a short list.
+    if (comps.length <= 6) expect(html).toContain(`href="${compPath(compId, compName)}"`);
+    expect(html).toContain('class="comp-row"');
+    expect(html).toMatch(/<a class="stage-link" href="\/comp">\s*All competitions/);
+    expect(html, "the page goes on after the list").toContain("</html>");
+  });
+
   test("/comp/:id shows the scores summary and links to the scores page", async ({ request }) => {
     const { compId, compName, pilotName } = await discover(request);
     const res = await request.get(`/comp/${compId}`);
@@ -518,6 +536,15 @@ test.describe("SSR — a hidden comp's share link", () => {
     const res = await request.get(compPath(compId, NAME), { failOnStatusCode: false });
     expect(res.status()).toBe(404);
     expect(await res.text()).not.toContain(NAME);
+  });
+
+  test("the home page never names it, not even to its admin", async ({ request }) => {
+    for (const reader of [request, admin]) {
+      const html = await (await reader.get("/")).text();
+      expect(html).toContain('class="comp-row"');
+      expect(html).not.toContain(NAME);
+      expect(html).not.toContain(shareKey);
+    }
   });
 
   test("its admin is moved onto the keyed URL with a 302, not a 301", async () => {

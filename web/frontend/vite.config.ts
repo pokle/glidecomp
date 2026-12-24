@@ -12,6 +12,7 @@ import {
   MOVED_PAGES,
   SCORES_CSV_PATTERN,
   STATIC_PAGE_ROUTES,
+  fillHomePage,
   isSpaRoute,
   scoresCsvResponse,
 } from './src/dev-routing';
@@ -244,8 +245,16 @@ function refererIsStaticPage(referer: string | undefined): boolean {
   }
 }
 
-/** Forward a dev request to the Astro dev server and stream the reply back. */
-async function proxyToAstro(req: Connect.IncomingMessage, res: any, astroPath: string): Promise<void> {
+/**
+ * Forward a dev request to the Astro dev server and send the reply back,
+ * through `edit` for a page that a Pages Function changes in production.
+ */
+async function proxyToAstro(
+  req: Connect.IncomingMessage,
+  res: any,
+  astroPath: string,
+  edit?: (html: string) => Promise<string>
+): Promise<void> {
   const headers: Record<string, string> = {};
   for (const [k, v] of Object.entries(req.headers)) {
     if (typeof v === 'string') headers[k] = v;
@@ -264,7 +273,7 @@ async function proxyToAstro(req: Connect.IncomingMessage, res: any, astroPath: s
       if (k === 'content-encoding' || k === 'content-length' || k === 'transfer-encoding') return;
       res.setHeader(key, value);
     });
-    res.end(Buffer.from(await upstream.arrayBuffer()));
+    res.end(edit ? await edit(await upstream.text()) : Buffer.from(await upstream.arrayBuffer()));
   } catch {
     res.statusCode = 502;
     res.end('Astro dev server not reachable at ' + ASTRO_ORIGIN + ' — is `astro dev` running?');
@@ -368,7 +377,12 @@ export default defineConfig({
           }
           // Clean static page URLs -> the same page under Astro's /_static base.
           if (STATIC_PAGE_ROUTES.has(path)) {
-            void proxyToAstro(req, _res, ASTRO_DEV_BASE + (req.url ?? '/'));
+            void proxyToAstro(
+              req,
+              _res,
+              ASTRO_DEV_BASE + (req.url ?? '/'),
+              path === '/' ? (html) => fillHomePage(html, DEV_API_ORIGIN) : undefined
+            );
             return;
           }
           // Astro serves some dev module URLs at the root (/@vite, /@id, /@fs,
