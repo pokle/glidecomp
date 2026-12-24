@@ -151,6 +151,31 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
   });
 
+  test("/comp/:id draws its map in the server's HTML, and asks for the tracks only when the map is near", async ({
+    page,
+    request,
+  }) => {
+    const { compId } = await discover(request);
+    const html = await (await request.get(`/comp/${compId}`)).text();
+    expect(html).toContain("Where the days went");
+    expect(html).toContain('class="map-plane"');
+
+    const asked: string[] = [];
+    page.on("request", (r) => {
+      if (/diagram-tracks|mapbox/.test(r.url())) asked.push(r.url());
+    });
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto(`/comp/${compId}`);
+    const map = page.locator("#map");
+    await expect(map).toBeAttached();
+    await page.waitForTimeout(1000);
+    expect(asked).toEqual([]);
+    await map.scrollIntoViewIfNeeded();
+    await expect(map.getByRole("status")).toHaveText(/\d+ tracks?$/, { timeout: 30_000 });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.filter((u) => u.includes("mapbox"))).toEqual([]);
+  });
+
   test("/comp/:id/scores shows scores and links to pilot narrative pages", async ({ request }) => {
     const { compId, compName, taskId, pilotId, pilotName } = await discover(request);
     const res = await request.get(`/comp/${compId}/scores`);

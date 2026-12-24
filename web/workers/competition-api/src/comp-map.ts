@@ -20,16 +20,15 @@
  */
 import {
   boundsOf,
-  cylinderBounds,
   frameFor,
   frameServes,
-  unionBounds,
   type Bounds,
   type GroundFrame,
   type LatLon,
 } from "@glidecomp/base-map/frame";
+import { groundOf, type Reach, type TaskGround } from "@glidecomp/base-map/ground";
 import { halve, MAP_PICTURE_REV, paintMapPicture, type MapTown, type Pixels } from "@glidecomp/base-map/picture";
-import { r2BaseMapSource, type BaseMapSource } from "@glidecomp/base-map/tiles";
+import { openDataBaseMapSource, r2BaseMapSource, type BaseMapSource } from "@glidecomp/base-map/tiles";
 import type { Env } from "./env";
 import { shortHash } from "./scoring/geom-hash";
 
@@ -55,13 +54,6 @@ export type MapPictureSize = "large" | "small";
 const PREFIX = "comp-maps/";
 export const mapPictureObject = (picture: string, size: MapPictureSize) => `${PREFIX}${picture}-${size}.webp`;
 
-/** A place further than this from the middle of the others is a slip of the
- * keyboard, not part of the competition, in degrees. */
-const FAR_DEGREES = 6;
-/** Past this a cylinder says nothing of where the task is (an exit start can
- * be drawn as a circle round a country), in metres. */
-const WIDEST_CYLINDER_M = 60_000;
-
 interface TaskPlaces {
   xctsk: string | null;
   south: number | null;
@@ -70,51 +62,20 @@ interface TaskPlaces {
   east: number | null;
 }
 
-interface RoutePoint {
-  radius?: number;
-  waypoint?: { lat?: number; lon?: number };
+/** A task_reach row, joined to its task, as the pages and groundOf read it. */
+export function reachOf(row: Omit<TaskPlaces, "xctsk">): Reach | null {
+  const { south, west, north, east } = row;
+  return south === null || west === null || north === null || east === null ? null : [south, west, north, east];
 }
 
-function middle(values: number[]): number {
-  return [...values].sort((a, b) => a - b)[values.length >> 1];
-}
-
-/**
- * The ground a competition's map shows: its routes and wherever the flights
- * went. The waypoint set joins in only while nothing better says where the
- * tasks are: before the first route, and for open distance, whose route is
- * the take-off alone. A set often covers a whole region, and a task a corner
- * of it.
- */
-export function groundOf(tasks: TaskPlaces[], waypoints: LatLon[], openDistance: boolean): Bounds | null {
-  const boxes: Bounds[] = [];
-  for (const task of tasks) {
-    let points: RoutePoint[] = [];
-    try {
-      points = (JSON.parse(task.xctsk ?? "null") as { turnpoints?: RoutePoint[] } | null)?.turnpoints ?? [];
-    } catch {
-      // A route that will not parse is drawn nowhere either.
-    }
-    for (const { waypoint, radius } of points) {
-      if (typeof waypoint?.lat !== "number" || typeof waypoint.lon !== "number") continue;
-      const reach = radius && radius > 0 && radius <= WIDEST_CYLINDER_M ? radius : 0;
-      boxes.push(cylinderBounds({ lat: waypoint.lat, lon: waypoint.lon }, reach));
-    }
-    if (task.south !== null && task.west !== null && task.north !== null && task.east !== null) {
-      boxes.push({ south: task.south, west: task.west, north: task.north, east: task.east });
-    }
+function placesOf(row: TaskPlaces): TaskGround {
+  let turnpoints: TaskGround["turnpoints"] = [];
+  try {
+    turnpoints = (JSON.parse(row.xctsk ?? "null") as { turnpoints?: [] } | null)?.turnpoints ?? [];
+  } catch {
+    // A route that will not parse is drawn nowhere either.
   }
-  if (boxes.length === 0 || openDistance) {
-    for (const p of waypoints) boxes.push({ south: p.lat, north: p.lat, west: p.lon, east: p.lon });
-  }
-  if (boxes.length === 0) return null;
-  const lat = middle(boxes.map((b) => (b.south + b.north) / 2));
-  const lon = middle(boxes.map((b) => (b.west + b.east) / 2));
-  return unionBounds(
-    ...boxes.filter(
-      (b) => Math.abs((b.south + b.north) / 2 - lat) <= FAR_DEGREES && Math.abs((b.west + b.east) / 2 - lon) <= FAR_DEGREES
-    )
-  );
+  return { turnpoints, reach: reachOf(row) };
 }
 
 interface CompMapRow {
@@ -150,7 +111,13 @@ async function readGround(db: D1Database, compId: number) {
   }));
   return {
     row,
-    ground: groundOf(tasks.results as unknown as TaskPlaces[], places, row.scoring_format === "open_distance"),
+    // Open distance has no route but its take-off, so the waypoints say where
+    // the pilots may go.
+    ground: groundOf(
+      (tasks.results as unknown as TaskPlaces[]).map(placesOf),
+      places,
+      row.scoring_format === "open_distance"
+    ),
   };
 }
 
@@ -273,18 +240,23 @@ export async function paintDueMaps(
 /**
  * The painter this Worker has, or null where there are no map tiles to paint
  * from: no bucket bound, or one without `osm/current.json`. That is every
- * local database and every test run until somebody asks for it (`bun run
- * local-base-map`), so neither goes out to the network on its own.
+ * local database and every test run until somebody sets COMP_MAP_PMTILES
+ * (docs/comp-map.md), so neither goes out to the network on its own.
  */
 export async function mapPainter(env: Env): Promise<MapPainter | null> {
   const bucket = env.BASE_MAP;
   if (!bucket) return null;
+  // Loaded only to paint: no other request needs the encoder.
+  const encoder = () => import("./map-picture-webp");
+  if (env.COMP_MAP_PMTILES) {
+    const source = await openDataBaseMapSource(env.COMP_MAP_PMTILES);
+    return { bucket, build: env.COMP_MAP_PMTILES, source, encode: (await encoder()).encodeWebp };
+  }
   const pointer = await bucket.get("osm/current.json");
   if (!pointer) return null;
   const { build } = await pointer.json<{ build: string }>();
   const source = await r2BaseMapSource(bucket);
-  // Loaded only to paint: no other request needs the encoder.
-  const { encodeWebp } = await import("./map-picture-webp");
+  const { encodeWebp } = await encoder();
   return { bucket, build, source, encode: encodeWebp };
 }
 

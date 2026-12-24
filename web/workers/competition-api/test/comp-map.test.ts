@@ -10,7 +10,7 @@ import { env, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, test } from "vitest";
 import type { BaseMapSource } from "@glidecomp/base-map/tiles";
 import type { GroundFrame } from "@glidecomp/base-map/frame";
-import { groundOf, mapPainter, mapPictureObject, paintDueMaps, recordTaskReach, sweepCompMaps, type CompMap, type MapPainter } from "../src/comp-map";
+import { mapPainter, mapPictureObject, paintDueMaps, recordTaskReach, sweepCompMaps, type CompMap, type MapPainter } from "../src/comp-map";
 import { encodeWebp } from "../src/map-picture-webp";
 import { decodeId } from "../src/sqids";
 import { authRequest, clearCompData, createComp, createTask, request } from "./helpers";
@@ -48,6 +48,13 @@ const route = (lat: number, lon: number) => ({
   goal: { type: "CYLINDER" },
 });
 
+/** What the competition says of its first task's flights. */
+const flownOf = async (compId: string) => {
+  const { tasks } = (await (await request("GET", `/api/comp/${compId}`)).json()) as {
+    tasks: Array<{ has_tracks: boolean; reach: number[] | null }>;
+  };
+  return { has_tracks: tasks[0].has_tracks, reach: tasks[0].reach };
+};
 const mapOf = async (compId: string, admin = false) => {
   const res = admin ? await authRequest("GET", `/api/comp/${compId}`) : await request("GET", `/api/comp/${compId}`);
   expect(res.status).toBe(200);
@@ -195,33 +202,14 @@ describe("who may see it", () => {
 });
 
 describe("the ground", () => {
-  const none = { south: null, west: null, north: null, east: null };
-
-  test("is the routes and the flights, and the waypoints only without a route", () => {
-    const task = { xctsk: JSON.stringify(route(-36.2, 147.9)), ...none };
-    const far = [{ lat: -34, lon: 146 }];
-    const routes = groundOf([task], far, false)!;
-    expect(routes.north).toBeLessThan(-36);
-    expect(groundOf([{ xctsk: null, ...none }], far, false)).toEqual({ south: -34, north: -34, west: 146, east: 146 });
-    expect(groundOf([task], far, true)!.north).toBe(-34);
-    const flown = groundOf([{ ...task, south: -37, west: 147, north: -36, east: 149 }], far, false)!;
-    expect([flown.south, flown.east]).toEqual([-37, 149]);
-    expect(groundOf([], [], false)).toBeNull();
-  });
-
-  test("leaves out a place typed wrongly on the other side of the world", () => {
-    const xctsk = route(-36.2, 147.9);
-    xctsk.turnpoints[1].waypoint.lat = 36.2;
-    const ground = groundOf([{ xctsk: JSON.stringify(xctsk), ...none }], [], false)!;
-    expect(ground.north).toBeLessThan(-36);
-  });
-
   test("flights that went off the picture queue it, and ones that did not leave it", async () => {
     const compId = await createComp();
     const taskId = await createTask(compId, { xctsk: route(-36.2, 147.9) });
     await paint();
+    expect(await flownOf(compId)).toEqual({ has_tracks: false, reach: null });
     await recordTaskReach(env.DB, rowId(compId), rowId(taskId), [{ lat: -36.25, lon: 148 }]);
     expect(await queued()).toEqual([]);
+    expect((await flownOf(compId)).reach).toEqual([-36.25, 148, -36.25, 148]);
     await recordTaskReach(env.DB, rowId(compId), rowId(taskId), [
       { lat: -36.25, lon: 148 },
       { lat: -35.2, lon: 148.4 },

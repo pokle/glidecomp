@@ -10,6 +10,10 @@
       "types": "./src/frame.ts",
       "default": "./src/frame.ts"
     },
+    "./ground": {
+      "types": "./src/ground.ts",
+      "default": "./src/ground.ts"
+    },
     "./picture": {
       "types": "./src/picture.ts",
       "default": "./src/picture.ts"

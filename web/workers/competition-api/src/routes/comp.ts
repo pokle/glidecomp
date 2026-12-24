@@ -18,7 +18,7 @@ import type { z } from "zod";
 import { audit, auditAll, describeChange, excerpt } from "../audit";
 import { bumpAndRevalidateScores, taskIdsForComp } from "../score-store";
 import { taskListRouteFacts } from "../xctsk-summary";
-import { compMapStatement, paintCompMaps, readCompMap } from "../comp-map";
+import { compMapStatement, paintCompMaps, reachOf, readCompMap } from "../comp-map";
 import { afterResponse } from "../lib/after-response";
 import {
   defaultsFor,
@@ -745,8 +745,10 @@ export const compRoutes = new Hono<AuthedEnv>()
         // below; it is not echoed back in the response)
         db.prepare(
           `SELECT t.task_id, t.name, t.task_date, t.creation_date,
-                  (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk
-           FROM task t WHERE t.comp_id = ?
+                  (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk,
+                  EXISTS (SELECT 1 FROM task_track tt WHERE tt.task_id = t.task_id) AS has_tracks,
+                  r.south, r.west, r.north, r.east
+           FROM task t LEFT JOIN task_reach r ON r.task_id = t.task_id WHERE t.comp_id = ?
            ORDER BY t.task_date ASC, t.creation_date ASC`
         ).bind(compId),
         // Every task's classes, in primary-key order
@@ -835,6 +837,10 @@ export const compRoutes = new Hono<AuthedEnv>()
             // Enough geometry for the task list's compact route diagrams —
             // a trim of the stored xctsk, not the whole thing.
             route: route.route,
+            // For the map of every task: whether there is a track to draw,
+            // and how far the flights went once somebody has drawn them.
+            has_tracks: !!(t.has_tracks as number),
+            reach: reachOf(t as Parameters<typeof reachOf>[0]),
           };
         }),
         pilot_count: pilotCount?.cnt ?? 0,

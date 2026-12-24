@@ -14,6 +14,10 @@ export type Env = {
    * Optional: with none, or an empty one, no picture is painted.
    */
   BASE_MAP?: R2Bucket;
+  /** Local development only (.dev.vars): a PMTiles address to paint map
+   * pictures from, with terrain from the AWS registry. Production reads its
+   * own copies out of BASE_MAP. */
+  COMP_MAP_PMTILES?: string;
   /**
    * Cloudflare Email Service, for the "your track was replaced" notice.
    * Optional: absent in local dev and in the worker tests, where sending
