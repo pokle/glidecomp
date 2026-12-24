@@ -356,6 +356,13 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     );
     // Some scoring-explanation prose is present in the server HTML.
     expect(html.toLowerCase()).toMatch(/scored|distance|goal|points/);
+    // What was earned and lost is there too, each part leading to its working.
+    expect(html).toContain('data-chart="points-split"');
+    expect(html).toContain('href="#points-distance"');
+    expect(html).toContain('id="points-distance"');
+    // The flight charts are the browser's: the server holds their place.
+    expect(html).toContain("data-flight-charts");
+    expect(html).not.toContain('data-chart="legs"');
     // The map is client-only — no rendered mapbox canvas in the server HTML.
     expect(html).not.toContain("mapboxgl-canvas");
   });

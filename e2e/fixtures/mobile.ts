@@ -57,6 +57,9 @@ export const MOBILE_SPEC_FILES = [
   // The task page's weather charts (#860): a phone is where their labels were
   // painted at 5px and where a hover readout could not be reached at all.
   "task-weather-charts.spec.ts",
+  // The report card's flight charts: built for a phone first, and picking a
+  // leg or a moment has to work under a finger.
+  "flight-charts.spec.ts",
   // The open-distance diagram: a phone draws the same viewBox narrower, so
   // its names are larger in drawing units and fewer of them fit.
   "open-distance-diagram.spec.ts",

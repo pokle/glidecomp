@@ -658,6 +658,10 @@ WCAG 4.1.2, 4.1.3.
   far. A mouse chooses within 32px. Choosing moves focus to the mark. The
   chosen mark is named in the line **above** the plot, because a hand covers
   what is below a finger.
+- **Charts that share a choice share one control.** Picking a leg on the
+  report card marks it on every flight chart. The list of legs is a
+  single-choice group with each leg's figures in it, so it is the keyboard's
+  way in and the text alternative at once. Tapping a bar picks the same leg.
 - Chart colours meet 3:1 and can be told apart without colour.
 - Map interactions follow
   [mapbox-interactions-spec.md](mapbox-interactions-spec.md).
@@ -1176,6 +1180,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | 44px in the kit on a coarse pointer ([3.9](#39-targets)) | The kit components | Partly: the specs that measure a target. No test finds a new control that is too small |
 | Chart labels at 11px ([3.13](#313-charts-maps-and-the-3d-scene)) | `charts/use-chart-box.ts`, `charts/use-chart-label-size.ts` | `e2e/analysis-charts.spec.ts`, `e2e/task-weather-charts.spec.ts`, `e2e/data-cleaning-charts.spec.ts` |
 | A mark is chosen by pointing near it ([3.13](#313-charts-maps-and-the-3d-scene)) | `charts/use-nearest-pointer.ts` | `e2e/analysis-charts.spec.ts` |
+| One choice across several charts: the list that states it is the control, tapping a chart is a shortcut to it, and it is in the URL ([3.13](#313-charts-maps-and-the-3d-scene)) | `score-detail/use-selected-leg.ts`, `score-detail/LegComparison.tsx` | `e2e/flight-charts.spec.ts` |
 | One bar, three slots ([5.3](#53-one-bar-no-tab-bar)) | `rac/page-bar.tsx`, `SiteHeader.astro` | `e2e/page-bar.spec.ts` |
 | The trail ([5.3](#53-one-bar-no-tab-bar)) | `lib/crumbs.ts` | `src/react/interaction-guide.test.ts`: no page starts a trail by hand |
 | Actions in ⋯ ([5.4](#54-actions-go-in-)) | `rac/page-bar.tsx` | `src/react/interaction-guide.test.ts`, for the files in `pages/`: it records every button a page draws for itself. A component under `comp/` is found only in review |

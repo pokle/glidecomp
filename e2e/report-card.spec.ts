@@ -32,7 +32,7 @@
  */
 import { test, expect, type APIRequestContext, type Page } from "./fixtures/test";
 import { FRONTEND_URL, SUPER_ADMIN, e2eCompName } from "./fixtures/stack";
-import { installMapbox } from "./fixtures/mapbox";
+import { installMapbox, stubTerrainElevations } from "./fixtures/mapbox";
 import {
   createScoredComp,
   openClass,
@@ -667,6 +667,8 @@ test.describe("the pilot report card", () => {
       context,
     }) => {
       const mapbox = await installMapbox(context);
+      // The card's cross-section reads the ground under the flight.
+      await stubTerrainElevations(context, 200);
       // The card's own map asks for its style (Outdoors) as soon as the page
       // loads. Let it finish before the test leaves the card, so its requests
       // are the same on every run and all of them are recorded. Left to race

@@ -62,6 +62,7 @@ import { NotFound } from "../components/NotFound";
 import type {
   CompDetailData,
   PilotAnalysisData,
+  PilotScoreEntry,
   TaskDetailData,
   TaskScoreData,
 } from "../comp/types";
@@ -81,7 +82,7 @@ import {
   TrackQualityNote,
   TrackValidityDocLink,
 } from "../score-detail/TrackNotes";
-import { ExplanationSection } from "../score-detail/Explanation";
+import { ExplanationSection, sectionDomId } from "../score-detail/Explanation";
 import { useLeave } from "../lib/leave";
 import { ScoringGlossary } from "../components/ScoringGlossary";
 import { MasterDetail } from "../components/MasterDetail";
@@ -95,6 +96,16 @@ import {
   ScorePendingError,
   type ReportCard,
 } from "../score-detail/report-card";
+import { PointsSplitBar } from "../charts/PointsSplitBar";
+import {
+  noComparisonReason,
+  pickRival,
+  pilotRace,
+  type PilotRace,
+} from "../score-detail/flight-comparison";
+import { FlightChartsSlot } from "../score-detail/FlightChartsSlot";
+import { pointsSplit, type PointsSplit } from "../score-detail/points-split";
+import { useSelectedLeg } from "../score-detail/use-selected-leg";
 import type { PilotScoreLoaderData } from "../loaders";
 import { readJson } from "../lib/read-json";
 
@@ -118,7 +129,16 @@ const ScoreDetailMap = lazy(() => {
  * the title's menu, the way from one pilot's card to the next. Read off the
  * score payload the page fetched anyway, so it costs no request.
  */
-type DetailData = ReportCard & { field: Array<{ id: string; name: string }> };
+type DetailData = ReportCard & {
+  field: Array<{ id: string; name: string }>;
+  /** What was earned and lost for each part of the score. */
+  split: PointsSplit | null;
+  /** This pilot's race, start to the end of the speed section. */
+  race: PilotRace | null;
+  /** Who the flight charts compare them with, or why nobody. */
+  rival: PilotScoreEntry | null;
+  noComparison: string | null;
+};
 
 function buildDetailData(
   comp: CompDetailData,
@@ -131,9 +151,15 @@ function buildDetailData(
   const cls = score.class_scores.find((c) =>
     c.pilots.some((p) => p.comp_pilot_id === pilotId),
   );
+  const race = card.flight ? pilotRace(card.mapTask, card.flight) : null;
+  const rival = pickRival(cls?.pilots ?? [], pilotId);
   return {
     ...card,
     field: (cls?.pilots ?? []).map((p) => ({ id: p.comp_pilot_id, name: p.pilot_name })),
+    split: card.entry.track_excluded ? null : pointsSplit(card.entry, cls?.available_points),
+    race,
+    rival,
+    noComparison: noComparisonReason(card, race, rival),
   };
 }
 
@@ -142,6 +168,8 @@ type DetailState =
   | { kind: "pending" }
   | { kind: "error"; message: string; notFound?: boolean }
   | { kind: "ready"; data: DetailData };
+
+const NO_LEGS: PilotRace["legs"] = [];
 
 /** Shown for ids the held state is not for: see `held` in the page. */
 const LOADING: DetailState = { kind: "loading" };
@@ -312,6 +340,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   const leave = useLeave();
   // Time scrubber: draw the track only up to this fix (null = whole flight).
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
+  // The leg picked on the flight charts, held here for the map to read too.
+  const { leg, selectLeg } = useSelectedLeg(readyData?.race?.legs ?? NO_LEGS);
   // Deep-link into the standalone analysis viewer. `pilotId` narrows it to
   // this pilot's own track, which is what keeps the viewer's panel in
   // single-track mode with the full Events/Glides/Climbs/Sinks tooling.
@@ -826,6 +856,14 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
             {explanation.headlineNote}
           </p>
         ) : null}
+        {data.split ? (
+          <PointsSplitBar
+            split={data.split}
+            sectionHref={(part) =>
+              explanation.sections.some((s) => s.id === part) ? `#${sectionDomId(part)}` : null
+            }
+          />
+        ) : null}
       </div>
 
       {/* Explanation and map, paired by the shared MasterDetail: the map is
@@ -874,6 +912,27 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
               {/* Under the map on a phone, beside it on a wide screen. */}
               <PlaceList label="See this flight" places={places} />
               {mapSections.map(renderSection)}
+              {/* Beside the map, which draws the same flight and moment. */}
+              {data.hasTrack && !entry.track_excluded ? (
+                <FlightChartsSlot
+                  key={idsKey}
+                  compId={compId}
+                  taskId={taskId}
+                  pilotClass={data.pilotClass}
+                  task={data.mapTask}
+                  timezone={data.comp.timezone}
+                  entry={entry}
+                  flight={data.flight}
+                  race={data.race}
+                  rival={data.rival}
+                  noComparison={data.noComparison}
+                  fixes={fixes}
+                  scrubIndex={scrubIndex}
+                  onScrub={setScrubIndex}
+                  leg={leg}
+                  onSelectLeg={selectLeg}
+                />
+              ) : null}
             </div>
           }
           // Read on from the explanation, but nothing here moves the map: on

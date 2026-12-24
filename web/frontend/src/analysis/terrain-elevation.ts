@@ -61,6 +61,23 @@ export interface ElevationIO {
 
 const TERRAIN_TILESET = 'mapbox.terrain-rgb';
 const TILE_ZOOM = 13;
+
+/** Which tiles to read: the zoom, and 512 px (`2`) or 256 px (`1`) tiles. */
+export interface TerrainGrid {
+  zoom: number;
+  scale: 1 | 2;
+}
+
+/** About 10 m a pixel: the height of one waypoint. */
+const POINT_GRID: TerrainGrid = { zoom: TILE_ZOOM, scale: 2 };
+
+/**
+ * About 120 m a pixel at 36° latitude, for the ground under a whole flight.
+ * At {@link POINT_GRID} an 80 km task is some thirty tiles and 7 MB; here it
+ * is a handful, each about 150 kB. A ridge top reads tens of metres low, so
+ * this is for a drawing. Never write a height read from it into a file.
+ */
+export const FLIGHT_GRID: TerrainGrid = { zoom: 10, scale: 1 };
 const FETCH_CONCURRENCY = 8;
 
 /**
@@ -249,10 +266,17 @@ export async function decodeTerrainPng(bytes: Uint8Array, inflate: Inflate): Pro
 }
 
 /** Fetch one terrain tile and decode it for pixel reads. */
-async function loadTile(x: number, y: number, token: string, io: ElevationIO): Promise<TerrainPixels> {
-  const url = `https://api.mapbox.com/v4/${TERRAIN_TILESET}/${TILE_ZOOM}/${x}/${y}@2x.pngraw?access_token=${token}`;
+async function loadTile(
+  x: number,
+  y: number,
+  token: string,
+  io: ElevationIO,
+  { zoom, scale }: TerrainGrid
+): Promise<TerrainPixels> {
+  const size = scale === 2 ? '@2x' : '';
+  const url = `https://api.mapbox.com/v4/${TERRAIN_TILESET}/${zoom}/${x}/${y}${size}.pngraw?access_token=${token}`;
   const res = await (io.fetch ?? fetch)(url);
-  if (!res.ok) throw new Error(`Terrain tile ${TILE_ZOOM}/${x}/${y}: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Terrain tile ${zoom}/${x}/${y}: HTTP ${res.status}`);
   return decodeTerrainPng(new Uint8Array(await res.arrayBuffer()), io.inflate);
 }
 
@@ -301,12 +325,13 @@ export function sampleElevation(image: TerrainPixels, fx: number, fy: number): n
  * Ground elevation (metres AMSL) for each point, in input order. A point
  * whose tile can't be fetched or decoded yields `null` rather than failing
  * the whole batch; so does one whose pixels cannot be an elevation. Only a
- * missing access token rejects outright.
+ * missing access token rejects outright. `grid` defaults to the fine one.
  */
 export async function fetchElevations(
   points: LatLon[],
   token: string,
-  io: ElevationIO
+  io: ElevationIO,
+  grid: TerrainGrid = POINT_GRID
 ): Promise<(number | null)[]> {
   if (!token) throw new Error('Mapbox access token is not configured');
   const results: (number | null)[] = new Array(points.length).fill(null);
@@ -314,7 +339,7 @@ export async function fetchElevations(
   // Group the points by tile so clustered waypoints share one fetch.
   const tiles = new Map<string, { x: number; y: number; points: { index: number; fx: number; fy: number }[] }>();
   points.forEach((p, index) => {
-    const t = tileForPoint(p.lat, p.lon);
+    const t = tileForPoint(p.lat, p.lon, grid.zoom);
     const key = `${t.x}/${t.y}`;
     let entry = tiles.get(key);
     if (!entry) {
@@ -329,7 +354,7 @@ export async function fetchElevations(
     for (let job = queue.shift(); job; job = queue.shift()) {
       let image: TerrainPixels;
       try {
-        image = await loadTile(job.x, job.y, token, io);
+        image = await loadTile(job.x, job.y, token, io, grid);
       } catch {
         continue; // this tile's points stay null
       }
