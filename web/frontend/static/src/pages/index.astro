@@ -84,8 +84,9 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
   </section>
 
   <!-- ===================== Competitions ===================== -->
-  <!-- No reveal here: this is what a pilot in a hurry came for. -->
-  <section class="comps" id="competitions" aria-labelledby="competitions-title">
+  <!-- No reveal here: this is what a pilot in a hurry came for. On a band of its
+       own, so the page reads on past it as the same page. -->
+  <section class="comps bg-soft" id="competitions" aria-labelledby="competitions-title">
     <div class="container"><div class="comps-column">
       <h2 id="competitions-title">Competitions</h2>
       <!--home-comps-->
@@ -738,7 +739,18 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
 
   /* ---- Competitions ---- */
   .comps {
-    padding: 64px 0 0;
+    margin-top: 56px;
+    padding: 56px 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  /* On a phone the band's top edge shows above the fold, so the page is seen
+     to go on. */
+  @media (max-width: 640px) {
+    .comps {
+      margin-top: 32px;
+      padding: 40px 0;
+    }
   }
   .comps-column {
     max-width: 1000px;
@@ -779,8 +791,9 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     text-decoration: none;
     transition: background 0.18s ease;
   }
+  /* Not --muted: that is the band's own colour, and the row would vanish. */
   .comp-row:hover {
-    background: var(--muted);
+    background: color-mix(in srgb, var(--foreground) 5%, var(--card));
   }
   .comp-row:focus-visible {
     outline: 2px solid var(--ring);
