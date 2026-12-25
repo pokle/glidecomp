@@ -11,6 +11,7 @@
 import { median, spearman, spearmanNoiseFloor, spearmanNoiseFloorFor } from './stats';
 import { ALL_METRICS } from './registry';
 import { buildBenchmark } from './benchmark';
+import { buildPilotClimbs } from './pilot-climbs';
 import type { FlightPhase } from './phase-partition';
 import { extractThermalShapes, summariseThermalShape } from './thermal-shape';
 import { describeOpenDistanceThermalPlace, describeThermalPlace } from './thermal-place';
@@ -159,6 +160,7 @@ export function evaluateField(
   // Null on a race: a race report carries no such field and is byte for
   // byte what it was.
   const benchmark = buildBenchmark(field);
+  const climbs = buildPilotClimbs(field);
   return {
     // Written only when it is not GAP, so a race report is byte-for-byte
     // what it was — see TaskAnalysisReport.format.
@@ -168,6 +170,7 @@ export function evaluateField(
     metrics: reports,
     ...(thermals ? { thermals } : {}),
     ...(benchmark ? { benchmark } : {}),
+    ...(climbs ? { climbs } : {}),
   };
 }
 

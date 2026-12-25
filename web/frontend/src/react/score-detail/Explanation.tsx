@@ -11,6 +11,11 @@ import { Card } from "@/react/rac/card";
 import { ScoreChartView } from "@/react/charts/ScoreChartView";
 import { MapPinIcon } from "./icons";
 
+/** The DOM id of a section of the explanation. */
+export function sectionDomId(sectionId: string): string {
+  return `points-${sectionId}`;
+}
+
 export function ExplanationSection({
   section,
   selectedItem,
@@ -25,7 +30,8 @@ export function ExplanationSection({
   onItemClick: (item: ScoreExplanationItem, pressed: Element) => void;
 }) {
   return (
-    <Card>
+    // The id is what the points bar's rows lead to, clear of the sticky bar.
+    <Card id={sectionDomId(section.id)} tabIndex={-1} className="scroll-mt-32 outline-none">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-semibold">{section.title}</h2>
         {section.points !== undefined ? (

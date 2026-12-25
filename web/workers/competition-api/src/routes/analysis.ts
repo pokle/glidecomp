@@ -49,7 +49,7 @@ import {
   type StoredTaskAnalysis,
   type TaskAnalysisRow,
 } from "../task-analysis-store";
-import { mainReport, thermalsReport } from "../task-analysis-slices";
+import { climbsReport, mainReport, thermalsReport } from "../task-analysis-slices";
 
 /*
  * Who may read task analysis: anyone, for a normal comp; a hidden `test` comp
@@ -103,18 +103,19 @@ function redirectSupersededPath(c: Context): Response {
 }
 
 /**
- * Serve one part of a task's stored analysis: the main report or its thermal
- * shapes (task-analysis-slices.ts). Both parts read the same row through the
- * same gate and carry the same headers, so they can never disagree about
- * which report is current, who may read it, or whether it is pending.
+ * Serve one part of a task's stored analysis: the main report, its thermal
+ * shapes or its pilots' climbs (task-analysis-slices.ts). Every part reads
+ * the same row through the same gate and carries the same headers, so they
+ * can never disagree about which report is current, who may read it, or
+ * whether it is pending.
  *
- * The ETag is the row's, plus `:thermals` for the shapes. A browser keys its
- * cache by URL, so the suffix is not needed for that; it keeps the two bodies'
- * validators apart for anything that compares them by value.
+ * The ETag is the row's, plus `:thermals` or `:climbs` for those parts. A
+ * browser keys its cache by URL, so the suffix is not needed for that; it
+ * keeps the bodies' validators apart for anything that compares them by value.
  */
 async function serveTaskAnalysis(
   c: Context<AuthedEnv>,
-  part: "main" | "thermals"
+  part: "main" | "thermals" | "climbs"
 ): Promise<Response> {
   const compId = c.var.ids.comp_id!;
   const taskId = c.var.ids.task_id!;
@@ -157,7 +158,7 @@ async function serveTaskAnalysis(
     // revalidate a fresh one.
     // bodyIdentity adds the write's computed_at: state_key misses inputs
     // the report depends on (gap_params among them).
-    const etagKey = `fa:${row.analysis_version}:${bodyIdentity(row.state_key, row.computed_at)}${part === "thermals" ? ":thermals" : ""}${stale ? ":stale" : ""}`;
+    const etagKey = `fa:${row.analysis_version}:${bodyIdentity(row.state_key, row.computed_at)}${part === "main" ? "" : `:${part}`}${stale ? ":stale" : ""}`;
     const headers = {
       ETag: toEtag(etagKey),
       "X-Cache": stale ? "HIT-STALE" : "HIT",
@@ -168,7 +169,12 @@ async function serveTaskAnalysis(
     }
     const body = await decodeTaskAnalysisRow(row);
     if (body) {
-      const sliced = part === "main" ? mainReport(body) : thermalsReport(body);
+      const sliced =
+        part === "main"
+          ? mainReport(body)
+          : part === "thermals"
+            ? thermalsReport(body)
+            : climbsReport(body, c.env.SQIDS_ALPHABET);
       return c.json(
         { ...sliced, stale, pending: false, error: null },
         200,
@@ -243,6 +249,16 @@ export const analysisRoutes = new Hono<AuthedEnv>()
     optionalAuth,
     sqidsMiddleware,
     (c) => serveTaskAnalysis(c, "thermals")
+  )
+
+  // ── GET /api/comp/:comp_id/task/:task_id/analysis/climbs ── (public)
+  // Every pilot's climbs after the start, for the report card's comparison
+  // with the leader. Same row, same gate, same headers as the main report.
+  .get(
+    "/api/comp/:comp_id/task/:task_id/analysis/climbs",
+    optionalAuth,
+    sqidsMiddleware,
+    (c) => serveTaskAnalysis(c, "climbs")
   )
 
   // ── GET /api/comp/:comp_id/analysis ── Comp aggregate (public)

@@ -10,17 +10,16 @@
 import type { XCTask } from '../xctsk-parser';
 import { getEffectiveSSSIndex } from '../xctsk-parser';
 import type { PilotFlight, PilotScore, TaskScoreResult } from '../gap-scoring';
-import type { FixIndexDetails, ThermalSegment, GlideSegment } from '../event-types';
+import type { GlideSegment } from '../event-types';
 import type { CircleDetectionResult } from '../circle-detector';
 import { detectCircles } from '../circle-detector';
-import { detectTakeoffLanding } from '../takeoff-landing-detector';
-import { detectThermals, detectGlides } from '../flight-phase-detectors';
-import { medianInterval } from '../flight-summary';
+import { detectGlides } from '../flight-phase-detectors';
 import { detectGaggles, DEFAULT_GAGGLE_PARAMS, type StartCylinder } from '../cluster-detector';
 import { DEFAULT_THRESHOLDS } from '../thresholds';
 import { getOptimizedSegmentDistances } from '../task-optimizer';
 import { localEastNorth } from '../geo';
 import type { IGCFix } from '../igc-parser';
+import { analyseAirborne } from './airborne';
 import { buildTimeGrid } from './resample';
 import { clusterSharedThermals } from './shared-thermals';
 import { partitionPhases } from './phase-partition';
@@ -131,32 +130,19 @@ function analysePilot(
 ): Omit<PilotAnalysisContext, 'track'> {
   const { fixes } = flight;
 
-  // Takeoff/landing anchor the analysed window, like detectFlightEvents does.
-  let takeoffIndex = 0;
-  let landingIndex = fixes.length - 1;
-  for (const ev of detectTakeoffLanding(fixes, DEFAULT_THRESHOLDS)) {
-    const fixIndex = (ev.details as FixIndexDetails | undefined)?.fixIndex;
-    if (fixIndex === undefined) continue;
-    if (ev.type === 'takeoff') takeoffIndex = fixIndex;
-    if (ev.type === 'landing') landingIndex = fixIndex;
-  }
-  if (landingIndex <= takeoffIndex) {
-    takeoffIndex = 0;
-    landingIndex = fixes.length - 1;
-  }
+  const { takeoffIndex, landingIndex, thermals, fixIntervalSeconds } = analyseAirborne(fixes);
 
   // Detectors run on the airborne slice (matching detectFlightEvents), then
   // every fix index is offset back into the full array.
   const flightFixes = fixes.slice(takeoffIndex, landingIndex + 1);
-  const slicedThermals = detectThermals(flightFixes, DEFAULT_THRESHOLDS);
+  const slicedThermals = thermals.map((t) => ({
+    ...t,
+    startIndex: t.startIndex - takeoffIndex,
+    endIndex: t.endIndex - takeoffIndex,
+  }));
   const slicedGlides = detectGlides(flightFixes, slicedThermals, DEFAULT_THRESHOLDS);
   const slicedCircles = detectCircles(flightFixes);
 
-  const thermals: ThermalSegment[] = slicedThermals.map((t) => ({
-    ...t,
-    startIndex: t.startIndex + takeoffIndex,
-    endIndex: t.endIndex + takeoffIndex,
-  }));
   const glides: GlideSegment[] = slicedGlides.map((g) => ({
     ...g,
     startIndex: g.startIndex + takeoffIndex,
@@ -204,7 +190,7 @@ function analysePilot(
     sssMs,
     essMs: score.turnpointResult.essReaching?.time.getTime() ?? null,
     taskWindow,
-    fixIntervalSeconds: medianInterval(fixes, takeoffIndex, landingIndex),
+    fixIntervalSeconds,
   };
 }
 

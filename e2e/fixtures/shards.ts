@@ -136,6 +136,7 @@ export const E2E_SHARDS = {
     "analysis-bar.spec.ts", // 140.1s (chromium + mobile) before four tests became one; expect ~100s
     "trusted-types.spec.ts", // 42.7s
     "report-card.spec.ts", // 36.3s
+    "flight-charts.spec.ts", // new — measure (chromium + mobile)
     "task-thermal-map.spec.ts", // 15.9s (chromium + mobile)
     "task-analysis-open-distance.spec.ts", // 11.6s
     "open-distance-diagram.spec.ts", // 10.5s (chromium + mobile)

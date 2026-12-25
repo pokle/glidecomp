@@ -131,6 +131,24 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     expect(html).not.toContain('rel="canonical"');
   });
 
+  test("/ names the latest competitions, from the real Function", async ({ request }) => {
+    const { compId, compName } = await discover(request);
+    // A visitor's conditional request must not bring back a 304 about the
+    // built file, which has no list in it.
+    const res = await request.get("/", { headers: { "If-None-Match": "*" } });
+    expect(res.status()).toBe(200);
+    expect(res.headers()["etag"]).toBeUndefined();
+    expect(res.headers()["cache-control"]).toBe("public, max-age=0, must-revalidate");
+    expect(res.headers()["content-security-policy"]).toBe(CONTENT_SECURITY_POLICY);
+    const html = await res.text();
+    const { comps } = (await (await request.get("/api/comp")).json()) as { comps: unknown[] };
+    // Six at most, so the seeded comp is only sure to be named in a short list.
+    if (comps.length <= 6) expect(html).toContain(`href="${compPath(compId, compName)}"`);
+    expect(html).toContain('class="comp-row"');
+    expect(html).toMatch(/<a class="stage-link" href="\/comp">\s*All competitions/);
+    expect(html, "the page goes on after the list").toContain("</html>");
+  });
+
   test("/comp/:id shows the scores summary and links to the scores page", async ({ request }) => {
     const { compId, compName, pilotName } = await discover(request);
     const res = await request.get(`/comp/${compId}`);
@@ -356,6 +374,25 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     );
     // Some scoring-explanation prose is present in the server HTML.
     expect(html.toLowerCase()).toMatch(/scored|distance|goal|points/);
+    // What was earned and lost is there too, each part leading to its working.
+    expect(html).toContain('data-chart="points-split"');
+    expect(html).toContain('href="#points-distance"');
+    expect(html).toContain('id="points-distance"');
+    // The result comes first, then its working; the next pages to open and the
+    // facts of record are at the foot (docs/rules.md, "The report card").
+    const order = [
+      'data-chart="points-split"',
+      'id="points-distance"',
+      'aria-label="See this flight"',
+      "This task in the competition",
+      "Scores computed",
+      "Terms on this page",
+    ].map((mark) => html.indexOf(mark));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // The flight charts are the browser's: the server holds their place.
+    expect(html).toContain("data-flight-charts");
+    expect(html).not.toContain('data-chart="legs"');
     // The map is client-only — no rendered mapbox canvas in the server HTML.
     expect(html).not.toContain("mapboxgl-canvas");
   });
@@ -379,7 +416,7 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     const res = await request.get(`/comp/${compId}/task/${taskId}/pilot/${pilotId}`);
     expect(res.ok()).toBeTruthy();
     const html = await res.text();
-    // The header carries the published standing, linked to the source's own
+    // The foot of the page carries the published standing, linked to the source's own
     // task scores page — in the server HTML, not hydrated in later. React
     // escapes `&` in attributes, so compare against the escaped form.
     expect(html).toContain("Officially:");
@@ -518,6 +555,15 @@ test.describe("SSR — a hidden comp's share link", () => {
     const res = await request.get(compPath(compId, NAME), { failOnStatusCode: false });
     expect(res.status()).toBe(404);
     expect(await res.text()).not.toContain(NAME);
+  });
+
+  test("the home page never names it, not even to its admin", async ({ request }) => {
+    for (const reader of [request, admin]) {
+      const html = await (await reader.get("/")).text();
+      expect(html).toContain('class="comp-row"');
+      expect(html).not.toContain(NAME);
+      expect(html).not.toContain(shareKey);
+    }
   });
 
   test("its admin is moved onto the keyed URL with a 302, not a 301", async () => {

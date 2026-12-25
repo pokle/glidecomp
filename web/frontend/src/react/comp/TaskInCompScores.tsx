@@ -13,13 +13,17 @@
  * for one closing paragraph, on the page that is the site's SEO centrepiece.
  * It is supplementary — the score is fully explained without it — so it
  * arrives after hydration and simply does not appear if the request fails.
+ *
+ * The section itself is always there, in the server's HTML too: it also holds
+ * the facts of record about the score (`children`), which need no request.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { FtvTaskStatus } from "@glidecomp/engine";
 import type { CompScores } from "../loaders";
 import { formatScore, ordinal } from "../lib/format";
 import { compPath } from "../lib/slug";
+import { Card } from "@/react/rac/card";
 
 interface TaskInCompScore {
   /** Where the pilot sits in their class overall. */
@@ -64,11 +68,14 @@ export function TaskInCompScores({
   compName,
   taskId,
   compPilotId,
+  children,
 }: {
   compId: string;
   compName: string | null;
   taskId: string;
   compPilotId: string;
+  /** The facts of record about this task's score, last in the section. */
+  children?: ReactNode;
 }) {
   const [score, setScore] = useState<TaskInCompScore | null>(null);
 
@@ -94,50 +101,55 @@ export function TaskInCompScores({
     };
   }, [compId, taskId, compPilotId]);
 
-  if (!score) return null;
-
-  const scoresHref = `${compPath(compId, compName)}/scores`;
-  const discarded = score.ftvStatus === "discarded";
-  const partial = score.ftvStatus === "partial";
-
   return (
-    <section className="rounded-lg border p-4">
+    <Card>
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-semibold">This task in the competition</h2>
-        <span className="shrink-0 font-semibold tabular-nums">
-          {ordinal(score.rank)} of {score.fieldSize}
-        </span>
+        {score ? (
+          <span className="shrink-0 font-semibold tabular-nums">
+            {ordinal(score.rank)} of {score.fieldSize}
+          </span>
+        ) : null}
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {/* The FTV cases first: "your 579.5 points did not count" is the one
-            thing a reader must not have to infer from a total that does not
-            add up. */}
-        {discarded ? (
-          <>
-            Under Fixed Total Validity this task was <strong>discarded</strong> —
-            it was among your weakest and does not count toward your{" "}
-            {formatScore(score.compTotal)}-point competition total.
-          </>
-        ) : partial ? (
-          <>
-            Under Fixed Total Validity this task counted{" "}
-            <strong>in part</strong>:{" "}
-            {formatScore(score.ftvCountedScore ?? score.taskScore)} of its{" "}
-            {formatScore(score.taskScore)} points went into your{" "}
-            {formatScore(score.compTotal)}-point competition total.
-          </>
-        ) : (
-          <>
-            These {formatScore(score.taskScore)} points are part of your{" "}
-            {formatScore(score.compTotal)}-point competition total.
-          </>
-        )}
-      </p>
-      <p className="mt-2 text-xs text-muted-foreground">
-        <Link to={scoresHref} className="underline underline-offset-2">
+      {score ? <CompTotalSentence score={score} /> : null}
+      <p className="text-xs text-muted-foreground">
+        <Link to={`${compPath(compId, compName)}/scores`} className="underline underline-offset-2">
           Full competition scores
         </Link>
       </p>
-    </section>
+      {children}
+    </Card>
+  );
+}
+
+function CompTotalSentence({ score }: { score: TaskInCompScore }) {
+  const discarded = score.ftvStatus === "discarded";
+  const partial = score.ftvStatus === "partial";
+  return (
+    <p className="text-sm text-muted-foreground">
+      {/* The FTV cases first: "your 579.5 points did not count" is the one
+          thing a reader must not have to infer from a total that does not
+          add up. */}
+      {discarded ? (
+        <>
+          Under Fixed Total Validity this task was <strong>discarded</strong> —
+          it was among your weakest and does not count toward your{" "}
+          {formatScore(score.compTotal)}-point competition total.
+        </>
+      ) : partial ? (
+        <>
+          Under Fixed Total Validity this task counted{" "}
+          <strong>in part</strong>:{" "}
+          {formatScore(score.ftvCountedScore ?? score.taskScore)} of its{" "}
+          {formatScore(score.taskScore)} points went into your{" "}
+          {formatScore(score.compTotal)}-point competition total.
+        </>
+      ) : (
+        <>
+          These {formatScore(score.taskScore)} points are part of your{" "}
+          {formatScore(score.compTotal)}-point competition total.
+        </>
+      )}
+    </p>
   );
 }

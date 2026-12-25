@@ -768,6 +768,41 @@ export interface TaskAnalysisReport {
    * race report never carries it. Consumers must render without it.
    */
   benchmark?: TaskBenchmark;
+  /**
+   * Every pilot's climbs after the start, one by one (pilot-climbs.ts).
+   * Optional: added in TASK_ANALYSIS_VERSION 41, and never written for an
+   * open-distance task. Consumers must render without it.
+   */
+  climbs?: FieldPilotClimbs;
+}
+
+/** One climb, as the engine's thermal detector found it. */
+export interface PilotClimb {
+  /** Epoch ms of its first and last fix. */
+  fromMs: number;
+  toMs: number;
+  gainMeters: number;
+  /** Average over the climb, m/s. */
+  climbRate: number;
+}
+
+export interface PilotClimbs {
+  trackFile: string;
+  /** Epoch ms of the pilot's scored start crossing. */
+  startMs: number;
+  /**
+   * In time order, and never overlapping. The first may have begun before
+   * `startMs`. Null when the instrument records too seldom to show where a
+   * climb began and ended (`coarseLoggerGate`); empty means there were none.
+   */
+  climbs: PilotClimb[] | null;
+  /** With null `climbs`: how often the instrument recorded, in seconds. */
+  fixIntervalSeconds?: number;
+}
+
+/** {@link PilotClimbs} for every pilot who started, in rank order. */
+export interface FieldPilotClimbs {
+  pilots: PilotClimbs[];
 }
 
 /**

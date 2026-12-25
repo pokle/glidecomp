@@ -37,7 +37,8 @@
  *      Function (the dev server's stand-ins, imported directly: Bun runs the
  *      engine's TypeScript, which Vite's config bundle cannot).
  *   3. Old *.html URLs → 301.
- *   4. The prerendered content pages, the SPA routes (→ app.html) and /replay.
+ *   4. The prerendered content pages (the home page with its list of
+ *      competitions put in, as functions/index.ts does), the SPA routes (→ app.html) and /replay.
  *   5. Any file in dist/, then `<path>.html` and `<path>/index.html`.
  *   6. A SOURCE module by its path under web/frontend/src — `/analysis/
  *      elevation.ts` — bundled on request. The dev server lets a page import
@@ -66,6 +67,7 @@ import {
   MOVED_PAGES,
   SCORES_CSV_PATTERN,
   STATIC_PAGE_ROUTES,
+  fillHomePage,
   isSpaRoute,
   scoresCsvResponse,
 } from "../frontend/src/dev-routing";
@@ -285,6 +287,12 @@ async function handle(req: Request): Promise<Response> {
 
   if (STATIC_PAGE_ROUTES.has(path)) {
     const page = distFile(path === "/" ? "/index.html" : `${path}/index.html`);
+    if (page && path === "/") {
+      // The competitions list goes in as the page is sent (functions/index.ts).
+      return new Response(await fillHomePage(await page.text(), API_ORIGIN), {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
     if (page) return page;
   }
   if (isSpaRoute(path)) return distFile("/app.html")!;
