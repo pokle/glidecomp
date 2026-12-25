@@ -130,6 +130,11 @@ export function categoryLabel(cat: string): string {
   return cat === "hg" ? "HG" : "PG";
 }
 
+/** The sport in full, for a reader who may not know "HG" and "PG". */
+export function sportLabel(cat: string): string {
+  return cat === "hg" ? "Hang gliding" : cat === "pg" ? "Paragliding" : cat;
+}
+
 /**
  * "Today" as a bare YYYY-MM-DD string in the given IANA zone (or the runtime
  * local zone when null). Used to tell whether a comp has finished flying;

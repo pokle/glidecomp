@@ -345,6 +345,10 @@ The writing rules (Australian English, never respelling code) are in
   panels in the prerendered DOM). Write such things in vanilla JS/CSS against the
   existing tokens rather than pulling the RAC kit (or any framework) into these
   pages.
+  - Content that changes between deploys goes into the HTML as it is served,
+    never by a script. The home page's list of competitions is the one case
+    ([docs/ssr.md](ssr.md#the-home-pages-competitions)). It is public and
+    cached, so it never names a hidden competition, not even to its admins.
 - **The analysis page opens for ONE anonymous URL shape, and no other**
   (issue #666). The public report card links a single pilot's track into
   `/analysis` as `?compId=…&taskId=…&pilotId=…`, and that deep link reads only
