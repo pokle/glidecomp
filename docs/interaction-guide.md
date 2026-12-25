@@ -805,6 +805,10 @@ this [More] menu if you really need it."
   - Each is in one place: never in ⋯ as well.
   - On the task page they are above the route, once the task has a track. A
     task still to be flown opens on its route.
+  - On the report card they are near the foot, where the reader has been
+    through the score and is ready for the next page. Only reference follows
+    them: "This task in the competition", with the facts of record, and the
+    terms (owner's decision, 25 December 2026).
 - Rows are grouped by rules. Rare rows go behind one row.
 - **"Submit your track" is a labelled button of the bar, after ⋯**, on the
   competition and task pages while the reader may submit (the bar's

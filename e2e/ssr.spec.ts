@@ -360,6 +360,18 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     expect(html).toContain('data-chart="points-split"');
     expect(html).toContain('href="#points-distance"');
     expect(html).toContain('id="points-distance"');
+    // The result comes first, then its working; the next pages to open and the
+    // facts of record are at the foot (docs/rules.md, "The report card").
+    const order = [
+      'data-chart="points-split"',
+      'id="points-distance"',
+      'aria-label="See this flight"',
+      "This task in the competition",
+      "Scores computed",
+      "Terms on this page",
+    ].map((mark) => html.indexOf(mark));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
     // The flight charts are the browser's: the server holds their place.
     expect(html).toContain("data-flight-charts");
     expect(html).not.toContain('data-chart="legs"');
@@ -386,7 +398,7 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     const res = await request.get(`/comp/${compId}/task/${taskId}/pilot/${pilotId}`);
     expect(res.ok()).toBeTruthy();
     const html = await res.text();
-    // The header carries the published standing, linked to the source's own
+    // The foot of the page carries the published standing, linked to the source's own
     // task scores page — in the server HTML, not hydrated in later. React
     // escapes `&` in attributes, so compare against the escaped form.
     expect(html).toContain("Officially:");

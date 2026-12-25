@@ -276,6 +276,13 @@ The writing rules (Australian English, never respelling code) are in
     `score-detail/use-selected-leg.ts`. A map draws it from the leg's
     `fromTaskIndex`/`toTaskIndex` and `fromMs`/`toMs`; it does not keep a
     leg of its own.
+- **(f) The result is the first thing on the page** (owner's decision,
+  25 December 2026). Put nothing above the headline ("Made goal in …"). The
+  bar names the pilot, the task and the competition, so the page does not
+  repeat them. The date, class, rank, time zone, official standing, compute
+  time, rules edition and the notice for older competitions (`ScoreFacts`)
+  close the section "This task in the competition". "See this flight" comes
+  just before that section, and the terms are last.
 - Sections carry a `docHref` into `/scoring/gap`, so a reader who doesn't know
   GAP always has a way out of the page.
 

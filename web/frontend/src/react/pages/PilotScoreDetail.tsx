@@ -260,6 +260,62 @@ const MAP_CONTROL =
   "absolute z-20 flex size-10 pointer-coarse:size-11 items-center justify-center rounded-md border border-black/20 bg-white text-[#333] shadow-md print:hidden data-hovered:bg-[#f2f2f2] data-hovered:text-[#333] dark:data-hovered:bg-[#f2f2f2]";
 
 /**
+ * The facts of record behind the score: when and where it was flown, the
+ * published standing, when it was computed and under which rules. They close
+ * "This task in the competition" (owner's decision, 25 December 2026): above
+ * the result they were six lines to read past. The competition and the task
+ * are not repeated, because the bar names both.
+ */
+function ScoreFacts({ data }: { data: DetailData }) {
+  const { comp, task, entry, official } = data;
+  return (
+    <div className="space-y-2 text-sm text-muted-foreground">
+      <p>
+        {formatTaskDate(task.task_date)} · {data.pilotClass} · ranked #{entry.rank} on this task ·
+        times in{" "}
+        {zoneNameWithOffset(
+          new Date(task.task_date + "T12:00:00Z"),
+          comp.timezone ?? undefined
+        )}
+      </p>
+      {/* The officially published standing (issue #603) — display only, never a
+          GlideComp score, so it is here and not in the explanation. */}
+      {official ? (
+        <p>
+          Officially: {ordinal(official.rank)} · {Math.round(official.total)} pts (
+          {official.url ? (
+            <a
+              href={official.url}
+              target="_blank"
+              rel="noopener"
+              className="underline underline-offset-4 hover:text-foreground"
+            >
+              {official.source}
+            </a>
+          ) : (
+            official.source
+          )}
+          )
+        </p>
+      ) : null}
+      <p>
+        Scores computed{" "}
+        <Timestamp value={data.scoreComputedAt} compTimezone={comp.timezone} />
+        {data.scoreStale ? " — a re-score is in progress" : ""}
+        {" · "}
+        <RulesEditionBadge edition={data.rulesEdition} />
+      </p>
+      <HistoricalRulesNotice
+        plain
+        edition={data.rulesEdition}
+        taskDate={task.task_date}
+        officialUrl={data.officialTaskUrl}
+      />
+    </div>
+  );
+}
+
+/**
  * `view="map"` is the same page with the map alone, at full size
  * (`/pilot/:id/map`, #870). It is this component rather than a second one
  * because the map is drawn from what the report card loads: the task, the
@@ -351,7 +407,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // — so it is also static markup, identical on the server and after
   // hydration, rather than something that appears once /api/auth/me answers.
   //
-  // It is a row beside the map (`places` below). It was a button over the map,
+  // It is a row near the foot of the page (`places` below). It was a button over the map,
   // where it sat on top of the map's own "Find my location", and then a row
   // of the bar's ⋯, where it went unfound.
   const analysisUrl = `/analysis?compId=${encodeURIComponent(
@@ -802,52 +858,11 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     <>
     {floatingContent}
     <Page width="wide" bar={bar}>
-      {/* The pilot's name is the bar's title, and the page's <h1>. */}
+      {/* The result comes first. The pilot's name is the bar's title, and the
+          page's <h1>; the competition and the task are its trail. The rest of
+          what identifies the score is near the foot (`ScoreFacts`). */}
       <div>
-        <p className="text-sm text-muted-foreground">
-          {data.comp.name} · {data.task.name} ({formatTaskDate(data.task.task_date)}) ·{" "}
-          {data.pilotClass} · ranked #{entry.rank} · times in{" "}
-          {zoneNameWithOffset(
-            new Date(data.task.task_date + "T12:00:00Z"),
-            data.comp.timezone ?? undefined
-          )}
-        </p>
-        {/* The officially published standing (issue #603) — display only,
-            never a GlideComp score, so it sits as an annotation under the
-            rank rather than inside the explanation. */}
-        {data.official ? (
-          <p className="text-sm text-muted-foreground">
-            Officially: {ordinal(data.official.rank)} · {Math.round(data.official.total)} pts (
-            {data.official.url ? (
-              <a
-                href={data.official.url}
-                target="_blank"
-                rel="noopener"
-                className="underline underline-offset-4 hover:text-foreground"
-              >
-                {data.official.source}
-              </a>
-            ) : (
-              data.official.source
-            )}
-            )
-          </p>
-        ) : null}
-        <p className="text-sm text-muted-foreground">
-          Scores computed{" "}
-          <Timestamp value={data.scoreComputedAt} compTimezone={data.comp.timezone} />
-          {data.scoreStale ? " — a re-score is in progress" : ""}
-          {" · "}
-          <RulesEditionBadge edition={data.rulesEdition} />
-        </p>
-        <div className="mt-2 empty:hidden">
-          <HistoricalRulesNotice
-            edition={data.rulesEdition}
-            taskDate={data.task.task_date}
-            officialUrl={data.officialTaskUrl}
-          />
-        </div>
-        <p className="mt-1 font-medium">{explanation.headline}</p>
+        <p className="text-lg font-semibold">{explanation.headline}</p>
         {/* The winner's bridging sentence — why the top score is still short
             of the points on offer. The one question the day's leader arrives
             with, answered before any scrolling. */}
@@ -909,8 +924,6 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
                 quality={data.trackQuality}
                 inExplanation={data.entry.track_excluded != null}
               />
-              {/* Under the map on a phone, beside it on a wide screen. */}
-              <PlaceList label="See this flight" places={places} />
               {mapSections.map(renderSection)}
               {/* Beside the map, which draws the same flight and moment. */}
               {data.hasTrack && !entry.track_excluded ? (
@@ -941,20 +954,25 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
             <div className="mt-4 space-y-4">
               {restSections.map(renderSection)}
               {data.entry.track_excluded ? <TrackValidityDocLink /> : null}
-              {/* Closes the loop from this task back to the competition. Loads
-                  after hydration — see TaskInCompScores for why it is not in the
-                  SSR payload. */}
-              <TaskInCompScores
-                compId={compId}
-                compName={data.comp.name}
-                taskId={taskId}
-                compPilotId={pilotId}
-              />
               <TrackDataCleaningNote
                 cleaning={data.altitudeCleaning}
                 timezone={data.comp.timezone}
                 fixes={fixes}
               />
+              {/* Where to go next, for a reader who has been through the page.
+                  Only the facts of record and the terms follow it. */}
+              <PlaceList label="See this flight" places={places} className="pt-2" />
+              {/* Closes the loop from this task back to the competition. Its
+                  competition total loads after hydration — see TaskInCompScores
+                  for why it is not in the SSR payload. */}
+              <TaskInCompScores
+                compId={compId}
+                compName={data.comp.name}
+                taskId={taskId}
+                compPilotId={pilotId}
+              >
+                <ScoreFacts data={data} />
+              </TaskInCompScores>
               {/* Last on the page: a reader who needed a definition has met every
                   term by now, and one who didn't never has to see it. */}
               <ScoringGlossary />
