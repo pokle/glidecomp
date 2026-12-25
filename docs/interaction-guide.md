@@ -339,7 +339,8 @@ broke on an iPhone.
     size. Two glyphs walk it, in the top right corner of the map at every
     size: arrows inward for one step smaller, arrows outward for one step
     larger, in that order. The top rung has no "larger" and the bottom no
-    "smaller". The column, side by side, has the same "larger".
+    "smaller". The column, side by side, has the same "larger". The scores
+    page's map has no page of its own, so its ladder is small and large.
   - Small, it is a picture of the map alone: a finger anywhere on it
     carries the window, and a tap, or two fingers spread on it, makes it
     large. (A live map that small was too hard to work, and a thumb that
@@ -378,8 +379,12 @@ broke on an iPhone.
     (`useFloatOnNarrowScreen`), and is a block under the list on the others.
     On a phone its place is under the list, so the window is at the foot
     while the reader works the list, and the map drops into its place when
-    they scroll down to it. Nothing else floats without the owner's
-    decision.
+    they scroll down to it. The map of where each pilot landed, beside one
+    task's scores, floats too (owner's decision, December 2026). Nothing else
+    floats without the owner's decision.
+  - That map is the pre-rendered one, which has nothing to pan. So in its
+    place in the page a tap on it chooses a pilot, and a finger that moves
+    still scrolls the page. Small, it is a picture like the others.
   - The waypoints map's full-size page is for everyone, read-only for a
     visitor (owner's decision, 28 November 2026). The route map's is the
     organisers', as the route editor is.
@@ -675,6 +680,15 @@ WCAG 4.1.2, 4.1.3.
   shows the same ground for one task as for all of them, and the map and its
   picker stay where they are on the page (owner's decision, December 2026: a
   map that pans and zooms by itself is confusing).
+- **A list and a map of the same things are one choice.** Choosing in either
+  marks both, and the choice is in the URL. A row that already opens a page
+  keeps doing so: what shows it on the map is a button at its left, drawn as
+  the mark on the map is. Choosing on the map brings the row into view, except
+  on a phone with the map in its place in the page: there the line above the
+  map says what the row says, and the page stays still under the finger.
+- **Marks that would touch are one mark**, which says how many it holds and
+  lists them when pressed. The marks on a map are one stop for Tab, and the
+  arrow keys go between them.
 - Map interactions follow
   [mapbox-interactions-spec.md](mapbox-interactions-spec.md).
 - What a report-card chart may claim is in [rules.md](rules.md), under "The
@@ -1197,6 +1211,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | Chart labels at 11px ([3.13](#313-charts-maps-and-the-3d-scene)) | `charts/use-chart-box.ts`, `charts/use-chart-label-size.ts` | `e2e/analysis-charts.spec.ts`, `e2e/task-weather-charts.spec.ts`, `e2e/data-cleaning-charts.spec.ts` |
 | A mark is chosen by pointing near it ([3.13](#313-charts-maps-and-the-3d-scene)) | `charts/use-nearest-pointer.ts` | `e2e/analysis-charts.spec.ts` |
 | A map to look at, with no map library ([3.13](#313-charts-maps-and-the-3d-scene)) | `components/TerrainMap.tsx`, `comp-map/layout.ts` | `comp-map/layout.test.ts`, `e2e/comp-map.spec.ts` on a phone and a desktop |
+| Marks on a map that is looked at, and the list beside it ([3.13](#313-charts-maps-and-the-3d-scene)) | `comp/LandingMap.tsx`, `comp-map/pins.ts`, `ScoreMapRow` in `comp/score-rows.tsx` | `comp-map/pins.test.ts`, `e2e/scores-map.spec.ts` on a phone and a desktop |
 | One choice of more than five, that wraps ([3.12](#312-name-role-value-and-status)) | `rac/chip-choice.tsx` | `e2e/comp-map.spec.ts` |
 | One choice across several charts: the list that states it is the control, tapping a chart is a shortcut to it, and it is in the URL ([3.13](#313-charts-maps-and-the-3d-scene)) | `score-detail/use-selected-leg.ts`, `score-detail/LegComparison.tsx` | `e2e/flight-charts.spec.ts` |
 | One bar, three slots ([5.3](#53-one-bar-no-tab-bar)) | `rac/page-bar.tsx`, `SiteHeader.astro` | `e2e/page-bar.spec.ts` |

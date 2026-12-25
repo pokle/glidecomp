@@ -5,8 +5,12 @@ server, with live routes, tracks, pins and names drawn over it as SVG and
 HTML. It is in the page's HTML and needs no map library. The interactive
 Mapbox map stays where a reader has to pan, zoom or place a point.
 
-On it now: **Where the days went**, on the competition page
-(`src/react/comp/WhereTheDaysWent.tsx`).
+On it now:
+
+- **Where the days went**, on the competition page
+  (`src/react/comp/WhereTheDaysWent.tsx`).
+- **Where each pilot landed**, beside one task's scores: the By task view of
+  the scores page (`src/react/comp/ScoresSection.tsx`, `LandingMap.tsx`).
 
 ## The parts
 
@@ -18,6 +22,7 @@ On it now: **Where the days went**, on the competition page
 | Placing things on it, with no React | `web/frontend/src/comp-map/layout.ts`, `comp-map.css` |
 | The React component | `src/react/components/TerrainMap.tsx` |
 | A task's route on it | `src/react/comp/RouteLines.tsx` |
+| Which pins join, and which one a tap is for | `web/frontend/src/comp-map/pins.ts` |
 
 `@glidecomp/base-map` is also what the results record's PDF maps are drawn
 from ([results-record.md](results-record.md)), which is why it is a package.
@@ -88,12 +93,14 @@ const fit = fitMap(comp.map, bounds);         // bounds: groundOf(tasks)
   percentage of the ground.
 - The box is a CSS size container and the ground is placed in container units
   (`comp-map.css`). So the map fits any box without being measured, and the
-  server's HTML is already right. Do not add a `ResizeObserver`.
+  server's HTML is already right. Do not add a `ResizeObserver`. (The landing
+  pins have one, only to know which of them would touch.)
 - `placeNames()` leaves out a name with no room. It is deterministic, for
   hydration: it places for a phone.
 - `compUrlId` is `compUrlId(comp, id)`, so a hidden competition's key goes
   with the picture's address.
-- **It takes no touch.** A finger on it scrolls the page.
+- **It takes no drag.** A finger on it scrolls the page. Marks passed as
+  `children` may take a tap.
 - **A static Astro page can use it too.** `layout.ts` and `comp-map.css` have
   no React: write `.map-box`, `.map-plane` (with `mapStyle()`),
   `.map-picture` and `.map-lines` as `TerrainMap.tsx` does.
@@ -116,6 +123,27 @@ their reach, without the drives before and after (`flightSpan()` in the
 engine) and without names. Corryong Cup 2026, 150 flights over six tasks, is
 94 KB compressed. The browser asks three tasks at a time, once the map is
 near the screen.
+
+## Where each pilot landed
+
+- **A landing** is the end of the flight in the overview tracks, or the
+  landing in the pilot's manual flight report. The reports are asked for only
+  when a scored pilot has no track. A pilot with neither is named under the
+  map, and nothing is guessed from the distance.
+- **A pin carries the pilot's place in the scores.** Pilots in goal are one
+  flag, "12 in goal". Pilots whose pins would touch are one pin, named by the
+  best placed: "3 +2". Pressing either lists the pilots. On a wider map the
+  pins come apart.
+- **One class at a time**, because each class has its own first place.
+- **The list and the map are one choice**, `?pilot=`. The place at the left of
+  a row is the button; the rest of the row still opens the report card. The
+  chosen pilot's pin stands alone on top, with their track.
+- **It floats on a phone**, as the report card's map does
+  ([interaction-guide.md](interaction-guide.md) 2.8). Small, it has a dot for
+  each pilot and one pin, the chosen one.
+- The pins answer `click` and not the kit's press. A phone's browser gives a
+  tap that just misses a button to that button; the kit then sees a finger
+  that was outside it, and drops the tap.
 
 ## Local development
 
