@@ -103,7 +103,8 @@ const fit = fitMap(comp.map, bounds);         // bounds: groundOf(tasks)
 ## The task colours
 
 `--map-1` to `--map-10`, in light and dark. A task's colour is its place in
-the competition's list of tasks, so it stays when another task is picked.
+the competition's list of tasks, so it stays when another task is picked. So
+does the ground: the map is fitted to every task, whichever one is shown.
 Each is 3:1 on the ground. No ten colours can all be told apart by everybody,
 so colour is never the only way: the chips under the map name each colour, and
 show any task alone. An eleventh task starts the colours again.

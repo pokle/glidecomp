@@ -10,6 +10,11 @@
  * reason a reader can see say nothing, and where everybody went is the point
  * (owner's decision, December 2026).
  *
+ * The map shows the same ground whichever task is chosen: a reader compares
+ * the days by where they lie, and a map that moves loses their place (owner's
+ * decision, December 2026). The map and the picker also stay where they are on
+ * the page, so what changes height is under them.
+ *
  * The map is in the server's HTML, with the ground, the names and the one
  * task's route. The tracks follow in the browser once the map is near the
  * screen (use-task-tracks.ts). Which task is shown is `?day=` in the URL.
@@ -63,20 +68,19 @@ export function WhereTheDaysWent({ comp, urlId }: { comp: CompDetailData; urlId:
   const shown = only ? [only] : tasks;
 
   const bounds = useMemo(() => {
-    const ground = groundOf(shown.map((t) => ({ turnpoints: t.route.turnpoints, reach: t.reach ?? null })));
+    const ground = groundOf(tasks.map((t) => ({ turnpoints: t.route.turnpoints, reach: t.reach ?? null })));
     // The first reader of a task's tracks has them before the server has said
     // how far they went.
-    const flown = shown.flatMap((t) =>
+    const flown = tasks.flatMap((t) =>
       t.reach ? [] : (tracks[t.task_id] ?? []).map((k) => boundsOf(k.places.map(([lat, lon]) => ({ lat, lon }))))
     );
     return unionBounds(ground, ...flown);
-    // `shown` is made from these two.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tasks, only, tracks]);
+  }, [tasks, tracks]);
 
   const fit = useMemo(() => (bounds ? fitMap(comp.map, bounds) : null), [comp.map, bounds]);
   const lines = useMemo(
     () => (fit ? shown.map((t) => ({ task: t, d: (tracks[t.task_id] ?? []).map((k) => linePath(fit.frame, k.places)).join("") })) : []),
+    // `shown` is made from `tasks` and `only`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [fit, tasks, only, tracks]
   );
@@ -96,10 +100,15 @@ export function WhereTheDaysWent({ comp, urlId }: { comp: CompDetailData; urlId:
   return (
     <Card id="map" className="scroll-mt-24">
       <SectionHeader title="Where the days went" />
-      <p className="text-sm text-muted-foreground">
-        {only
-          ? "Every pilot’s track, and the route."
-          : `Every track from ${tasks.length === 2 ? "both" : `all ${tasks.length}`} tasks, in the colour of its task. Choose a task to see its route.`}
+      {/* Both sentences hold their room, so the map under them stays put when
+          a task is chosen. */}
+      <p className="grid text-sm text-muted-foreground *:[grid-area:1/1]">
+        <span className={only ? undefined : "invisible"}>Every pilot’s track, and the route.</span>
+        {tasks.length > 1 ? (
+          <span className={only ? "invisible" : undefined}>
+            {`Every track from ${tasks.length === 2 ? "both" : `all ${tasks.length}`} tasks, in the colour of its task. Choose a task to see its route.`}
+          </span>
+        ) : null}
       </p>
       <div ref={ref}>
         <TerrainMap
@@ -123,6 +132,17 @@ export function WhereTheDaysWent({ comp, urlId }: { comp: CompDetailData; urlId:
           }
         />
       </div>
+      {tasks.length > 1 ? (
+        <ChipChoice
+          aria-label="Task on the map"
+          value={only?.task_id ?? "all"}
+          onChange={(id) => setParam({ day: id === "all" ? null : id })}
+          options={[
+            { value: "all", label: "All tasks" },
+            ...tasks.map((t) => ({ value: t.task_id, label: t.name, swatch: t.tone })),
+          ]}
+        />
+      ) : null}
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-muted-foreground">
         <p role="status">
           {arrived
@@ -144,17 +164,6 @@ export function WhereTheDaysWent({ comp, urlId }: { comp: CompDetailData; urlId:
           </Link>
         ) : null}
       </div>
-      {tasks.length > 1 ? (
-        <ChipChoice
-          aria-label="Task on the map"
-          value={only?.task_id ?? "all"}
-          onChange={(id) => setParam({ day: id === "all" ? null : id })}
-          options={[
-            { value: "all", label: "All tasks" },
-            ...tasks.map((t) => ({ value: t.task_id, label: t.name, swatch: t.tone })),
-          ]}
-        />
-      ) : null}
     </Card>
   );
 }

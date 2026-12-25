@@ -86,10 +86,21 @@ test("every task's tracks are on one map, and one task alone has its route", asy
   expect(pictures[0]).toContain(`${PICTURE}-${isMobile ? "small" : "large"}.webp`);
   expect(asked.filter((u) => /mapbox/i.test(u))).toEqual([]);
 
+  // Choosing a task leaves the ground, the map and the picker where they were.
+  const ground = () => card(page).locator(".map-plane").evaluate((plane) => {
+    const map = plane.closest(".map-box")!.getBoundingClientRect();
+    const box = plane.getBoundingClientRect();
+    const top = plane.closest("#map")!.getBoundingClientRect().y;
+    const picker = document.querySelector("#map [role=radiogroup]")!.getBoundingClientRect();
+    return [box.x - map.x, box.y - map.y, box.width, box.height, map.y - top, picker.y - top].map(Math.round);
+  });
+  const before = await ground();
+
   const [task] = tasks;
   await card(page).getByRole("radio", { name: task.name }).click();
   await expect(page).toHaveURL(new RegExp(`[?&]day=${task.task_id}`));
   await expect(days(page)).toHaveCount(1);
+  expect(await ground()).toEqual(before);
   await expect(card(page).locator("circle")).toHaveCount(task.route.turnpoints.length);
   await expect(card(page).getByRole("link", { name: `Open ${task.name}` })).toBeVisible();
 
