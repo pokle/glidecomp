@@ -19,6 +19,7 @@ import {
   type FlightEventType,
   type GAPParameters,
   type ScoreExplanation,
+  type TurnpointSequenceResult,
   type XCTask,
 } from "@glidecomp/engine";
 import { formatTimeInZone } from "../lib/time";
@@ -85,6 +86,10 @@ export interface ReportCard {
   trackQuality: TrackQualityData | null;
   /** False for a manual flight: there is no tracklog to open on a map. */
   hasTrack: boolean;
+  /** The race as the scorer resolved it, for the flight charts. Null where
+   * there is none to draw: a withheld track, a manual flight, or an
+   * open-distance task. Its task indexes are `mapTask`'s. */
+  flight: TurnpointSequenceResult | null;
 }
 
 /**
@@ -280,6 +285,7 @@ export function buildReportCard(
       altitudeCleaning: null,
       trackQuality,
       hasTrack: !analysis.manual_flight,
+      flight: null,
     };
   }
 
@@ -345,6 +351,7 @@ export function buildReportCard(
       altitudeCleaning: analysis.altitude_cleaning ?? null,
       trackQuality,
       hasTrack: !analysis.manual_flight,
+      flight: null,
     };
   }
 
@@ -420,6 +427,7 @@ export function buildReportCard(
       altitudeCleaning: analysis.altitude_cleaning ?? null,
       trackQuality,
       hasTrack: !analysis.manual_flight,
+      flight: null,
     };
   }
 
@@ -478,5 +486,6 @@ export function buildReportCard(
     altitudeCleaning: analysis.altitude_cleaning ?? null,
     trackQuality,
     hasTrack: !analysis.manual_flight,
+    flight: result,
   };
 }

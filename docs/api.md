@@ -197,6 +197,7 @@ start, goal), or `null` if none is set yet.
 | `GET` | `/api/comp/:comp_id/analysis` | **Comp analysis** — behaviours across every task |
 | `GET` | `/api/comp/:comp_id/task/:task_id/analysis` | **Task analysis** — behaviours within one task's field, without the thermal shapes |
 | `GET` | `/api/comp/:comp_id/task/:task_id/analysis/thermals` | The task analysis's thermal shapes, for each class |
+| `GET` | `/api/comp/:comp_id/task/:task_id/analysis/climbs` | Every pilot's climbs after the start, for each class: `null` on an open-distance task |
 | `POST` | `/api/comp/:comp_id/task/:task_id/analysis/refresh` | Recompute one task analysis — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/3dvis` | Packed 3D track data for the replay viewer |
 | `GET` | `/api/comp/:comp_id/task/:task_id/diagram-tracks` | Every pilot's track, thinned to a thousandth of the field's reach (at most 250 m), for an open-distance task's diagram, the scores page's map and mcp-api's `get_task_tracks`. `?detail=overview` answers with the flights alone, thinned to a three hundredth and without names, for the competition page's map |
@@ -208,8 +209,9 @@ blocking. You never need `/rescore` for an ordinary edit — every mutation mark
 what it affects stale by itself.
 
 The task analysis's thermal shapes are most of its size, so they have their
-own route. Both routes read the same stored report and answer with the same
-`stale` and `pending` flags. Until 2026-12 the shapes were part of the task
+own route, and the climbs, which only the report card draws, have another.
+All three read the same stored report and answer with the same `stale` and
+`pending` flags. Until 2026-12 the shapes were part of the task
 analysis body, under `report.thermals.shapes`; that array is now empty, and
 `report.thermals.shapeCount` says how many the thermals route holds.
 

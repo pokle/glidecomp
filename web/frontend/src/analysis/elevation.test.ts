@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  FLIGHT_GRID,
   decodeTerrainPng,
   decodeTerrainRgb,
   fetchElevations,
@@ -98,6 +99,21 @@ describe("fetchElevations", () => {
 
   it("resolves an empty batch without fetching", async () => {
     await expect(fetchElevations([], "test-token")).resolves.toEqual([]);
+  });
+
+  it("reads one point from the fine tiles, and a flight from the coarse ones", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(new URL(url).pathname.replace("/v4/mapbox.terrain-rgb/", ""));
+      return { ok: false, status: 404 };
+    });
+    const at = [{ lat: -36.2, lon: 147.9 }];
+    // A tile that does not answer is "not known", never a height.
+    await expect(fetchElevations(at, "test-token")).resolves.toEqual([null]);
+    await expect(fetchElevations(at, "test-token", FLIGHT_GRID)).resolves.toEqual([null]);
+    vi.unstubAllGlobals();
+    expect(asked[0]).toMatch(/^13\/\d+\/\d+@2x\.pngraw$/);
+    expect(asked[1]).toMatch(/^10\/\d+\/\d+\.pngraw$/);
   });
 });
 

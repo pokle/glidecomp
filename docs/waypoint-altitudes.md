@@ -254,6 +254,12 @@ the map" for blanks.
 tiles at a fixed z13 and **decodes the PNG itself**
 (`web/base-map/src/terrain-png.ts`): inflate plus unfilter, no canvas. A canvas gives the wrong answer here.
 
+One reader asks for coarser tiles: the report card's cross-section draws the
+ground under a whole flight, and passes `FLIGHT_GRID` (z10, about 120 m a
+pixel). An 80 km task is a few tiles there and some thirty at z13. A ridge top
+reads tens of metres low, so the chart says "about", and a height read that way
+is never written into a file.
+
 A Terrain-RGB pixel is a 24-bit *number* spread over three bytes
 (`height = -10000 + (R*65536 + G*256 + B) * 0.1`), and the tiles are **RGBA**:
 Mapbox marks no-data, including the sea beyond a coastline, with partial alpha.

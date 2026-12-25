@@ -240,6 +240,49 @@ The writing rules (Australian English, never respelling code) are in
   the legend, never drawn as a flat line at 0, and the y domain always covers the
   RAW excursion: how far off the fix was is the whole finding, so it must never be
   clipped off-frame.
+- **(e) The flight charts compare this pilot with ONE other, on the scorer's
+  times, and what they print adds up.** The points bar under the headline is
+  in the server's HTML. The rest (`score-detail/FlightCharts.tsx`: leg by leg,
+  the cross-section, the climbs, where the gap came from) is a chunk of its
+  own, loaded as the reader comes near it.
+  - The other pilot is the best placed one who is not this one: the winner,
+    or second place on the winner's card (`pickRival()`).
+  - The arithmetic is `score-detail/flight-comparison.ts`. A clock starts at
+    the gate taken, or the pilot's own crossing with no gates (S7F §9.4).
+    Every instant is rounded to a whole second BEFORE anything is subtracted,
+    so the legs, the running gap and its three parts add up as printed, and
+    end on the difference between the two published times
+    (`agreesWithScores()` drops the comparison when they do not).
+  - No second tracklog is downloaded. The other pilot's turnpoint times are
+    their own `GET …/pilot/:id/analysis`, and both pilots' climbs are
+    `GET …/analysis/climbs`, a slice of the stored task analysis. The
+    cross-section alone reads a tracklog, this pilot's, which the page has
+    for the map. What a climb is has one owner, `analyseAirborne()`.
+  - A chart that cannot be honest is left out, with a sentence saying why:
+
+    | Pilot | Points bar | Legs and gap | Cross-section | Climbs, gap in parts |
+    |---|---|---|---|---|
+    | In goal, or landed out after a turnpoint | yes | to the last turnpoint both reached | yes | the same stretch |
+    | No valid start, or no turnpoint after it | yes | sentence | yes | no |
+    | Early start scored for a distance only (S7F §13.3) | yes | sentence | yes | no |
+    | The other pilot has no track | yes | sentence | yes | no |
+    | A logger slower than 4 s, either pilot's | yes | yes | one plain line if it is this pilot's | sentence |
+    | Task not analysed (over the track limit) | yes | yes | yes | sentence |
+    | Open distance | no: nothing is on offer | no | yes | no |
+    | Manual flight | yes | no | no | no |
+    | Withheld track | no | no | no | no |
+
+  - The picked leg is page state, in the address (`?leg=5`), read through
+    `score-detail/use-selected-leg.ts`. A map draws it from the leg's
+    `fromTaskIndex`/`toTaskIndex` and `fromMs`/`toMs`; it does not keep a
+    leg of its own.
+- **(f) The result is the first thing on the page** (owner's decision,
+  25 December 2026). Put nothing above the headline ("Made goal in …"). The
+  bar names the pilot, the task and the competition, so the page does not
+  repeat them. The date, class, rank, time zone, official standing, compute
+  time, rules edition and the notice for older competitions (`ScoreFacts`)
+  close the section "This task in the competition". "See this flight" comes
+  just before that section, and the terms are last.
 - Sections carry a `docHref` into `/scoring/gap`, so a reader who doesn't know
   GAP always has a way out of the page.
 
