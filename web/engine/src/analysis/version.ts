@@ -657,4 +657,14 @@
 //     - The race explanations keep the words "after the start", and the
 //       clustering paragraph keeps "the GAP ranks of its members", because
 //       the open-distance report is made by swapping those exact phrases.
-export const TASK_ANALYSIS_VERSION = 40;
+// 41: a race report carries `climbs`: every pilot's climbs after the start,
+//     one by one (pilot-climbs.ts), for the report card's comparison with
+//     the leader. No metric, ρ, floor or verdict moves.
+//     - Optional, and a reader that predates it ignores it. An open-distance
+//       report does not carry it: there is no start to count from.
+//     - The same thermal segments the metrics read. `climbs` is null for a
+//       pilot whose instrument records less often than every 4 s
+//       (coarseLoggerGate).
+//     - Served on its own route (`…/analysis/climbs`), not in the main
+//       report.
+export const TASK_ANALYSIS_VERSION = 41;
