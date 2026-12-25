@@ -672,6 +672,10 @@ WCAG 4.1.2, 4.1.3.
 - **Several tasks on one map show tracks and no routes.** One task shows its
   route (owner's decision, December 2026: route lines that cross are
   confusing). The names of the tasks beside their colours are the picker.
+- **Choosing what is drawn on a pre-rendered map does not move the map.** It
+  shows the same ground for one task as for all of them, and the map and its
+  picker stay where they are on the page (owner's decision, December 2026: a
+  map that pans and zooms by itself is confusing).
 - **A list and a map of the same things are one choice.** Choosing in either
   marks both, and the choice is in the URL. A row that already opens a page
   keeps doing so: what shows it on the map is a button at its left, drawn as
