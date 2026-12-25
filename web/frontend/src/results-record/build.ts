@@ -51,6 +51,7 @@ import {
   formatRankedScore,
   formatTaskDate,
   formatTaskDateRange,
+  sportLabel,
   todayInZone,
 } from "../react/lib/format";
 import { compPath, compScoresPath, pilotPath, slugify, taskPath } from "../react/lib/slug";
@@ -104,10 +105,6 @@ export function resultsRecordFilename(
 const km = (m: number, decimals = 1) => `${(m / 1000).toFixed(decimals)} km`;
 const pts = (x: number) => String(Math.round(x));
 const v3 = (x: number) => x.toFixed(3);
-
-function categoryName(category: string): string {
-  return category === "hg" ? "Hang gliding" : category === "pg" ? "Paragliding" : category;
-}
 
 function radiusLabel(m: number): string {
   return m >= 1000 && m % 100 === 0 ? `${m / 1000} km` : `${Math.round(m)} m`;
@@ -277,7 +274,7 @@ export async function buildResultsRecord(
   w.doc.setTitle(`${comp.name} — results record`, { showInWindowTitleBar: true });
   w.doc.setAuthor("GlideComp");
   w.doc.setSubject(`Scores for ${comp.name} as they stood on ${generated}`);
-  w.doc.setKeywords([comp.name, "GlideComp", "results", categoryName(comp.category), "scores"]);
+  w.doc.setKeywords([comp.name, "GlideComp", "results", sportLabel(comp.category), "scores"]);
   w.doc.setCreator(`GlideComp (${origin})`);
   w.doc.setProducer("GlideComp results record");
   w.doc.setLanguage("en-AU");
@@ -330,7 +327,7 @@ function drawCover(
   const scored = data.tasks.filter((t) => t.score).length;
   w.text(
     [
-      categoryName(comp.category),
+      sportLabel(comp.category),
       comp.scoring_format === "open_distance" ? "Open distance" : "GAP",
       dates.length ? formatTaskDateRange(dates[0], dates[dates.length - 1]) : null,
     ]
