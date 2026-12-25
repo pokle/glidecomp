@@ -62,6 +62,7 @@ import { NotFound } from "../components/NotFound";
 import type {
   CompDetailData,
   PilotAnalysisData,
+  PilotScoreEntry,
   TaskDetailData,
   TaskScoreData,
 } from "../comp/types";
@@ -81,7 +82,7 @@ import {
   TrackQualityNote,
   TrackValidityDocLink,
 } from "../score-detail/TrackNotes";
-import { ExplanationSection } from "../score-detail/Explanation";
+import { ExplanationSection, sectionDomId } from "../score-detail/Explanation";
 import { useLeave } from "../lib/leave";
 import { ScoringGlossary } from "../components/ScoringGlossary";
 import { MasterDetail } from "../components/MasterDetail";
@@ -95,6 +96,16 @@ import {
   ScorePendingError,
   type ReportCard,
 } from "../score-detail/report-card";
+import { PointsSplitBar } from "../charts/PointsSplitBar";
+import {
+  noComparisonReason,
+  pickRival,
+  pilotRace,
+  type PilotRace,
+} from "../score-detail/flight-comparison";
+import { FlightChartsSlot } from "../score-detail/FlightChartsSlot";
+import { pointsSplit, type PointsSplit } from "../score-detail/points-split";
+import { useSelectedLeg } from "../score-detail/use-selected-leg";
 import type { PilotScoreLoaderData } from "../loaders";
 import { readJson } from "../lib/read-json";
 
@@ -118,7 +129,16 @@ const ScoreDetailMap = lazy(() => {
  * the title's menu, the way from one pilot's card to the next. Read off the
  * score payload the page fetched anyway, so it costs no request.
  */
-type DetailData = ReportCard & { field: Array<{ id: string; name: string }> };
+type DetailData = ReportCard & {
+  field: Array<{ id: string; name: string }>;
+  /** What was earned and lost for each part of the score. */
+  split: PointsSplit | null;
+  /** This pilot's race, start to the end of the speed section. */
+  race: PilotRace | null;
+  /** Who the flight charts compare them with, or why nobody. */
+  rival: PilotScoreEntry | null;
+  noComparison: string | null;
+};
 
 function buildDetailData(
   comp: CompDetailData,
@@ -131,9 +151,15 @@ function buildDetailData(
   const cls = score.class_scores.find((c) =>
     c.pilots.some((p) => p.comp_pilot_id === pilotId),
   );
+  const race = card.flight ? pilotRace(card.mapTask, card.flight) : null;
+  const rival = pickRival(cls?.pilots ?? [], pilotId);
   return {
     ...card,
     field: (cls?.pilots ?? []).map((p) => ({ id: p.comp_pilot_id, name: p.pilot_name })),
+    split: card.entry.track_excluded ? null : pointsSplit(card.entry, cls?.available_points),
+    race,
+    rival,
+    noComparison: noComparisonReason(card, race, rival),
   };
 }
 
@@ -142,6 +168,8 @@ type DetailState =
   | { kind: "pending" }
   | { kind: "error"; message: string; notFound?: boolean }
   | { kind: "ready"; data: DetailData };
+
+const NO_LEGS: PilotRace["legs"] = [];
 
 /** Shown for ids the held state is not for: see `held` in the page. */
 const LOADING: DetailState = { kind: "loading" };
@@ -232,6 +260,62 @@ const MAP_CONTROL =
   "absolute z-20 flex size-10 pointer-coarse:size-11 items-center justify-center rounded-md border border-black/20 bg-white text-[#333] shadow-md print:hidden data-hovered:bg-[#f2f2f2] data-hovered:text-[#333] dark:data-hovered:bg-[#f2f2f2]";
 
 /**
+ * The facts of record behind the score: when and where it was flown, the
+ * published standing, when it was computed and under which rules. They close
+ * "This task in the competition" (owner's decision, 25 December 2026): above
+ * the result they were six lines to read past. The competition and the task
+ * are not repeated, because the bar names both.
+ */
+function ScoreFacts({ data }: { data: DetailData }) {
+  const { comp, task, entry, official } = data;
+  return (
+    <div className="space-y-2 text-sm text-muted-foreground">
+      <p>
+        {formatTaskDate(task.task_date)} · {data.pilotClass} · ranked #{entry.rank} on this task ·
+        times in{" "}
+        {zoneNameWithOffset(
+          new Date(task.task_date + "T12:00:00Z"),
+          comp.timezone ?? undefined
+        )}
+      </p>
+      {/* The officially published standing (issue #603) — display only, never a
+          GlideComp score, so it is here and not in the explanation. */}
+      {official ? (
+        <p>
+          Officially: {ordinal(official.rank)} · {Math.round(official.total)} pts (
+          {official.url ? (
+            <a
+              href={official.url}
+              target="_blank"
+              rel="noopener"
+              className="underline underline-offset-4 hover:text-foreground"
+            >
+              {official.source}
+            </a>
+          ) : (
+            official.source
+          )}
+          )
+        </p>
+      ) : null}
+      <p>
+        Scores computed{" "}
+        <Timestamp value={data.scoreComputedAt} compTimezone={comp.timezone} />
+        {data.scoreStale ? " — a re-score is in progress" : ""}
+        {" · "}
+        <RulesEditionBadge edition={data.rulesEdition} />
+      </p>
+      <HistoricalRulesNotice
+        plain
+        edition={data.rulesEdition}
+        taskDate={task.task_date}
+        officialUrl={data.officialTaskUrl}
+      />
+    </div>
+  );
+}
+
+/**
  * `view="map"` is the same page with the map alone, at full size
  * (`/pilot/:id/map`, #870). It is this component rather than a second one
  * because the map is drawn from what the report card loads: the task, the
@@ -312,6 +396,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   const leave = useLeave();
   // Time scrubber: draw the track only up to this fix (null = whole flight).
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
+  // The leg picked on the flight charts, held here for the map to read too.
+  const { leg, selectLeg } = useSelectedLeg(readyData?.race?.legs ?? NO_LEGS);
   // Deep-link into the standalone analysis viewer. `pilotId` narrows it to
   // this pilot's own track, which is what keeps the viewer's panel in
   // single-track mode with the full Events/Glides/Climbs/Sinks tooling.
@@ -321,7 +407,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // — so it is also static markup, identical on the server and after
   // hydration, rather than something that appears once /api/auth/me answers.
   //
-  // It is a row beside the map (`places` below). It was a button over the map,
+  // It is a row near the foot of the page (`places` below). It was a button over the map,
   // where it sat on top of the map's own "Find my location", and then a row
   // of the bar's ⋯, where it went unfound.
   const analysisUrl = `/analysis?compId=${encodeURIComponent(
@@ -772,52 +858,11 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     <>
     {floatingContent}
     <Page width="wide" bar={bar}>
-      {/* The pilot's name is the bar's title, and the page's <h1>. */}
+      {/* The result comes first. The pilot's name is the bar's title, and the
+          page's <h1>; the competition and the task are its trail. The rest of
+          what identifies the score is near the foot (`ScoreFacts`). */}
       <div>
-        <p className="text-sm text-muted-foreground">
-          {data.comp.name} · {data.task.name} ({formatTaskDate(data.task.task_date)}) ·{" "}
-          {data.pilotClass} · ranked #{entry.rank} · times in{" "}
-          {zoneNameWithOffset(
-            new Date(data.task.task_date + "T12:00:00Z"),
-            data.comp.timezone ?? undefined
-          )}
-        </p>
-        {/* The officially published standing (issue #603) — display only,
-            never a GlideComp score, so it sits as an annotation under the
-            rank rather than inside the explanation. */}
-        {data.official ? (
-          <p className="text-sm text-muted-foreground">
-            Officially: {ordinal(data.official.rank)} · {Math.round(data.official.total)} pts (
-            {data.official.url ? (
-              <a
-                href={data.official.url}
-                target="_blank"
-                rel="noopener"
-                className="underline underline-offset-4 hover:text-foreground"
-              >
-                {data.official.source}
-              </a>
-            ) : (
-              data.official.source
-            )}
-            )
-          </p>
-        ) : null}
-        <p className="text-sm text-muted-foreground">
-          Scores computed{" "}
-          <Timestamp value={data.scoreComputedAt} compTimezone={data.comp.timezone} />
-          {data.scoreStale ? " — a re-score is in progress" : ""}
-          {" · "}
-          <RulesEditionBadge edition={data.rulesEdition} />
-        </p>
-        <div className="mt-2 empty:hidden">
-          <HistoricalRulesNotice
-            edition={data.rulesEdition}
-            taskDate={data.task.task_date}
-            officialUrl={data.officialTaskUrl}
-          />
-        </div>
-        <p className="mt-1 font-medium">{explanation.headline}</p>
+        <p className="text-lg font-semibold">{explanation.headline}</p>
         {/* The winner's bridging sentence — why the top score is still short
             of the points on offer. The one question the day's leader arrives
             with, answered before any scrolling. */}
@@ -825,6 +870,14 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
           <p className="mt-0.5 text-sm text-muted-foreground">
             {explanation.headlineNote}
           </p>
+        ) : null}
+        {data.split ? (
+          <PointsSplitBar
+            split={data.split}
+            sectionHref={(part) =>
+              explanation.sections.some((s) => s.id === part) ? `#${sectionDomId(part)}` : null
+            }
+          />
         ) : null}
       </div>
 
@@ -871,9 +924,29 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
                 quality={data.trackQuality}
                 inExplanation={data.entry.track_excluded != null}
               />
-              {/* Under the map on a phone, beside it on a wide screen. */}
-              <PlaceList label="See this flight" places={places} />
               {mapSections.map(renderSection)}
+              {/* Beside the map, which draws the same flight and moment. */}
+              {data.hasTrack && !entry.track_excluded ? (
+                <FlightChartsSlot
+                  key={idsKey}
+                  compId={compId}
+                  taskId={taskId}
+                  pilotClass={data.pilotClass}
+                  task={data.mapTask}
+                  timezone={data.comp.timezone}
+                  entry={entry}
+                  flight={data.flight}
+                  race={data.race}
+                  rival={data.rival}
+                  noComparison={data.noComparison}
+                  fixes={fixes}
+                  trackPending={!trackSettled}
+                  scrubIndex={scrubIndex}
+                  onScrub={setScrubIndex}
+                  leg={leg}
+                  onSelectLeg={selectLeg}
+                />
+              ) : null}
             </div>
           }
           // Read on from the explanation, but nothing here moves the map: on
@@ -882,20 +955,25 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
             <div className="mt-4 space-y-4">
               {restSections.map(renderSection)}
               {data.entry.track_excluded ? <TrackValidityDocLink /> : null}
-              {/* Closes the loop from this task back to the competition. Loads
-                  after hydration — see TaskInCompScores for why it is not in the
-                  SSR payload. */}
-              <TaskInCompScores
-                compId={compId}
-                compName={data.comp.name}
-                taskId={taskId}
-                compPilotId={pilotId}
-              />
               <TrackDataCleaningNote
                 cleaning={data.altitudeCleaning}
                 timezone={data.comp.timezone}
                 fixes={fixes}
               />
+              {/* Where to go next, for a reader who has been through the page.
+                  Only the facts of record and the terms follow it. */}
+              <PlaceList label="See this flight" places={places} className="pt-2" />
+              {/* Closes the loop from this task back to the competition. Its
+                  competition total loads after hydration — see TaskInCompScores
+                  for why it is not in the SSR payload. */}
+              <TaskInCompScores
+                compId={compId}
+                compName={data.comp.name}
+                taskId={taskId}
+                compPilotId={pilotId}
+              >
+                <ScoreFacts data={data} />
+              </TaskInCompScores>
               {/* Last on the page: a reader who needed a definition has met every
                   term by now, and one who didn't never has to see it. */}
               <ScoringGlossary />

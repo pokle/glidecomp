@@ -177,9 +177,10 @@ These two are part of "done" for every mutating route handler.
   the prerendered HTML and the page works with JS off. Enhance with vanilla
   JS/CSS only, never the RAC kit. The home page's list of competitions is put
   in at the edge ([docs/ssr.md](docs/ssr.md#the-home-pages-competitions)).
-- **The report card** (`pages/PilotScoreDetail.tsx`) has four rules (worked
+- **The report card** (`pages/PilotScoreDetail.tsx`) has six rules (worked
   arithmetic, published `gap_params`, emphasis charts, the track-cleaning
-  chart): read "The report card" in [docs/rules.md](docs/rules.md) first.
+  chart, the flight charts, the result first): read "The report card" in
+  [docs/rules.md](docs/rules.md) first.
 - **The analysis page opens anonymously for one URL shape only**, the report
   card's deep link, gated by the whitelist `isPublicCompLink()`. It is
   client-side only: a change for it in `web/workers/` has gone too far.

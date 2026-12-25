@@ -24,6 +24,7 @@ import {
   type TaskAnalysisRow,
 } from "../src/task-analysis-store";
 import { computeAndStoreTaskScore } from "../src/score-store";
+import { climbsReport } from "../src/task-analysis-slices";
 
 /** How many sample tracks each seeded task gets. Enough pilots that the
  * metrics have a field to compare against, few enough to stay quick. */
@@ -752,6 +753,80 @@ describe("the thermal shapes route", () => {
       .bind(t.taskIdNum)
       .run();
     expect((await request("GET", thermalsPath(t))).status).toBe(422);
+  });
+});
+
+/**
+ * Every pilot's climbs after the start, for the report card's comparison with
+ * the leader: a third part of the same stored row (task-analysis-slices.ts).
+ */
+describe("the climbs route", () => {
+  interface ServedClimbs {
+    stale: boolean;
+    pending: boolean;
+    classes: Array<{
+      pilot_class: string;
+      pilots: Array<{
+        comp_pilot_id: string;
+        start_ms: number;
+        climbs: Array<{ fromMs: number; toMs: number; gainMeters: number; climbRate: number }> | null;
+        fix_interval_seconds: number | null;
+      }> | null;
+    }>;
+  }
+  const climbsPath = (t: SeededTask, compId = t.compId) =>
+    `/api/comp/${compId}/task/${t.taskId}/analysis/climbs`;
+
+  test("carries each pilot's climbs under their public id, and the main report carries none", async () => {
+    const t = await seedTask();
+    await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
+    const [stored] = await storedClasses(t.taskIdNum);
+    const storedPilots = stored.report.climbs!.pilots;
+    expect(storedPilots.length).toBeGreaterThan(0);
+
+    const main = (await (await adminGet(t.path)).json()) as {
+      classes: Array<{ report: Record<string, unknown> }>;
+    };
+    expect(main.classes[0].report).not.toHaveProperty("climbs");
+
+    const res = await adminGet(climbsPath(t));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("ETag")).toMatch(/^"fa:.*:climbs"$/);
+    const data = (await res.json()) as ServedClimbs;
+    expect(data.pending).toBe(false);
+    expect(data.classes).toHaveLength(1);
+    expect(data.classes[0]).not.toHaveProperty("report");
+    const pilots = data.classes[0].pilots!;
+    expect(pilots.map((p) => p.climbs)).toEqual(storedPilots.map((p) => p.climbs));
+
+    // The ids are the ones the score names the same pilots by.
+    const score = (await (
+      await adminGet(`/api/comp/${t.compId}/task/${t.taskId}/score`)
+    ).json()) as { class_scores: Array<{ pilots: Array<{ comp_pilot_id: string }> }> };
+    const scoredIds = score.class_scores.flatMap((c) => c.pilots.map((p) => p.comp_pilot_id));
+    for (const p of pilots) expect(scoredIds).toContain(p.comp_pilot_id);
+    // The row names no track file.
+    expect(JSON.stringify(data)).not.toContain(".igc");
+  });
+
+  test("a report stored before climbs existed says so with null, not with none", async () => {
+    const t = await seedTask();
+    await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
+    const body = { classes: await storedClasses(t.taskIdNum) } as unknown as Parameters<
+      typeof climbsReport
+    >[0];
+    delete body.classes[0].report.climbs;
+    expect(climbsReport(body, env.SQIDS_ALPHABET).classes[0].pilots).toBeNull();
+  });
+
+  test("a cold task is pending, and a hidden comp's climbs are for its admins only", async () => {
+    const t = await seedTask();
+    const cold = (await (await request("GET", climbsPath(t))).json()) as ServedClimbs;
+    expect(cold.pending).toBe(true);
+    await computeAndStoreTaskAnalysis(env, t.taskIdNum, 0);
+    await env.DB.prepare(`UPDATE comp SET test = 1 WHERE comp_id = ?`).bind(t.compIdNum).run();
+    expect((await request("GET", climbsPath(t))).status).toBe(404);
+    expect((await adminGet(climbsPath(t))).status).toBe(200);
   });
 });
 
