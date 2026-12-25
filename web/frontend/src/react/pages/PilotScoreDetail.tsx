@@ -940,6 +940,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
                   rival={data.rival}
                   noComparison={data.noComparison}
                   fixes={fixes}
+                  trackPending={!trackSettled}
                   scrubIndex={scrubIndex}
                   onScrub={setScrubIndex}
                   leg={leg}

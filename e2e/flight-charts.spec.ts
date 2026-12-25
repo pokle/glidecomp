@@ -72,6 +72,33 @@ test.describe("the report card's flight charts", () => {
     await expect(page.getByRole("heading", { name: "Distance points" })).toBeInViewport();
   });
 
+  test("what follows the charts stays where it is while they load", async ({ page }) => {
+    // Each chart arrives on its own request. The first one in used to shrink
+    // the space held for all of them, and a press on the score curve below
+    // landed on a link a screen further down.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\/analysis\/climbs/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(card(pilots[1]));
+    const after = page.locator("#points-distance");
+    await after.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const top = () => after.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const before = await top();
+
+    // The legs are in, and the climbs are not.
+    await expect(legs(page).getByRole("radio").first()).toBeAttached({ timeout: 30_000 });
+    await expect(page.locator('[data-chart="climbs"][data-pending]')).toBeAttached();
+    expect(Math.abs((await top()) - before)).toBeLessThan(48);
+
+    release();
+    await expect(page.locator('[data-chart="gap"]')).toBeAttached({ timeout: 60_000 });
+    await expect(page.locator("[data-flight-charts] [data-pending]")).toHaveCount(0);
+    expect(Math.abs((await top()) - before)).toBeLessThan(48);
+  });
+
   test("a picked leg is the leg on every chart, and in the address", async ({ page }) => {
     await openCharts(page, card(pilots[1]));
     await expect(legs(page).getByRole("heading", { level: 2 })).toHaveText(

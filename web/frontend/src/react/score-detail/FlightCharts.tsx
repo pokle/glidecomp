@@ -56,11 +56,35 @@ export interface FlightChartsProps {
   /** Why there is no comparison, when that is known from the scores. */
   noComparison: string | null;
   fixes: IGCFix[] | null;
+  /** The tracklog is still on its way. */
+  trackPending: boolean;
   scrubIndex: number | null;
   onScrub: (index: number | null) => void;
   /** The leg the reader picked; null for none yet. */
   leg: FlightLeg | null;
   onSelectLeg: (number: number) => void;
+}
+
+/**
+ * A card whose content is on its way. `data-pending` keeps the space the slot
+ * holds for the charts, and the card fills what is left of it, so nothing
+ * below moves until the last one is in (FlightChartsSlot).
+ */
+function PendingCard({
+  title,
+  words,
+  ...props
+}: {
+  title: string;
+  words: string;
+  "data-chart": string;
+}) {
+  return (
+    <Card data-pending className="min-h-96 grow" {...props}>
+      <h2 className="font-semibold">{title}</h2>
+      <Loading>{words}</Loading>
+    </Card>
+  );
 }
 
 /** Two pilots of one name cannot both be called by it. */
@@ -118,10 +142,11 @@ function ComparedCharts(props: FlightChartsProps & { rival: PilotScoreEntry; rac
   if (comparison === null) {
     return (
       <>
-        <Card className="min-h-128" data-chart="legs">
-          <h2 className="font-semibold">Leg by leg against {theirName}</h2>
-          <Loading>Loading {theirName}'s flight…</Loading>
-        </Card>
+        <PendingCard
+          data-chart="legs"
+          title={`Leg by leg against ${theirName}`}
+          words={`Loading ${theirName}'s flight…`}
+        />
         <ProfileCard {...props} shade={props.leg} />
       </>
     );
@@ -190,6 +215,7 @@ function useGround(points: Array<{ lat: number; lon: number }> | null) {
 
 function ProfileCard({
   fixes,
+  trackPending,
   flight,
   race,
   shade,
@@ -207,7 +233,16 @@ function ProfileCard({
       ...race.legs.map((l) => ({ ms: l.toMs, label: l.to })),
     ];
   }, [race]);
-  // The track is on its way, or there is none to draw.
+  if (trackPending && !fixes) {
+    return (
+      <PendingCard
+        data-chart="profile"
+        title="The flight in cross-section"
+        words="Loading the track…"
+      />
+    );
+  }
+  // There is no track to draw.
   if (!fixes || !profile) return null;
 
   const top = fixes[profile.topIndex];
@@ -306,10 +341,7 @@ function ClimbCards({
   const stored = useTaskClimbs(compId, taskId, pilotClass);
   if (stored.status === "loading") {
     return (
-      <Card className="min-h-96" data-chart="climbs">
-        <h2 className="font-semibold">Climbs</h2>
-        <Loading>Loading both pilots' climbs…</Loading>
-      </Card>
+      <PendingCard data-chart="climbs" title="Climbs" words="Loading both pilots' climbs…" />
     );
   }
   const without = (why: string) => (
