@@ -51,6 +51,7 @@ import {
 } from './turnpoint-sequence-crossings';
 import {
   buildForwardPath,
+  qualifyingCrossings,
   buildRemainingPath,
   approxRemainingFrom,
   computeBestProgress,
@@ -283,6 +284,7 @@ function resolveSequenceOnce(
     : allCrossings.filter(c => c.time.getTime() <= clipMs);
   const deadlineInfo = describeTaskDeadline(deadlineMs, allCrossings, fixes);
   const crossingsByTP = groupCrossingsByTurnpoint(scoredCrossings);
+  const qualifyingByTP = qualifyingCrossings(crossingsByTP, geometry.directions);
 
   const { sssCrossings, preGateCrossings, launchWindowInfo, startSelectionReason } = resolveStartCrossings({
     task, fixes, anchors, allSSSCrossings, timing,
@@ -340,13 +342,13 @@ function resolveSequenceOnce(
   const singleGateMs = gates?.length === 1 ? gates[0] : null;
   let sequence = singleGateMs !== null && sssCrossings[0].time.getTime() >= singleGateMs
     ? buildForwardPath({
-        sssCrossing: sssCrossings[0], crossingsByTP,
+        sssCrossing: sssCrossings[0], crossingsByTP, qualifyingByTP,
         sssIdx: anchors.sssIdx, essIdx: anchors.essIdx, goalIdx: anchors.goalIdx,
         startedInsideTP, directions: geometry.directions, altitudeLimits: geometry.altitudeLimits,
         startSelectionReason: 'first_after_gate',
       })
     : chooseBestSequence({
-        sssCrossings, crossingsByTP, anchors, geometry,
+        sssCrossings, crossingsByTP, qualifyingByTP, anchors, geometry,
         startedInsideTP, startSelectionReason, scan,
       });
   // A crossing after the gate that leads nowhere — on an out-and-return,
@@ -358,7 +360,7 @@ function resolveSequenceOnce(
   // crossing at all.
   if (sequence.length <= 1 && preGateCrossings.length > 0) {
     const early = chooseBestSequence({
-      sssCrossings: preGateCrossings, crossingsByTP, anchors, geometry,
+      sssCrossings: preGateCrossings, crossingsByTP, qualifyingByTP, anchors, geometry,
       startedInsideTP, startSelectionReason, scan,
     });
     if (early.length > sequence.length) sequence = early;
@@ -942,6 +944,7 @@ interface BestSequenceParams {
   /** Non-empty: the caller returns the no-start result before getting here. */
   sssCrossings: CylinderCrossing[];
   crossingsByTP: Map<number, CylinderCrossing[]>;
+  qualifyingByTP: Map<number, CylinderCrossing[]>;
   anchors: TaskAnchors;
   geometry: TaskGeometry;
   startedInsideTP: boolean[];
@@ -958,7 +961,7 @@ interface BestSequenceParams {
  */
 function chooseBestSequence(params: BestSequenceParams): TurnpointReaching[] {
   const {
-    sssCrossings, crossingsByTP, anchors, geometry,
+    sssCrossings, crossingsByTP, qualifyingByTP, anchors, geometry,
     startedInsideTP, startSelectionReason, scan,
   } = params;
   const { sssIdx, essIdx, goalIdx } = anchors;
@@ -975,7 +978,7 @@ function chooseBestSequence(params: BestSequenceParams): TurnpointReaching[] {
   for (let i = sssCrossings.length - 1; i >= 0; i--) {
     const sssCrossing = sssCrossings[i];
     const candidateSequence = buildForwardPath({
-      sssCrossing, crossingsByTP, sssIdx, essIdx, goalIdx,
+      sssCrossing, crossingsByTP, qualifyingByTP, sssIdx, essIdx, goalIdx,
       startedInsideTP, directions: geometry.directions, altitudeLimits: geometry.altitudeLimits, startSelectionReason,
     });
 

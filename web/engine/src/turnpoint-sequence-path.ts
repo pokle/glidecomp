@@ -46,6 +46,8 @@ import type {
 interface BuildForwardPathParams {
   sssCrossing: CylinderCrossing;
   crossingsByTP: Map<number, CylinderCrossing[]>;
+  /** Of those, the ones that can reach their turnpoint ({@link qualifyingCrossings}). */
+  qualifyingByTP: Map<number, CylinderCrossing[]>;
   sssIdx: number;
   essIdx: number;
   goalIdx: number;
@@ -103,10 +105,26 @@ function firstAtOrAfter<T>(items: readonly T[], ms: number, timeOf: (item: T) =>
 const crossingTime = (crossing: CylinderCrossing): number => crossing.time.getTime();
 const fixTime = (fix: IGCFix): number => fix.time;
 
+/**
+ * The crossings of each turnpoint that can reach it: within its altitude
+ * limits (§9.2.1) and, for an EXIT cylinder, outward. Still in time order.
+ */
+export function qualifyingCrossings(
+  crossingsByTP: Map<number, CylinderCrossing[]>,
+  directions: TurnpointDirection[],
+): Map<number, CylinderCrossing[]> {
+  return new Map([...crossingsByTP].map(([tpIdx, crossings]) => [
+    tpIdx,
+    crossings.filter(c =>
+      !c.altitudeRejected && (directions[tpIdx] !== 'exit' || c.direction === 'exit')),
+  ]));
+}
+
 export function buildForwardPath(params: BuildForwardPathParams): TurnpointReaching[] {
   const {
     sssCrossing,
     crossingsByTP,
+    qualifyingByTP,
     sssIdx,
     essIdx,
     goalIdx,
@@ -197,15 +215,9 @@ export function buildForwardPath(params: BuildForwardPathParams): TurnpointReach
     // co-located cylinder still produces a strictly-later crossing (you
     // reach the wider ring first), so >= never over-credits: it only
     // rescues the identical-cylinder case.
-    let validCrossing: CylinderCrossing | null = null;
-    for (let i = nextCrossing; i < tpCrossings.length; i++) {
-      const crossing = tpCrossings[i];
-      if (crossing.altitudeRejected) continue; // §9.2.1: outside the limits
-      if (!isExit || crossing.direction === 'exit') {
-        validCrossing = crossing;
-        break;
-      }
-    }
+    const qualifying = qualifyingByTP.get(tpIdx) ?? [];
+    const nextQualifying = firstAtOrAfter(qualifying, prevReachingTime, crossingTime);
+    const validCrossing = nextQualifying < qualifying.length ? qualifying[nextQualifying] : null;
 
     if (!validCrossing) {
       break; // Pilot didn't reach this TP
