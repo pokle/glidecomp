@@ -18,6 +18,8 @@ import type { z } from "zod";
 import { audit, auditAll, describeChange, excerpt } from "../audit";
 import { bumpAndRevalidateScores, taskIdsForComp } from "../score-store";
 import { taskListRouteFacts } from "../xctsk-summary";
+import { compMapStatement, paintCompMaps, reachOf, readCompMap } from "../comp-map";
+import { afterResponse } from "../lib/after-response";
 import {
   defaultsFor,
   resolveCompGapParams,
@@ -743,8 +745,10 @@ export const compRoutes = new Hono<AuthedEnv>()
         // below; it is not echoed back in the response)
         db.prepare(
           `SELECT t.task_id, t.name, t.task_date, t.creation_date,
-                  (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk
-           FROM task t WHERE t.comp_id = ?
+                  (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk,
+                  EXISTS (SELECT 1 FROM task_track tt WHERE tt.task_id = t.task_id) AS has_tracks,
+                  r.south, r.west, r.north, r.east
+           FROM task t LEFT JOIN task_reach r ON r.task_id = t.task_id WHERE t.comp_id = ?
            ORDER BY t.task_date ASC, t.creation_date ASC`
         ).bind(compId),
         // Every task's classes, in primary-key order
@@ -764,7 +768,8 @@ export const compRoutes = new Hono<AuthedEnv>()
         // copy page, which brings both or neither.
         db.prepare(
           "SELECT json_array_length(features, '$.features') AS n FROM comp_area_features WHERE comp_id = ?"
-        ).bind(compId)
+        ).bind(compId),
+        compMapStatement(db, compId)
       );
 
       // A hidden comp opens for its admins and for whoever holds its link.
@@ -772,8 +777,12 @@ export const compRoutes = new Hono<AuthedEnv>()
         return c.json({ error: "Competition not found" }, 404);
       }
       const { is_admin: isAdmin, ...comp } = read.comp;
-      const [adminRows, taskRows, classRows, pilotRows, waypointRows, areaFeatureRows] =
+      const [adminRows, taskRows, classRows, pilotRows, waypointRows, areaFeatureRows, mapRows] =
         read.rows;
+      // A picture still to be painted is painted now that somebody wants it,
+      // after this response, for the next reader.
+      const { map, due: mapDue } = readCompMap(firstRow(mapRows));
+      if (mapDue) afterResponse(c, paintCompMaps(c.env, { compId, known: true }));
 
       // A hidden comp's admin is about to be told its key; a comp from before
       // the column (or from the seeder or the importer) gets one now, minted in
@@ -828,6 +837,10 @@ export const compRoutes = new Hono<AuthedEnv>()
             // Enough geometry for the task list's compact route diagrams —
             // a trim of the stored xctsk, not the whole thing.
             route: route.route,
+            // For the map of every task: whether there is a track to draw,
+            // and how far the flights went once somebody has drawn them.
+            has_tracks: !!(t.has_tracks as number),
+            reach: reachOf(t as Parameters<typeof reachOf>[0]),
           };
         }),
         pilot_count: pilotCount?.cnt ?? 0,
@@ -835,6 +848,9 @@ export const compRoutes = new Hono<AuthedEnv>()
         area_feature_count: areaFeatureCount?.n ?? 0,
         settings_reviewed: !!(comp.settings_reviewed as number),
         class_coverage_warnings: classCoverageWarnings,
+        // The ground its maps are drawn on, or null until one is painted
+        // (routes/comp-map.ts serves the picture).
+        map,
       });
     }
   )

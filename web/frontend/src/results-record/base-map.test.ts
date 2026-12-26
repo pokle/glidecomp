@@ -348,7 +348,7 @@ describe("kept maps", () => {
     // base-map.ts (so the old ones are never served) and record the new
     // fingerprint here, in the same commit.
     const map = await loadBaseMap(frame, fixedSource().source, small);
-    expect({ rev: BASE_MAP_REV, fingerprint: await fingerprint(map) }).toEqual({ rev: 1, fingerprint: "eba736d346478e1c" });
+    expect({ rev: BASE_MAP_REV, fingerprint: await fingerprint(map) }).toEqual({ rev: 2, fingerprint: "eba736d346478e1c" });
   });
 });
 

@@ -667,6 +667,18 @@ WCAG 4.1.2, 4.1.3.
   single-choice group with each leg's figures in it, so it is the keyboard's
   way in and the text alternative at once. Tapping a bar picks the same leg.
 - Chart colours meet 3:1 and can be told apart without colour.
+- **A map the reader only looks at is the pre-rendered one**
+  (`components/TerrainMap.tsx`, [comp-map.md](comp-map.md)). It is there with
+  the page, loads no map library, and takes no touch, so a finger on it
+  scrolls the page. Mapbox is for a map the reader pans, zooms or places a
+  point on.
+- **Several tasks on one map show tracks and no routes.** One task shows its
+  route (owner's decision, December 2026: route lines that cross are
+  confusing). The names of the tasks beside their colours are the picker.
+- **Choosing what is drawn on a pre-rendered map does not move the map.** It
+  shows the same ground for one task as for all of them, and the map and its
+  picker stay where they are on the page (owner's decision, December 2026: a
+  map that pans and zooms by itself is confusing).
 - Map interactions follow
   [mapbox-interactions-spec.md](mapbox-interactions-spec.md).
 - What a report-card chart may claim is in [rules.md](rules.md), under "The
@@ -1188,6 +1200,8 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | 44px in the kit on a coarse pointer ([3.9](#39-targets)) | The kit components | Partly: the specs that measure a target. No test finds a new control that is too small |
 | Chart labels at 11px ([3.13](#313-charts-maps-and-the-3d-scene)) | `charts/use-chart-box.ts`, `charts/use-chart-label-size.ts` | `e2e/analysis-charts.spec.ts`, `e2e/task-weather-charts.spec.ts`, `e2e/data-cleaning-charts.spec.ts` |
 | A mark is chosen by pointing near it ([3.13](#313-charts-maps-and-the-3d-scene)) | `charts/use-nearest-pointer.ts` | `e2e/analysis-charts.spec.ts` |
+| A map to look at, with no map library ([3.13](#313-charts-maps-and-the-3d-scene)) | `components/TerrainMap.tsx`, `comp-map/layout.ts` | `comp-map/layout.test.ts`, `e2e/comp-map.spec.ts` on a phone and a desktop |
+| One choice of more than five, that wraps ([3.12](#312-name-role-value-and-status)) | `rac/chip-choice.tsx` | `e2e/comp-map.spec.ts` |
 | One choice across several charts: the list that states it is the control, tapping a chart is a shortcut to it, and it is in the URL ([3.13](#313-charts-maps-and-the-3d-scene)) | `score-detail/use-selected-leg.ts`, `score-detail/LegComparison.tsx` | `e2e/flight-charts.spec.ts` |
 | One bar, three slots ([5.3](#53-one-bar-no-tab-bar)) | `rac/page-bar.tsx`, `SiteHeader.astro` | `e2e/page-bar.spec.ts` |
 | The trail ([5.3](#53-one-bar-no-tab-bar)) | `lib/crumbs.ts` | `src/react/interaction-guide.test.ts`: no page starts a trail by hand |

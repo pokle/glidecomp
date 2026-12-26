@@ -13,6 +13,9 @@ import { routeCopyRoutes } from "./routes/route-copy";
 import { lookupRoutes } from "./routes/lookup";
 import { searchRoutes } from "./routes/search";
 import { drainSearchIndex, sweepSearchIndex } from "./search-index";
+import { paintCompMaps, sweepCompMaps } from "./comp-map";
+import { afterResponse } from "./lib/after-response";
+import { compMapRoutes } from "./routes/comp-map";
 import { taskRoutes } from "./routes/task";
 import { waypointsRoutes } from "./routes/waypoints";
 import { areaFeaturesRoutes } from "./routes/area-features";
@@ -114,6 +117,9 @@ app.onError((err, c) => {
 const DRAIN_PASSES_PER_MUTATION = 2;
 /** Reindex passes run per cron tick — the backstop, so it may work harder. */
 const DRAIN_PASSES_PER_CRON = 50;
+/** Map pictures painted per cron tick. Each reads up to a hundred tiles, and a
+ *  Worker run may make only so many calls. */
+const MAPS_PER_CRON = 3;
 /** The cron that looks for documents nothing marked dirty. Must match the
  *  second entry of `crons` in wrangler.toml. */
 const NIGHTLY_SWEEP_CRON = "43 3 * * *";
@@ -134,6 +140,17 @@ app.use("*", async (c, next) => {
   const method = c.req.method.toUpperCase();
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return;
   await drainSearchIndex(c.env.DB, DRAIN_PASSES_PER_MUTATION);
+});
+
+// Paint the competition's map picture again when the write moved a route or a
+// waypoint. Queued by triggers and drained here for the same reason, but
+// after the response: painting takes seconds (./comp-map.ts).
+app.use("*", async (c, next) => {
+  await next();
+  const method = c.req.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return;
+  const compId = c.get("ids")?.comp_id;
+  if (compId !== undefined) afterResponse(c, paintCompMaps(c.env, { compId }));
 });
 
 // Mount routes — igcRoutes first to avoid potential conflicts
@@ -163,6 +180,7 @@ const routes = app
   .route("/", registrationRoutes)
   .route("/", myTrackRoutes)
   .route("/", loggerRoutes)
+  .route("/", compMapRoutes)
   .route("/", compRoutes)
   .route("/", compExportRoutes)
   .route("/", taskRoutes)
@@ -194,7 +212,9 @@ export default {
    * changes what a document contains leaves every existing row describing the
    * old shape, and this is what makes that heal on its own.
    *
-   * Hourly as well: the logger-ID backfill, until it has nothing left to read.
+   * Hourly as well: the logger-ID backfill, until it has nothing left to read,
+   * and the map pictures still to be painted (./comp-map.ts). Nightly, the
+   * pictures no competition uses are deleted.
    */
   async scheduled(controller, env: Env, _ctx) {
     let swept = 0;
@@ -208,6 +228,10 @@ export default {
           `${purged.refreshTokens} MCP refresh tokens, ${purged.oauthClients} unused MCP clients, ` +
           `${purged.deletionActors} names on competition deletions`
       );
+      const maps = await sweepCompMaps(env.DB, env.BASE_MAP);
+      if (maps.queued > 0 || maps.deleted > 0) {
+        console.log(`[comp-map] sweep: ${maps.queued} pictures to paint again, ${maps.deleted} unused files deleted`);
+      }
     }
     const drained = await drainSearchIndex(env.DB, DRAIN_PASSES_PER_CRON);
     console.log(
@@ -225,5 +249,8 @@ export default {
           `${loggers.found} named a logger, ${loggers.remaining} still unread`
       );
     }
+
+    // Last: whatever time is left goes to the map pictures still waiting.
+    await paintCompMaps(env, { limit: MAPS_PER_CRON });
   },
 } satisfies ExportedHandler<Env>;

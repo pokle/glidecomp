@@ -27,6 +27,8 @@
     ]
   },
   "include": [
+    "web/base-map/src/**/*",
+    "web/base-map/tests/**/*",
     "web/engine/src/**/*",
     "web/frontend/src/**/*",
     "web/workers/**/*",

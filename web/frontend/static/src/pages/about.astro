@@ -8,6 +8,8 @@ import Base from "../layouts/Base.astro";
 // nested links so it stays hand-written below.
 const sections = [
   {
+    // The pre-rendered maps' credit links here (docs/comp-map.md).
+    id: "map-data",
     heading: "Mapping & Geospatial",
     items: [
       {
@@ -19,8 +21,20 @@ const sections = [
       {
         href: "https://www.openstreetmap.org/copyright",
         name: "OpenStreetMap",
-        desc: " — The base map data behind the Mapbox styles, © OpenStreetMap contributors",
+        desc: " — The water, roads and towns on every map here, © OpenStreetMap contributors",
         lic: "ODbL 1.0",
+      },
+      {
+        href: "https://protomaps.com",
+        name: "Protomaps",
+        desc: " — OpenStreetMap packed as map tiles, for the maps GlideComp draws itself",
+        lic: "BSD 3-Clause",
+      },
+      {
+        href: "https://registry.opendata.aws/terrain-tiles/",
+        name: "Terrain Tiles",
+        desc: " — Ground heights for the maps GlideComp draws itself. USGS (SRTM, GMTED2010), NOAA (ETOPO1), © Commonwealth of Australia (Geoscience Australia) 2017, and others",
+        lic: null,
       },
       {
         href: "https://github.com/Turfjs/turf",
@@ -123,7 +137,7 @@ const build = [
 
       {
         sections.map((group) => (
-          <section class="mb-10">
+          <section class="mb-10 scroll-mt-24" id={group.id}>
             <h2 class="text-xl font-semibold mb-4">{group.heading}</h2>
             <ul class="space-y-3">
               {group.items.map((item) => (

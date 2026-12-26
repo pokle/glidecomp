@@ -101,12 +101,15 @@ export default defineConfig(async () => {
         wrangler: { configPath: "./wrangler.toml" },
         miniflare: {
           bindings: {
+            // A developer's .dev.vars may name map tiles to paint from. No
+            // test goes out to the network for them.
+            COMP_MAP_PMTILES: "",
             TEST_MIGRATIONS: migrations,
             SAMPLE_TASK_XCTSK,
             SAMPLE_IGC_FILES,
             TEST_SESSION_SIGNING_JWK: JSON.stringify(privateJwk),
           },
-          r2Buckets: ["R2"],
+          r2Buckets: ["R2", "BASE_MAP"],
           kvNamespaces: ["glidecomp_scores_cache"],
           // Allow access to the root directory for samples
           unsafeNodeModules: ["node:fs", "node:path"],
