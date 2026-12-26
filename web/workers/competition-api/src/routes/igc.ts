@@ -8,6 +8,7 @@ import {
   updatePenaltySchema,
   trackQualityOverrideSchema,
   moveTrackSchema,
+  restoreTrackSchema,
   validated,
 } from "../validators";
 import { audit } from "../audit";
@@ -36,9 +37,14 @@ import {
 import { validateAndDecompressIgc } from "../igc-validation";
 import { applyStatusOnTrackUpload } from "./pilot-status";
 import { trackPlacementRefusal, formatCalendarDay } from "../track-day";
+import { deleteWithTrackFiles, trackFilesOf } from "../track-files";
+import { restorableTrack, restoreTrackVersion } from "../track-restore";
+import { endRestoreLinks, keptUntil, keptVersions, trackFileId } from "../track-versions";
 import {
   maskEmail,
   organisersOf,
+  othersTooLate,
+  othersTooLateRefusal,
   submissionComp,
   submissionTask,
   SUBMIT_FIELD,
@@ -188,8 +194,8 @@ async function ensureCompPilot(
   }
 
   // 2. The pilot named a row. Claim it, but only if it is genuinely unclaimed.
-  //    Strict on purpose: a wrong track is recoverable (the superseded file is
-  //    retained, restore exists), but a wrong CLAIM is a persistent identity
+  //    Strict on purpose: a wrong track is recoverable (the replaced one is
+  //    kept, and can be restored), but a wrong CLAIM is a persistent identity
   //    link that redirects every future upload and shows a stranger's comp in
   //    the pilot's own flights.
   if (claim.kind === "row") {
@@ -450,9 +456,14 @@ export const igcRoutes = new Hono<AuthedEnv>()
         body,
         filedForName,
         actor: user,
+        replacer: "pilot",
         uploader: { userId: user.id, name: user.name },
         submitter: { kind: "person", name: user.name },
-        claimedRegistration: ensured.outcome === "claimed-by-choice",
+        // Claimed by an ID as much as by choice: either way the account was
+        // linked just now.
+        claimedRegistration:
+          ensured.outcome === "claimed-by-choice" || ensured.outcome === "claimed",
+        registeredNow: ensured.outcome === "registered",
         submitterEmail: user.email,
         describeUpload: ({ replaced, size, previously }) =>
           `${replaced ? "Replaced" : "Uploaded"} IGC for ${filedForName} (${size})${previously}`,
@@ -489,6 +500,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
 
       // Authorisation: admin OR registered pilot (when open_igc_upload enabled)
       const isAdmin = await isCompAdmin(c.env.DB, compId, user);
+      let isOwn = false;
       if (!isAdmin) {
         if (!comp.open_igc_upload) {
           return c.json(
@@ -503,13 +515,14 @@ export const igcRoutes = new Hono<AuthedEnv>()
            WHERE cp.comp_id = ? AND p.user_id = ?`
         )
           .bind(compId, user.id)
-          .first();
+          .first<{ comp_pilot_id: number }>();
         if (!callerPilot) {
           return c.json(
             { error: "Only registered pilots can upload on behalf of others in this competition" },
             403
           );
         }
+        isOwn = callerPilot.comp_pilot_id === compPilotId;
       }
 
       // The task, and whether it is closed for the day. `isAdmin` is already
@@ -537,6 +550,12 @@ export const igcRoutes = new Hono<AuthedEnv>()
 
       const targetPilotName = cp.registered_pilot_name;
 
+      // Two days on, a track comes from its pilot or from an organiser.
+      if (!isAdmin && !isOwn && othersTooLate(task.task_date, comp.timezone)) {
+        const late = await othersTooLateRefusal(c.env.DB, alphabet, comp, task, targetPilotName);
+        return c.json(late.body, late.status);
+      }
+
       const ingested = await ingestTrackSubmission(c, {
         compId,
         taskId,
@@ -546,6 +565,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
         body: await c.req.arrayBuffer(),
         filedForName: targetPilotName,
         actor: user,
+        replacer: isAdmin ? "organiser" : isOwn ? "pilot" : "other",
         uploader: { userId: user.id, name: user.name },
         // Tell the pilot somebody else filed for them. Until this route was
         // brought onto the shared pipeline it was the biggest silent gap in
@@ -621,6 +641,20 @@ export const igcRoutes = new Hono<AuthedEnv>()
           pilot_class: string;
         }>();
 
+      // The tracks each of these replaced, for the organisers, who can put one
+      // back (`…/restore`). Nobody else is told that they exist.
+      const earlier = (await isCompAdmin(c.env.DB, compId, c.var.user))
+        ? await Promise.all(
+            (
+              await keptVersions(
+                c.env.DB,
+                "v.task_track_id IN (SELECT task_track_id FROM task_track WHERE task_id = ?)",
+                [taskId]
+              )
+            ).map(async (v) => ({ v, version_id: await trackFileId(v) }))
+          )
+        : null;
+
       return c.json({
         tracks: tracks.results.map((t) => ({
           task_track_id: encodeId(alphabet, t.task_track_id),
@@ -650,6 +684,22 @@ export const igcRoutes = new Hono<AuthedEnv>()
           uploaded_on_behalf:
             t.uploaded_by_name !== null &&
             t.uploaded_by_name !== t.pilot_name,
+          /** Organisers only: the tracks this one replaced in the last 30
+           * days, most recently replaced first. */
+          ...(earlier
+            ? {
+                earlier_tracks: earlier
+                  .filter(({ v }) => v.task_track_id === t.task_track_id)
+                  .map(({ v, version_id }) => ({
+                    version_id,
+                    uploaded_at: v.uploaded_at,
+                    uploaded_by_name: v.uploaded_by_name,
+                    file_size: v.file_size,
+                    replaced_at: v.replaced_at,
+                    kept_until: keptUntil(v.replaced_at),
+                  })),
+              }
+            : {}),
         })),
       });
     }
@@ -690,8 +740,8 @@ export const igcRoutes = new Hono<AuthedEnv>()
         return c.json({ error: "File not found in storage" }, 404);
       }
 
-      // The tag is the stored object's, not its key's: a re-upload writes
-      // the same key with new bytes. Cache-Control follows the score
+      // The tag is the stored object's, so a replaced or restored track has a
+      // new one. Cache-Control follows the score
       // responses (storedBodyCacheControl): an anonymous reader may keep the
       // file and revalidate on every use, so a repeat visit is a 304; a
       // signed-in reader keeps nothing. A hidden comp's track is never
@@ -809,10 +859,11 @@ export const igcRoutes = new Hono<AuthedEnv>()
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
-      const { quality_override } = c.req.valid("json");
+      const { quality_override, uploaded_at } = c.req.valid("json");
 
       const track = await c.env.DB.prepare(
-        `SELECT tt.task_track_id, tt.quality_override AS old_override,
+        `SELECT tt.task_track_id, tt.igc_filename, tt.uploaded_at,
+                tt.quality_override AS old_override,
                 cp.registered_pilot_name
          FROM task_track tt
          JOIN task t ON tt.task_id = t.task_id
@@ -824,6 +875,8 @@ export const igcRoutes = new Hono<AuthedEnv>()
         .bind(taskId, compPilotId, compId)
         .first<{
           task_track_id: number;
+          igc_filename: string;
+          uploaded_at: string;
           old_override: number;
           registered_pilot_name: string;
         }>();
@@ -831,17 +884,28 @@ export const igcRoutes = new Hono<AuthedEnv>()
       if (!track) {
         return c.json({ error: "Track not found" }, 404);
       }
+      // A ruling is about one file, the one the organiser was looking at.
+      const changed = () =>
+        c.json(
+          {
+            error: `${track.registered_pilot_name}'s track has been replaced since you opened this page. Look at the new one, then decide.`,
+            code: "track_changed",
+          },
+          409
+        );
+      if (uploaded_at !== undefined && uploaded_at !== track.uploaded_at) return changed();
       // Already so (a second press, or a re-send on a weak connection): no
       // rescore and no second line in the public log.
       if (!!track.old_override === quality_override) {
         return c.json({ success: true, quality_override });
       }
 
-      await c.env.DB.prepare(
-        "UPDATE task_track SET quality_override = ? WHERE task_track_id = ?"
+      const ruled = await c.env.DB.prepare(
+        "UPDATE task_track SET quality_override = ? WHERE task_track_id = ? AND igc_filename = ?"
       )
-        .bind(quality_override ? 1 : 0, track.task_track_id)
+        .bind(quality_override ? 1 : 0, track.task_track_id, track.igc_filename)
         .run();
+      if (!ruled.meta.changes) return changed();
 
       await bumpAndRevalidateScores(c, [taskId]);
 
@@ -871,9 +935,9 @@ export const igcRoutes = new Hono<AuthedEnv>()
       const taskId = c.var.ids.task_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
 
-      // Verify track exists and get filename for R2 cleanup; capture pilot name
+      // Verify track exists; capture pilot name
       const track = await c.env.DB.prepare(
-        `SELECT tt.task_track_id, tt.igc_filename, cp.registered_pilot_name
+        `SELECT tt.task_track_id, cp.registered_pilot_name
          FROM task_track tt
          JOIN task t ON tt.task_id = t.task_id
          JOIN comp_pilot cp ON tt.comp_pilot_id = cp.comp_pilot_id
@@ -881,23 +945,23 @@ export const igcRoutes = new Hono<AuthedEnv>()
            AND cp.comp_id = t.comp_id`
       )
         .bind(taskId, compPilotId, compId)
-        .first<{
-          task_track_id: number;
-          igc_filename: string;
-          registered_pilot_name: string;
-        }>();
+        .first<{ task_track_id: number; registered_pilot_name: string }>();
 
       if (!track) {
         return c.json({ error: "Track not found" }, 404);
       }
 
-      // Delete from D1 and R2
-      await Promise.all([
-        c.env.DB.prepare("DELETE FROM task_track WHERE task_track_id = ?")
-          .bind(track.task_track_id)
-          .run(),
-        c.env.R2.delete(track.igc_filename),
-      ]);
+      // The row, its file, and the earlier tracks it replaced, which cascade.
+      await deleteWithTrackFiles(
+        c.env.DB,
+        c.env.R2,
+        [trackFilesOf(c.env.DB, "task_track_id = ?", track.task_track_id)],
+        [
+          c.env.DB.prepare("DELETE FROM task_track WHERE task_track_id = ?").bind(
+            track.task_track_id
+          ),
+        ]
+      );
 
       await bumpAndRevalidateScores(c, [taskId]);
       await audit(c.env.DB, c.var.user, compId, {
@@ -920,8 +984,10 @@ export const igcRoutes = new Hono<AuthedEnv>()
   // question an upload does — `trackPlacementRefusal()` against the TARGET —
   // and an organiser cannot move a track onto a day it was not flown.
   //
-  // The row moves whole (its upload record, its penalty), except the
-  // scorekeeper's quality override, which was a ruling about another task.
+  // The row moves whole (its upload record, its penalty, the earlier tracks
+  // it replaced), except the scorekeeper's quality overrides, which were
+  // rulings about another task. The file stays where it is: its key names it
+  // and nothing else.
   // Not gated by task.submissions_closed or by a task's day: like restore,
   // it corrects evidence the competition already holds.
   .post(
@@ -1003,10 +1069,9 @@ export const igcRoutes = new Hono<AuthedEnv>()
       if (!object) {
         return c.json({ error: "The track's file is missing, so it cannot be moved." }, 404);
       }
-      const body = await object.arrayBuffer();
       let igcText: string;
       try {
-        igcText = await validateAndDecompressIgc(body);
+        igcText = await validateAndDecompressIgc(await object.arrayBuffer());
       } catch {
         return c.json({ error: "The track's file could not be read, so it cannot be moved." }, 400);
       }
@@ -1028,25 +1093,34 @@ export const igcRoutes = new Hono<AuthedEnv>()
         return c.json({ ...refusal.body, field: "to_task_id" }, refusal.status);
       }
 
-      const r2Key = `c/${compId}/t/${target.task_id}/${compPilotId}.igc`;
-      await c.env.R2.put(r2Key, body, {
-        httpMetadata: {
-          contentType: "application/octet-stream",
-          contentEncoding: "gzip",
-        },
-      });
-      await db.batch([
+      const [moved] = await db.batch([
+        // The file whose day was just judged, or none.
         db
           .prepare(
             `UPDATE task_track
-             SET task_id = ?, igc_filename = ?, igc_sha256 = ?, active = 1, quality_override = 0
-             WHERE task_track_id = ?`
+             SET task_id = ?, igc_sha256 = ?, active = 1, quality_override = 0
+             WHERE task_track_id = ? AND igc_filename = ?`
           )
-          .bind(target.task_id, r2Key, igcSha256, track.task_track_id),
+          .bind(target.task_id, igcSha256, track.task_track_id, track.igc_filename),
+        db
+          .prepare(
+            `UPDATE task_track_version SET quality_override = 0
+             WHERE task_track_id = (SELECT task_track_id FROM task_track
+                                    WHERE task_track_id = ? AND task_id = ?)`
+          )
+          .bind(track.task_track_id, target.task_id),
         // Every stored analysis was made against the old task's route.
         db.prepare("DELETE FROM track_analysis WHERE task_track_id = ?").bind(track.task_track_id),
       ]);
-      if (track.igc_filename !== r2Key) await c.env.R2.delete(track.igc_filename);
+      if (!moved.meta.changes) {
+        return c.json(
+          {
+            error: `${pilotName}'s track changed while it was being moved. Try again.`,
+            code: "track_changed",
+          },
+          409
+        );
+      }
 
       await bumpAndRevalidateScores(c, [taskId, target.task_id]);
       const movedPenalty = describePenalty({
@@ -1073,10 +1147,17 @@ export const igcRoutes = new Hono<AuthedEnv>()
   )
 
   // ── POST /api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore ──
-  // Reactivate a pilot's superseded track (e.g. after they were marked DNF,
-  // which deactivated it). Makes the track the active evidence again,
-  // supersedes any active manual flight, and resolves the outcome to Landed.
-  // Admin-only — this overrides a status an admin set.
+  // Put a pilot's track back. Two kinds, one route:
+  //
+  // - with `version_id`: an earlier track, in place of the one that replaced
+  //   it (track-restore.ts). The two change places, so this can be undone.
+  // - without: the track that is on file but no longer counts (e.g. after
+  //   they were marked DNF, which deactivated it). It is the active evidence
+  //   again, supersedes any active manual flight, and resolves the outcome to
+  //   Landed.
+  //
+  // Admin-only — this overrides a status an admin set. A pilot restores their
+  // own from the link in the email (routes/track-restore.ts).
   //
   // Deliberately NOT gated by task.submissions_closed: restoring a file the
   // task already holds is a correction, not a submission.
@@ -1090,6 +1171,31 @@ export const igcRoutes = new Hono<AuthedEnv>()
       const taskId = c.var.ids.task_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
       const user = c.var.user;
+
+      const parsed = restoreTrackSchema.safeParse(await c.req.json().catch(() => ({})));
+      if (!parsed.success) return c.json({ error: "Choose which track to restore." }, 400);
+      if (parsed.data.version_id !== undefined) {
+        const current = await restorableTrack(
+          c.env.DB,
+          "tt.task_id = ? AND tt.comp_pilot_id = ? AND t.comp_id = ?",
+          taskId,
+          compPilotId,
+          compId
+        );
+        if (!current) return c.json({ error: "Track not found" }, 404);
+        const restored = await restoreTrackVersion(c, {
+          track: current,
+          versions: await keptVersions(c.env.DB, "v.task_track_id = ?", [current.task_track_id]),
+          versionId: parsed.data.version_id,
+          actor: user,
+          lock: false,
+        });
+        if (!restored.ok) {
+          const { kind, message } = restored.refusal;
+          return c.json({ error: message, code: kind }, kind === "version_gone" ? 404 : 409);
+        }
+        return c.json({ success: true });
+      }
 
       const track = await c.env.DB.prepare(
         `SELECT tt.task_track_id, tt.active, cp.registered_pilot_name
@@ -1118,11 +1224,13 @@ export const igcRoutes = new Hono<AuthedEnv>()
         taskId,
         compPilotId
       );
-      await c.env.DB.prepare(
-        `UPDATE task_track SET active = 1 WHERE task_track_id = ?`
-      )
-        .bind(track.task_track_id)
-        .run();
+      // An organiser's ruling, which no link sent before it undoes.
+      await c.env.DB.batch([
+        c.env.DB.prepare("UPDATE task_track SET active = 1 WHERE task_track_id = ?").bind(
+          track.task_track_id
+        ),
+        endRestoreLinks(c.env.DB, taskId, compPilotId),
+      ]);
       await markLandedFromEvidence(c.env.DB, user, compId, taskId, compPilotId);
 
       await bumpAndRevalidateScores(c, [taskId]);

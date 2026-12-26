@@ -137,6 +137,9 @@ export const MOBILE_SPEC_FILES = [
   // Penalties and the ruling on a withheld track, on the pilot's page and
   // the penalty page (#799): an organiser makes them on the hill.
   "task-pilot-rulings.spec.ts",
+  // Putting a replaced track back: the link is opened from an email, on the
+  // phone the email arrived on.
+  "track-restore.spec.ts",
   // Starting a new competition: a page rather than a dialog with a text
   // field, which is the shape the phone could not use (#818).
   "comp-new.spec.ts",

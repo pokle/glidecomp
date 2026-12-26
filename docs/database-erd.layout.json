@@ -51,6 +51,7 @@
     "task_manual_flight":   { "group": "task",   "x": 985,  "y": 170 },
     "task_track":           { "group": "task",   "x": 1160, "y": 330 },
     "task_pilot_status":    { "group": "task",   "x": 985,  "y": 410 },
+    "task_track_version":   { "group": "task",   "x": 1165, "y": 170 },
     "track_analysis":       { "group": "task",   "x": 1320, "y": 250 },
     "task_scores":          { "group": "task",   "x": 1330, "y": 400 },
     "task_analysis":        { "group": "task",   "x": 1330, "y": 470 },

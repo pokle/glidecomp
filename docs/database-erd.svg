@@ -67,6 +67,7 @@ svg{--bg:#fff;--ink:#101418;--mute:#5b6670;--line:#7b8792;--card:#fff;--act:#d24
 <line class="e one" x1="1287.1" y1="415.0" x2="1157.7" y2="460.3"/>
 <line class="e" x1="1112.8" y1="319.3" x2="882.7" y2="267.0"/><path class="e" d="M1102.0 316.8L1114.1 313.4M1102.0 316.8L1111.4 325.1"/>
 <line class="e" x1="1156.8" y1="345.0" x2="1134.3" y2="450.0"/><path class="e" d="M1154.5 355.8L1150.9 343.7M1154.5 355.8L1162.7 346.3"/>
+<line class="e" x1="1164.5" y1="185.0" x2="1160.5" y2="315.0"/><path class="e" d="M1164.2 196.0L1158.5 184.8M1164.2 196.0L1170.5 185.2"/>
 <line class="e one" x1="1287.1" y1="525.0" x2="1157.7" y2="479.7"/>
 <line class="e" x1="1290.0" y1="265.0" x2="1190.0" y2="315.0"/><path class="e" d="M1280.2 269.9L1287.3 259.6M1280.2 269.9L1292.7 270.4"/>
 <line class="e" x1="105.0" y1="120.0" x2="105.0" y2="175.0"/><path class="e" d="M105.0 131.0L99.0 120.0M105.0 131.0L111.0 120.0"/>
@@ -108,6 +109,7 @@ svg{--bg:#fff;--ink:#101418;--mute:#5b6670;--line:#7b8792;--card:#fff;--act:#d24
 <g class="n"><rect x="912.4" y="395.0" width="145.3" height="30" rx="7"/><text x="985" y="414.5" text-anchor="middle">task_pilot_status</text><circle class="actor" cx="1057.6" cy="395.0" r="5.5"/></g>
 <g class="n"><rect x="1279.1" y="385.0" width="101.8" height="30" rx="7"/><text x="1330" y="404.5" text-anchor="middle">task_scores</text></g>
 <g class="n"><rect x="1112.8" y="315.0" width="94.5" height="30" rx="7"/><text x="1160" y="334.5" text-anchor="middle">task_track</text><circle class="actor" cx="1207.3" cy="315.0" r="5.5"/></g>
+<g class="n"><rect x="1088.8" y="155.0" width="152.5" height="30" rx="7"/><text x="1165" y="174.5" text-anchor="middle">task_track_version</text><circle class="actor" cx="1241.3" cy="155.0" r="5.5"/></g>
 <g class="n"><rect x="1275.5" y="525.0" width="109.0" height="30" rx="7"/><text x="1330" y="544.5" text-anchor="middle">task_weather</text></g>
 <g class="n"><rect x="1258.3" y="235.0" width="123.5" height="30" rx="7"/><text x="1320" y="254.5" text-anchor="middle">track_analysis</text></g>
 <g class="n hub"><rect x="242.3" y="370.0" width="55.3" height="40" rx="10"/><text x="270" y="394.5" text-anchor="middle">user</text></g>

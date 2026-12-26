@@ -162,6 +162,19 @@ export interface TrackInfo {
   /** An organiser ruled this track scored despite a failed data-quality
    * check (FAI S7A §4.4.6). Absent from an older worker: read it as false. */
   quality_override?: boolean;
+  /** The tracks this one replaced in the last 30 days, most recently replaced
+   * first. Sent to organisers only. */
+  earlier_tracks?: EarlierTrack[];
+}
+
+/** A track that was replaced, and is kept for 30 days to be put back. */
+export interface EarlierTrack {
+  version_id: string;
+  uploaded_at: string;
+  uploaded_by_name: string | null;
+  file_size: number;
+  replaced_at: string;
+  kept_until: string;
 }
 
 /**

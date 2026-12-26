@@ -13,6 +13,8 @@ import {
 import { audit, describeChange } from "../audit";
 import { pilotStatusLabel } from "../pilot-statuses";
 import { bumpAndRevalidateScores } from "../score-store";
+import { othersLastDay, othersTooLate } from "../submission-gate";
+import { formatCalendarDay } from "../track-day";
 import {
   supersedeActiveTrack,
   supersedeActiveManualFlights,
@@ -59,13 +61,16 @@ function serializeStatus(
  *       enabled (buddy marking). We reuse the existing `open_igc_upload`
  *       flag because it expresses the same "pilots trust each other" mode
  *       that's already configured for on-behalf track uploads — no new
- *       setting to explain.
+ *       setting to explain. It ends when on-behalf uploads end, two days
+ *       after the task (`othersTooLate`): a status or a manual flight can
+ *       take a pilot's track out of the scores, as another track would.
  *
  * Returns null on success, or an error tuple to return.
  */
 export async function authorizeStatusMutation(
   db: D1Database,
   compId: number,
+  taskId: number,
   targetCompPilotId: number,
   user: AuthUser,
   openIgcUpload: boolean
@@ -103,6 +108,23 @@ export async function authorizeStatusMutation(
     return {
       status: 403,
       error: "Only registered pilots can set status on behalf of others in this competition",
+    };
+  }
+
+  const task = await db
+    .prepare(
+      `SELECT t.name, t.task_date, c.timezone FROM task t JOIN comp c ON c.comp_id = t.comp_id
+       WHERE t.task_id = ? AND t.comp_id = ?`
+    )
+    .bind(taskId, compId)
+    .first<{ name: string; task_date: string; timezone: string | null }>();
+  if (task && othersTooLate(task.task_date, task.timezone)) {
+    return {
+      status: 403,
+      error:
+        `Other pilots could change this for ${task.name} until ` +
+        `${formatCalendarDay(othersLastDay(task.task_date))}. ` +
+        `Now only the pilot, signed in, or an organiser can.`,
     };
   }
   return null;
@@ -204,6 +226,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       const authErr = await authorizeStatusMutation(
         c.env.DB,
         compId,
+        taskId,
         compPilotId,
         user,
         !!comp.open_igc_upload
@@ -264,7 +287,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       // supersede any active track OR manual flight (kept, not scored). This is
       // the fix for the bug where marking DNF left a still-scoring track on
       // disk — scoring now reads only active records (issue #306).
-      const trackSuperseded = await supersedeActiveTrack(c.env.DB, taskId, compPilotId);
+      const trackSuperseded = await supersedeActiveTrack(c.env.DB, user, compId, taskId, compPilotId);
       const manualSuperseded = await supersedeActiveManualFlights(
         c.env.DB,
         taskId,
@@ -372,6 +395,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       const authErr = await authorizeStatusMutation(
         c.env.DB,
         compId,
+        taskId,
         compPilotId,
         user,
         !!comp.open_igc_upload
@@ -474,6 +498,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       const authErr = await authorizeStatusMutation(
         c.env.DB,
         compId,
+        taskId,
         compPilotId,
         user,
         !!comp.open_igc_upload
@@ -498,7 +523,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       // Explicitly returning a pilot to Present supersedes any active flight
       // record (a Landed pilot's track/manual): Present means "no scored
       // flight". Retained, not deleted, so it can be restored (issue #306).
-      const trackSuperseded = await supersedeActiveTrack(c.env.DB, taskId, compPilotId);
+      const trackSuperseded = await supersedeActiveTrack(c.env.DB, user, compId, taskId, compPilotId);
       const manualSuperseded = await supersedeActiveManualFlights(
         c.env.DB,
         taskId,
@@ -536,7 +561,8 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
  * commit before that bump's deferred revalidation runs, so the recompute sees
  * the reconciled state — no separate bump needed here.
  *
- * Exported so igc.ts can call it without re-implementing the logic.
+ * Never throws. The track is on file and scored by now, and the caller has
+ * still to tell the pilot about it.
  *
  * `user` is null for an anonymous submission; the status row and the audit
  * line then name the source rather than a person (see markLandedFromEvidence).
@@ -547,21 +573,26 @@ export async function applyStatusOnTrackUpload(
   compId: number,
   taskId: number,
   compPilotId: number,
-  pilotName: string
+  pilotName: string,
+  how: "uploaded" | "restored" = "uploaded"
 ): Promise<void> {
-  // A track is now the active evidence — supersede any active manual flight.
-  const manualSuperseded = await supersedeActiveManualFlights(db, taskId, compPilotId);
-  const prevKey = await markLandedFromEvidence(db, user, compId, taskId, compPilotId);
+  try {
+    // A track is now the active evidence — supersede any active manual flight.
+    const manualSuperseded = await supersedeActiveManualFlights(db, taskId, compPilotId);
+    const prevKey = await markLandedFromEvidence(db, user, compId, taskId, compPilotId);
 
-  // Nothing changed (already Landed via a track, no manual to supersede).
-  if (prevKey === "landed" && !manualSuperseded) return;
+    // Nothing changed (already Landed via a track, no manual to supersede).
+    if (prevKey === "landed" && !manualSuperseded) return;
 
-  await audit(db, user, compId, {
-    subject_type: "pilot",
-    subject_id: compPilotId,
-    subject_name: pilotName,
-    description: manualSuperseded
-      ? `Set status "Landed" for ${pilotName} because a track was uploaded (superseded their manual flight)`
-      : `Set status "Landed" for ${pilotName} because a track was uploaded`,
-  });
+    await audit(db, user, compId, {
+      subject_type: "pilot",
+      subject_id: compPilotId,
+      subject_name: pilotName,
+      description:
+        `Set status "Landed" for ${pilotName} because a track was ${how}` +
+        (manualSuperseded ? " (superseded their manual flight)" : ""),
+    });
+  } catch (err) {
+    console.error("status not set after a track arrived", err);
+  }
 }

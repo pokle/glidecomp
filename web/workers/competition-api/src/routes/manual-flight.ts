@@ -234,6 +234,7 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
       const authErr = await authorizeStatusMutation(
         c.env.DB,
         compId,
+        taskId,
         compPilotId,
         user,
         !!comp.open_igc_upload
@@ -312,7 +313,7 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
 
       // Evidence is track XOR manual: recording a manual flight supersedes any
       // active track (kept, not scored), then the outcome resolves to Landed.
-      const hadTrack = await supersedeActiveTrack(c.env.DB, taskId, compPilotId);
+      const hadTrack = await supersedeActiveTrack(c.env.DB, user, compId, taskId, compPilotId);
       await markLandedFromEvidence(c.env.DB, user, compId, taskId, compPilotId);
 
       // Scoring input changed — bump right after the write, beside audit().
@@ -386,6 +387,7 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
       const authErr = await authorizeStatusMutation(
         c.env.DB,
         compId,
+        taskId,
         compPilotId,
         user,
         !!comp.open_igc_upload
@@ -477,6 +479,7 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
       const authErr = await authorizeStatusMutation(
         c.env.DB,
         compId,
+        taskId,
         compPilotId,
         user,
         !!comp.open_igc_upload
@@ -508,7 +511,7 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
       // Supersede all evidence, then activate the target (order keeps the
       // partial unique index satisfied).
       await supersedeActiveManualFlights(c.env.DB, taskId, compPilotId);
-      const hadTrack = await supersedeActiveTrack(c.env.DB, taskId, compPilotId);
+      const hadTrack = await supersedeActiveTrack(c.env.DB, user, compId, taskId, compPilotId);
       await c.env.DB.prepare(
         `UPDATE task_manual_flight
          SET active = 1, computed_distance = ?, made_goal = ?,

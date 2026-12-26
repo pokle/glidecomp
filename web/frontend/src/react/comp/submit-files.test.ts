@@ -598,6 +598,9 @@ describe("stopsTheBatch", () => {
     expect(stopsTheBatch({ code: "invalid_file" })).toBe(false);
     expect(stopsTheBatch({ code: "submissions_closed", field: "task" })).toBe(false);
     expect(stopsTheBatch({ code: "task_pilot_limit" })).toBe(false);
+    // Monday's task is closed to a pilot with no sign-in; Thursday's is not.
+    expect(stopsTheBatch({ code: "anonymous_too_late" })).toBe(false);
+    expect(stopsTheBatch({ code: "replace_needs_sign_in" })).toBe(false);
     expect(stopsTheBatch({})).toBe(false);
   });
 });

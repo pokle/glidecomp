@@ -571,7 +571,8 @@ person, in this state, do this thing". The signed-in state picks a
 | **My own track — registered, but nothing matches me** (mistyped email, no CIVL on my profile) | ✅ if I type the identifier they *did* record | ⚠️ **asked which registration I am**; picking it claims and links it | ⚠️ the same — admin does **not** bypass this |
 | **My own track — genuinely not on the roster** | ⚠️ `no_pilot_match`. **If `open_registration`**, the form offers an emailed sign-in code in place, and the track then goes by the signed-in route; else it names the organiser to email | ✅ self-registers **if `open_registration`**, else ❌ `registration_closed`. If the roster holds unclaimed rows I must decline them explicitly first | as pilot |
 | **Another pilot's track** | ⚠️ possible — name their identifier. The deliberate trade-off (see below), contained by the audit log and the email | ✅ only if `open_igc_upload` **and** I am myself on that roster | ✅ always |
-| **Replace a track already on file** | ✅ same rules as above; the pilot is emailed | ✅ | ✅ |
+| **Replace a track already on file** | ⚠️ only one that was itself filed without signing in, and only when we have an address to tell the pilot at ([what may replace what](#what-may-replace-what)) | ✅ | ✅ |
+| **More than two days after the task** | ❌ `anonymous_too_late`: sign in | ✅ my own track. ❌ another pilot's | ✅ |
 | **Task closed for submissions** | ❌ hard stop | ❌ | ✅ bypasses |
 | **Task dated after today** | ❌ hard stop | ❌ | ✅ bypasses |
 | **Competition past its close date** | ❌ | ❌ | ❌ — nobody bypasses |
@@ -681,7 +682,7 @@ stay unclaimed and the next upload would duplicate anyway.
 
 Claiming is the ONE strict thing in an otherwise permissive design: the row
 must be genuinely unclaimed, and a pilot already registered here cannot move.
-A wrong track is recoverable (the superseded file is retained, restore exists);
+A wrong track is recoverable ([it is kept, and can be put back](#a-replaced-track-is-kept-for-30-days));
 a wrong claim is a persistent identity link that redirects every future upload.
 
 ## Which logger is this?
@@ -937,12 +938,111 @@ ABSENCE is meaningful. There are three exceptions:
   ([Sending the same file twice](#sending-the-same-file-twice)). The pilot was
   told when it first arrived.
 
-Where it goes matters, and the two cases differ:
+When a track was replaced, the email carries a link to put the earlier one
+back ([below](#a-replaced-track-is-kept-for-30-days)). It has none when an
+organiser made the replacement: that is a ruling, and theirs to undo.
 
-| Event | Address | Why |
+Where it goes matters (`noticeAddress()`):
+
+| The account linked to the registration | Address | Why |
 |---|---|---|
-| Ordinary upload to a claimed row | the **account** | the registered address may be the very typo that started this, and writing to it tells a stranger that Jane flew task 3 |
-| A **claim** | the **registered** address, only | the claim just set `pilot_id` to the CLAIMER, so preferring the account would mail the person who did it. A notice sent to its own subject is not a notice |
+| None, or one that has never filed a track for this registration | the **registered** address, only | A link takes only an identifier, and many are public. The account may be the subject of the notice, and a notice sent to its own subject is not a notice. So an account's first track is announced here, as a claim, however and whenever it was linked |
+| Replaces a track that somebody else filed | the **registered** address, only | It does not concern the account alone |
+| Has filed a track for this registration before | the **account** | The registered address may be a typo, and writing to it each time tells a stranger that Jane flew |
+
+A pilot who puts themselves on the roster took nobody's place, and is not
+told about it.
+
+The upload and all that follows it (the new scores, the line in the log, this
+email) are finished even when the browser goes away in the middle.
+
+## A replaced track is kept for 30 days
+
+`competition-api/src/track-versions.ts` keeps them, `track-restore.ts` puts
+one back (migration 0046; owner's decision, 26 December 2026).
+
+`task_track` holds the one track on file. When another file replaces it, the
+row it held is copied to `task_track_version` in the same transaction, and its
+file stays in R2. Every upload has an R2 key of its own, so no upload writes
+over another's file. The nightly job deletes file and row 30 days after the
+track was replaced (`KEPT_DAYS`).
+
+Two people can put one back:
+
+- **The pilot**, from the link in the email that told them. It opens
+  `/restore-track` (`pages/RestoreTrackPage.tsx`), which shows the track on
+  file and each earlier one, with who filed it and the flight in it, and a
+  button. Opening the link changes nothing, because mail scanners open every
+  link in a message. There is no sign-in. The key is in the link's fragment,
+  which a browser sends to no server, and the page posts it in a request body.
+  The database holds only its SHA-256. The link ends after 30 days, however
+  often it is used. It ends sooner when an organiser rules on the pilot's
+  result (replaces or restores the track, or sets a status or a manual flight),
+  and when the address it was sent to is no longer the pilot's
+  (`versionForKey()`). An ended key, an unknown one and a
+  hidden competition get the same answer. While the task or the competition is
+  closed the page names the organisers instead.
+- **An organiser**, from "Earlier tracks" on the pilot's page for the task
+  (`pages/TaskPilotPage.tsx`). Only organisers are told that there are any.
+
+**The two tracks change places.** The earlier one is on file again with its
+own upload time, uploader and data-quality ruling, and the one it displaced is
+kept for 30 days in its place. So a restore is undone the same way. It is a
+scoring input: it is audit-logged, by name, and bumps the task. As with an
+upload, a track that has a flight in it marks the pilot as landed.
+
+A request names the track it wants (`version_id`, from the file's own key), so
+asking twice for one track is harmless: the second time it is on file already.
+
+After a pilot restores from the link, only somebody signed in may replace that
+track (`task_track.replace_needs_sign_in`).
+
+### What may replace what
+
+`replacementRefusal()` in `track-upload.ts`, asked before anything is stored.
+The same bytes again are never a replacement
+([Sending the same file twice](#sending-the-same-file-twice)).
+
+- **Without signing in**, a track may replace only another that was filed
+  without signing in, only while there is an address to tell the pilot at, and
+  ten times a day from one network address. Otherwise the answer is
+  `replace_needs_sign_in`. It is one answer for every reason, because the
+  reason can be a fact about the pilot. A first upload is never refused by
+  these.
+- **A file with no flight in it** never replaces a track that has one, whoever
+  sends it (`no_flight_in_file`). That is a file with no fixes, or one whose
+  logger never left the ground by the
+  [track-quality](track-quality.md) checks. An organiser who means it deletes
+  the track first.
+- **An earlier track is never dropped to make room.** Past 10 kept tracks
+  (30 for the pilot and the organisers) the replacement is refused
+  (`replaced_too_often`).
+- **The organiser's ruling on data quality** was about one file, so it does
+  not pass to the next. The log says so when it happens.
+
+The answer is about the track that was on file when it was asked. The write
+names that file and the task, so when another upload or a move gets there first
+nothing is written and the questions are asked again. An organiser's
+acceptance of a track names its file in the same way
+(`uploaded_at` in `PATCH …/quality-override`).
+
+## Two days for a track from somebody else
+
+A submission without signing in, or by a pilot for another pilot, rests on the
+registered pilot reading the email about it. So a task takes them until the
+**end of the second day after its own**: a task on Monday, until the end of
+Wednesday (`othersTooLate` in `submission-gate.ts`; owner's decision,
+26 December 2026). The days are the competition's time zone's or, while it has
+none, those of the last zone on Earth.
+
+A signed-in pilot submits and replaces their own track until the competition
+closes, unless the organiser closes the task. An organiser is not limited. The
+refusals are `anonymous_too_late`, which offers the sign-in, and
+`others_too_late`, which names the organisers.
+
+The same limit applies to a pilot who sets another pilot's status, or enters
+their manual flight (`authorizeStatusMutation()` in `routes/pilot-status.ts`):
+either can take a track out of the scores.
 
 ## A track is filed on the day it was flown
 
@@ -986,8 +1086,8 @@ The server refuses, before anything is stored:
 
 ### Every door
 
-A track is on a task because a `task_track` row says so. Two files write
-that, and both ask `trackPlacementRefusal()`:
+A track is on a task because a `task_track` row says so. Three files write
+that, and each asks `trackPlacementRefusal()`:
 
 | Door | Route | Where the rule is asked |
 |---|---|---|
@@ -996,14 +1096,17 @@ that, and both ask `trackPlacementRefusal()`:
 | An anonymous submission, by identifier or by logger | `POST …/igc/open-submit` | the same |
 | An API key | the three routes above | the same |
 | Moving a track to another task | `POST …/igc/:comp_pilot_id/move` | the route, against the target task |
+| Restoring a track that was replaced | `POST …/igc/:comp_pilot_id/restore` with a `version_id`, and `POST /api/comp/restore-track` | `restoreTrackVersion()` |
 
 `test/track-day.test.ts` has a test for each. `test/track-day-doors.test.ts`
 reads the worker's source and fails when any other file inserts a
-`task_track` row or sets one's `task_id`, so a new route cannot forget.
+`task_track` row, or sets one's `task_id` or its file, so a new route cannot
+forget.
 
 Not doors:
 
-- **Restore** (`…/restore`) puts back a track the task already held.
+- **Restore** (`…/restore`) with no `version_id` makes the track that is on
+  file count again. No file changes.
 - **An assistant** cannot upload: no track route is in the MCP fence.
 - **Copying a competition or cloning a task** copies no tracks
   ([comp-copy.md](comp-copy.md)).
@@ -1066,9 +1169,11 @@ flight is evidence for the task in the same way a tracklog is, and leaving it
 open would make "closed" false.
 
 Deliberately **not** enforced on pilot-status (marking the day's DNFs is what
-an organiser does *after* closing) or on either restore route (reactivating
-evidence the task already holds is a correction, not a submission). Both carry
-a comment saying so, so the next author does not add them.
+an organiser does *after* closing) or on an organiser's restore routes
+(reactivating evidence the task already holds is a correction, not a
+submission). Both carry a comment saying so, so the next author does not add
+them. The pilot's own restore, from the emailed link, **is** refused on a
+closed task: from then on the task's tracks are the organiser's to change.
 
 **Comp admins bypass it** on the three routes with an admin concept; the
 anonymous route is a hard stop. The flag tells pilots to stop sending files;
@@ -1144,15 +1249,20 @@ That is a deliberate choice for low-stakes competitions, and the same posture
   not only suspicious ones ([Telling the pilot](#telling-the-pilot)). A pilot
   with no address on file has no such channel; the organiser sees them marked
   "no email" on the roster;
-- the superseded track is retained; `POST …/igc/:comp_pilot_id/restore`
-  exists for admins;
+- a replaced track is kept for 30 days, and that email carries a link to put
+  it back ([above](#a-replaced-track-is-kept-for-30-days));
+- it replaces only a track that was also filed without signing in
+  ([what may replace what](#what-may-replace-what));
+- it ends two days after the task
+  ([above](#two-days-for-a-track-from-somebody-else));
 - a file not flown on the task's day is refused, and track quality still
   withholds a wrong-place file from scoring;
 - budgets (below) bound how much of any of this is possible.
 
 Residual risk this does **not** cover: somebody who uploads a plausible but
-worse track from the same day and place. That is inherent to the decision, and
-is mitigated by the notice and the audit trail rather than prevented.
+worse track from the same day and place, for a pilot who has none on file or
+one filed the same way. That is inherent to the decision. The notice, the link
+in it and the audit trail are what puts it right.
 
 ### By logger, with no identifier
 
@@ -1189,6 +1299,9 @@ request.
 | `anon-igc:cp:<comp_pilot_id>` | 6 / 24 h | on a stored track | Enough to fix a genuinely wrong upload several times; not enough to sit there overwriting somebody else's. |
 | `anon-igc:comp:<comp_id>` | 300 / 24 h | on a stored track | Above anything a real comp does, below a flood. |
 | `anon-igc:futile:<ip>` | 40 / 24 h | on every request that stores nothing | Bounds wasted work, and is what keeps the endpoint from answering "is this address registered?" as fast as anyone can ask. National IDs are already public; email addresses are not. |
+| `anon-igc:replace:<ip>` | 10 / 24 h | on a stored track that replaced another | Past it, a replacement takes a sign-in. A first upload is never charged to it or stopped by it. |
+| `anon-igc:restore-miss:<ip>` | 40 / 24 h | on a restore link's key that opens nothing | Bounds work, not guessing: the key is 32 random bytes. |
+| `anon-igc:restore-use:<version id>` | 60 / 24 h | on each use of a restore link | Bounds the files one link can have read. |
 | `logger-miss:<ip>` | 300 / 24 h | on a `logger/resolve` that asked about a logger nobody here has flown | The lookup is public. This bounds guessing at IDs, and costs a pilot whose logger is known nothing. |
 
 **What is charged, and when, is the security property** (SEC-39). The first two
@@ -1212,8 +1325,8 @@ A 429 never charges the effort budget: a caller already being turned away by
 one budget should not also spend another, or a pilot who hits their own
 six-a-day would burn allowance shared with everyone else at the comp.
 
-The effort budget is the only per-IP budget here, and it is safe to be one
-*because* it is charged on failure. A submission that lands costs nothing, so a
+The effort budget is the only per-IP budget that can stop a first upload, and
+it is safe to be one *because* it is charged on failure. A submission that lands costs nothing, so a
 hillside of pilots behind one connection or a CGNAT address can all submit.
 A budget on every submission would 429 real pilots on the day this route
 exists for.
@@ -1263,6 +1376,11 @@ is still on the page says why.
 | `no_pilot_match` | 404 | `identifier` | Another identifier, or emailing the organiser |
 | `ambiguous_pilot_match` | 409 | — | Only the organiser — a duplicated roster row |
 | `anonymous_not_permitted` | 403 | — | Signing in |
+| `anonymous_too_late` | 403 | — | Signing in: the task is more than two days old |
+| `others_too_late` | 403 | — | The pilot, signed in, or the organiser |
+| `replace_needs_sign_in` | 403 | — | Signing in ([what may replace what](#what-may-replace-what)) |
+| `replaced_too_often` | 409 | — | The organiser |
+| `no_flight_in_file` | 409 | `file` | Another file: this one has no flight in it, and the track on file has |
 | `registration_closed` | 403 | — | Only the organiser — they add the pilot to the roster |
 | `comp_closed` | 400 | — | Nothing; it says so |
 | `comp_not_found` / `task_not_found` | 404 | `task` | Re-picking the task |
@@ -1444,15 +1562,17 @@ stays out of everyone else's bundle.
 | Shared upload half | `web/workers/competition-api/src/track-upload.ts` |
 | Roster matcher | `web/workers/competition-api/src/pilot-linker.ts` |
 | Budgets | `web/workers/competition-api/src/rate-limit.ts` |
+| Replaced tracks: what is kept, the link, the nightly delete | `web/workers/competition-api/src/track-versions.ts` |
+| Restoring one | `web/workers/competition-api/src/track-restore.ts`, `routes/track-restore.ts`, `src/react/pages/RestoreTrackPage.tsx` |
 | Submission notice email | `web/workers/competition-api/src/track-notice-email.ts` |
 | Registration resolve | `web/workers/competition-api/src/routes/registration.ts` |
 | The day rule, and one file on two tasks | `web/workers/competition-api/src/track-day.ts` (the rule itself: `judgeTrackDay()` in `web/engine/src/track-quality.ts`) |
 | Finding and repairing tracks already misfiled | `web/scripts/find-misfiled-tracks.ts` |
-| Closed-task and not-started gate | `web/workers/competition-api/src/submission-gate.ts` |
+| Closed-task, not-started and two-day gates | `web/workers/competition-api/src/submission-gate.ts` |
 | Hidden-comp gate | `web/workers/competition-api/src/comp-visibility.ts` (`hiddenFromCaller`) |
 | Open competitions | `web/workers/competition-api/src/routes/open-comps.ts` |
 | Flight summary | `web/engine/src/flight-summary.ts` |
 | Forging a test tracklog | `web/engine/src/forge-igc.ts` |
 | IGC Forge page | `src/react/pages/TaskTestIgcPage.tsx`, `src/react/comp/ForgeIgcForm.tsx` |
 | IGC Forge CLI | `web/scripts/forge-igc.ts` |
-| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `test/task-not-started.test.ts`, `test/track-day.test.ts`, `test/track-day-doors.test.ts`, `test/track-logger.test.ts`, `e2e/track-submission.spec.ts`, `e2e/submit-file-first.spec.ts`, `e2e/submit-outbox.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts`, `src/react/comp/submit-files.test.ts`, `src/outbox.test.ts`, `src/submit-shell.test.ts` |
+| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `test/task-not-started.test.ts`, `test/track-day.test.ts`, `test/track-day-doors.test.ts`, `test/track-logger.test.ts`, `test/track-restore.test.ts`, `e2e/track-restore.spec.ts`, `e2e/track-submission.spec.ts`, `e2e/submit-file-first.spec.ts`, `e2e/submit-outbox.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts`, `src/react/comp/submit-files.test.ts`, `src/outbox.test.ts`, `src/submit-shell.test.ts` |

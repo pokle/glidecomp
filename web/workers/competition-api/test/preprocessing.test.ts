@@ -59,7 +59,8 @@ describe("IGC Upload", () => {
 
     expect(tt).not.toBeNull();
     expect(tt!.file_size).toBe(payload.byteLength);
-    expect(tt!.igc_filename).toMatch(/^c\/\d+\/t\/\d+\/\d+\.igc$/);
+    // A key of its own for every upload, so none can write over another.
+    expect(tt!.igc_filename).toMatch(/^c\/\d+\/t\/\d+\/\d+-[0-9a-f-]{36}\.igc$/);
     expect(tt!.uploaded_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 
     // Confirm flight_data column no longer exists (migration applied)

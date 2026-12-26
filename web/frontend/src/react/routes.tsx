@@ -84,6 +84,8 @@ const DevImportCompPage = import.meta.env.DEV || import.meta.env.MODE === "e2e"
 // Starting a competition — signed-in only, a noindex shell in the SSR Function.
 // Choosing which competition a map point goes into (analysis/map-add-waypoint.ts).
 const AddWaypointChooser = lazyNamed(() => import("./pages/AddWaypointChooser"), "AddWaypointChooser");
+// The link in the email that says a pilot's track was replaced.
+const RestoreTrackPage = lazyNamed(() => import("./pages/RestoreTrackPage"), "RestoreTrackPage");
 const NewCompPage = lazyNamed(() => import("./pages/NewCompPage"), "NewCompPage");
 const CompPilotsPage = lazyNamed(() => import("./pages/CompPilotsPage"), "CompPilotsPage");
 const CompSettingsPage = lazyNamed(() => import("./pages/CompSettingsPage"), "CompSettingsPage");
@@ -233,6 +235,9 @@ export function AppRoutes() {
                 segment of its own, never under /comp: `/comp/add-waypoint`
                 would read as a comp named "add" with the id "waypoint". */}
             <Route path="/add-waypoint" element={<AddWaypointChooser />} />
+            {/* Never under /comp either: its key is in the fragment, and the
+                page is not about one competition until that is read. */}
+            <Route path="/restore-track" element={<RestoreTrackPage />} />
             {KitFormFixture ? (
               <Route path="/__kit/form" element={<KitFormFixture />} />
             ) : null}

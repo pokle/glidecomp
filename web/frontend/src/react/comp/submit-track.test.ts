@@ -241,13 +241,25 @@ describe("repairStepFor", () => {
       "task_pilot_limit",
       "rate_limited",
       "anonymous_not_permitted",
+      "anonymous_too_late",
+      "others_too_late",
+      "replace_needs_sign_in",
+      "replaced_too_often",
     ] as const) {
       expect(repairStepFor(code)).toBeNull();
     }
   });
 
+  test("a file with no flight in it is answered with another file", () => {
+    expect(repairStepFor("no_flight_in_file")).toBe("file");
+  });
+
   test("knows which failure a sign-in answers", () => {
     expect(needsSignIn("anonymous_not_permitted")).toBe(true);
+    expect(needsSignIn("anonymous_too_late")).toBe(true);
+    expect(needsSignIn("replace_needs_sign_in")).toBe(true);
+    // They are signed in already: the other pilot has to, or an organiser.
+    expect(needsSignIn("others_too_late")).toBe(false);
     expect(needsSignIn("no_pilot_match")).toBe(false);
   });
 });

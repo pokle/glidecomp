@@ -7,47 +7,113 @@
  * unscored, and still somebody's GPS trace, which the privacy policy promises
  * goes when the organiser deletes it.
  *
- * So each such route asks for the keys BEFORE its delete (the cascade removes
- * the rows that name them) and hands them here AFTER the delete commits. Keys
+ * So each such route deletes through `deleteWithTrackFiles()`, which asks for
+ * the keys in the same transaction as the delete, ahead of it (the cascade
+ * removes the rows that name them), and deletes the files once it commits. Keys
  * come from `igc_filename` rather than a `c/{comp}/` prefix listing, so a
  * track stored under any other layout goes too.
+ *
+ * A track that was replaced is still a file for 30 days (track-versions.ts),
+ * and its row goes with the row it was replaced on, so its key is named here
+ * as well.
  */
 import { bindList, chunkForBinds } from "./lib/bind-chunks";
 
 /** R2's delete() takes at most 1000 keys per call. */
 const R2_DELETE_BATCH = 1000;
 
-/** The R2 keys of every track matching `where` (a clause over `task_track`). */
-export async function trackFileKeys(
+/** Asks for the R2 keys that are about to lose their rows. */
+export type TrackFilesQuery = D1PreparedStatement;
+
+/**
+ * The files of every track matching `where` (a clause over `task_track`),
+ * and of the earlier tracks each one replaced.
+ */
+export function trackFilesOf(
   db: D1Database,
   where: string,
   ...binds: unknown[]
-): Promise<string[]> {
-  const rows = await db
+): TrackFilesQuery {
+  return db
     .prepare(
-      `SELECT igc_filename FROM task_track WHERE igc_filename IS NOT NULL AND (${where})`
+      `WITH going AS (SELECT task_track_id, igc_filename FROM task_track WHERE (${where}))
+       SELECT igc_filename FROM going WHERE igc_filename IS NOT NULL
+       UNION ALL
+       SELECT igc_filename FROM task_track_version
+        WHERE task_track_id IN (SELECT task_track_id FROM going)`
     )
-    .bind(...binds)
-    .all<{ igc_filename: string }>();
-  return rows.results.map((r) => r.igc_filename).filter((k) => k.length > 0);
+    .bind(...binds);
 }
 
-/** The R2 keys of every track flown by any of these roster entries. */
-export async function trackFileKeysForPilots(
+/** The files of every track flown by any of these roster entries. */
+export function trackFilesOfPilots(
   db: D1Database,
   compPilotIds: number[]
-): Promise<string[]> {
-  const keys: string[] = [];
-  for (const chunk of chunkForBinds(compPilotIds)) {
-    keys.push(
-      ...(await trackFileKeys(
-        db,
-        `comp_pilot_id IN (${bindList(chunk.length)})`,
-        ...chunk
-      ))
-    );
+): TrackFilesQuery[] {
+  return chunkForBinds(compPilotIds).map((chunk) =>
+    trackFilesOf(db, `comp_pilot_id IN (${bindList(chunk.length)})`, ...chunk)
+  );
+}
+
+/**
+ * Run statements that delete tracks, then delete the files those tracks had.
+ * One transaction, so no upload can land between the question and the delete
+ * and leave its file behind.
+ */
+export async function deleteWithTrackFiles(
+  db: D1Database,
+  r2: R2Bucket,
+  files: TrackFilesQuery[],
+  statements: D1PreparedStatement[]
+): Promise<void> {
+  if (files.length + statements.length === 0) return;
+  const keysIn = (results: D1Result<{ igc_filename: string }>[]) =>
+    results
+      .slice(0, files.length)
+      .flatMap((r) => r.results.map((row) => row.igc_filename))
+      .filter((key) => key.length > 0);
+  const before = files.length ? keysIn(await db.batch(files)) : [];
+  try {
+    await deleteTrackFiles(r2, keysIn(await db.batch([...files, ...statements])));
+  } catch (err) {
+    // The delete may have happened, and only its answer been lost.
+    await deleteUnnamedFiles(db, r2, before);
+    throw err;
   }
-  return keys;
+}
+
+/**
+ * Delete those of the files that no row names. For after a write that failed
+ * or lost its answer, when nobody can tell whether it happened. If it cannot
+ * ask, it leaves the files.
+ */
+export async function deleteUnnamedFiles(
+  db: D1Database,
+  r2: R2Bucket,
+  keys: string[]
+): Promise<void> {
+  const named = new Set<string>();
+  try {
+    for (const chunk of chunkForBinds(keys, 2)) {
+      const list = bindList(chunk.length);
+      const { results } = await db
+        .prepare(
+          `SELECT igc_filename FROM task_track WHERE igc_filename IN (${list})
+           UNION ALL
+           SELECT igc_filename FROM task_track_version WHERE igc_filename IN (${list})`
+        )
+        .bind(...chunk, ...chunk)
+        .all<{ igc_filename: string }>();
+      for (const row of results) named.add(row.igc_filename);
+    }
+  } catch (err) {
+    console.error("could not tell which track files are on file, so they stay", err);
+    return;
+  }
+  await deleteTrackFiles(
+    r2,
+    keys.filter((key) => !named.has(key))
+  );
 }
 
 /**

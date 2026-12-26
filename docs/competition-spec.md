@@ -230,7 +230,7 @@ taskEditor.onTaskChanged = debounce((xctsk: XCTask) => {
 
 #### Tracks
 
-Tracks are uploaded one-by-one, typically by pilots after the competition. Uploading a track auto-registers the pilot for the competition (see Open Registration above). One track per pilot per task — re-uploading replaces the previous track (old file deleted from R2).
+Tracks are uploaded one-by-one, typically by pilots after the competition. Uploading a track auto-registers the pilot for the competition (see Open Registration above). One track per pilot per task — re-uploading replaces the previous track, which is kept for 30 days so that it can be restored (`task_track_version`, migration 0046).
 
 | Method | Route | Auth | Description |
 |--------|-------|------|-------------|
@@ -239,9 +239,9 @@ Tracks are uploaded one-by-one, typically by pilots after the competition. Uploa
 | GET | `/api/comp/:comp_id/task/:task_id/igc` | Optional | List tracks with metadata (pilot name, filename, size, upload date, penalties, uploader attribution). Public for non-test. |
 | GET | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/download` | Optional | Download one pilot's raw IGC. Public for non-test. |
 | PATCH | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Admin | Update penalty_points (±10,000), penalty_percent (±100, optional: left out, the track keeps its percentage) and penalty_reason on a pilot's ACTIVE track. Negative is a bonus. Audit-logged and rescored; a save that changes nothing does neither. Not reachable by an assistant (not in the MCP fence). |
-| PATCH | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/quality-override` | Admin | Override the computed track-quality verdict (`task_track.quality_override`, migration 0024 — FAI S7A §4.4.6 makes rejection the organiser's call). |
+| PATCH | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/quality-override` | Admin | Override the computed track-quality verdict (`task_track.quality_override`, migration 0024 — FAI S7A §4.4.6 makes rejection the organiser's call). `uploaded_at`, optional, says which file was ruled on: 409 `track_changed` when another is on file by then. |
 | DELETE | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Admin | Delete a pilot's track for this task. |
-| POST | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Admin | Reactivate a superseded track (e.g. after a DNF deactivated it), supersede any active manual flight, and resolve the outcome to Landed. |
+| POST | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Admin | Reactivate a superseded track (e.g. after a DNF deactivated it), supersede any active manual flight, and resolve the outcome to Landed. With `{ version_id }`, put back a track that was replaced in the last 30 days. |
 
 **Correction (superseded design).** There are no signed R2 URLs anywhere in the
 worker — R2 objects are never exposed to the browser directly. Downloads go
@@ -327,7 +327,7 @@ for a `test` comp.
 | GET | `/api/comp/:comp_id/task/:task_id/weather` | Optional | The task's modelled weather (`task_weather`, 0023). Invalidated by query key, not `inputs_rev` — so no mutation site bumps it. |
 | POST | `/api/comp/:comp_id/task/:task_id/weather/refresh` | Admin | Re-fetch: clears a provider-failure backoff, or pulls a settled answer for a provisional day. |
 | GET | `/api/comp/:comp_id/task/:task_id/pilot-status` | Optional | Per-task pilot statuses. Only pilots moved off the Present default have a row. |
-| PUT | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Admin / self | Upsert a status (absent / DNF / landed — mutually exclusive). Feeds S7F §9.1 launch validity, so it bumps scores. |
+| PUT | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Admin / self | Upsert a status (absent / DNF / landed — mutually exclusive). Feeds S7F §9.1 launch validity, so it bumps scores. Here and in the five routes below that change something, another registered pilot may do it too while `open_igc_upload` is on, until the end of the second day after the task. |
 | PATCH | `…/pilot-status/:comp_pilot_id` | Admin / self | Edit just the note. A note carries no scoring meaning, so this does **not** bump scores. |
 | DELETE | `…/pilot-status/:comp_pilot_id` | Admin / self | Clear the status, returning the pilot to Present. |
 | GET | `/api/comp/:comp_id/task/:task_id/manual-flight` | Optional | Active manual flight reports for the task (`task_manual_flight`, 0014) — how a track-less pilot's distance is recorded. |

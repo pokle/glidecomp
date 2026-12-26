@@ -17,7 +17,7 @@ import type { z } from "zod";
 import { bumpAndRevalidateScores } from "../score-store";
 import { summarizeXctskChange, describeTaskSummary } from "../xctsk-summary";
 import { timezoneForXctsk } from "@glidecomp/engine/timezone";
-import { deleteTrackFiles, trackFileKeys } from "../track-files";
+import { deleteWithTrackFiles, trackFilesOf } from "../track-files";
 import { taskClassRefusal } from "../pilot-classes";
 import { addDays, cloneTaskName, rebaseXctskTimes } from "../task-clone";
 
@@ -684,12 +684,13 @@ export const taskRoutes = new Hono<AuthedEnv>()
       }
 
       // D1 cascade deletes handle task_class and task_track rows; the track
-      // files are R2's, so name them before the cascade removes the rows.
-      const trackKeys = await trackFileKeys(c.env.DB, "task_id = ?", taskId);
-      await c.env.DB.prepare("DELETE FROM task WHERE task_id = ?")
-        .bind(taskId)
-        .run();
-      await deleteTrackFiles(c.env.R2, trackKeys);
+      // files are R2's, so they are named before the cascade removes the rows.
+      await deleteWithTrackFiles(
+        c.env.DB,
+        c.env.R2,
+        [trackFilesOf(c.env.DB, "task_id = ?", taskId)],
+        [c.env.DB.prepare("DELETE FROM task WHERE task_id = ?").bind(taskId)]
+      );
 
       await audit(c.env.DB, c.var.user, compId, {
         subject_type: "task",

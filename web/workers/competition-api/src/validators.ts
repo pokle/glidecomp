@@ -373,9 +373,11 @@ export const updatePenaltySchema = z.object({
  * data-quality check. FAI S7A §4.4.6 makes rejecting a track log the
  * organiser's judgement, so the automatic verdict must be overrulable:
  * `true` scores and analyses the track normally, findings and all.
+ * `uploaded_at` says which file was ruled on, as the list of tracks gave it.
  */
 export const trackQualityOverrideSchema = z.object({
   quality_override: z.boolean(),
+  uploaded_at: z.string().max(40).optional(),
 });
 
 /**
@@ -385,6 +387,21 @@ export const trackQualityOverrideSchema = z.object({
  */
 export const moveTrackSchema = z.object({
   to_task_id: z.string().min(1).max(64),
+});
+
+/**
+ * Restoring a track (routes/igc.ts). With `version_id`, the earlier track to
+ * put back in place of the one on file; without, the track that is on file
+ * but no longer counts.
+ */
+export const restoreTrackSchema = z.object({
+  version_id: z.string().min(1).max(64).optional(),
+});
+
+/** The key from the link in a track notice, and then the track chosen on its page. */
+export const restoreKeySchema = z.object({ key: z.string().min(1).max(100) });
+export const restoreByKeySchema = restoreKeySchema.extend({
+  version_id: z.string().min(1).max(64),
 });
 
 // ── Comp pilot validators ──

@@ -21,6 +21,7 @@ import { igcAnonRoutes } from "./routes/igc-anon";
 import { openCompsRoutes } from "./routes/open-comps";
 import { registrationRoutes } from "./routes/registration";
 import { myTrackRoutes } from "./routes/my-track";
+import { trackRestoreRoutes } from "./routes/track-restore";
 import { loggerRoutes } from "./routes/logger";
 import { scanLoggerIds } from "./track-logger";
 import { pilotRoutes } from "./routes/pilot";
@@ -37,6 +38,7 @@ import { adminRoutes } from "./routes/admin";
 import { cacheRoutes } from "./routes/cache";
 import { civlRankingsRoutes } from "./routes/civl-rankings";
 import { purgeExpiredAuthData } from "./data-retention";
+import { purgeReplacedTracks } from "./track-versions";
 import { mcpFence } from "./middleware/mcp-fence";
 
 const app = new Hono<AuthedEnv>();
@@ -152,8 +154,10 @@ const routes = app
   .route("/", pilotRoutes)
   .route("/", pilotStatusRoutes)
   .route("/", manualFlightRoutes)
-  // Ahead of compRoutes: /api/comp/lookup, /api/comp/search and
-  // /api/comp/open-now must win over /api/comp/:comp_id.
+  // Ahead of compRoutes: /api/comp/lookup, /api/comp/search,
+  // /api/comp/open-now and /api/comp/restore-track must win over
+  // /api/comp/:comp_id.
+  .route("/", trackRestoreRoutes)
   .route("/", lookupRoutes)
   .route("/", searchRoutes)
   .route("/", openCompsRoutes)
@@ -208,6 +212,8 @@ export default {
           `${purged.refreshTokens} MCP refresh tokens, ${purged.oauthClients} unused MCP clients, ` +
           `${purged.deletionActors} names on competition deletions`
       );
+      const tracks = await purgeReplacedTracks(env.DB, env.R2);
+      console.log(`[retention] deleted ${tracks} replaced tracks`);
     }
     const drained = await drainSearchIndex(env.DB, DRAIN_PASSES_PER_CRON);
     console.log(

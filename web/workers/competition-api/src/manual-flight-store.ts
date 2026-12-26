@@ -32,6 +32,8 @@ import {
 } from "@glidecomp/engine";
 import type { AuthUser } from "./env";
 import { ANONYMOUS_ACTOR_NAME } from "./audit";
+import { isCompAdmin } from "./super-admin";
+import { endRestoreLinks } from "./track-versions";
 
 /** Synthetic `trackFile` key that pairs a manual flight's score back to its
  * pilot in scoreFlights — mirrors a track's igc_filename, but never collides
@@ -139,12 +141,18 @@ export function manualFlightToScoringData(
 // ---------------------------------------------------------------------------
 
 /** Deactivate the pilot's active track (kept, not scored). Returns true when a
- * row was actually superseded. */
+ * row was actually superseded. From an organiser this is a ruling, so it ends
+ * the links that would undo it (track-versions.ts). */
 export async function supersedeActiveTrack(
   db: D1Database,
+  user: AuthUser,
+  compId: number,
   taskId: number,
   compPilotId: number
 ): Promise<boolean> {
+  if (await isCompAdmin(db, compId, user)) {
+    await endRestoreLinks(db, taskId, compPilotId).run();
+  }
   const res = await db
     .prepare(
       `UPDATE task_track SET active = 0
