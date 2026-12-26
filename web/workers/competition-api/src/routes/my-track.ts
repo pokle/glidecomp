@@ -14,7 +14,7 @@
  *
  * "Registered" means the caller's account is linked to a `comp_pilot` row.
  * An unclaimed registration under their address is not theirs until they
- * claim it (ensureCompPilot), so it does not count here either.
+ * claim it (`findEntry` in roster-entry.ts), so it does not count here either.
  *
  * Reads gate through `readVisibleComp()` like every read route. The answer
  * is about one person, so it is never shared-cached. A route an MCP access

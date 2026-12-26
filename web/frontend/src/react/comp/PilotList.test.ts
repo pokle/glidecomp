@@ -6,6 +6,9 @@ function pilot(overrides: Partial<CompPilot> = {}): CompPilot {
   return {
     comp_pilot_id: "p1",
     linked: false,
+    link_state: null,
+    linked_account: null,
+    linked_name: null,
     linked_email: null,
     linked_username: null,
     name: "Tom Smith",
@@ -36,15 +39,24 @@ describe("pilotDetail", () => {
     expect(pilotDetail(p)).toBe("open · Litespeed RX · 261.5 pts");
   });
 
-  it("shows a linked pilot's account email, not their username", () => {
-    // The pilot who joined by uploading a track: an account and an empty
-    // roster Email field. A row that said only "@tsmith" read as no email.
+  it("shows the address the organiser entered, not the username", () => {
     const p = pilot({ linked: true, linked_username: "tsmith", linked_email: "tom@account.example" });
     expect(pilotDetail(p)).toBe("open · tom@account.example");
   });
 
-  it("falls back to the username when the payload carries no address", () => {
+  it("falls back to the username where the organiser holds no address", () => {
     expect(pilotDetail(pilot({ linked: true, linked_username: "tsmith" }))).toBe("open · @tsmith");
+  });
+
+  it("says which links nothing has confirmed", () => {
+    const linked = { linked: true, linked_username: "tsmith" };
+    expect(pilotDetail(pilot({ ...linked, link_state: "unconfirmed" }))).toBe(
+      "open · @tsmith · not confirmed"
+    );
+    expect(pilotDetail(pilot({ ...linked, link_state: "self" }))).toBe(
+      "open · @tsmith · added themselves"
+    );
+    expect(pilotDetail(pilot({ ...linked, link_state: "confirmed" }))).toBe("open · @tsmith");
   });
 
   it("says 'no email' only when neither an account nor an email reaches them", () => {

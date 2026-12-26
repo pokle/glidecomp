@@ -1,8 +1,8 @@
 /**
  * Sign-in pilot bootstrap.
  *
- * Lazily ensure every signed-in account has a `pilot` row, then claim any
- * unlinked comp_pilot pre-registrations carrying the account's email.
+ * Lazily ensure every signed-in account has a `pilot` row, then link it to the
+ * comp_pilot entries that carry the account's email.
  * Runs from the Better Auth session-create hook (see auth.ts), i.e. on
  * every sign-in — OAuth, email OTP, and dev-login alike.
  *
@@ -13,16 +13,17 @@
  * account resolvable from its first session, and the email claim pass
  * links pre-registrations made BEFORE the account ever existed.
  *
- * Email is the only identity available here (national-body IDs live on the
- * pilot profile, which is empty at bootstrap) — ID-based matching stays
- * with competition-api's pilot-linker, which runs on profile saves. The
- * claim mirrors pilot-linker semantics: per-row conditional UPDATE, and a
- * failure (e.g. the partial unique index on (comp_id, pilot_id) firing
- * because this pilot already holds another row in that comp) skips that
- * row only.
+ * The address is the only identity available here (federation IDs live on the
+ * pilot profile, which is empty at bootstrap); matching by ID stays with
+ * competition-api's pilot-linker, which runs on profile saves. The address is
+ * also the one match that confirms a link, so an entry whose link is not
+ * confirmed passes to the account that signs in with the address on it. The
+ * rule is worker-kit's entry-links.ts, which competition-api uses too.
  *
  * Best-effort throughout: a bootstrap failure must never fail the sign-in.
  */
+
+import { emailLinkSentence, entriesByEmail, linkEntry } from "@glidecomp/worker-kit/entry-links";
 
 export async function bootstrapPilotForUser(
   db: D1Database,
@@ -48,41 +49,13 @@ export async function bootstrapPilotForUser(
       .first<{ pilot_id: number; email: string | null; name: string }>();
     if (!pilot?.email) return;
 
-    // 2) Claim unlinked pre-registrations carrying this account's email —
-    //    every comp, closed ones included (same rationale as pilot-linker:
-    //    a link is a statement about identity, not a competition mutation).
-    //    Whatever its capitals, as in pilot-linker: the account's address is
-    //    stored lower-case and the organiser's copy as typed.
-    const candidates = await db
-      .prepare(
-        `SELECT comp_pilot_id, comp_id, registered_pilot_name
-         FROM comp_pilot
-         WHERE pilot_id IS NULL AND registered_pilot_email = ? COLLATE NOCASE`
-      )
-      .bind(pilot.email)
-      .all<{
-        comp_pilot_id: number;
-        comp_id: number;
-        registered_pilot_name: string;
-      }>();
-
-    for (const row of candidates.results) {
-      try {
-        const res = await db
-          .prepare(
-            `UPDATE comp_pilot SET pilot_id = ?
-             WHERE comp_pilot_id = ? AND pilot_id IS NULL`
-          )
-          .bind(pilot.pilot_id, row.comp_pilot_id)
-          .run();
-        if (res.meta.changes === 0) continue; // raced — someone else claimed it
-      } catch (err) {
-        console.error("[auth-api] pilot bootstrap claim failed", { err, row });
-        continue;
-      }
-      // Same transparency record the profile-save linker writes
-      // (competition-api's audit(); format kept in lockstep by
-      // pilot-bootstrap.test.ts).
+    // 2) Link the entries that carry this account's address, in every
+    //    competition.
+    const account = { pilot_id: pilot.pilot_id, email: pilot.email };
+    for (const link of await entriesByEmail(db, account)) {
+      if (!(await linkEntry(db, pilot.pilot_id, link))) continue;
+      // The transparency record, in the words the profile-save linker uses
+      // (competition-api's audit()).
       try {
         await db
           .prepare(
@@ -92,17 +65,17 @@ export async function bootstrapPilotForUser(
              ) VALUES (?, ?, ?, ?, 'pilot', ?, ?, ?)`
           )
           .bind(
-            row.comp_id,
+            link.comp_id,
             new Date().toISOString(),
             userId,
             pilot.name,
-            row.comp_pilot_id,
-            row.registered_pilot_name,
-            `Linked pre-registered pilot "${row.registered_pilot_name}" to GlideComp account (matched by email at sign-in)`
+            link.comp_pilot_id,
+            link.registered_pilot_name,
+            emailLinkSentence(link, pilot.pilot_id, "at sign-in")
           )
           .run();
       } catch (err) {
-        console.error("[auth-api] pilot bootstrap audit failed", { err, row });
+        console.error("[auth-api] pilot bootstrap audit failed", { err, link });
       }
     }
   } catch (err) {

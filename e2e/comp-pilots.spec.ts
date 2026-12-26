@@ -509,10 +509,7 @@ test("a refusal lands under the field it is about, focused and in view", async (
   expect((await rosterOf(compId)).some((p) => p.name === "Moosh")).toBe(true);
 });
 
-test("a pilot with an account shows its email on their row and their page", async ({ page }) => {
-  // The bug: a pilot who joined by uploading a track has an account and an
-  // empty roster Email field. Their row said "@username" and their page had
-  // an empty Email field, so the organiser read them as having no email.
+test("a pilot with an account says which on their row and their page", async ({ page }) => {
   const profile = await api.patch("/api/comp/pilot", { data: { name: TEST_USER.name } });
   expect(profile.ok(), await profile.text()).toBe(true);
   const me = await api.get("/api/auth/me");
@@ -523,20 +520,21 @@ test("a pilot with an account shows its email on their row and their page", asyn
   ]);
   await openPage(page, compId);
 
-  // The row names the account's address. A pilot with no account, and no
-  // email, still says so.
+  // The row names the address the organiser entered. A pilot with no account,
+  // and no email, says so.
   const self = rows(page).filter({ hasText: "Org Self" });
   await expect(self).toContainText(TEST_USER.email);
   await expect(self).not.toContainText(`@${user.username}`);
   await expect(rows(page).filter({ hasText: "Ana Müller" })).toContainText("no email");
 
-  // Their page names the account: its username and its address.
+  // Their page names the account: its name, its username and that address.
   await self.click();
   const sheet = await editorFor(page, "Org Self");
   await expect(sheet).toContainText(
-    `Linked to the GlideComp account @${user.username} · ${TEST_USER.email}`
+    `Linked to the GlideComp account ${TEST_USER.name} · @${user.username} · ${TEST_USER.email}`
   );
-  await expect(sheet).toContainText("Their account already connects them to their tracks.");
+  await expect(sheet).toContainText("The address of their account. It links them to this entry.");
+  await expect(sheet.getByRole("button", { name: "Confirm account" })).toHaveCount(0);
 
   // A pilot with no account keeps the field's own explanation.
   await page.goBack();
@@ -545,6 +543,59 @@ test("a pilot with an account shows its email on their row and their page", asyn
   const other = await editorFor(page, "Ana Müller");
   await expect(other).toContainText("The address they sign in with");
   await expect(other).not.toContainText("Linked to");
+});
+
+test("an organiser confirms an account that an ID matched", async ({ page }) => {
+  const civlId = `7${Date.now() % 1_000_000}`;
+  const profile = await api.patch("/api/comp/pilot", {
+    data: { name: TEST_USER.name, civl_id: civlId },
+  });
+  expect(profile.ok(), await profile.text()).toBe(true);
+  try {
+    const compId = await makeComp([
+      { registered_pilot_name: "Ida Matched", registered_pilot_civl_id: civlId, pilot_class: "open" },
+    ]);
+    await openPage(page, compId);
+    const row = rows(page).filter({ hasText: "Ida Matched" });
+    await expect(row).toContainText("not confirmed");
+    await expect(row).not.toContainText(TEST_USER.email);
+
+    await row.click();
+    const sheet = await editorFor(page, "Ida Matched");
+    const line = sheet.getByText("Linked to the GlideComp account");
+    await expect(line).toHaveText(/, not confirmed$/);
+    await expect(sheet).toContainText("Confirm it if the account is Ida Matched’s.");
+    const confirm = sheet.getByRole("button", { name: "Confirm account" });
+    // Two buttons of the kit's small size, side by side at any width.
+    for (const button of [confirm, sheet.getByRole("button", { name: "Unlink account" })]) {
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    }
+
+    // Refused, it says why in the form's banner and changes nothing.
+    await page.route("**/confirm-link", (route) =>
+      route.fulfill({ status: 409, json: { error: "This entry is linked to a different account now." } })
+    );
+    await confirm.click();
+    await expect(sheet.getByRole("alert")).toContainText("linked to a different account now");
+    await expect(line).toHaveText(/, not confirmed$/);
+    await page.unroute("**/confirm-link");
+
+    await confirm.click();
+    await expect(page.getByText("Confirmed Ida Matched’s account")).toBeVisible();
+    await expect(line).not.toContainText("not confirmed");
+    await expect(confirm).toHaveCount(0);
+    // The button is gone, so focus is on the line that changed.
+    await expect(line).toBeFocused();
+    await expect(sheet.getByRole("button", { name: "Unlink account" })).toBeVisible();
+
+    await page.goBack();
+    await backOnList(page);
+    await expect(row).not.toContainText("not confirmed");
+    const log = await api.get(`/api/comp/${compId}/audit`);
+    expect(await log.text()).toMatch(/Confirmed the GlideComp account linked to \\?"Ida Matched/);
+  } finally {
+    await api.patch("/api/comp/pilot", { data: { civl_id: null } });
+  }
 });
 
 test("an organiser unlinks an account from a pilot's entry", async ({ page }) => {
@@ -561,14 +612,16 @@ test("an organiser unlinks an account from a pilot's entry", async ({ page }) =>
   await openPage(page, compId);
   await rows(page).filter({ hasText: "Rohan Claimed" }).click();
   const sheet = await editorFor(page, "Rohan Claimed");
-  await expect(sheet).toContainText(`Linked to the GlideComp account @${user.username}`);
+  await expect(sheet).toContainText(
+    `Linked to the GlideComp account ${TEST_USER.name} · @${user.username}`
+  );
 
   // It asks first, and says what stays and where the emails go.
   await sheet.getByRole("button", { name: "Unlink account" }).click();
   const ask = page.getByRole("alertdialog");
   await expect(ask).toContainText(`Unlink Rohan Claimed from @${user.username}?`);
   await expect(ask).toContainText(
-    `Their tracks and scores stay as they are. Tracks submitted as “Myself” from @${user.username} will no longer go to Rohan Claimed, and emails about this entry will go to the address below instead.`
+    `Their tracks and scores stay as they are. Tracks submitted as “Myself” from @${user.username} will no longer go to Rohan Claimed, and emails about this entry will go to the address below instead. The account cannot be linked to this entry again unless you enter its email address here.`
   );
   await ask.getByRole("button", { name: "Cancel" }).click();
   expect((await rosterOf(compId)).find((p) => p.name === "Rohan Claimed")?.linked).toBe(true);
@@ -576,9 +629,10 @@ test("an organiser unlinks an account from a pilot's entry", async ({ page }) =>
   await sheet.getByRole("button", { name: "Unlink account" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Unlink" }).click();
   await expect(page.getByText(`Unlinked Rohan Claimed from @${user.username}`)).toBeVisible();
-  // The page says so at once: no account line, no button, and the field's
-  // own explanation back.
+  // The page says so at once: no account, no button, and the field's own
+  // explanation back. Focus is on the line that says so.
   await expect(sheet).not.toContainText("Linked to the GlideComp account");
+  await expect(sheet.getByText("Not linked to a GlideComp account")).toBeFocused();
   await expect(sheet.getByRole("button", { name: "Unlink account" })).toHaveCount(0);
   await expect(sheet).toContainText("The address they sign in with");
 

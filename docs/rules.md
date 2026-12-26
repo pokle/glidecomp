@@ -18,8 +18,8 @@ The writing rules (Australian English, never respelling code) are in
 - **A pilot's registration is never guessed**
   ([docs/track-submission.md](track-submission.md) has the flow and the
   reasons). If a competition holds any UNCLAIMED `comp_pilot` row, a
-  signed-in upload asks which one the pilot is (`ensureCompPilot` in
-  `routes/igc.ts` → `409 identity_ambiguous`; the form settles it beforehand
+  signed-in upload asks which one the pilot is (`findEntry()` in
+  `roster-entry.ts` → `409 identity_ambiguous`; the form settles it beforehand
   via `POST /api/comp/:comp_id/registration/resolve`). Guessing used to make a
   silent second roster row whenever the organiser mistyped an email, and the
   phantom counted in launch validity (S7F §10.1).
@@ -27,6 +27,22 @@ The writing rules (Australian English, never respelling code) are in
     the pilot's own entry is first. Nothing branches on it, and the decision to
     ask involves no names at all. `pilot-linker.ts` and `pilot-resolver.ts`
     still refuse to auto-link on a name, and must keep refusing.
+  - **A link to an account is confirmed, or it is not**
+    ([docs/track-submission.md](track-submission.md#whose-account-is-it)).
+    `comp_pilot.link_basis` says which: the email the organiser entered, an
+    organiser's Confirm, or the pilot registering themselves. An ID or a choice
+    from the list links and does not confirm. Whatever sets `pilot_id` sets
+    `link_basis` in the same statement; `linkEntry()` in
+    `web/workers/shared/src/entry-links.ts` is the way to, outside the roster
+    routes. An unlink by an organiser stands (`comp_pilot_unlinked`): every
+    query that proposes entries to an account carries `notUnlinkedSql()`.
+  - **What a pilot may change is `entry-rights.ts`**
+    (`authorizeStatusMutation()`, `enteredByOthers()`). Another pilot may file
+    a track for them and nothing else, because a track is the one thing they
+    are emailed about and can undo.
+  - **An account's email address is the account's.** The roster shows it to an
+    organiser only where they entered the same address on the entry
+    (`knownEmail()` in `routes/pilot.ts`, and the comp export).
   - **A logger may propose, never dispose** either. The form names "the pilot
     this logger last flew for" (`igcLoggerId()`, `task_track.logger_id`,
     `findLoggerPilots()`) and waits: nothing is filed under anyone until a

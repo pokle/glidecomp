@@ -20,6 +20,17 @@
 export interface CompPilot {
   comp_pilot_id: string;
   linked: boolean;
+  /**
+   * How sure it is that the linked account is this pilot's: they registered
+   * themselves ("self"), or it was matched by an ID or chosen by whoever
+   * uploaded, and nothing has confirmed it yet. Null with no link, and for a
+   * reader who is not an organiser.
+   */
+  link_state: "confirmed" | "self" | "unconfirmed" | null;
+  /** Names the account to Confirm and Unlink. */
+  linked_account: string | null;
+  linked_name: string | null;
+  /** Only where the organiser entered this address on the entry themselves. */
   linked_email: string | null;
   linked_username: string | null;
   name: string;

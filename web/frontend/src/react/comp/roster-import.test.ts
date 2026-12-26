@@ -8,6 +8,9 @@ function pilot(overrides: Partial<CompPilot>): CompPilot {
   return {
     comp_pilot_id: "p1",
     linked: false,
+    link_state: null,
+    linked_account: null,
+    linked_name: null,
     linked_email: null,
     linked_username: null,
     name: "Tom Smith",

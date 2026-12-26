@@ -38,6 +38,8 @@ svg{--bg:#fff;--ink:#101418;--mute:#5b6670;--line:#7b8792;--card:#fff;--act:#d24
 <line class="e one" x1="771.8" y1="625.0" x2="787.6" y2="490.0"/>
 <line class="e" x1="826.3" y1="275.0" x2="793.7" y2="450.0"/><path class="e" d="M824.3 285.8L820.4 273.9M824.3 285.8L832.2 276.1"/>
 <line class="e" x1="777.3" y1="254.3" x2="499.1" y2="250.4"/><path class="e" d="M766.3 254.1L777.4 248.3M766.3 254.1L777.2 260.3"/>
+<line class="e" x1="672.9" y1="310.0" x2="777.3" y2="273.4"/><path class="e" d="M683.2 306.4L674.8 315.7M683.2 306.4L670.9 304.3"/>
+<line class="e" x1="598.0" y1="310.0" x2="499.1" y2="263.7"/><path class="e" d="M588.0 305.3L600.5 304.6M588.0 305.3L595.5 315.4"/>
 <line class="e one" x1="627.4" y1="610.0" x2="766.8" y2="490.0"/>
 <line class="e" x1="438.4" y1="695.0" x2="216.6" y2="775.0"/><path class="e" d="M428.1 698.7L436.4 689.4M428.1 698.7L440.4 700.6"/>
 <line class="e" x1="411.0" y1="680.0" x2="372.6" y2="680.0"/><path class="e" d="M400.0 680.0L411.0 674.0M400.0 680.0L411.0 686.0"/>
@@ -86,6 +88,7 @@ svg{--bg:#fff;--ink:#101418;--mute:#5b6670;--line:#7b8792;--card:#fff;--act:#d24
 <g class="n"><rect x="693.8" y="625.0" width="152.5" height="30" rx="7"/><text x="770" y="644.5" text-anchor="middle">comp_area_features</text></g>
 <g class="n"><rect x="556.9" y="445.0" width="116.3" height="30" rx="7"/><text x="615" y="464.5" text-anchor="middle">comp_deletion</text><circle class="actor" cx="673.1" cy="445.0" r="5.5"/></g>
 <g class="n hub"><rect x="777.3" y="235.0" width="105.4" height="40" rx="10"/><text x="830" y="259.5" text-anchor="middle">comp_pilot</text></g>
+<g class="n"><rect x="550.1" y="310.0" width="159.8" height="30" rx="7"/><text x="630" y="329.5" text-anchor="middle">comp_pilot_unlinked</text></g>
 <g class="n"><rect x="548.3" y="610.0" width="123.5" height="30" rx="7"/><text x="610" y="629.5" text-anchor="middle">comp_waypoints</text></g>
 <g class="n alone"><rect x="454.5" y="775.0" width="51.0" height="30" rx="7"/><text x="480" y="794.5" text-anchor="middle">jwks</text></g>
 <g class="n"><rect x="411.0" y="665.0" width="138.0" height="30" rx="7"/><text x="480" y="684.5" text-anchor="middle">oauthAccessToken</text></g>

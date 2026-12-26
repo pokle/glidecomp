@@ -308,18 +308,20 @@ yet are scheduled and reported as `pending` rather than computed inline.
 | `POST` | `/api/comp/restore-track` | Put one of them back (`{ key, version_id }`). No sign-in |
 | `GET` | `/api/comp/:comp_id/task/:task_id/manual-flight` | Manual (track-less) flight reports for the task |
 | `GET` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/history` | Every version of one pilot's report — nothing is deleted |
-| `PUT` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Record a manual flight — **admin**, the pilot, or open upload for two days |
-| `DELETE` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Supersede it — **admin**, the pilot, or open upload for two days |
-| `POST` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/restore/:manual_flight_id` | Reinstate an earlier version — **admin**, the pilot, or open upload for two days |
+| `PUT` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Record a manual flight — **admin**, or the pilot |
+| `DELETE` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Supersede it — **admin**, or the pilot |
+| `POST` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/restore/:manual_flight_id` | Reinstate an earlier version — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/pilot-status` | Who is absent, DNF or landed — these feed launch validity |
-| `PUT` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Set a pilot's status — **admin**, the pilot, or open upload for two days |
-| `PATCH` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Amend it — **admin**, the pilot, or open upload for two days |
-| `DELETE` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Clear it — **admin**, the pilot, or open upload for two days |
+| `PUT` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Set a pilot's status — **admin**, or the pilot |
+| `PATCH` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Amend it — **admin**, or the pilot |
+| `DELETE` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Clear it — **admin**, or the pilot |
 
-A manual flight and a pilot's status take the same three callers: an admin of
-the competition; the pilot the row is about, signed in to the account linked
-to that registration; and, while the competition has open upload on, any pilot
-registered in it. Every change is in the competition's public activity log.
+A manual flight and a pilot's status take the same two callers: an admin of
+the competition, and the pilot the row is about, signed in to the account
+linked to that registration. The pilot is refused once the task or the
+competition has closed, and with `403 link_not_confirmed` when somebody else
+entered the result and no organiser has confirmed the account. Every change is
+in the competition's public activity log.
 
 ### List tracks on a task
 
@@ -343,7 +345,8 @@ Returns one entry per submitted track (`comp_pilot_id`, `pilot_name`,
 | `GET` | `/api/comp/:comp_id/pilot/copy` | What copying another comp's roster in would do (`?from=` its id); writes nothing — **admin** of both |
 | `POST` | `/api/comp/:comp_id/pilot/copy` | Copy another comp's pilots in (`from_comp_id`). Adds only; a pilot already here is left out — **admin** of both |
 | `PATCH` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Edit a roster entry — **admin** |
-| `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/unlink` | Unlink the GlideComp account from a roster entry, keeping the entry, its tracks and scores — **admin** |
+| `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/confirm-link` | Confirm that the GlideComp account linked to a roster entry is this pilot's (`{ linked_account }`, as the roster gives it) — **admin** |
+| `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/unlink` | Unlink the GlideComp account from a roster entry (`{ linked_account }`), keeping the entry, its tracks and scores. It cannot link itself again — **admin** |
 | `DELETE` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Remove a pilot — **admin** |
 | `POST` | `/api/comp/:comp_id/registration/resolve` | Say which unclaimed roster entry you are, before uploading |
 | `POST` | `/api/comp/:comp_id/logger/resolve` | Which pilot of this comp each logger last flew for (`logger_ids`, at most 25). Public and read-only: an answer is a proposal for a person to confirm — see [track-submission.md](track-submission.md#which-logger-is-this) |
@@ -362,6 +365,12 @@ Returns pilots registered in the comp. Personal contact fields (email, phone)
 are redacted unless your key belongs to an admin of that competition. Each
 pilot carries `track_count`, the number of tracks they have uploaded — the
 tracks that removing them would delete.
+
+For an admin, `link_state` says how sure the link to a GlideComp account is:
+`confirmed`, `self` (the pilot registered themselves), `unconfirmed` (matched
+by an ID, or chosen by whoever uploaded), or `null` with no link.
+`linked_email` is the account's address only where an admin entered the same
+address on the entry.
 
 ### Editing the roster
 
@@ -386,8 +395,10 @@ deleted. Prefer `remove`, even when it is empty.
 ```
 
 Editing a roster entry never undoes a pilot's own link to their GlideComp
-account (open registration, or choosing their entry when they uploaded). An
-email or ID that matches a different account moves the link to that account.
+account (open registration, or choosing their entry when they uploaded), or one
+an admin confirmed. The exception is an email that a different account has:
+the entry moves to that account. An ID that a different account has moves the
+link only where the ID it replaces had made it.
 
 ## Waypoints and weather
 

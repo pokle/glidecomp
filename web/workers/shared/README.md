@@ -6,7 +6,7 @@ Not a dumping ground for shared utilities — a worker's own helpers belong in
 that worker. What lands here is narrower: a rule where two workers **silently
 diverging would be a bug**, and where nothing would fail to tell you.
 
-Today that is seven things, the first two previously copied byte-for-byte
+Today that is eight things, the first two previously copied byte-for-byte
 between `auth-api` and `competition-api`:
 
 - **`cors`** — the allowed-origin allowlist. It is a security boundary with
@@ -45,5 +45,11 @@ between `auth-api` and `competition-api`:
   limit must group callers the same way; one counting full IPv6 addresses
   gives a caller a fresh allowance per request, and nothing would notice.
 
-The bar for adding an eighth: would a divergence be a bug, and would anything
+- **`entry-links`** — linking a roster entry to an account by the address the
+  organiser entered, and what confirms a link. auth-api links at sign-in and
+  competition-api on a profile save and an upload; a rule that one of them
+  lacks is an entry that changes hands on one path and not on the other. See
+  `docs/track-submission.md`.
+
+The bar for adding a ninth: would a divergence be a bug, and would anything
 catch it? If not, keep it in the worker that owns it.

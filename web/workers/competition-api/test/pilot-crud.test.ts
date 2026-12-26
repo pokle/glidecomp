@@ -75,8 +75,10 @@ describe("POST /api/comp/:comp_id/pilot (single create)", () => {
     expect(res.status).toBe(201);
     const data = (await res.json()) as Record<string, unknown>;
     expect(data.linked).toBe(true);
-    expect(data.linked_email).toBe("pilot3@test.com");
+    // The account's own address is shown only where the organiser entered it.
+    expect(data.linked_email).toBeNull();
     expect(data.linked_username).toBe("pilot3");
+    expect(data.link_state).toBe("unconfirmed");
   });
 
   test("does not auto-link on name-only match (admin resolves manually)", async () => {
@@ -250,7 +252,11 @@ describe("POST /api/comp/:comp_id/pilot/:comp_pilot_id/unlink", () => {
     await clearCompData();
   });
 
-  async function linkedPilot(): Promise<{ compId: string; compPilotId: string }> {
+  async function linkedPilot(): Promise<{
+    compId: string;
+    compPilotId: string;
+    account: { linked_account: string };
+  }> {
     await env.DB.prepare("INSERT INTO pilot (user_id, name, civl_id) VALUES (?, ?, ?)")
       .bind("user-3", "Carol Wu", "C-42")
       .run();
@@ -260,14 +266,22 @@ describe("POST /api/comp/:comp_id/pilot/:comp_pilot_id/unlink", () => {
       `/api/comp/${compId}/pilot`,
       basicPilot({ registered_pilot_name: "Rohan Holtkamp", registered_pilot_civl_id: "C-42" })
     );
-    const created = (await create.json()) as { comp_pilot_id: string; linked: boolean };
+    const created = (await create.json()) as {
+      comp_pilot_id: string;
+      linked: boolean;
+      linked_account: string;
+    };
     expect(created.linked).toBe(true);
-    return { compId, compPilotId: created.comp_pilot_id };
+    return {
+      compId,
+      compPilotId: created.comp_pilot_id,
+      account: { linked_account: created.linked_account },
+    };
   }
 
   test("drops the link, keeps the entry, and says so in the audit log", async () => {
-    const { compId, compPilotId } = await linkedPilot();
-    const res = await authRequest("POST", `/api/comp/${compId}/pilot/${compPilotId}/unlink`);
+    const { compId, compPilotId, account } = await linkedPilot();
+    const res = await authRequest("POST", `/api/comp/${compId}/pilot/${compPilotId}/unlink`, account);
     expect(res.status).toBe(200);
     const data = (await res.json()) as Record<string, unknown>;
     expect(data.linked).toBe(false);
@@ -286,16 +300,37 @@ describe("POST /api/comp/:comp_id/pilot/:comp_pilot_id/unlink", () => {
     const compId = await createComp();
     const create = await authRequest("POST", `/api/comp/${compId}/pilot`, basicPilot());
     const { comp_pilot_id } = (await create.json()) as { comp_pilot_id: string };
-    const res = await authRequest("POST", `/api/comp/${compId}/pilot/${comp_pilot_id}/unlink`);
+    const res = await authRequest("POST", `/api/comp/${compId}/pilot/${comp_pilot_id}/unlink`, {
+      linked_account: "anything",
+    });
     expect(res.status).toBe(409);
   });
 
-  test("requires admin auth", async () => {
+  test("names the account the organiser saw: another one stays", async () => {
     const { compId, compPilotId } = await linkedPilot();
-    const res = await request("POST", `/api/comp/${compId}/pilot/${compPilotId}/unlink`, {
-      user: "user-3",
-    });
-    expect(res.status).toBe(403);
+    for (const action of ["unlink", "confirm-link"]) {
+      const res = await authRequest("POST", `/api/comp/${compId}/pilot/${compPilotId}/${action}`, {
+        linked_account: compPilotId + "x",
+      });
+      expect(res.status).toBe(409);
+    }
+    const row = await env.DB.prepare("SELECT pilot_id, link_basis FROM comp_pilot").first<{
+      pilot_id: number | null;
+      link_basis: string | null;
+    }>();
+    expect(row!.pilot_id).not.toBeNull();
+    expect(row!.link_basis).toBeNull();
+  });
+
+  test("requires admin auth", async () => {
+    const { compId, compPilotId, account } = await linkedPilot();
+    for (const action of ["unlink", "confirm-link"]) {
+      const res = await request("POST", `/api/comp/${compId}/pilot/${compPilotId}/${action}`, {
+        user: "user-3",
+        body: account,
+      });
+      expect(res.status).toBe(403);
+    }
     const row = await env.DB.prepare("SELECT pilot_id FROM comp_pilot").first<{ pilot_id: number | null }>();
     expect(row?.pilot_id).not.toBeNull();
   });

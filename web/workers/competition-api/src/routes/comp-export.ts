@@ -30,6 +30,7 @@ import {
   TRANSFER_FORMAT,
   TRANSFER_TABLES,
   encodeTrackFrame,
+  withheldEmail,
   type CompManifest,
   type TransferPilot,
   type TransferRow,
@@ -79,9 +80,9 @@ export const compExportRoutes = new Hono<AuthedEnv>()
     if (tables.comp!.length === 0) return c.json({ error: "Competition not found" }, 404);
 
     // The accounts behind the rows: the organisers, and the pilots who have
-    // claimed a registration. An organiser already sees both on the settings
-    // and pilots pages. Anyone else a row names by id (somebody who uploaded
-    // a track, an organiser since removed) stays a name in that row.
+    // claimed a registration. An organiser already sees both by name on the
+    // settings and pilots pages. Anyone else a row names by id (somebody who
+    // uploaded a track, an organiser since removed) stays a name in that row.
     const pilotIds = [
       ...new Set(tables.comp_pilot!.map((r) => r.pilot_id).filter((id): id is number => typeof id === "number")),
     ];
@@ -98,6 +99,19 @@ export const compExportRoutes = new Hono<AuthedEnv>()
       (marks) => `SELECT "id", "name", "email", "username" FROM "user" WHERE "id" IN (${marks})`,
       userIds
     );
+    // An organiser's address is on the competition's page. A pilot's account
+    // address goes with the copy only when the organisers entered it on the
+    // roster themselves; any other is replaced, and nobody can sign in with
+    // what replaces it.
+    const known = new Set([
+      ...users
+        .filter((u) => tables.comp_admin!.some((a) => a.user_id === u.id))
+        .map((u) => u.email.toLowerCase()),
+      ...tables.comp_pilot!.map((r) => String(r.registered_pilot_email ?? "").toLowerCase()),
+    ]);
+    for (const user of users) {
+      if (!known.has(user.email.toLowerCase())) user.email = withheldEmail(user.id);
+    }
 
     const compRef = c.req.param("comp_id");
     const manifest: CompManifest = {

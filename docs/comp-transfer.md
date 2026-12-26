@@ -43,7 +43,7 @@ either is not true.
 | The competition, with the **same id** | A local competition with that id is deleted first |
 | Organisers, waypoints, pilots, tasks and their classes, routes, tracks and penalties, pilot statuses, manual flights, weather, the activity log | Whole rows, under **new ids** |
 | Tracklog files | Byte for byte, with their stored content type and encoding |
-| The accounts that organisers and claimed registrations point at | Matched to a local account by email. Where there is none, an account is created with a name and an email only |
+| The accounts that organisers and claimed registrations point at | Matched to a local account by email. Where there is none, an account is created with a name and an email only. A pilot's account address is copied only where the organisers entered the same address on the roster; any other becomes `…@withheld.invalid` |
 
 Only the competition keeps its id. A task, pilot or track gets a new one, so
 a link to `/comp/…/task/…` on the source does not open the same task here.
@@ -63,6 +63,8 @@ email their local account has.
   phone number and emergency contact on a profile are the pilot's own, and
   are not an organiser's to copy. What the organiser entered on the roster is
   copied.
+- **Which accounts an organiser unlinked** from a pilot (`comp_pilot_unlinked`).
+  Those accounts are not in the copy.
 - **Sessions, API keys and connected assistants.** Nobody can sign in as a
   copied account, except with the dev login.
 

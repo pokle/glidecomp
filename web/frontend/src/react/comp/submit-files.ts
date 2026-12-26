@@ -426,6 +426,7 @@ export function stopsTheBatch(failure: Pick<SubmitError, "code" | "field">): boo
     case "claim_rejected":
     case "anonymous_not_permitted":
     case "registration_closed":
+    case "comp_full":
     case "comp_closed":
     case "comp_not_found":
     case "rate_limited":

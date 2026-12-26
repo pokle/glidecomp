@@ -83,7 +83,9 @@ Tables referenced from the auth-api worker:
   - wprs_points (REAL) — the pilot's WPRS score, copied from the CIVL rankings when the roster was built (migrations 0029/0030; `civl_ranking_slug` / `civl_ranking_date` record which list and month, NULL when an organiser typed the number). The score rather than a rank because a rank is only a position within one list's pool, and two pilots taken from different lists cannot be compared by it — see [civl-rankings.md](civl-rankings.md).
   - first_start_order (INTEGER) — pilot's starting order for the first competition day only (typically reverse WPRS order). For subsequent days, starting order is computed on-demand: reverse the previous day's top N scores for the same pilot classes, where N = the number of pilots with a day-1 `starting_order` set.
 
-  **Linking priority** (used at admin import and user signup): CIVL ID → any of SAFA/USHPA/BHPA/DHV/FFVL/FAI IDs → email → exact name. Name-only matches must be confirmed by an admin; they do not auto-link.
+  - link_basis (TEXT) — what confirms the link in `pilot_id`: `email` (the account has the address the admin entered), `organiser` (an admin pressed Confirm) or `self` (the pilot registered themselves). NULL is a link nothing has confirmed (migration 0047; see [track-submission.md](track-submission.md#whose-account-is-it))
+
+  **Linking priority** (used at admin import and user signup): email → CIVL ID → any of SAFA/USHPA/BHPA/DHV/FFVL/FAI IDs, where all the IDs entered that belong to an account belong to one. Only the email confirms the link. Name-only matches must be confirmed by an admin; they do not auto-link.
 
 - **task**: Represents a task within a competition. Belongs to a single comp. A task is for a specific date and is scored for one or more pilot classes.
   - task_id (INTEGER PRIMARY KEY AUTOINCREMENT)
@@ -327,14 +329,14 @@ for a `test` comp.
 | GET | `/api/comp/:comp_id/task/:task_id/weather` | Optional | The task's modelled weather (`task_weather`, 0023). Invalidated by query key, not `inputs_rev` — so no mutation site bumps it. |
 | POST | `/api/comp/:comp_id/task/:task_id/weather/refresh` | Admin | Re-fetch: clears a provider-failure backoff, or pulls a settled answer for a provisional day. |
 | GET | `/api/comp/:comp_id/task/:task_id/pilot-status` | Optional | Per-task pilot statuses. Only pilots moved off the Present default have a row. |
-| PUT | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Admin / self | Upsert a status (absent / DNF / landed — mutually exclusive). Feeds S7F §9.1 launch validity, so it bumps scores. Here and in the five routes below that change something, another registered pilot may do it too while `open_igc_upload` is on, until the end of the second day after the task. |
+| PUT | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Admin / self | Upsert a status (absent / DNF / landed — mutually exclusive). Feeds S7F §9.1 launch validity, so it bumps scores. Here and in the routes below, "self" is the pilot while the task and the competition are open, and only over their own entries while their account is not confirmed (`entry-rights.ts`). |
 | PATCH | `…/pilot-status/:comp_pilot_id` | Admin / self | Edit just the note. A note carries no scoring meaning, so this does **not** bump scores. |
 | DELETE | `…/pilot-status/:comp_pilot_id` | Admin / self | Clear the status, returning the pilot to Present. |
 | GET | `/api/comp/:comp_id/task/:task_id/manual-flight` | Optional | Active manual flight reports for the task (`task_manual_flight`, 0014) — how a track-less pilot's distance is recorded. |
 | GET | `…/manual-flight/:comp_pilot_id/history` | Optional | Every record for one pilot, active + superseded, newest first. |
 | PUT | `…/manual-flight/:comp_pilot_id` | Admin / self | Record/replace a manual flight. Computes made-good via the engine and supersedes any prior manual flight **and** any active track — evidence is track XOR manual. |
 | DELETE | `…/manual-flight/:comp_pilot_id` | Admin / self | Supersede the active record (it is retained, never deleted); no auto-restore of a superseded track. |
-| POST | `…/manual-flight/:comp_pilot_id/restore/:manual_flight_id` | Admin / self | Reactivate a superseded record, re-materializing its made-good against the current route. |
+| POST | `…/manual-flight/:comp_pilot_id/restore/:manual_flight_id` | Admin | Reactivate a superseded record, re-materializing its made-good against the current route. |
 | GET | `/api/comp/:comp_id/task/:task_id/pilot/:comp_pilot_id/analysis` | Optional | The turnpoint sequence (GAP) or scored open-distance line behind one pilot's score — the report card's transparency data. Same engine and inputs as the scorer. |
 | GET | `/api/comp/:comp_id/task/:task_id/3dvis` | Optional | Packed track bundle for the 3D replay (KV-cached). |
 | GET | `/api/comp/sample-3dvis` | Public | The replay's default dataset: the seeded sample comp's first task by date. |
@@ -525,7 +527,7 @@ This iteration delivers a bulk-friendly pilot management UI (for comp admins who
 
 ### Design decisions
 
-**Pilot pre-registration.** Admins may register pilots who have no GlideComp account. `comp_pilot.pilot_id` is nullable, and `registered_*` fields carry admin-entered data until the pilot is linked to a real account. Linking runs through a priority chain: CIVL ID → other sporting body IDs → email → name (exact). Name-only matches do not auto-link — admin resolves them in the import preview.
+**Pilot pre-registration.** Admins may register pilots who have no GlideComp account. `comp_pilot.pilot_id` is nullable, and `registered_*` fields carry admin-entered data until the pilot is linked to a real account. Linking runs through a priority chain: email → CIVL ID → other sporting body IDs → name (exact). Name-only matches do not auto-link — admin resolves them in the import preview.
 
 **Flat ID columns.** `pilot.sporting_body_ids` JSON is dropped in favour of flat columns. The seven supported IDs are: `civl_id`, `safa_id`, `ushpa_id`, `bhpa_id`, `dhv_id`, `ffvl_id`, `fai_id`. Any other sporting body requires a schema change — the import UI links to a contact note. Both `pilot` and `comp_pilot` (via `registered_*` prefix) have the same seven columns.
 
@@ -635,7 +637,7 @@ All workflows covered by 8d (read-only table + Edit-as-text modal + CSV import/e
 #### 8g — Signup linking
 - [x] `pilot-linker.ts` helper: given a pilot_id, scans unlinked `comp_pilot` rows matching its identity (CIVL → other IDs → email) and claims them
 - [x] Triggered from `PATCH /api/comp/pilot` (all open comps) so adding a CIVL ID retroactively links pre-registrations
-- [x] Triggered from `ensureCompPilot` on IGC upload (single comp scope) so first-time upload claims a matching pre-registration instead of creating a duplicate row
+- [x] Triggered from `ensureCompPilot` (now `roster-entry.ts`) on IGC upload (single comp scope) so first-time upload claims a matching pre-registration instead of creating a duplicate row
 - [x] Audit entries written per claimed registration with the matching field noted
 - [x] Closed comps (past close_date) are excluded from profile-update linking
 - [x] Partial unique index protects against concurrent claims — linker swallows per-row UNIQUE errors and keeps going

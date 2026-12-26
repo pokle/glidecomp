@@ -278,6 +278,22 @@ describe("what an export holds", () => {
     expect(JSON.stringify(manifest)).not.toContain("Next Of Kin");
   });
 
+  test("a pilot's account address goes along only if the organisers entered it", async () => {
+    const { compRef } = await buildComp();
+    await env.DB.prepare(
+      `UPDATE comp_pilot SET registered_pilot_email = 'other@test.com' WHERE pilot_id IS NOT NULL`
+    ).run();
+    const manifest = await exportManifest(compRef);
+    // The organisers' own stay: each sees the others' on the settings page.
+    expect(manifest.users.map((u) => u.email).sort()).toEqual([
+      "admin2@test.com",
+      "pilot@test.com",
+      "user-3@withheld.invalid",
+    ]);
+    expect(manifest.users.find((u) => u.id === "user-3")!.name).toBe("Pilot Three");
+    expect(JSON.stringify(manifest)).not.toContain("pilot3@test.com");
+  });
+
   test("another competition's rows are not in it", async () => {
     const { compRef } = await buildComp();
     const other = await createComp({ name: "Other Comp" });

@@ -134,8 +134,8 @@ export function AccessSettings({ compId, comp, onSaved }: SettingsGroupProps) {
           name="open_igc_upload"
           checked={openUpload}
           onChange={setOpenUpload}
-          label="Let registered pilots record flights and statuses for each other"
-          hint="Uploading tracks, recording manual flights, and marking Absent / Did Not Fly. Admins always can."
+          label="Let registered pilots submit tracks for each other"
+          hint="Until two days after the task. Admins always can. Only the pilot and the admins can record a manual flight, or mark Absent or Did Not Fly."
         />
       </SwitchList>
 

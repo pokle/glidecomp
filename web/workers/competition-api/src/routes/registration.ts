@@ -4,7 +4,7 @@
  * Asked by the submit form as soon as a signed-in pilot picks a comp, so the
  * question is settled while they are still choosing a file rather than after
  * they press Submit. The upload route answers the same question for itself and
- * refuses to guess (`ensureCompPilot`); this endpoint exists so the pilot is
+ * refuses to guess (`findEntry` in roster-entry.ts); this endpoint exists so the pilot is
  * never surprised by that refusal.
  *
  * STRICTLY READ-ONLY. It never claims, never links, never inserts. A pilot who
@@ -112,6 +112,7 @@ export const registrationRoutes = new Hono<AuthedEnv>().post(
       .prepare("SELECT pilot_id FROM pilot WHERE user_id = ?")
       .bind(user.id)
       .first<{ pilot_id: number }>();
+    const pilotId = pilot?.pilot_id ?? null;
 
     if (pilot) {
       const mine = await db
@@ -162,10 +163,14 @@ export const registrationRoutes = new Hono<AuthedEnv>().post(
         raw.kind as PilotIdentifierKind,
         value
       );
-      // Only UNCLAIMED rows can be offered: a row somebody else's account owns
-      // is not something this pilot can take (ensureCompPilot refuses it), so
-      // offering it would be a button that cannot work.
-      const free = matches.filter((m) => m.pilot_id === null);
+      // Only rows this pilot can take are offered (findEntry in roster-entry.ts
+      // refuses the others): not one another account has, and not one an
+      // organiser unlinked them from. Offering it would be a button that
+      // cannot work.
+      const theirs = new Set(
+        (await findUnclaimedRegistrations(db, compId, pilotId)).map((r) => r.comp_pilot_id)
+      );
+      const free = matches.filter((m) => theirs.has(m.comp_pilot_id));
       if (free.length > 0) {
         return c.json({
           state: "choose",
@@ -183,7 +188,7 @@ export const registrationRoutes = new Hono<AuthedEnv>().post(
       // rather than a dead end.
     }
 
-    const unclaimed = await findUnclaimedRegistrations(db, compId);
+    const unclaimed = await findUnclaimedRegistrations(db, compId, pilotId);
     if (unclaimed.length === 0) {
       return c.json({ state: "new", may_register: mayRegister, candidates: [] });
     }

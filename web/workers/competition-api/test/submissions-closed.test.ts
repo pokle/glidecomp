@@ -50,8 +50,10 @@ const PILOT_EMAIL = "bystander@test.local";
 interface Fixture {
   compId: string;
   taskId: string;
-  /** A roster row for user-2, who is NOT a comp admin. */
+  /** Another pilot, whom nobody has an account for. */
   compPilotId: string;
+  /** The entry of user-2, who is NOT a comp admin. */
+  ownId: string;
 }
 
 /**
@@ -84,7 +86,9 @@ async function fixture(): Promise<Fixture> {
   );
   expect(warmUp.status, "user-2 joins while the task is open").toBe(201);
 
-  return { compId, taskId, compPilotId };
+  const { comp_pilot_id: ownId } = (await warmUp.json()) as { comp_pilot_id: string };
+
+  return { compId, taskId, compPilotId, ownId };
 }
 
 async function close(f: Fixture, closed = true): Promise<void> {
@@ -162,7 +166,7 @@ describe("a task closed for submissions", () => {
 
     const res = await request(
       "PUT",
-      `/api/comp/${f.compId}/task/${f.taskId}/manual-flight/${f.compPilotId}`,
+      `/api/comp/${f.compId}/task/${f.taskId}/manual-flight/${f.ownId}`,
       {
         body: { last_reached_tp_index: 1, landing_lat: 0, landing_lon: 0.15 },
         user: "user-2",
@@ -172,6 +176,32 @@ describe("a task closed for submissions", () => {
     expect(((await res.json()) as Record<string, any>).code).toBe(
       "submissions_closed"
     );
+  });
+
+  test("refuses a pilot's own status and the removal of a manual flight", async () => {
+    // What counts for the day is settled once the organiser has closed it.
+    const f = await fixture();
+    const path = `/api/comp/${f.compId}/task/${f.taskId}`;
+    const flight = { last_reached_tp_index: 1, landing_lat: 0, landing_lon: 0.15 };
+    expect((await authRequest("PUT", `${path}/manual-flight/${f.ownId}`, flight)).status).toBe(200);
+    await close(f);
+
+    for (const [method, what, body] of [
+      ["PUT", "pilot-status", { status_key: "dnf" }],
+      ["PATCH", "pilot-status", { note: "home by six" }],
+      ["DELETE", "pilot-status", undefined],
+      ["DELETE", "manual-flight", undefined],
+    ] as const) {
+      const res = await request(method, `${path}/${what}/${f.ownId}`, { body, user: "user-2" });
+      expect(res.status, `${method} ${what}`).toBe(403);
+      const refusal = (await res.json()) as Record<string, any>;
+      expect(refusal.code).toBe("submissions_closed");
+      expect(refusal.organisers).toHaveLength(1);
+    }
+    const active = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM task_manual_flight WHERE active = 1"
+    ).first<{ n: number }>();
+    expect(active!.n).toBe(1);
   });
 
   test("still lets the organiser upload, on both routes", async () => {

@@ -49,8 +49,10 @@ const PILOT_EMAIL = "bystander@test.local";
 interface Fixture {
   compId: string;
   taskId: string;
-  /** A roster row for user-2, who is NOT a comp admin. */
+  /** Another pilot, whom nobody has an account for. */
   compPilotId: string;
+  /** The entry of user-2, who is NOT a comp admin. */
+  ownId: string;
 }
 
 /**
@@ -83,7 +85,9 @@ async function fixture(): Promise<Fixture> {
   );
   expect(warmUp.status, "user-2 joins while the task is open").toBe(201);
 
-  return { compId, taskId, compPilotId };
+  const { comp_pilot_id: ownId } = (await warmUp.json()) as { comp_pilot_id: string };
+
+  return { compId, taskId, compPilotId, ownId };
 }
 
 /** Move the task to a day relative to today, as its organiser. */
@@ -150,7 +154,7 @@ describe("a task dated after today", () => {
 
     const res = await request(
       "PUT",
-      `/api/comp/${f.compId}/task/${f.taskId}/manual-flight/${f.compPilotId}`,
+      `/api/comp/${f.compId}/task/${f.taskId}/manual-flight/${f.ownId}`,
       {
         body: { last_reached_tp_index: 1, landing_lat: 0, landing_lon: 0.15 },
         user: "user-2",

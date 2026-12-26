@@ -38,6 +38,7 @@ import {
   RowContent,
 } from "@/react/rac/grid-list";
 import type { CompPilot } from "./csv";
+import { linkNote } from "./pilot-edit";
 import type { TeamGroup } from "./team-names";
 
 /** The facts on a row's second line, in reading order. */
@@ -46,9 +47,11 @@ export function pilotDetail(p: CompPilot): string {
   if (p.glider) parts.push(p.glider);
   if (p.wprs_points !== null) parts.push(`${p.wprs_points} pts`);
   if (p.linked) {
-    // The username is the fallback for a payload that carries no address.
+    // The address where the organiser entered it, else the username.
     if (p.linked_email) parts.push(p.linked_email);
     else if (p.linked_username) parts.push(`@${p.linked_username}`);
+    const note = linkNote(p);
+    if (note) parts.push(note);
   } else if (!p.email) parts.push("no email");
   return parts.join(" · ");
 }
