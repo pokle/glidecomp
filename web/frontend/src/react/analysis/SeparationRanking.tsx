@@ -66,6 +66,15 @@ export function bestAbsRho(metrics: MetricReport[]): number | null {
   return bestCorrelation(metrics)?.absRho ?? null;
 }
 
+/** The outcome checks, strongest first: ranked as the behaviours are, and
+ * never among them. */
+export function rankedOutcomes(metrics: MetricReport[]): RankedMetric[] {
+  return metrics
+    .filter((m) => m.outcome)
+    .flatMap((m) => (m.correlation ? [{ metric: m, correlation: m.correlation }] : []))
+    .sort((a, b) => b.correlation.absRho - a.correlation.absRho);
+}
+
 /** The URL parameter the selected metric round-trips through. */
 const METRIC_PARAM = "metric";
 
@@ -115,10 +124,7 @@ export function SeparationRanking({
   // The outcome checks, ranked the same way but shown apart (below the
   // scatter): they correlate by construction, so a slot in the behavioural
   // ranking would make the headline a non-finding.
-  const outcomeRanked = metrics
-    .filter((m) => m.outcome)
-    .flatMap((m) => (m.correlation ? [{ metric: m, correlation: m.correlation }] : []))
-    .sort((a, b) => b.correlation.absRho - a.correlation.absRho);
+  const outcomeRanked = rankedOutcomes(metrics);
 
   const rankedIds = ranked.map((r) => r.metric.id);
   // The selection is URL state, not component state: stacked, choosing a row

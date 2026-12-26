@@ -130,9 +130,26 @@ export function TaskPilotPage() {
   if (!row) return <NotFound title="Pilot not found" />;
 
   const isOpenDistance = comp.scoring_format === "open_distance";
+  const scored = row.outcome === "landed" && !!row.score;
+  // The next pilot of this one's class, in the order of the task page's list.
+  const rows = pilots.classes.find((c) => c.rows.includes(row))?.rows ?? [];
+  const next = rows[rows.indexOf(row) + 1];
 
   return (
-    <Page bar={bar} className="flex flex-col gap-6">
+    <Page
+      bar={bar}
+      foot={[
+        next && {
+          label: `Next pilot: ${next.name}`,
+          to: taskPilotPath(urlId, comp.name, taskId, task.name, next.compPilotId, next.name),
+        },
+        scored && {
+          label: "Score card",
+          to: pilotPath(urlId, comp.name, taskId, task.name, row.compPilotId, row.name),
+        },
+      ]}
+      className="flex flex-col gap-6"
+    >
       <Card className="gap-2">
         <PilotFacts row={row} isOpenDistance={isOpenDistance} greyed={pilots.greyed} />
         {/* The consequence of everything below: the one thing the controls
@@ -169,8 +186,7 @@ export function TaskPilotPage() {
 
 /**
  * What an organiser does to the pilot: set their status, upload or replace
- * their track, record a manual flight, restore superseded evidence, and read
- * their score card.
+ * their track, record a manual flight and restore superseded evidence.
  */
 function PilotActions({
   row,
@@ -329,7 +345,6 @@ function PilotActions({
     : null;
 
   const canRestore = row.supersededTrack && row.evidence !== "track" && !isClosed;
-  const scored = row.outcome === "landed" && !!row.score;
 
   return (
     <>
@@ -415,16 +430,6 @@ function PilotActions({
           ) : null}
         </NavList>
       )}
-
-      {scored ? (
-        <NavList>
-          <NavRow
-            to={pilotPath(compId, compName, taskId, taskName, row.compPilotId, row.name)}
-            label="Score card"
-            description="How the points were worked out"
-          />
-        </NavList>
-      ) : null}
     </>
   );
 }

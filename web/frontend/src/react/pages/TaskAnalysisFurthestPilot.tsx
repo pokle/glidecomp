@@ -71,6 +71,20 @@ export function TaskAnalysisFurthestPilot() {
     taskAnalysisSectionPath(compUrlId(comp, compId), comp?.name, taskId, task?.name, "furthest") +
     (listQuery ? `?${listQuery}` : "");
 
+  // The next pilot of the list, in the class being read.
+  const nextEntry = entry ? entries[entries.indexOf(entry) + 1] : undefined;
+  const nextSearch = new URLSearchParams(listSearch);
+  if (nextEntry) nextSearch.set(PILOT_PARAM, nextEntry.pilotName);
+  const next = nextEntry && {
+    label: nextEntry.pilotName,
+    to: `${taskFurthestPilotPath(
+      compUrlId(comp, compId),
+      comp?.name,
+      taskId,
+      task?.name
+    )}?${nextSearch.toString()}`,
+  };
+
   const lede = !entry
     ? FURTHEST_SECTION.lede
     : entry.kind === "benchmark"
@@ -85,6 +99,7 @@ export function TaskAnalysisFurthestPilot() {
       // No slug: a leaf under the section, so the title's menu lists nothing.
       section={{ label: entry ? entry.pilotName : FURTHEST_SECTION.label, lede }}
       parent={{ ...FURTHEST_SECTION, search: reportViewState(searchParams) }}
+      next={next}
     >
       {({ report }) =>
         !report.benchmark ? (

@@ -149,7 +149,7 @@ These two are part of "done" for every mutating route handler.
 - **One component kit: react-aria-components in `src/react/rac/`.** Read
   [docs/2026-07-18-rac-adoption-guide.md](docs/2026-07-18-rac-adoption-guide.md)
   before touching kit code. There is no shadcn: add a missing component to
-  `rac/`. A pattern has one component (page bar, `FormPage`, `Form`,
+  `rac/`. A pattern has one component (page bar, page foot, `FormPage`, `Form`,
   `RowContent`, `useLeave()`, the draft store, `AltitudeField`, `DangerCard`,
   …); use it rather than writing it again.
 - **Every form submits through `rac/form.tsx`.** The server refuses with

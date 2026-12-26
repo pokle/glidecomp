@@ -1,6 +1,7 @@
 ---
 /** Privacy Policy & Terms page. Ported from react/pages/Legal.tsx. */
 import Base from "../layouts/Base.astro";
+import PageFoot from "../components/PageFoot.astro";
 import {
   LEGAL_NOTICE,
   formatLegalDate,
@@ -332,6 +333,13 @@ const effective = formatLegalDate(legalNoticeEffectiveDate(LEGAL_NOTICE));
         </div>
       </section>
 
+      <PageFoot
+        class="pb-6"
+        actions={[
+          { label: "Browse competitions", href: "/comp" },
+          { label: "About GlideComp", href: "/about" },
+        ]}
+      />
     </div>
   </div>
 </Base>

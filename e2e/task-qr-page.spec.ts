@@ -168,6 +168,11 @@ test("a hidden comp's QR page keeps its share key, and the id alone finds nothin
     await visitor.goto(`${FRONTEND_URL}/comp/${keyed}/task/${hidden.taskId}/qr`);
     await expect(qr(visitor)).toBeVisible();
 
+    // The foot's file is fetched with the key too, or it is a 404.
+    const file = visitor.getByRole("link", { name: "Task file (.xctsk)" });
+    const res = await visitor.request.get((await file.getAttribute("href"))!);
+    expect(res.ok(), "the task file of a hidden comp, by its link").toBe(true);
+
     await visitor.goto(`${FRONTEND_URL}/comp/${hidden.compId}/task/${hidden.taskId}/qr`);
     await expect(
       visitor.getByRole("heading", { level: 1, name: "Task not found" })

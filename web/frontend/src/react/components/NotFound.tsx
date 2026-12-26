@@ -10,8 +10,9 @@
  * The dead URL rebuilt as itself (same page, live ids) leads the list: that is
  * the page the visitor asked for, and everything else is a consolation prize.
  *
- * Deliberately no "elsewhere on GlideComp" list of standing links: the bar's
- * menus and the footer already carry them on every page, this one included.
+ * The foot has the way on for a reader whose page is truly gone, as every page
+ * people read does (rac/page-foot.tsx). There was deliberately none until
+ * December 2026, because the bar's menus and the footer carry the same links.
  *
  * That is defence in depth, not the fix: the seed script preserves the ids that
  * appear in URLs (web/scripts/lib/seed-identity.ts), so a re-seed no longer
@@ -134,7 +135,15 @@ export function NotFound({
     // No <main> of its own: every route that renders this sits inside Shell's
     // <main id="main-content">, and a nested landmark gives assistive tech two
     // "main" regions to choose between.
-    <Page bar={<PageBar title={title} trail={NOT_FOUND_TRAIL} />} className="flex flex-col items-start gap-4">
+    <Page
+      bar={<PageBar title={title} trail={NOT_FOUND_TRAIL} />}
+      foot={[
+        { label: "Browse competitions", to: "/comp" },
+        { label: "Submit your track", to: "/submit" },
+        { label: "Home page", to: "/" },
+      ]}
+      className="flex flex-col items-start gap-4"
+    >
       <p className="text-muted-foreground">
         {message ??
           "The page you're looking for doesn't exist or may have moved."}{" "}

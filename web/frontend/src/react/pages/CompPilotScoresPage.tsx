@@ -24,8 +24,14 @@ import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { cardSurface } from "@/react/rac/card";
 import { cn } from "@/react/lib/utils";
-import { underCompScores } from "../lib/crumbs";
-import { compPilotScoresPath, idFromSegment, pilotPath } from "../lib/slug";
+import { COMP_ANALYSIS_LABEL, pageAfter, underCompScores, type RelatedPages } from "../lib/crumbs";
+import {
+  compAnalysisPath,
+  compPilotScoresPath,
+  compScoresPath,
+  idFromSegment,
+  pilotPath,
+} from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { useInitialData } from "../lib/initial-data";
 import { countOf, formatDuration, formatRankedScore, formatTaskDate, ordinal } from "../lib/format";
@@ -97,24 +103,27 @@ export function CompPilotScoresPage() {
     return <NotFound title="Pilot not found" />;
   }
 
+  // The rest of the class beside this pilot, in their order: the way from one
+  // pilot to the next without going back to the list. The title's menu lists
+  // them, and the foot of the page has the next one.
+  const related: RelatedPages | undefined =
+    cls && cls.pilots.length > 1
+      ? {
+          as: "siblings",
+          items: cls.pilots.map((p) => ({
+            label: p.pilot_name,
+            to: compPilotScoresPath(urlId, comp?.name, p.comp_pilot_id, p.pilot_name),
+            current: p.comp_pilot_id === pilotId,
+          })),
+        }
+      : undefined;
+  const next = pageAfter(related);
+
   const bar = (
     <PageBar
       title={pilotName ?? "Pilot"}
       trail={underCompScores(urlId, comp?.name)}
-      // The rest of the class beside this pilot, in their order: the way
-      // from one pilot to the next without going back to the list.
-      related={
-        cls && cls.pilots.length > 1
-          ? {
-              as: "siblings",
-              items: cls.pilots.map((p) => ({
-                label: p.pilot_name,
-                to: compPilotScoresPath(urlId, comp?.name, p.comp_pilot_id, p.pilot_name),
-                current: p.comp_pilot_id === pilotId,
-              })),
-            }
-          : undefined
-      }
+      related={related}
     />
   );
 
@@ -139,7 +148,14 @@ export function CompPilotScoresPage() {
   const flown = pilot.tasks.length;
 
   return (
-    <Page bar={bar}>
+    <Page
+      bar={bar}
+      foot={[
+        next && { label: `Next pilot: ${next.label}`, to: next.to },
+        { label: "Scores", to: compScoresPath(urlId, comp.name) },
+        { label: COMP_ANALYSIS_LABEL, to: compAnalysisPath(urlId, comp.name) },
+      ]}
+    >
       <div className="flex flex-col gap-4">
         <ScoreFreshness
           computedAt={scores.computed_at}

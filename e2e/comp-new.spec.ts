@@ -57,7 +57,9 @@ test.afterEach(async ({ page }) => {
 // opens the page, and the page's name in the title's menu.
 const heading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "New competition" });
-const startLink = (page: Page) => page.getByRole("link", { name: "Start a new competition" });
+// The bar's +. The foot of the page has a button of the same name.
+const startLink = (page: Page) =>
+  page.locator("main header").getByRole("link", { name: "Start a new competition" });
 const nameField = (page: Page) => page.getByRole("textbox", { name: "Name" });
 const classesField = (page: Page) => page.getByRole("textbox", { name: "Pilot classes" });
 const create = (page: Page) => page.getByRole("button", { name: "Create", exact: true }).first();

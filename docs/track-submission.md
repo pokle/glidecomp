@@ -91,8 +91,9 @@ task without ever being shown which task it was is the commonest way this
 kind of flow fails.
 
 On success the form is replaced by what was received, and stays there until the
-pilot leaves. Its first action, **View provisional score card**, goes to what
-was made; Back still returns to the page they came from.
+pilot leaves. The first button at its foot, **View provisional score card**, goes
+to what was made. When several tracks were sent, each receipt has its own. Back
+still returns to the page they came from.
 
 ### The file answers first
 
@@ -1319,10 +1320,10 @@ from the parse day and the times are not evidence of a date.
 The routes parse the file **once** and hand the result to the quality
 assessment and the summary both (`src/track-upload.ts`).
 
-The success panel offers **one** destination, *View provisional score card*,
-plus *Submit another track*. There is deliberately no "Go to the task" beside
+The success page ends in *View provisional score card* as its main button, then
+*Submit another track*, and *My Flights* for a signed-in pilot. There is deliberately no "Go to the task" beside
 it: the report card answers the question the pilot has, and the task page is
-one click on from there. Two equal-looking buttons only ask them to choose
+one click on from there. Two such buttons only ask them to choose
 between things they cannot tell apart.
 
 ### The provisional score card

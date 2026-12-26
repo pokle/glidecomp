@@ -824,10 +824,10 @@ test.describe("SSR — comp & task analysis (public)", () => {
     expect(html).toContain('id="__SSR_DATA__"');
     expect(html).toContain("Task analysis —");
     // The bar is there warm or cold: one <h1>, the trail as real links, and
-    // at the page's foot the link to the whole-comp report.
+    // at the page's foot the buttons, as real links too.
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Breadcrumb"');
-    expect(html).toContain('aria-label="The whole competition"');
+    expect(html).toContain('aria-label="Next steps"');
     expect(html).toContain("Comp analysis");
     // Branch on the actual server HTML (race-free): warm renders the summary's
     // section boxes and is indexable; cold renders the pending notice and is

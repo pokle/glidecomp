@@ -103,6 +103,7 @@ export function ConnectedAssistantsPage() {
       crumbs={underSettings()}
       title={groupTitle("assistants")}
       description="Assistants you've let act as you. Disconnecting one stops it straight away."
+      foot={[{ label: "How to connect your assistant", to: "/assistant" }]}
     >
       <ActionErrorBanner action={disconnect} />
       <div>
@@ -156,10 +157,7 @@ export function ConnectedAssistantsPage() {
           >
             {copied ? "Copied!" : "Copy"}
           </Button>{" "}
-          to it as a connector.{" "}
-          <a href="/assistant" className="font-medium text-foreground underline underline-offset-2">
-            How to connect your assistant
-          </a>
+          to it as a connector.
         </p>
       </div>
     </SettingsPage>

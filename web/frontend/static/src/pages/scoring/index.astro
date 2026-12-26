@@ -1,6 +1,7 @@
 ---
 /** Scoring formats overview page. Ported from react/pages/Scoring.tsx. */
 import Base from "../../layouts/Base.astro";
+import PageFoot from "../../components/PageFoot.astro";
 ---
 
 <Base page="scoring" title="GlideComp - Scoring">
@@ -249,6 +250,13 @@ import Base from "../../layouts/Base.astro";
         </p>
       </div>
 
+      <PageFoot
+        class="pt-8 pb-6"
+        actions={[
+          { label: "See a scored competition", href: "/comp/corryong-cup-2026-voqc/scores" },
+          { label: "Browse competitions", href: "/comp" },
+        ]}
+      />
     </div>
   </div>
 </Base>

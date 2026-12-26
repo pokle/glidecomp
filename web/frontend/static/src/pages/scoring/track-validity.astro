@@ -7,6 +7,7 @@
  * The thresholds quoted here are the constants in engine track-quality.ts —
  * keep them in step. */
 import Base from "../../layouts/Base.astro";
+import PageFoot from "../../components/PageFoot.astro";
 import SpecRef from "../../components/SpecRef.astro";
 
 const S7A_PDF =
@@ -228,6 +229,15 @@ const S7A_PDF =
           </p>
         </div>
       </section>
+
+      <PageFoot
+        class="pb-6"
+        actions={[
+          { label: "How track data cleaning works", href: "/scoring/data-cleaning" },
+          { label: "How GAP scoring works", href: "/scoring/gap" },
+          { label: "Submit your track", href: "/submit" },
+        ]}
+      />
     </div>
   </div>
 </Base>

@@ -10,6 +10,7 @@
  * the only script, and without it the address is still there to select.
  */
 import Base from "../layouts/Base.astro";
+import PageFoot from "../components/PageFoot.astro";
 
 const MCP_URL = "https://glidecomp.com/mcp";
 ---
@@ -130,6 +131,14 @@ const MCP_URL = "https://glidecomp.com/mcp";
           </ul>
         </section>
       </div>
+
+      <PageFoot
+        class="pt-8 pb-6"
+        actions={[
+          { label: "Manage connected assistants", href: "/settings/assistants" },
+          { label: "Browse competitions", href: "/comp" },
+        ]}
+      />
     </div>
   </div>
 </Base>
