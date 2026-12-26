@@ -22,6 +22,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { Card } from "@/react/rac/card";
 import { GridList, GridListItem } from "@/react/rac/grid-list";
 import { taskPilotPath } from "../lib/slug";
+import { useHashScroll } from "../lib/use-hash-scroll";
 import { useCompName } from "./comp-name-context";
 import { ScoreFreshness } from "./ScoreFreshness";
 import { PilotFacts, useTaskPilots, type PublishedScore } from "./task-pilots";
@@ -63,12 +64,15 @@ export function TaskScoresAdmin({
     published,
   });
 
+  // The organiser guide's links land here (lib/organiser-places.ts).
+  useHashScroll(state !== "loading");
+
   if (state === "loading") {
     return <p className="mt-8 text-muted-foreground">Loading pilots…</p>;
   }
   if (state === "no-route") {
     return (
-      <Card>
+      <Card id="manage-pilots" className="scroll-mt-20">
         <h2 className="text-lg font-bold">Manage pilots &amp; tracks</h2>
         <p className="mt-2 text-muted-foreground">
           Set the route first, then you can manage pilots and tracks.
@@ -82,7 +86,11 @@ export function TaskScoresAdmin({
 
   return (
     // A plain section, not a Card: each class's list is the card.
-    <section aria-labelledby="manage-pilots-heading">
+    <section
+      id="manage-pilots"
+      aria-labelledby="manage-pilots-heading"
+      className="scroll-mt-20"
+    >
       <h2 id="manage-pilots-heading" className="text-lg font-bold">
         Manage pilots &amp; tracks
       </h2>

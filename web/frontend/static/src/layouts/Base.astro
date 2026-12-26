@@ -17,9 +17,11 @@ interface Props {
   description?: string;
   /** Which page this is: the bar draws its title and its trail from it. */
   page: PageId;
+  /** Keep the page out of search engines: it has no finished content yet. */
+  noindex?: boolean;
 }
 
-const { title, description, page } = Astro.props;
+const { title, description, page, noindex = false } = Astro.props;
 const metaDescription =
   description ??
   "GlideComp scores hang gliding and paragliding competitions and analyses the whole field's tracks: tasks, GAP scoring, per-pilot score explanations, and what separated the fast pilots.";
@@ -55,6 +57,7 @@ const metaDescription =
     <link rel="prefetch" href="/submit" />
     <title>{title}</title>
     <meta name="description" content={metaDescription} />
+    {noindex && <meta name="robots" content="noindex" />}
     <meta property="og:site_name" content="GlideComp" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />

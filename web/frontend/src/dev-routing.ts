@@ -20,10 +20,10 @@ import { homeCompsOr, loadHomeComps, splitHomePage } from "./home-comps";
 import { compUrlId, idFromSegment } from "./react/lib/slug";
 
 /**
- * The prerendered content pages (home, about, legal, scoring/*), built by the
- * Astro app in web/frontend/static. Keep in sync with static/src/pages/ — a
- * page missing here 404s locally (production still serves it, because
- * _routes.json hands /scoring/* to the built files).
+ * The prerendered content pages (home, about, legal, scoring/*, organisers/*),
+ * built by the Astro app in web/frontend/static. Keep in sync with
+ * static/src/pages/ — a page missing here 404s locally (production still
+ * serves it, because _routes.json hands /scoring/* to the built files).
  */
 export const STATIC_PAGE_ROUTES: ReadonlySet<string> = new Set([
   "/",
@@ -35,6 +35,12 @@ export const STATIC_PAGE_ROUTES: ReadonlySet<string> = new Set([
   "/scoring/open-distance",
   "/scoring/data-cleaning",
   "/scoring/track-validity",
+  "/organisers",
+  "/organisers/set-up",
+  "/organisers/tasks",
+  "/organisers/scoring",
+  "/organisers/fix",
+  "/organisers/finish",
 ]);
 
 /** Old static-page URLs, 301'd to their clean routes (as `_redirects` does). */

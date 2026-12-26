@@ -1,0 +1,220 @@
+---
+/**
+ * Organiser guide: put something right. Looked up by symptom, so each <h3> is
+ * what the reader sees, in the app's own words where it has some, and has an
+ * id the app can link a refusal to.
+ *
+ * When it is written, each entry has the same four parts: what you see, why,
+ * what to do, and what changes in the scores.
+ */
+import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
+import AppPlace from "../../components/AppPlace.astro";
+
+const contents = [
+  { id: "pilots", label: "Pilots" },
+  { id: "tracks", label: "Tracks" },
+  { id: "task", label: "The task" },
+  { id: "scores", label: "The scores" },
+  { id: "competition", label: "The competition" },
+];
+---
+
+<OrganiserGuide
+  page="organisers-fix"
+  heading="Put something right"
+  description="Fix a problem in a competition on GlideComp: a pilot listed twice, a track on the wrong day, a wrong route, or a score that looks wrong."
+  intro="Find what you see. Every change that can move a score is in the competition's public activity log, under your name."
+  contents={contents}
+>
+  <section aria-labelledby="pilots">
+    <h2 id="pilots">Pilots</h2>
+    <AppPlace to="pilots" />
+
+    {/* Workaround, #1048: two entries cannot be merged. */}
+    <h3 id="listed-twice">The same pilot is on the list twice</h3>
+    <p>
+      Keep the entry with the right email or ID. Upload the pilot's tracks to it, task by task, and
+      check its scores. Then remove the other entry. Removing it deletes its tracks.
+    </p>
+
+    <h3 id="wrong-account">A pilot is linked to somebody else's account</h3>
+    <p>
+      Open the pilot, then <strong>Unlink account</strong>. The tracks and the scores stay.
+    </p>
+
+    <h3 id="no-pilot-match">"No pilot with that email address is registered for…"</h3>
+    <p>Add the pilot, or correct their email or ID.</p>
+
+    <h3 id="which-registration">"Which registration are you?"</h3>
+    <p>
+      The pilot picks their own entry. Do not pick one for somebody else: that links it to your
+      account.
+    </p>
+
+    <h3 id="no-self-registration">"… it does not accept pilots registering themselves"</h3>
+    <p>
+      Add the pilot, or turn on
+      <strong>Let pilots register themselves by submitting a track</strong> in Settings → Access.
+    </p>
+
+    <h3 id="wrong-class">A pilot is in the wrong class or team</h3>
+    <p>Change it on the pilot's page. A change of class re-scores every task.</p>
+  </section>
+
+  <section aria-labelledby="tracks">
+    <h2 id="tracks">Tracks</h2>
+    <AppPlace to="task/pilots" />
+
+    {/* Workaround, #1047: no button moves a track to another day. */}
+    <h3 id="wrong-day">"A track can only be filed on the day it was flown"</h3>
+    <p>
+      Submit the file to that day's task. Nobody can override this. If it is the task's date that is
+      wrong, correct the task.
+    </p>
+
+    <h3 id="withheld">A track is withheld</h3>
+    <p>
+      Read the reason. If you accept the track, <strong>Score this track anyway</strong>.
+    </p>
+
+    <h3 id="never-left">"Track never left the take-off cylinder"</h3>
+    <p>
+      If the pilot landed there, do nothing: the track is scored. If it is the wrong file, replace
+      it.
+    </p>
+
+    {/* Workaround, #1047: no button takes a track off a pilot. */}
+    <h3 id="wrong-pilot">A track is on the wrong pilot</h3>
+    <p>
+      Upload the file to the right pilot. If it replaced the wrong pilot's own track, restore that
+      one under <strong>Earlier tracks</strong>. If they had none, set their status to Absent, then
+      back to Present. The track stays on file and is no longer scored.
+    </p>
+
+    <h3 id="replaced">A good track was replaced by a bad one</h3>
+    <p>
+      Restore the good one under <strong>Earlier tracks</strong>. GlideComp keeps a replaced track for
+      30 days. The pilot can restore it too, from the email that told them, unless an organiser
+      replaced it.
+    </p>
+
+    <h3 id="too-late">"… took tracks without signing in until …"</h3>
+    <p>
+      That ends two days after the task. The pilot can still sign in and submit it, or you can upload
+      it.
+    </p>
+
+    <h3 id="sign-in-to-replace">"… already has a track on file for … Sign in to replace it."</h3>
+    <p>
+      The pilot signs in, or you upload it. Without an account, a pilot can replace only a track that
+      was sent the same way.
+    </p>
+
+    <h3 id="flew-after-all">You marked a pilot Did Not Fly, and they flew</h3>
+    <p>
+      <strong>Restore track</strong>, if they had submitted one. If not, upload it.
+    </p>
+
+    <h3 id="already-on-file">"This track is already on file for…"</h3>
+    <p>One flight counts for one day. Check which day it belongs to.</p>
+
+    <h3 id="too-large">The file is too large</h3>
+    <p>
+      The limit is 2 MB. Trim it to the flight: most loggers record for hours either side.
+    </p>
+  </section>
+
+  <section aria-labelledby="task">
+    <h2 id="task">The task</h2>
+    <AppPlace to="task" />
+
+    <h3 id="wrong-route">A turnpoint, a radius, the start or a gate is wrong</h3>
+    <p><strong>Edit route</strong>, and save. Every pilot is scored again.</p>
+
+    <h3 id="early-starts">Every pilot started early, or is an hour out</h3>
+    <p>
+      Compare the gates with the briefing. Then check the timezone in Settings → General.
+    </p>
+
+    <h3 id="date-changed">Tracks were withheld when you changed the task's date</h3>
+    <p>
+      A track counts only on the day it was flown. Put the date back, or correct it.
+    </p>
+
+    {/* Workaround, #1049: a new class is not offered to the tasks that exist. */}
+    <h3 id="missing-classes">"Task warnings", and a line that says "missing classes"</h3>
+    <p>No task that day scores the class. Open the task's settings and tick it.</p>
+
+    <h3 id="stopped">The task was stopped</h3>
+    <p>See <a href="/organisers/scoring#stopped">a task stopped in the air</a>.</p>
+
+    {/* Workaround, #1046: a task cannot be cancelled and keep its tracks. */}
+    <h3 id="cancelled">The day was cancelled</h3>
+    <p>
+      GlideComp cannot mark a task as cancelled. If it has no tracks, delete the task. If it has
+      tracks, it is scored for as long as it is there, and deleting it deletes them: tell the pilots
+      to keep their files first. Do not use <strong>Task stop</strong> for this. A stopped task can
+      still be worth points.
+    </p>
+  </section>
+
+  <section aria-labelledby="scores">
+    <h2 id="scores">The scores</h2>
+    <AppPlace to="scores" />
+
+    <h3 id="low-points">Everyone's points are low</h3>
+    <p>
+      Open a score card and read the day's validity: launch, distance and time.
+      <a href="/scoring/gap">How GAP scoring works</a>.
+    </p>
+
+    <h3 id="one-pilot">One pilot's points look wrong</h3>
+    <p>
+      Read their score card, then check in this order: class, track, start, penalty.
+    </p>
+
+    <h3 id="not-showing">A change is not showing</h3>
+    <p>
+      Wait for "Re-score finished". If it still does not show, open ⋯ on the scores page and choose
+      <strong>Recompute scores</strong>.
+    </p>
+
+    <h3 id="moved">The scores moved, and nobody touched them</h3>
+    <p>
+      The activity log lists every change made in the competition. GlideComp also re-scores every
+      competition when its scoring rules change, and
+      <a href="/scoring">says what moved</a>. Keep the
+      <a href="/organisers/finish#record">results record</a>.
+    </p>
+
+    <h3 id="disputed">A pilot disputes a score</h3>
+    <p>
+      Go through the score card together. Then rule: let it stand, add a penalty or a bonus, or
+      correct the task.
+    </p>
+  </section>
+
+  <section aria-labelledby="competition">
+    <h2 id="competition">The competition</h2>
+    <AppPlace to="settings/access" />
+
+    <h3 id="closed">"… has closed for track submissions"</h3>
+    <p>Move the <strong>Close date</strong>.</p>
+
+    {/* Workaround, #1050: an address with no account is dropped unsaid. */}
+    <h3 id="cannot-edit">Another organiser cannot edit</h3>
+    <p>
+      Look for their address under <strong>Admin emails</strong>. If it is not there, no GlideComp
+      account used it when you added it. Ask them to sign in to GlideComp once, then add the address
+      they signed in with.
+    </p>
+
+    <h3 id="link-shared">A hidden competition's link reached the wrong people</h3>
+    <p>
+      <strong>Reset link</strong>. Every link shared so far stops working.
+    </p>
+
+    <h3 id="delete">You are about to delete a competition or a task</h3>
+    <p>It cannot be undone. All its tracks go too.</p>
+  </section>
+</OrganiserGuide>

@@ -1,0 +1,31 @@
+---
+/**
+ * "In the app: …" — a link to the page of the app where a section of the
+ * organiser guide is done.
+ *
+ * Most of these pages belong to one competition, or one task of it, and a
+ * prerendered page does not know which one the reader means. Such a link goes
+ * to an address with the ids left out, and the app asks there
+ * (src/react/pages/OrganiserPlacePage.tsx). The places, their words and their
+ * addresses are one table: src/react/lib/organiser-places.ts.
+ */
+import {
+  ORGANISER_PLACES,
+  organiserPlaceHref,
+  type OrganiserPlaceKey,
+} from "../../../src/react/lib/organiser-places";
+
+interface Props {
+  to: OrganiserPlaceKey;
+}
+
+const { to } = Astro.props;
+const place = ORGANISER_PLACES[to];
+---
+
+<p class="mb-3 text-sm text-muted-foreground">
+  In the app:{" "}
+  <a href={organiserPlaceHref(to)} class="font-medium text-foreground">{place.label}</a>{
+    place.then ? ` → ${place.then}` : null
+  }
+</p>

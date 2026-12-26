@@ -1,6 +1,6 @@
 /**
- * The prerendered content pages — `/`, `/about`, `/legal` and the four scoring
- * guides — which no spec loaded at all before this one. `ssr.spec.ts` mentions
+ * The prerendered content pages — `/`, `/about`, `/legal`, the four scoring
+ * guides and the organiser guide — which no spec loaded at all before this one. `ssr.spec.ts` mentions
  * some of their paths, but only as strings it expects the sitemap to list.
  *
  * The rule for these pages (CLAUDE.md) is SEO, not a JS ban: every word and
@@ -36,6 +36,12 @@ const PAGES = [
   { path: "/scoring/open-distance", heading: "How Open Distance Scoring Works" },
   { path: "/scoring/data-cleaning", heading: "How Track Data Cleaning Works" },
   { path: "/scoring/track-validity", heading: "How Track Validity Checks Work" },
+  { path: "/organisers", heading: "Run a competition" },
+  { path: "/organisers/set-up", heading: "Set up the competition" },
+  { path: "/organisers/tasks", heading: "Set a task" },
+  { path: "/organisers/scoring", heading: "Score the day" },
+  { path: "/organisers/fix", heading: "Put something right" },
+  { path: "/organisers/finish", heading: "Finish, and start the next one" },
 ] as const;
 
 async function html(request: APIRequestContext, path: string): Promise<string> {
@@ -102,6 +108,24 @@ test.describe("prerendered content (no browser)", () => {
     // A pilot whose points moved is entitled to read why: the scoring-changes
     // directory is published, and this page is one of the two that link it.
     expect(body).toContain("web/engine/scoring-changes");
+  });
+
+  test("every link inside the organiser guide lands on a heading that is there", async ({
+    request,
+  }) => {
+    const guide = PAGES.filter((p) => p.path.startsWith("/organisers"));
+    const bodies = new Map<string, string>();
+    for (const { path } of guide) bodies.set(path, await html(request, path));
+    for (const [path, body] of bodies) {
+      const hrefs = [...body.matchAll(/href="((?:\/organisers[^"#]*)?)#([^"]+)"/g)]
+        .filter((m) => m[2] !== "main-content");
+      expect(hrefs.length, `${path} links to its own sections`).toBeGreaterThan(0);
+      for (const [, page, id] of hrefs) {
+        const target = bodies.get(page || path);
+        expect(target, `${path} links to ${page}`).toBeDefined();
+        expect(target, `${path} links to ${page}#${id}`).toContain(` id="${id}"`);
+      }
+    }
   });
 
   test("the homepage's tabbed charts are ALL in the HTML, not fetched per tab", async ({
@@ -260,6 +284,12 @@ test.describe("the page bar", () => {
     { path: "/scoring/open-distance", back: ["Scoring", "/scoring"], trail: ["/", "/scoring"] },
     { path: "/scoring/data-cleaning", back: ["Scoring", "/scoring"], trail: ["/", "/scoring"] },
     { path: "/scoring/track-validity", back: ["Scoring", "/scoring"], trail: ["/", "/scoring"] },
+    { path: "/organisers", back: ["Home", "/"], trail: ["/"] },
+    {
+      path: "/organisers/fix",
+      back: ["Organiser guide", "/organisers"],
+      trail: ["/", "/organisers"],
+    },
   ] as const;
 
   for (const { path, back, trail } of TRAILS) {

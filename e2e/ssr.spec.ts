@@ -1424,6 +1424,8 @@ test.describe("Content-Security-Policy", () => {
     "/scoring/open-distance",
     "/scoring/data-cleaning",
     "/scoring/track-validity",
+    "/organisers",
+    "/organisers/fix",
     "/no-such-page",
     // The SPA shell via a _redirects rewrite.
     "/submit",

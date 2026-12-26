@@ -176,6 +176,7 @@ export const E2E_SHARDS = {
     "comp-detail.spec.ts", // 28.4s (chromium + mobile)
     "comp-settings-pages.spec.ts", // 29.6s (chromium + mobile)
     "comp-new.spec.ts", // 4.7s (chromium + mobile)
+    "organiser-places.spec.ts", // new — measure (chromium + mobile)
     "comp-copy.spec.ts", // 15.2s (chromium + mobile)
     "task-new-page.spec.ts", // 9.8s (chromium + mobile)
     "task-test-igc.spec.ts", // 10.3s (chromium + mobile)
