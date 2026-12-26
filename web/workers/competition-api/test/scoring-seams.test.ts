@@ -20,6 +20,7 @@ import {
   taskIdsForPilots,
 } from "../src/score-store";
 import { computeTaskScore } from "../src/scoring";
+import { loadTrackAnalyses, saveTrackAnalyses } from "../src/scoring/track-store";
 
 const NOW = "2026-01-05T00:00:00Z";
 
@@ -329,5 +330,32 @@ describe("2.5 — published ranks share ties", () => {
 
     const open = await score(t);
     expect(open.pilots.map((p) => p.rank)).toEqual([1, 1, 3, 3]);
+  });
+});
+
+describe("saved track analyses", () => {
+  test("one too big for a row is left out, and the others are saved", async () => {
+    const t = await seedTask();
+    for (const name of ["A", "B"]) await addTrackBytes(t, await addPilot(t, name), new Uint8Array([1]));
+    const { results } = await env.DB.prepare(
+      "SELECT task_track_id FROM task_track WHERE task_id = ? ORDER BY task_track_id"
+    )
+      .bind(t.taskIdNum)
+      .all<{ task_track_id: number }>();
+    const [small, big] = results.map((r) => r.task_track_id);
+
+    const write = (task_track_id: number, payload_json: string) => ({
+      task_track_id,
+      variant: "gap" as const,
+      geom_hash: "g",
+      uploaded_at: NOW,
+      payload_json,
+    });
+    await saveTrackAnalyses(env.DB, [
+      write(small, "{}"),
+      write(big, JSON.stringify("x".repeat(2_000_001))),
+    ]);
+    const saved = await loadTrackAnalyses(env.DB, t.taskIdNum, "gap", "g");
+    expect([...saved.keys()]).toEqual([small]);
   });
 });

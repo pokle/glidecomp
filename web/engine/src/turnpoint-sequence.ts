@@ -52,6 +52,7 @@ import {
 import {
   buildForwardPath,
   buildRemainingPath,
+  approxRemainingFrom,
   computeBestProgress,
 } from './turnpoint-sequence-path';
 import type {
@@ -469,7 +470,7 @@ interface TaskGeometry {
 
 /**
  * Optimized task line (one tag point per turnpoint), computed once. The
- * tag points feed best-progress's cheap 'approx' measure (candidate-start
+ * tag points feed best-progress's cheap measure (candidate-start
  * ranking and the exact search's seed — the scored remaining distance is
  * the §9.3 per-fix route optimisation). It also determines each
  * turnpoint's crossing direction: a cylinder containing the previous tag
@@ -816,7 +817,7 @@ function resolveStartCrossings(params: StartCrossingsParams): StartCrossings {
 }
 
 /**
- * How best-progress's cheap 'approx' mode measures the fix→next-turnpoint
+ * How best-progress's cheap measure takes the fix→next-turnpoint
  * distance for a pilot whose last reached turnpoint is lastReachedIdx —
  * see NextTPMeasure (the scored measurement is the §9.3 per-fix route
  * optimisation; this ranks candidate starts and seeds the exact search).
@@ -866,17 +867,13 @@ interface ProgressScan {
  * least remaining distance to goal — and gets that fix returned for the
  * explanation. A pilot with no reaching flew no scored distance.
  *
- * `mode` selects the remaining-distance measurement (see
- * {@link computeBestProgress}): 'exact' — the §9.3 per-fix shortest-path
- * optimisation — for the sequence that scores; 'approx' — the cheap
- * tag/edge measure — for ranking candidate start choices against each
- * other, where hundreds of exact optimisations per pilot would buy
- * nothing (candidates differ by whole turnpoints, not metres).
+ * This is the measurement that scores, the §9.3 per-fix shortest-path
+ * optimisation ({@link computeBestProgress}). Candidate starts are ranked
+ * against each other by {@link approxFlownDistances} instead.
  */
 function measureSequenceDistance(
   scan: ProgressScan,
   sequence: TurnpointReaching[],
-  mode: 'approx' | 'exact' = 'exact',
 ): { bestProgress: BestProgress | null; flownDistance: number } {
   const { task, fixes, geometry, goalIdx, nextMeasureFor, clipMs, altitudeBonus } = scan;
   const madeGoal = sequence.length > 0 &&
@@ -897,12 +894,47 @@ function measureSequenceDistance(
     nextMeasure: nextMeasureFor(lastReaching.taskIndex),
     deadlineMs: clipMs,
     altitudeBonus,
-  }, mode);
+  });
   return {
     bestProgress,
     flownDistance: bestProgress
       ? geometry.taskDistance - bestProgress.distanceToGoal
       : 0,
+  };
+}
+
+/**
+ * How far along the task each candidate sequence flew, by the cheap tag/edge
+ * measure: for ranking candidate start choices against each other, where
+ * hundreds of exact optimisations per pilot would buy nothing (candidates
+ * differ by whole turnpoints, not metres). The fixes are measured once per
+ * turnpoint last reached, however many candidates share it.
+ *
+ * @param earliestMs - The earliest candidate's start.
+ */
+function approxFlownDistances(
+  scan: ProgressScan,
+  earliestMs: number,
+): (sequence: TurnpointReaching[]) => number {
+  const { task, fixes, geometry, goalIdx, nextMeasureFor, clipMs, altitudeBonus } = scan;
+  const remainingAfter = new Map<number, (lastReachingMs: number) => number | null>();
+  return (sequence) => {
+    const { taskIndex, time } = sequence[sequence.length - 1];
+    if (taskIndex === goalIdx) return geometry.taskDistance;
+    let remainingFrom = remainingAfter.get(taskIndex);
+    if (!remainingFrom) {
+      remainingFrom = approxRemainingFrom({
+        ...buildRemainingPath(task, taskIndex, geometry.segmentDistances),
+        fixes,
+        earliestMs,
+        nextMeasure: nextMeasureFor(taskIndex),
+        deadlineMs: clipMs,
+        altitudeBonus,
+      });
+      remainingAfter.set(taskIndex, remainingFrom);
+    }
+    const remaining = remainingFrom(time.getTime());
+    return remaining === null ? 0 : geometry.taskDistance - remaining;
   };
 }
 
@@ -936,6 +968,9 @@ function chooseBestSequence(params: BestSequenceParams): TurnpointReaching[] {
   let bestTPs = 0;
   let bestFlownDist = 0;
   let bestSSSTime = 0;
+  // Ranking only — the winner is re-measured with the exact §9.3 measurement
+  // by the caller (measureSequenceDistance).
+  const flownDistanceOf = approxFlownDistances(scan, sssCrossings[0].time.getTime());
 
   for (let i = sssCrossings.length - 1; i >= 0; i--) {
     const sssCrossing = sssCrossings[i];
@@ -945,10 +980,7 @@ function chooseBestSequence(params: BestSequenceParams): TurnpointReaching[] {
     });
 
     const tpsReached = candidateSequence.length;
-    // Ranking only — the winner is re-measured with the exact §9.3
-    // measurement by the caller (see measureSequenceDistance's mode).
-    const { flownDistance: candidateFlownDist } =
-      measureSequenceDistance(scan, candidateSequence, 'approx');
+    const candidateFlownDist = flownDistanceOf(candidateSequence);
     const candidateSSSTime = sssCrossing.time.getTime();
 
     // Compare: most TPs → most distance → latest SSS
