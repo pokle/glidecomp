@@ -17,7 +17,9 @@
 
 </head>
 
-<body class="h-screen overflow-hidden bg-background text-foreground">
+<!-- h-dvh, not h-screen: on an iPhone 100vh is the height without Safari's
+     toolbar, so the foot of the map (the altitude scrubber) sat behind it. -->
+<body class="h-dvh overflow-hidden bg-background text-foreground">
     <main class="relative h-full overflow-hidden">
         <!-- Sidebar resize handle (always visible, outside sidebar) -->
         <div id="sidebar-resize-handle"

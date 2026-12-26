@@ -223,7 +223,7 @@ export function SeparationRanking({
           // Give it the rest of the window's height so the scatter can fill
           // it. Stacked it sizes from content. Paper too.
           paneWrapClassName="scroll-mt-28 @5xl:top-28"
-          paneClassName="rounded-xl border bg-card shadow-card @5xl:h-[calc(100vh-9rem)] @5xl:max-h-[calc(100vh-9rem)] print:h-auto"
+          paneClassName="rounded-xl border bg-card shadow-card @5xl:h-[calc(100dvh-9rem)] @5xl:max-h-[calc(100dvh-9rem)] print:h-auto"
           master={
             <RankingTable
               ranked={ranked}

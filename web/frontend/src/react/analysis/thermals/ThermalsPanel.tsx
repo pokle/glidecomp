@@ -173,7 +173,7 @@ export function ThermalsPanel({
         // Side by side the pane sticks under the page's bar AND the class
         // select stuck beneath it (about 7rem), not under the bar alone.
         paneWrapClassName="scroll-mt-28 @5xl:top-28"
-        paneClassName="@5xl:max-h-[calc(100vh-9rem)]"
+        paneClassName="@5xl:max-h-[calc(100dvh-9rem)]"
         master={
           <ThermalCensus
             shapes={shapes}

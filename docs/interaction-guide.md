@@ -386,6 +386,10 @@ broke on an iPhone.
 - The app runs edge to edge. A surface that touches an edge keeps its content
   clear of the notch with the `pt-safe`, `pb-safe` and `px-gutter-safe`
   utilities in `react/globals.css`.
+- What is sized to the screen uses `dvh`, never `h-screen` or `100vh`: a page
+  that fills it, and a pane beside a list. On an iPhone `100vh` is the height
+  without Safari's toolbar, so the foot of the page is behind it
+  (`src/screen-height.test.ts`).
 
 ### 2.9 The pointer
 
