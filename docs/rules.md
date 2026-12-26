@@ -61,7 +61,7 @@ The writing rules (Australian English, never respelling code) are in
   it back. So every upload writes an R2 key of its own (`newTrackKey()`); a
   statement that changes a `task_track` row's file goes in one batch with
   `keepCurrentTrack()` (`competition-api/src/track-versions.ts`), or swaps the
-  two rows as `restoreTrackVersion()` does; and only the nightly
+  two rows as `restoreTrackVersion()` does; and only the hourly
   `purgeReplacedTracks()` deletes a kept file, 30 days on (`KEPT_DAYS`). What
   may replace what is `replacementRefusal()` in `track-upload.ts`. Its answer
   is about one file, so the write that follows matches that file name

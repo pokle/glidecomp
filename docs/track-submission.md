@@ -964,8 +964,9 @@ one back (migration 0046; owner's decision, 26 December 2026).
 `task_track` holds the one track on file. When another file replaces it, the
 row it held is copied to `task_track_version` in the same transaction, and its
 file stays in R2. Every upload has an R2 key of its own, so no upload writes
-over another's file. The nightly job deletes file and row 30 days after the
-track was replaced (`KEPT_DAYS`).
+over another's file. The hourly job deletes file and row 30 days after the
+track was replaced (`KEPT_DAYS`). The privacy policy (`/legal`, section 8)
+says so, and says within a day.
 
 Two people can put one back:
 
@@ -1562,7 +1563,7 @@ stays out of everyone else's bundle.
 | Shared upload half | `web/workers/competition-api/src/track-upload.ts` |
 | Roster matcher | `web/workers/competition-api/src/pilot-linker.ts` |
 | Budgets | `web/workers/competition-api/src/rate-limit.ts` |
-| Replaced tracks: what is kept, the link, the nightly delete | `web/workers/competition-api/src/track-versions.ts` |
+| Replaced tracks: what is kept, the link, the hourly delete | `web/workers/competition-api/src/track-versions.ts` |
 | Restoring one | `web/workers/competition-api/src/track-restore.ts`, `routes/track-restore.ts`, `src/react/pages/RestoreTrackPage.tsx` |
 | Submission notice email | `web/workers/competition-api/src/track-notice-email.ts` |
 | Registration resolve | `web/workers/competition-api/src/routes/registration.ts` |

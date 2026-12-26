@@ -198,7 +198,9 @@ export default {
    * changes what a document contains leaves every existing row describing the
    * old shape, and this is what makes that heal on its own.
    *
-   * Hourly as well: the logger-ID backfill, until it has nothing left to read.
+   * Hourly as well: delete the replaced tracks whose 30 days are up
+   * (./track-versions.ts), and the logger-ID backfill, until it has nothing
+   * left to read.
    */
   async scheduled(controller, env: Env, _ctx) {
     let swept = 0;
@@ -212,13 +214,16 @@ export default {
           `${purged.refreshTokens} MCP refresh tokens, ${purged.oauthClients} unused MCP clients, ` +
           `${purged.deletionActors} names on competition deletions`
       );
-      const tracks = await purgeReplacedTracks(env.DB, env.R2);
-      console.log(`[retention] deleted ${tracks} replaced tracks`);
     }
     const drained = await drainSearchIndex(env.DB, DRAIN_PASSES_PER_CRON);
     console.log(
       `[search] cron ${controller.cron}: ${swept} documents swept, ${drained} rebuilt`
     );
+
+    // Hourly, not nightly: the privacy policy says a replaced track is deleted
+    // within a day of its 30 days. A run that fails is tried again in an hour.
+    const tracks = await purgeReplacedTracks(env.DB, env.R2);
+    if (tracks > 0) console.log(`[retention] deleted ${tracks} replaced tracks`);
 
     // The logger-ID backfill (./track-logger.ts): read the A record of every
     // track stored before migration 0042. Once none is left this is one

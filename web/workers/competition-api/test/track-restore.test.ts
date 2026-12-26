@@ -4,7 +4,12 @@
  * (`replacementRefusal()` in src/track-upload.ts), and how long a task takes a
  * track from somebody other than its pilot (`othersTooLate`).
  */
-import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import {
+  createExecutionContext,
+  createScheduledController,
+  env,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   AS_NEW_PILOT,
@@ -227,7 +232,7 @@ describe("a replaced track is kept", () => {
     expect((await auditLines()).join("\n")).toContain("does not cover this one");
   });
 
-  test("the nightly job deletes it, file and row, after 30 days and not before", async () => {
+  test("the hourly job deletes it, file and row, after 30 days and not before", async () => {
     const s = await setUp();
     await anon(s, 1);
     await anon(s, 2);
@@ -246,6 +251,27 @@ describe("a replaced track is kept", () => {
     expect(await versions()).toHaveLength(0);
     expect(await env.R2.head(kept.igc_filename)).toBeNull();
     expect((await onFile()).n).toBe(2);
+  });
+
+  test("the hourly run does it, as the privacy policy's \"within a day\" needs", async () => {
+    const s = await setUp();
+    await anon(s, 1);
+    await anon(s, 2);
+    const [kept] = await versions();
+    const hourly = () =>
+      worker.scheduled!(
+        createScheduledController({ cron: "19 * * * *" }),
+        env as unknown as Env,
+        createExecutionContext()
+      );
+    await hourly();
+    expect(await versions()).toHaveLength(1);
+
+    const longAgo = new Date(Date.now() - (KEPT_DAYS * 24 + 2) * 60 * 60 * 1000).toISOString();
+    await env.DB.prepare("UPDATE task_track_version SET replaced_at = ?").bind(longAgo).run();
+    await hourly();
+    expect(await versions()).toHaveLength(0);
+    expect(await env.R2.head(kept.igc_filename)).toBeNull();
   });
 
   test("deleting the track deletes the earlier ones' files too", async () => {
