@@ -75,7 +75,7 @@ app, the analysis page, the 3D replay and the content pages. It reports:
 |---|---|
 | `error` | An exception nothing caught (window `error`). |
 | `rejection` | A promise failed and nothing caught it. |
-| `resource` | One of our own scripts or stylesheets failed to load. |
+| `resource` | One of our own scripts or stylesheets failed to load. The log line's title leaves out the file's hash (`/assets/app-*.css`); its JSON keeps it. |
 | `react-caught` | A render error that `AppErrorBoundary` caught. The visitor saw "Something went wrong". |
 | `react-uncaught` | A render error with no boundary to catch it. |
 | `react-recoverable` | React recovered by drawing again, above all a failed hydration (#418). |
