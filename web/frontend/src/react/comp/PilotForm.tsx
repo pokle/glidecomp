@@ -33,7 +33,7 @@
  * Remove is at the foot, apart from everything else, and asks first — naming
  * the tracks that go with the pilot.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Trash2Icon } from "lucide-react";
 import { Button } from "@/react/rac/button";
 import { TextField } from "@/react/rac/field";
@@ -48,13 +48,19 @@ import { toast } from "../lib/toast";
 import { formatRankingMonth, listLabel } from "./civl-rankings";
 import { emptyRow, normalizeRow, pilotToRow, type CompPilot, type ParsedRow } from "./csv";
 import {
+  confirmHint,
   createBody,
   draftProblems,
+  emailHint,
   isBlankDraft,
   isDirtyDraft,
   linkedAccountLine,
+  linkedAgain,
   patchBody,
   unlinkWords,
+  LINK_AGAIN_HINT,
+  NOT_LINKED,
+  type EntryLinkFacts,
 } from "./pilot-edit";
 import { TeamField } from "./TeamField";
 import { matchTeam, teamKey, type RosterTeam } from "./team-names";
@@ -232,11 +238,18 @@ function PilotFields({
 }) {
   const confirm = useConfirm();
   const { pending } = useFormState();
-  // Unlink account is not the form's submit: its refusal goes in the form's
+  // Confirm, Unlink and Link are not the form's submit: a refusal goes in the form's
   // banner, focused, like a failed Save.
-  const unlinking = useFormAction();
-  // Set once the link is gone, so the page says so without a reload.
-  const [unlinked, setUnlinked] = useState(false);
+  const linking = useFormAction();
+  // The link as it is now, so the page says so without a reload.
+  const [link, setLink] = useState<EntryLinkFacts | null>(pilot);
+  // The button that was pressed goes when the link changes, so focus goes to
+  // the line that says what the link is.
+  const linkLine = useRef<HTMLParagraphElement>(null);
+  const linkChanged = link !== pilot;
+  useEffect(() => {
+    if (linkChanged) linkLine.current?.focus();
+  }, [link, linkChanged]);
 
   const set = (key: DraftKey, value: string) =>
     setDraft((d) =>
@@ -247,23 +260,49 @@ function PilotFields({
         : { ...d, [key]: value }
     );
   const text = (key: DraftKey) => (draft[key] ?? "") as string;
-  const account = pilot && !unlinked ? linkedAccountLine(pilot) : null;
+  const account = link
+    ? (linkedAccountLine(link) ??
+      (linkChanged || link.link_state === "unlinked" ? NOT_LINKED : null))
+    : null;
+  // Link account is about the address that is stored, so not while the field
+  // holds another.
+  const canLinkAgain =
+    link?.link_state === "unlinked" && text("email").trim() === (pilot?.email ?? "");
 
-  // Drops the account link and nothing else (routes/pilot.ts, .../unlink):
-  // the way to undo a registration somebody claimed by mistake.
+  // Confirm and Unlink name the account this page shows: the server refuses if
+  // the entry has passed to another since (routes/pilot.ts).
+  const param = () => ({ comp_id: compId, comp_pilot_id: pilot!.comp_pilot_id });
+  const request = () => ({ param: param(), json: { linked_account: link!.linked_account! } });
+  const entry = api.api.comp[":comp_id"].pilot[":comp_pilot_id"];
+
+  // An organiser's word that the account is this pilot's. Nothing is asked
+  // first: Unlink takes it back.
+  async function confirmLink() {
+    const res = await linking.run(() => entry["confirm-link"].$post(request()), { key: "confirm" });
+    if (!res) return;
+    setLink(await res.json());
+    toast.success(`Confirmed ${pilot!.name}’s account`);
+  }
+
+  // Drops the account link and nothing else: the way to undo a registration
+  // somebody claimed by mistake.
   async function unlink() {
-    if (!pilot) return;
-    const words = unlinkWords(pilot);
+    const words = unlinkWords(pilot!, link!);
     const ok = await confirm({ title: words.title, message: words.message, confirmLabel: "Unlink" });
     if (!ok) return;
-    const res = await unlinking.run(() =>
-      api.api.comp[":comp_id"].pilot[":comp_pilot_id"].unlink.$post({
-        param: { comp_id: compId, comp_pilot_id: pilot.comp_pilot_id },
-      })
-    );
+    const res = await linking.run(() => entry.unlink.$post(request()), { key: "unlink" });
     if (!res) return;
-    setUnlinked(true);
+    setLink(await res.json());
     toast.success(words.done);
+  }
+
+  // Unlink pressed by mistake: the account with the address on the entry, back.
+  async function linkAgain() {
+    const res = await linking.run(() => entry.link.$post({ param: param() }), { key: "link" });
+    if (!res) return;
+    const linked = await res.json();
+    setLink(linked);
+    toast.success(linkedAgain(pilot!.name, linked));
   }
 
   return (
@@ -315,23 +354,61 @@ function PilotFields({
         </FormSection>
 
         <FormSection title="Contact">
-          {/* A linked pilot's address is the ACCOUNT's, and it is said here:
-              the field below is the roster's own, and is empty for a pilot
-              who joined by uploading a track. `break-words` because an
-              address has no space to wrap at on a narrow phone. */}
+          {/* Which account the entry is linked to: the field below is the
+              roster's own, and is empty for a pilot who joined by uploading a
+              track. `break-words` because an address has no space to wrap at
+              on a narrow phone. */}
           {account ? (
+            <p
+              ref={linkLine}
+              tabIndex={-1}
+              className="rounded-sm text-sm break-words text-muted-foreground"
+            >
+              {account}
+            </p>
+          ) : null}
+          {pilot && link?.link_state === "unconfirmed" ? (
+            <p className="text-sm text-muted-foreground">{confirmHint(pilot)}</p>
+          ) : null}
+          {link?.linked ? (
+            <div className="flex flex-wrap gap-2">
+              {link.link_state === "confirmed" ? null : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  isPending={linking.pendingKey === "confirm"}
+                  pendingLabel="Confirming"
+                  isDisabled={pending || linking.pending}
+                  onPress={() => void confirmLink()}
+                >
+                  Confirm account
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                isPending={linking.pendingKey === "unlink"}
+                pendingLabel="Unlinking"
+                isDisabled={pending || linking.pending}
+                onPress={() => void unlink()}
+              >
+                Unlink account
+              </Button>
+            </div>
+          ) : null}
+          {canLinkAgain ? (
             <>
-              <p className="text-sm break-words text-muted-foreground">{account}</p>
+              <p className="text-sm text-muted-foreground">{LINK_AGAIN_HINT}</p>
               <Button
                 variant="outline"
                 size="sm"
                 className="self-start"
-                isPending={unlinking.pending}
-                pendingLabel="Unlinking"
-                isDisabled={pending}
-                onPress={() => void unlink()}
+                isPending={linking.pendingKey === "link"}
+                pendingLabel="Linking"
+                isDisabled={pending || linking.pending}
+                onPress={() => void linkAgain()}
               >
-                Unlink account
+                Link account
               </Button>
             </>
           ) : null}
@@ -343,11 +420,7 @@ function PilotFields({
             autoComplete="off"
             value={text("email")}
             onChange={(v) => set("email", v)}
-            description={
-              account
-                ? "Leave empty unless you hold a different address for them. Their account already connects them to their tracks."
-                : "The address they sign in with — it's how their tracks find them."
-            }
+            description={emailHint(link)}
           />
         </FormSection>
 

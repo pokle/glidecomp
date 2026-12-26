@@ -81,53 +81,132 @@ export function draftProblems(
   return problems;
 }
 
+/** What an entry's page knows of its link, as the server answers it. */
+export type EntryLinkFacts = Pick<
+  CompPilot,
+  "linked" | "link_state" | "linked_account" | "linked_name" | "linked_email" | "linked_username"
+>;
+
+/**
+ * What an organiser is told about a link that nothing has confirmed: the pilot
+ * registered themselves, or an account was matched by an ID or chose the
+ * entry. Null when there is nothing to say.
+ */
+export function linkNote(link: EntryLinkFacts): "added themselves" | "not confirmed" | null {
+  if (link.link_state === "self") return "added themselves";
+  if (link.link_state === "unconfirmed") return "not confirmed";
+  return null;
+}
+
 /**
  * The Contact section's first line for a pilot whose roster entry is linked
  * to an account, or null when it is not.
  *
- * It names the account's email address, because the Email field under it is
- * the roster's own and is empty for a pilot who joined by uploading a track:
- * without the address here, the page read as a pilot with no email at all.
+ * It names the account as far as an organiser may know it: its name, its
+ * @username, and its email address where they entered that address here
+ * themselves.
  *
  * Plain text, not a link: `/u/:username` shows the VIEWER's own flights
  * whatever name is in it, so there is no page of the account's to link to.
  */
-export function linkedAccountLine(pilot: CompPilot): string | null {
-  if (!pilot.linked) return null;
+export function linkedAccountLine(link: EntryLinkFacts): string | null {
+  if (!link.linked) return null;
   const parts = [
-    pilot.linked_username ? `@${pilot.linked_username}` : null,
-    pilot.linked_email,
+    link.linked_name,
+    link.linked_username ? `@${link.linked_username}` : null,
+    link.linked_email,
   ].filter((v): v is string => !!v);
-  if (parts.length === 0) return "Linked to a GlideComp account";
-  return `Linked to the GlideComp account ${parts.join(" · ")}`;
+  const account =
+    parts.length === 0
+      ? "Linked to a GlideComp account"
+      : `Linked to the GlideComp account ${parts.join(" · ")}`;
+  const note = linkNote(link);
+  if (note === "added themselves") return `${account}. They added themselves.`;
+  return note ? `${account}, ${note}` : account;
 }
 
-/** How the unlink action names a linked account: its handle, else its address. */
-function accountHandle(pilot: CompPilot): string | null {
-  return pilot.linked_username ? `@${pilot.linked_username}` : pilot.linked_email;
+/** What confirming an account changes, said beside the button that does it. */
+export function confirmHint(pilot: CompPilot): string {
+  return (
+    `Confirm it if the account is ${pilot.name}’s. Until then it cannot change a result that ` +
+    `somebody else entered` +
+    (pilot.email
+      ? `, and emails about their tracks go to the address below.`
+      : `, and it is not sent the link that puts a replaced track back.`)
+  );
+}
+
+/**
+ * The Contact section's first line for an entry with nobody, when that is news:
+ * an organiser unlinked the account that has the address on it.
+ */
+export const NOT_LINKED = "Not linked to a GlideComp account";
+
+/** Said beside Link account: what the button is for. */
+export const LINK_AGAIN_HINT =
+  "The account with the email address below was unlinked. It stays unlinked until you press Link account.";
+
+/** The toast after Link account. */
+export function linkedAgain(name: string, link: EntryLinkFacts): string {
+  return `Linked ${name} to ${accountHandle(link) ?? "their GlideComp account"}`;
+}
+
+/** What the Email field says it is for. It decides which account gets the entry. */
+export function emailHint(link: EntryLinkFacts | null): string {
+  if (link?.link_state === "unlinked") {
+    return "The address they sign in with. Change it if they use another.";
+  }
+  if (!link?.linked) return "The address they sign in with — it's how their tracks find them.";
+  if (link.linked_email) return "The address of their account. It links them to this entry.";
+  if (link.link_state === "unconfirmed") {
+    return "The address they sign in with. The account that has it gets this entry.";
+  }
+  return (
+    "Leave empty unless you hold a different address for them. Their account already connects " +
+    "them to their tracks."
+  );
+}
+
+/** How the unlink action names a linked account: its handle, its address, or its name. */
+function accountHandle(link: EntryLinkFacts): string | null {
+  return (
+    (link.linked_username ? `@${link.linked_username}` : link.linked_email) ||
+    (link.linked_name ? `${link.linked_name}’s account` : null)
+  );
 }
 
 /**
  * The words of "Unlink account" on a linked pilot's page: its confirmation and
  * the toast after it. Only the link goes — the entry, its tracks and its
- * scores stay — and the confirmation says where this entry's emails go next,
- * because while linked they went to the ACCOUNT (track-notice-email.ts).
+ * scores stay. The confirmation says where this entry's emails go next, where
+ * that changes (track-notice-email.ts), that the account cannot
+ * come back by itself, and how an organiser brings it back: with its address on
+ * the entry already, by the button that takes this one's place.
  */
-export function unlinkWords(pilot: CompPilot): {
+export function unlinkWords(
+  pilot: CompPilot,
+  link: EntryLinkFacts = pilot
+): {
   title: string;
   message: string;
   done: string;
 } {
-  const account = accountHandle(pilot);
+  const account = accountHandle(link);
   const name = pilot.name;
-  const emails = pilot.email
-    ? "emails about this entry will go to the address below instead"
-    : "nobody will be emailed about this entry until you add an address";
+  const emails =
+    link.link_state === "unconfirmed" || link.linked_email
+      ? ""
+      : pilot.email
+        ? ", and emails about this entry will go to the address below instead"
+        : ", and nobody will be emailed about this entry until you add an address";
   return {
     title: account ? `Unlink ${name} from ${account}?` : `Unlink ${name} from their GlideComp account?`,
     message:
       `Their tracks and scores stay as they are. Tracks submitted as “Myself” from ` +
-      `${account ?? "that account"} will no longer go to ${name}, and ${emails}.`,
+      `${account ?? "that account"} will no longer go to ${name}${emails}. ` +
+      (link.linked_email
+        ? `The account stays unlinked until you press Link account.`
+        : `The account cannot be linked to this entry again unless you enter its email address here.`),
     done: account ? `Unlinked ${name} from ${account}` : `Unlinked ${name} from their GlideComp account`,
   };
 }

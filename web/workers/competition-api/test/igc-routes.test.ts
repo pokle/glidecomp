@@ -459,7 +459,26 @@ describe("POST .../igc (upload)", () => {
       ).bind(taskRow!.task_id, cpRow!.comp_pilot_id, `fake-${i}.igc`, "2026-01-15T00:00:00Z", 100).run();
     }
 
-    // Now try to upload as user-1 (new pilot, 251st)
+    // A 251st pilot is not added to the roster by uploading.
+    const newcomer = await uploadIgc(compId, taskId);
+    expect(newcomer.status).toBe(409);
+    expect(await newcomer.json()).toMatchObject({
+      code: "comp_full",
+      error:
+        "You are not registered for Test Comp, and it already has 250 pilots, the most a " +
+        "competition can hold. The organiser has to remove one before you can be added.",
+      organisers: [{ email: "pilot@test.com", name: "Test Pilot" }],
+    });
+    const roster = await env.DB.prepare("SELECT COUNT(*) AS n FROM comp_pilot").first<{ n: number }>();
+    expect(roster!.n).toBe(250);
+
+    // One who is on it, on a task with 250 tracks.
+    await env.DB.prepare(
+      `INSERT INTO comp_pilot (comp_id, pilot_id, registered_pilot_name, pilot_class)
+       SELECT ?, pilot_id, 'Test Pilot', 'open' FROM pilot WHERE user_id = 'user-1'`
+    )
+      .bind(compRow!.comp_id)
+      .run();
     const res = await uploadIgc(compId, taskId);
     expect(res.status).toBe(400);
     const data = (await res.json()) as Record<string, unknown>;

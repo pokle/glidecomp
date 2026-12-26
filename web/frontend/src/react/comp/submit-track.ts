@@ -331,6 +331,8 @@ export type SubmitErrorCode =
   | "bad_identifier"
   | "anonymous_not_permitted"
   | "registration_closed"
+  /** Not on the roster, and the competition holds as many pilots as it can. */
+  | "comp_full"
   | "comp_closed"
   | "comp_not_found"
   | "task_not_found"
@@ -346,6 +348,9 @@ export type SubmitErrorCode =
   | "anonymous_too_late"
   /** And one for another pilot takes that pilot, or an organiser. */
   | "others_too_late"
+  /** Somebody else entered this pilot's result, and an organiser has not
+   *  confirmed that the account is the pilot's. */
+  | "link_not_confirmed"
   /** The track on file is not one a submission without signing in may replace. */
   | "replace_needs_sign_in"
   /** The file has no flight in it, and the track on file has one. */
@@ -410,7 +415,8 @@ export type RegistrationState =
       may_register: boolean;
       candidates: RegistrationCandidate[];
     }
-  | { state: "new"; may_register: boolean; candidates: [] };
+  /** `full`: the competition has as many pilots as one can hold. */
+  | { state: "new"; may_register: boolean; full?: true; candidates: [] };
 
 /** The header value meaning "none of these — register me as a new pilot". */
 export const NEW_PILOT_SENTINEL = "new-pilot";

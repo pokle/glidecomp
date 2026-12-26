@@ -100,7 +100,7 @@ const auditLines = async () =>
     .results.map((r) => r.description);
 
 /** A key for the newest kept track, as the email carries one. */
-async function keyForNewest(): Promise<string> {
+async function keyForNewest(sentTo = "jane@example.com"): Promise<string> {
   const kept = await versions();
   const { task_track_version_id, task_track_id } = kept[kept.length - 1];
   const track = await env.DB.prepare("SELECT igc_filename FROM task_track WHERE task_track_id = ?")
@@ -110,7 +110,7 @@ async function keyForNewest(): Promise<string> {
     env.DB,
     task_track_version_id,
     "https://x",
-    "jane@example.com",
+    sentTo,
     track!.igc_filename
   );
   return link!.split("#")[1];
@@ -679,7 +679,7 @@ describe("two days after the task", () => {
     expect(again.status).toBe(200);
   });
 
-  test("nor may they change the other pilot's status or manual flight", async () => {
+  test("a pilot never changes another pilot's status or manual flight", async () => {
     const s = await setUp();
     await authRequest("PATCH", `/api/comp/${s.compId}/task/${s.taskId}`, { xctsk: ROUTE });
     const own = await uploadRequest(
@@ -700,17 +700,9 @@ describe("two days after the task", () => {
         body: { last_reached_tp_index: 0, landing_lat: 47, landing_lon: 11 },
       });
 
-    vi.setSystemTime(new Date("2026-01-07T23:00:00Z"));
-    expect((await status(s.jane, "user-2")).status).toBe(200);
-    expect((await byOrganiser(s, 2)).status).toBe(200);
-
-    vi.setSystemTime(new Date("2026-01-09T06:00:00Z"));
     for (const res of [await status(s.jane, "user-2"), await flight(s.jane, "user-2")]) {
       expect(res.status).toBe(403);
-      expect((await bodyOf(res)).error).toBe(
-        "Other pilots could change this for Test Task until Wed 7 Jan 2026. " +
-          "Now only the pilot, signed in, or an organiser can."
-      );
+      expect((await bodyOf(res)).code).toBe("not_your_result");
     }
     expect((await onFile()).row.active).toBe(1);
     // The pilot, and the organiser.
@@ -869,25 +861,25 @@ describe("the link in the email", () => {
     expect((await look(second)).status).toBe(404);
   });
 
-  test("it ends when an organiser sets the pilot's status, and not when another pilot does", async () => {
-    const s = await setUp();
-    await uploadRequest(
-      `/api/comp/${s.compId}/task/${s.taskId}/igc`,
-      await flightIgcPayload(undefined, 9),
-      { user: "user-2", headers: AS_NEW_PILOT }
-    );
-    const jane = "tt.comp_pilot_id = (SELECT MIN(comp_pilot_id) FROM comp_pilot)";
+  test("it ends when an organiser sets the pilot's status, and not when the pilot does", async () => {
+    const s = await setUp({ registered_pilot_email: "admin2@test.com" });
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO pilot (user_id, name) VALUES ('user-2', 'Admin Two')`
+    ).run();
+    await env.DB.prepare(
+      `UPDATE comp_pilot SET link_basis = 'email',
+         pilot_id = (SELECT pilot_id FROM pilot WHERE user_id = 'user-2')`
+    ).run();
     await anon(s, 1);
     await anon(s, 2);
-    const key = await keyForNewest();
+    const key = await keyForNewest("admin2@test.com");
     const dnf = (user: string) =>
       request("PUT", `/api/comp/${s.compId}/task/${s.taskId}/pilot-status/${s.jane}`, {
         user,
         body: { status_key: "dnf" },
       });
     expect((await dnf("user-2")).status).toBe(200);
-    const row = await env.DB.prepare(`SELECT active FROM task_track tt WHERE ${jane}`).first<Body>();
-    expect(row!.active).toBe(0);
+    expect((await onFile()).row.active).toBe(0);
     expect((await look(key)).status).toBe(200);
     expect((await dnf("user-1")).status).toBe(200);
     expect((await look(key)).status).toBe(404);
@@ -1017,53 +1009,98 @@ describe("an account that says it is this pilot", () => {
     });
 
   /** Jane's registration, linked to user-2's account, which has filed nothing. */
-  async function linked(): Promise<Setup> {
-    const s = await setUp();
+  async function linked(basis: "organiser" | null, pilot = {}): Promise<Setup> {
+    const s = await setUp(pilot);
     await env.DB.batch([
       env.DB.prepare("INSERT OR IGNORE INTO pilot (user_id, name) VALUES ('user-2', 'Admin Two')"),
       env.DB.prepare(
-        `UPDATE comp_pilot SET pilot_id = (SELECT pilot_id FROM pilot WHERE user_id = 'user-2')
+        `UPDATE comp_pilot SET pilot_id = (SELECT pilot_id FROM pilot WHERE user_id = 'user-2'),
+           link_basis = ?
          WHERE comp_pilot_id = ?`
-      ).bind(decodeId(env.SQIDS_ALPHABET, s.jane)),
+      ).bind(basis, decodeId(env.SQIDS_ALPHABET, s.jane)),
     ]);
     return s;
   }
 
-  test("is announced to the registered address with its first track", async () => {
-    const s = await linked();
+  test("is announced to the registered address with its first track, and each one after", async () => {
+    const s = await linked(null);
     await byOrganiser(s, 1);
     const sent: EmailMessage[] = [];
     expect((await upload(s, 2, sent)).status).toBe(200);
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("jane@example.com");
     expect(sent[0].subject).toBe("Your registration for Test Comp was claimed");
+    expect(sent[0].text).toContain(
+      "If it was not you, sign in to GlideComp with this email address, and the registration " +
+        "is linked to you instead."
+    );
     // With the link, which works.
     const key = /restore-track#(\S+)/.exec(sent[0].text)![1];
     const { earlier } = await bodyOf(await look(key));
     expect((await restore(key, earlier[0].version_id)).status).toBe(200);
     expect((await onFile()).n).toBe(1);
 
-    // Its own track after that is its own business: this one is not.
-    expect((await upload(s, 3, sent)).status).toBe(200);
-    expect(sent).toHaveLength(2);
-    expect(sent[1].to).toBe("jane@example.com");
-    expect(sent[1].subject).toBe("Your track for Test Task was replaced");
-    expect((await upload(s, 4, sent)).status).toBe(200);
-    expect(sent).toHaveLength(2);
+    for (const n of [3, 4]) {
+      sent.length = 0;
+      expect((await upload(s, n, sent)).status).toBe(200);
+      expect(sent.map((m) => [m.to, m.subject])).toEqual([
+        ["jane@example.com", "Your track for Test Task was replaced"],
+      ]);
+    }
   });
 
-  test("gets the notices of what is filed without signing in once it has filed a track", async () => {
-    const s = await linked();
+  test("gets the notices, and the link in them, once it is confirmed", async () => {
+    const s = await linked(null);
     const sent: EmailMessage[] = [];
     await anonWith({ EMAIL: mailbox(sent) }, s, 1);
     await anonWith({ EMAIL: mailbox(sent) }, s, 2);
     expect(sent.map((m) => m.to)).toEqual(["jane@example.com", "jane@example.com"]);
     sent.length = 0;
 
-    // One of the earlier tracks was this account's.
-    await env.DB.prepare("UPDATE task_track_version SET uploaded_by_user_id = 'user-2'").run();
+    await env.DB.prepare("UPDATE comp_pilot SET link_basis = 'organiser'").run();
     await anonWith({ EMAIL: mailbox(sent) }, s, 3);
     expect(sent.map((m) => m.to)).toEqual(["admin2@test.com"]);
+    const key = /restore-track#(\S+)/.exec(sent[0].text)![1];
+    expect((await look(key)).status).toBe(200);
+    // Its link lasts as long as that does.
+    await env.DB.prepare("UPDATE comp_pilot SET link_basis = NULL").run();
+    expect((await look(key)).status).toBe(404);
+
+    // Its own track is its own business.
+    await env.DB.prepare("UPDATE comp_pilot SET link_basis = 'organiser'").run();
+    sent.length = 0;
+    await byOrganiser(s, 4);
+    sent.length = 0;
+    expect((await upload(s, 5, sent)).status).toBe(200);
+    expect(sent).toHaveLength(0);
+  });
+
+  test("with no registered address, is told what others filed, without the link", async () => {
+    const s = await linked(null, { registered_pilot_email: undefined });
+    await byOrganiser(s, 1);
+    const sent: EmailMessage[] = [];
+    const res = await callWith(
+      { EMAIL: mailbox(sent) },
+      `/api/comp/${s.compId}/task/${s.taskId}/igc/${s.jane}`,
+      {
+        headers: { Cookie: "better-auth.test-user=user-1" },
+        body: await flightIgcPayload(undefined, 2),
+      }
+    );
+    expect(res.status).toBe(200);
+    expect(sent.map((m) => m.to)).toEqual(["admin2@test.com"]);
+    expect(sent[0].text).not.toContain("restore-track");
+
+    // Its own: nobody is known who could be told.
+    sent.length = 0;
+    const own = await bodyOf(await upload(s, 3, sent));
+    expect(own.notified).toEqual({ emailed: false, reason: "own_entry_no_email" });
+    expect(sent).toHaveLength(0);
+    expect(await auditLines()).toContain(
+      "Could not advise Jane Smith about this submission — no email address is registered for them"
+    );
+    // And without signing in, nobody replaces it.
+    expect((await anon(s, 4)).status).toBe(403);
   });
 
   test("a pilot who puts themselves on the roster is nobody else, and hears nothing", async () => {

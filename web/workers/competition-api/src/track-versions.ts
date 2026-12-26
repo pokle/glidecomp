@@ -32,6 +32,9 @@ const PURGE_BATCH = 200;
 export type Replacer =
   /** The pilot whose registration it is, signed in. */
   | "pilot"
+  /** The account linked to the pilot's entry, where that link is not
+   *  confirmed (worker-kit's entry-links.ts). */
+  | "unconfirmed"
   /** An organiser of the competition. */
   | "organiser"
   /** Another pilot, signed in. */
@@ -233,7 +236,8 @@ const addressHash = (key: string, address: string) =>
  * - 30 days after it was sent, however often it is used. (A restore starts
  *   the 30 days of the track it displaces, not the link's);
  * - when the address it went to is no longer one of the pilot's: the
- *   organiser corrected it, or the account that had it is gone;
+ *   organiser corrected it, or it was the address of an account whose link is
+ *   gone or is not confirmed;
  * - when an organiser rules on the pilot's result (`endRestoreLinks`).
  *
  * The caller answers all of these, and a key that never was, in one way.
@@ -254,7 +258,8 @@ export async function versionForKey(
   if (!version) return null;
   const sent = await db
     .prepare(
-      `SELECT v.restore_key_sent_to AS sent_to, cp.registered_pilot_email, u.email AS account_email
+      `SELECT v.restore_key_sent_to AS sent_to, cp.registered_pilot_email,
+              CASE WHEN cp.link_basis IS NOT NULL THEN u.email END AS account_email
        FROM task_track_version v
        JOIN task_track tt ON tt.task_track_id = v.task_track_id
        JOIN comp_pilot cp ON cp.comp_pilot_id = tt.comp_pilot_id

@@ -6,9 +6,10 @@
  * licence, a glider. So:
  *
  *   - **Every field an organiser might have in hand is searched**: name,
- *     email, the linked account's email and @username, glider, class, team,
+ *     email, the linked account's name and @username, glider, class, team,
  *     driver and all seven sporting-body IDs. Typing "sport" finds the Sport
- *     class, which is why the page has no separate class filter.
+ *     class, which is why the page has no separate class filter, and "not
+ *     confirmed" finds the links an organiser may want to look at.
  *   - **Words match in any order, each anywhere.** "smi tom" finds Tom Smith,
  *     and "tom open" finds the Toms flying Open.
  *   - **Case and accents are ignored**, so "muller" finds Müller. An
@@ -18,6 +19,7 @@
  * Pure, so it is unit-tested rather than driven through the page.
  */
 import type { CompPilot } from "./csv";
+import { linkNote } from "./pilot-edit";
 
 /**
  * Letters that Unicode does not decompose into a base letter plus a mark, so
@@ -52,6 +54,8 @@ function haystack(p: CompPilot): string {
     p.email,
     p.linked_email,
     p.linked_username ? `@${p.linked_username}` : null,
+    p.linked_name,
+    linkNote(p),
     p.glider,
     p.pilot_class,
     p.team_name,

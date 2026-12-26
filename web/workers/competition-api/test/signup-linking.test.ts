@@ -127,7 +127,7 @@ describe("8g signup linking via PATCH /api/comp/pilot", () => {
       .first<{ description: string }>();
     expect(auditRow).not.toBeNull();
     expect(auditRow!.description).toContain("Alice Smith");
-    expect(auditRow!.description).toContain("matched by civl_id");
+    expect(auditRow!.description).toContain("(matched by CIVL ID, not confirmed)");
   });
 
   test("matches by email via user.email join", async () => {

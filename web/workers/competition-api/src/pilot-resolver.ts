@@ -9,12 +9,16 @@
  *   2. (Future, in auth-api) When a user signs up — to link any pre-existing
  *      unlinked `comp_pilot` rows to the new account.
  *
- * Priority chain (first hit wins):
- *   1. CIVL ID
- *   2. Any of SAFA / USHPA / BHPA / DHV / FFVL / FAI IDs
- *   3. Email (joined to `user.email`), whatever its capitals — an account's
- *      address is stored lower-case, and an organiser's spreadsheet is not
- *   4. Exact name (case-insensitive)
+ * In this order:
+ *   1. Email (joined to `user.email`), whatever its capitals — an account's
+ *      address is stored lower-case, and an organiser's spreadsheet is not.
+ *      An address belongs to one account, so this match confirms the link
+ *      (worker-kit's entry-links.ts).
+ *   2. The federation IDs, when they name exactly ONE account. Two accounts
+ *      can hold one ID, and two IDs on a row can name two accounts: then
+ *      nobody is matched, because which of them is meant is not for this
+ *      function to guess. The link this makes is not confirmed.
+ *   3. Exact name (case-insensitive)
  *
  * A name-only match does NOT auto-link — the admin must resolve it manually.
  * Candidate pilot_ids are returned via `nameOnlyCandidates` so the caller can
@@ -49,7 +53,7 @@ export type MatchedBy =
   | null;
 
 export interface ResolveResult {
-  /** Matched pilot_id, or null if no confident match. */
+  /** The one account matched, or null. Confirmed only when `matched_by` is "email". */
   pilot_id: number | null;
   /** Which rule matched — useful for logging / audit strings. */
   matched_by: MatchedBy;
@@ -61,7 +65,7 @@ export interface ResolveResult {
   nameOnlyCandidates: number[];
 }
 
-/** Priority order for ID-based matching. Same order is used in the final classification. */
+/** The ID columns, in the order a match is named by. */
 const ID_PRIORITY = [
   "civl_id",
   "safa_id",
@@ -156,16 +160,6 @@ export async function resolvePilotId(
     return { pilot_id: null, matched_by: null, nameOnlyCandidates: [] };
   }
 
-  // Apply priority chain against the fetched rows.
-  for (const col of ID_PRIORITY) {
-    const target = ids[col];
-    if (!target) continue;
-    const hit = results.find((r) => r[col] === target);
-    if (hit) {
-      return { pilot_id: hit.pilot_id, matched_by: col, nameOnlyCandidates: [] };
-    }
-  }
-
   if (email) {
     // Case-insensitively, as the SQL above matched it: "Jane@Example.com" on
     // a roster is the account "jane@example.com".
@@ -175,6 +169,15 @@ export async function resolvePilotId(
       return { pilot_id: hit.pilot_id, matched_by: "email", nameOnlyCandidates: [] };
     }
   }
+
+  // Every account that holds any of the row's IDs, with the first of them in
+  // priority order.
+  const holders = results.flatMap((r) => {
+    const col = ID_PRIORITY.find((c) => ids[c] !== null && r[c] === ids[c]);
+    return col ? [{ pilot_id: r.pilot_id, matched_by: col }] : [];
+  });
+  if (holders.length === 1) return { ...holders[0], nameOnlyCandidates: [] };
+  if (holders.length > 1) return { pilot_id: null, matched_by: null, nameOnlyCandidates: [] };
 
   if (nameLower) {
     const candidates = results

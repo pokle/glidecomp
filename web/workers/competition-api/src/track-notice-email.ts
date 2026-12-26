@@ -72,8 +72,11 @@ export interface TrackNoticeInput {
   submitter: NoticeSubmitter;
   /** True when the track REPLACED one already on file. */
   replaced: boolean;
-  /** True when this submission also claimed the pilot's registration — a
-   *  bigger deal than one track, because it links an account permanently. */
+  /** True when an account whose link to the registration is not confirmed
+   *  files its first track for it — a bigger deal than one track, because the
+   *  link outlasts it. Sent to the address the organiser entered, and signing
+   *  in with that address moves the registration to it (worker-kit's
+   *  entry-links.ts). */
   claimedRegistration?: boolean;
   /** Where the pilot can look at what is now on file. */
   taskUrl: string;
@@ -122,7 +125,7 @@ export function buildTrackNoticeEmail(input: TrackNoticeInput): EmailMessage {
       : `${what} by ${who}.`;
 
   const claimLine = claimedRegistration
-    ? `They also linked their GlideComp account to your registration in this competition, which means their future uploads will go to it too.`
+    ? `They also linked their GlideComp account to your registration in this competition, which means their future uploads will go to it too. If it was not you, sign in to GlideComp with this email address, and the registration is linked to you instead.`
     : "";
 
   const consequence = replaced
@@ -228,35 +231,38 @@ export async function sendTrackNotice(
   }
 }
 
-/** The two addresses a pilot may have, and whether the account is known to be theirs. */
+/** The two addresses a pilot may have, and what is known of the account's. */
 export interface PilotAddresses {
   /** On the roster, from the organiser. */
   registered_pilot_email: string | null;
   /** Of the account that is linked to the registration. */
   account_email: string | null;
+  /** The linked account, or null. */
+  account_user_id: string | null;
+  /** That link is confirmed (worker-kit's entry-links.ts). */
+  account_confirmed: number;
   /** That account has filed a track for this registration before. */
   account_has_filed: number;
 }
 
 /**
- * Where to write to a pilot about their own track.
+ * Where to write to a pilot about their own track, or null when no address is
+ * known to be theirs.
  *
- * **The address the organiser entered**, until the account linked to the
- * registration has filed a track for it. Linking takes only an identifier,
- * and many of those are public, so a new link says nothing about whose
- * account it is. The first track an account files is announced to the
- * registered address, and that is the pilot's chance to say that it is not
- * them. When the organiser left no address there is nobody to tell, and the
- * caller audits that silence rather than writing to the account that may be
- * the subject of the notice.
+ * **The account's address**, once the link between the account and the
+ * registration is confirmed. The registered address may be a typo, and writing
+ * to it would tell a stranger each time that Jane Smith flew. The account's is
+ * one the pilot demonstrably reads.
  *
- * **The account's address** after that. The registered address may be a typo,
- * and writing to it would tell a stranger each time that Jane Smith flew. The
- * account's is one the pilot demonstrably reads.
+ * **The address the organiser entered** until then. Linking takes only an
+ * identifier, and many of those are public, so a link says nothing by itself
+ * about whose account it is.
+ *
+ * Only this address is sent the link that undoes a replacement.
  */
 export function noticeAddress(row: PilotAddresses): string | null {
   return (
-    (row.account_has_filed ? row.account_email || row.registered_pilot_email : row.registered_pilot_email) ||
+    (row.account_confirmed ? row.account_email || row.registered_pilot_email : row.registered_pilot_email) ||
     null
   );
 }
@@ -269,7 +275,8 @@ export async function pilotAddresses(
 ): Promise<PilotAddresses> {
   const row = await db
     .prepare(
-      `SELECT cp.registered_pilot_email, u.email AS account_email,
+      `SELECT cp.registered_pilot_email, u.email AS account_email, u.id AS account_user_id,
+              (cp.pilot_id IS NOT NULL AND cp.link_basis IS NOT NULL) AS account_confirmed,
               EXISTS (SELECT 1 FROM task_track tt
                       WHERE tt.comp_pilot_id = cp.comp_pilot_id
                         AND (tt.uploaded_by_user_id = u.id
@@ -283,7 +290,15 @@ export async function pilotAddresses(
     )
     .bind(compPilotId)
     .first<PilotAddresses>();
-  return row ?? { registered_pilot_email: null, account_email: null, account_has_filed: 0 };
+  return (
+    row ?? {
+      registered_pilot_email: null,
+      account_email: null,
+      account_user_id: null,
+      account_confirmed: 0,
+      account_has_filed: 0,
+    }
+  );
 }
 
 /**
@@ -313,6 +328,9 @@ export async function noticeOnUpload(
     compPilotId: number;
     /** Where to write, by `noticeAddress()`. Null when there is no address. */
     to: string | null;
+    /** The address on the roster entry. The submitter is told where the notice
+     *  went only when it went there: an account's own address is the account's. */
+    registeredEmail: string | null;
     taskUrl: string;
     compName: string;
     taskName: string;
@@ -320,6 +338,8 @@ export async function noticeOnUpload(
     submitter: NoticeSubmitter;
     replaced: boolean;
     claimedRegistration?: boolean;
+    /** The submitter is the account linked to the registration. */
+    ownEntry?: boolean;
     /** Makes the link that puts the replaced track back. Called only when
      *  there is a message to put it in, so no key exists that nobody was
      *  sent. Null when the track has changed again since. */
@@ -339,7 +359,11 @@ export async function noticeOnUpload(
     await args.audit(
       `Could not advise ${args.pilotName} about this submission — no email address is registered for them`
     );
-    return { emailed: false, reason: "no_registered_email" };
+    // The account itself is not told that its own pilot has no address.
+    return {
+      emailed: false,
+      reason: args.ownEntry ? "own_entry_no_email" : "no_registered_email",
+    };
   }
 
   if (
@@ -373,7 +397,9 @@ export async function noticeOnUpload(
       })
     )
   );
-  return { emailed: true, masked_to: maskEmailForNotice(to) };
+  return to.toLowerCase() === args.registeredEmail?.toLowerCase()
+    ? { emailed: true, masked_to: maskEmailForNotice(to) }
+    : { emailed: true };
 }
 
 /** Local copy of the mask so this module has no route-layer imports. */

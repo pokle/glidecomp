@@ -65,8 +65,8 @@ export async function deleteWithTrackFiles(
   r2: R2Bucket,
   files: TrackFilesQuery[],
   statements: D1PreparedStatement[]
-): Promise<void> {
-  if (files.length + statements.length === 0) return;
+): Promise<D1Result[]> {
+  if (files.length + statements.length === 0) return [];
   const keysIn = (results: D1Result<{ igc_filename: string }>[]) =>
     results
       .slice(0, files.length)
@@ -74,7 +74,9 @@ export async function deleteWithTrackFiles(
       .filter((key) => key.length > 0);
   const before = files.length ? keysIn(await db.batch(files)) : [];
   try {
-    await deleteTrackFiles(r2, keysIn(await db.batch([...files, ...statements])));
+    const results = await db.batch<{ igc_filename: string }>([...files, ...statements]);
+    await deleteTrackFiles(r2, keysIn(results));
+    return results.slice(files.length);
   } catch (err) {
     // The delete may have happened, and only its answer been lost.
     await deleteUnnamedFiles(db, r2, before);

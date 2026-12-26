@@ -74,10 +74,13 @@ the roster.
   roster is copied. The review page shows the two names together, so that the
   organiser can delete one if they are the same person. This is the rule in
   CLAUDE.md: names may propose, never dispose.
-- **Links to accounts.** A linked source row stays linked. The source is a
-  competition the caller organises, so the link is already established. An
-  unlinked row goes through the import's resolver (`pilot-resolver.ts`: an ID,
-  then an email, never a name alone).
+- **Links to accounts.** A linked source row stays linked, and as sure as it
+  was (`link_basis`). The source is a competition the caller organises, so the
+  link is already established. An unlinked row goes through the import's
+  resolver (`pilot-resolver.ts`: an email, then an ID, never a name alone). An
+  account that an organiser unlinked from the source row stays unlinked from
+  the copy. A pilot who added themselves to the source still says "added
+  themselves" in the copy.
 - **Classes.** A class that the target competition does not have becomes the
   target's default class. The review page says so.
 - **Teams** go through `TeamSpellings`, as every write of `team_name` does.
