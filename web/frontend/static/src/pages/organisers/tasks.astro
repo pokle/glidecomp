@@ -1,0 +1,124 @@
+---
+/** Organiser guide: set a task, from making it to changing it on the hill. */
+import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
+import AppPlace from "../../components/AppPlace.astro";
+
+const contents = [
+  { id: "make", label: "Make the task" },
+  { id: "route", label: "Build the route" },
+  { id: "start", label: "The start" },
+  { id: "goal", label: "Goal" },
+  { id: "open-distance", label: "An open-distance task" },
+  { id: "check", label: "Check it before the briefing" },
+  { id: "share", label: "Give it to the pilots" },
+  { id: "change", label: "Change it after the briefing" },
+];
+---
+
+<OrganiserGuide
+  page="organisers-tasks"
+  heading="Set a task"
+  description="Set a competition task on GlideComp: build the route, set the start and goal, check it, give it to the pilots, and change it."
+  intro="Do this before each briefing. It works on a phone."
+  contents={contents}
+>
+  <section aria-labelledby="make">
+    <h2 id="make">Make the task</h2>
+    <AppPlace to="new-task" />
+    <ul>
+      <li>
+        <strong>New task</strong>, or <strong>Clone task</strong> from the day before. A clone copies
+        the route and the classes, and moves the name and the date on by one.
+      </li>
+      <li>One task for all the classes, or one task each on the same day.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="route">
+    <h2 id="route">Build the route</h2>
+    <AppPlace to="route" />
+    <p>Which way to use, by what you have. Nothing is saved until <strong>Save</strong>.</p>
+    <ul>
+      <li>
+        The route in your head: <strong>Quick entry</strong>. For example
+        <code>ELLIOT 400m to, ELLIOT 5k sss exit 13:30, TOWONG 400m, CORRY 400m goal</code>
+      </li>
+      <li>A map in front of you: tap the waypoints, in order.</li>
+      <li>A task made in XCTrack: <strong>Import .xctsk</strong>.</li>
+      <li>An XContest task code: <strong>Load from XContest</strong>.</li>
+      <li>Last year's task: <strong>Copy from another competition</strong>.</li>
+      <li>An AI assistant: <a href="/assistant">connect it to GlideComp</a>, and ask it.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="start">
+    <h2 id="start">The start</h2>
+    <ul>
+      <li>Race to goal, or elapsed time, and what each does to a pilot's time.</li>
+      <li>Exit or enter.</li>
+      <li>
+        Gates: the first, how many, how far apart. They are shown in the competition's timezone, or
+        in UTC when it has none yet.
+      </li>
+      <li>What an early start costs, for each wing.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="goal">
+    <h2 id="goal">Goal</h2>
+    <ul>
+      <li>Cylinder or line.</li>
+      <li>The deadline.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="open-distance">
+    <h2 id="open-distance">An open-distance task</h2>
+    <ul>
+      <li>
+        One turnpoint, marked Takeoff. No start and no goal. Distance counts from the edge of the
+        take-off cylinder, so its radius matters.
+      </li>
+      <li><a href="/scoring/open-distance">How open distance is scored</a>.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="check">
+    <h2 id="check">Check it before the briefing</h2>
+    <p>A list to read down:</p>
+    <ul>
+      <li>The start and the end of the speed section are set.</li>
+      <li>The radius of every turnpoint.</li>
+      <li>The gates, in local time.</li>
+      <li>The goal's type and deadline.</li>
+      <li>The total distance.</li>
+      <li>The date and the classes.</li>
+      <li>What each warning on the route page means.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="share">
+    <h2 id="share">Give it to the pilots</h2>
+    <AppPlace to="task" />
+    <ul>
+      <li>
+        <strong>Share task</strong> has the XCTrack file. It carries the start, the gates and the
+        goal.
+      </li>
+      {/* Workaround, #1051: the QR page does not say what the code leaves out. */}
+      <li>
+        <strong>QR code</strong> carries the turnpoints, radii and altitudes only. Each pilot sets the
+        start, the gates and the goal by hand, so read them out at the briefing.
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="change">
+    <h2 id="change">Change it after the briefing</h2>
+    <AppPlace to="route" />
+    <ul>
+      <li>Edit it and save. Every pilot who has loaded it must load it again.</li>
+      <li>If there are tracks already, they are scored again on the new route.</li>
+    </ul>
+  </section>
+</OrganiserGuide>

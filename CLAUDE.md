@@ -17,7 +17,7 @@ beyond it.
     on react-aria-components (`src/react/rac/`) and Tailwind (tokens in
     `src/react/globals.css`);
   - the content pages (`/`, `/about`, `/assistant`, `/legal`, `/scoring/*`,
-    the 404), prerendered by the Astro app in `web/frontend/static/`;
+    `/organisers/*`, the 404), prerendered by the Astro app in `web/frontend/static/`;
   - the public comp pages, server-rendered ([docs/ssr.md](docs/ssr.md));
   - the analysis page and the 3D replay, separate vanilla-TS Vite entries.
 - `web/workers/*` — auth-api, competition-api, airscore-api on D1 + R2,

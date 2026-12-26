@@ -1,0 +1,163 @@
+---
+/** Organiser guide: set up the competition, in the order it is done. */
+import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
+import AppPlace from "../../components/AppPlace.astro";
+
+const contents = [
+  { id: "create", label: "Create it" },
+  { id: "settings", label: "Settings to decide before the first task" },
+  { id: "waypoints", label: "Waypoints" },
+  { id: "pilots", label: "Pilots" },
+  { id: "organisers", label: "Other organisers" },
+  { id: "rehearse", label: "Rehearse while it is hidden" },
+  { id: "public", label: "Go public" },
+];
+---
+
+<OrganiserGuide
+  page="organisers-set-up"
+  heading="Set up the competition"
+  description="Set up a competition on GlideComp: create it, choose the settings, add waypoints and pilots, rehearse, and make it public."
+  intro="Do this once, in this order, in the weeks before."
+  contents={contents}
+>
+  <section aria-labelledby="create">
+    <h2 id="create">Create it</h2>
+    <AppPlace to="new-comp" />
+    <ul>
+      <li>It needs a GlideComp account and a name.</li>
+      <li>
+        <strong>Wing.</strong> The form starts on hang gliding. The wing chooses the CIVL scoring
+        defaults, so a paragliding competition left on hang gliding is scored by the wrong rules.
+      </li>
+      {/* Workaround, #1049: a new class is not offered to the tasks that exist. */}
+      <li>
+        <strong>Pilot classes.</strong> Name every class now. A class you add later is not added to
+        the tasks that exist: open each task's settings and tick it.
+      </li>
+      <li>It starts hidden. Only organisers, and people sent its link, can see it.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="settings">
+    <h2 id="settings">Settings to decide before the first task</h2>
+    <AppPlace to="settings" />
+    <p>For each one: what it does, and what happens if it is wrong.</p>
+    <ul>
+      <li><strong>Scoring format:</strong> GAP, or open distance.</li>
+      <li>
+        <strong>Series scoring:</strong> the sum of the task scores, or FTV. A new paragliding
+        competition starts on FTV, and a hang gliding one on the sum.
+      </li>
+      <li>
+        <strong>Close date.</strong> One month after the day you create the competition, unless you
+        choose. After it nobody can add a track, organisers included.
+      </li>
+      <li>
+        <strong>Timezone.</strong> Taken from the first route. Until then, times are in UTC.
+      </li>
+      <li>
+        <strong>Let pilots register themselves by submitting a track.</strong> On to begin with.
+      </li>
+      <li>
+        <strong>Let registered pilots record flights and statuses for each other.</strong> On to
+        begin with. It also decides whether a track can be submitted without an account. A signed-in
+        pilot can always submit their own.
+      </li>
+      <li>
+        <strong>Advanced scoring settings.</strong> Leave them unless your local rules say
+        otherwise. A change re-scores every task, and is in the public activity log.
+      </li>
+      <li><strong>Notes for every pilot:</strong> briefing time, retrieve, contacts.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="waypoints">
+    <h2 id="waypoints">Waypoints</h2>
+    <AppPlace to="waypoints" />
+    <ul>
+      <li>
+        Upload a file (.wpt, .cup, .csv, .txt, .gpx or .kml), or add points on the map.
+      </li>
+      <li>
+        <strong>Check altitudes</strong> compares each one with the terrain. A difference over 300 m
+        usually means wrong coordinates.
+      </li>
+      <li>Changing a waypoint later does not change a task that already uses it.</li>
+      <li>
+        <strong>Import hazards</strong> from a Google My Maps map. It is a copy: import it again when
+        the map changes.
+      </li>
+      <li>
+        What pilots get from the page: a file for their instrument, a QR code, and
+        <strong>Area map (PDF)</strong> to print.
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="pilots">
+    <h2 id="pilots">Pilots</h2>
+    <AppPlace to="pilots" />
+    <ul>
+      <li>
+        Three ways: one at a time, <strong>Import CSV</strong>, or
+        <strong>Copy from another competition</strong>.
+      </li>
+      <li>
+        <strong>Give every pilot an email or a sporting-body ID.</strong> It is how a track finds its
+        pilot. A name is not enough: a pilot listed by name alone cannot submit without signing in,
+        and can end up on the list twice.
+      </li>
+      <li>
+        <strong>An imported CSV is the whole list.</strong> A pilot who is not in the file is removed,
+        with their tracks. The review page names them before you import.
+      </li>
+      <li>
+        <strong>Fill from CIVL</strong> adds missing CIVL IDs and ranking points. It overwrites
+        nothing.
+      </li>
+      <li>Teams: pick the name from the list, so one team is not scored as two.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="organisers">
+    <h2 id="organisers">Other organisers</h2>
+    <AppPlace to="access" />
+    <ul>
+      <li>Have at least two.</li>
+      {/* Workaround, #1050: an address with no account is dropped unsaid. */}
+      <li>
+        <strong>Admin emails.</strong> Ask each person to sign in to GlideComp once before you add
+        them. An address with no account is left out, and the app does not tell you: after you save,
+        open the page again and check the list.
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="rehearse">
+    <h2 id="rehearse">Rehearse while it is hidden</h2>
+    <AppPlace to="test-igc" />
+    <ul>
+      <li>
+        <strong>Add test pilots</strong>, make a task, use <strong>Create test IGC</strong>, submit
+        the file, and read the score.
+      </li>
+      <li>Delete the test pilots and the test task before you go public.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="public">
+    <h2 id="public">Go public</h2>
+    <AppPlace to="access" />
+    <ul>
+      <li>
+        Turn off <strong>Hidden?</strong>. Until then a pilot cannot submit a track, even with the
+        link.
+      </li>
+      <li>
+        What to tell the pilots at the first briefing: the competition's address, and "submit at
+        glidecomp.com after landing".
+      </li>
+    </ul>
+  </section>
+</OrganiserGuide>

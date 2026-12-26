@@ -1,0 +1,53 @@
+---
+/** Organiser guide: close the competition, keep the results, start the next. */
+import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
+import AppPlace from "../../components/AppPlace.astro";
+
+const contents = [
+  { id: "close", label: "Close it" },
+  { id: "record", label: "Keep the results record" },
+  { id: "next", label: "Start the next one" },
+];
+---
+
+<OrganiserGuide
+  page="organisers-finish"
+  heading="Finish, and start the next one"
+  description="Finish a competition on GlideComp: close it, download the results record, and copy it for next year."
+  intro="Do this when the last task is scored."
+  contents={contents}
+>
+  <section aria-labelledby="close">
+    <h2 id="close">Close it</h2>
+    <AppPlace to="access" />
+    <ul>
+      <li>Collect the last tracks, and settle any disputes.</li>
+      <li>
+        Let the competition reach its <strong>Close date</strong>. After it nobody can add a track,
+        organisers included.
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="record">
+    <h2 id="record">Keep the results record</h2>
+    <AppPlace to="scores" />
+    <ul>
+      <li>
+        Download the <strong>Results record (PDF)</strong>. GlideComp keeps no copy of the scores as
+        they stood, and re-scores every competition when its scoring rules change. This file is the
+        record.
+      </li>
+      <li><strong>Results data (ZIP)</strong> has the same results as spreadsheets.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="next">
+    <h2 id="next">Start the next one</h2>
+    <AppPlace to="copy" />
+    <ul>
+      <li>It copies the settings, the waypoints and the pilots.</li>
+      <li>It does not copy the tasks, the close date or the notes.</li>
+    </ul>
+  </section>
+</OrganiserGuide>

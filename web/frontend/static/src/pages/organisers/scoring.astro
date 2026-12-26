@@ -1,0 +1,137 @@
+---
+/** Organiser guide: from the first track in to scores worth announcing. */
+import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
+import AppPlace from "../../components/AppPlace.astro";
+
+const contents = [
+  { id: "tracks", label: "How tracks arrive" },
+  { id: "missing", label: "Who is missing" },
+  { id: "no-track", label: "A pilot with no track" },
+  { id: "questioned", label: "A track GlideComp questions" },
+  { id: "penalties", label: "Penalties and bonuses" },
+  { id: "stopped", label: "A task stopped in the air" },
+  { id: "check", label: "Check the scores" },
+  { id: "announce", label: "Announce them" },
+];
+---
+
+<OrganiserGuide
+  page="organisers-scoring"
+  heading="Score the day"
+  description="Score a competition day on GlideComp: collect the tracks, mark who did not fly, rule on tracks, and check the scores."
+  intro="GlideComp scores each track as it arrives. Your part is the pilots who have none, and the check before you announce."
+  contents={contents}
+>
+  <section aria-labelledby="tracks">
+    <h2 id="tracks">How tracks arrive</h2>
+    <AppPlace to="submit" />
+    <ul>
+      <li>The pilot submits the file. The day it was flown chooses the task.</li>
+      <li>With an account or without one, and what each needs.</li>
+      <li>
+        You can submit for any pilot, on the same page or from
+        <strong>Manage pilots &amp; tracks</strong>.
+      </li>
+      <li>
+        The registered pilot is emailed about every track, when there is an address for them.
+      </li>
+    </ul>
+  </section>
+
+  {/* #1045: the pilot's page says that Absent counts towards launch validity.
+      It does not, and these three lines are right. */}
+  <section aria-labelledby="missing">
+    <h2 id="missing">Who is missing</h2>
+    <AppPlace to="task-pilot" />
+    <p>Pilots without a score are at the bottom of each class. Each one is one of these:</p>
+    <ul>
+      <li>
+        <strong>Did Not Fly:</strong> at launch, and chose not to fly. In GAP scoring it counts
+        towards launch validity, so it can lower everyone's points. Mark every one.
+      </li>
+      <li><strong>Absent:</strong> not at launch. It does not count.</li>
+      <li>
+        <strong>Present:</strong> where everyone begins. It does not count either, so a pilot who
+        chose not to fly and is left on it can make the day worth too much.
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="no-track">
+    <h2 id="no-track">A pilot with no track</h2>
+    <AppPlace to="task-pilot" />
+    <ul>
+      <li>
+        <strong>Add manual flight:</strong> the last turnpoint reached, where they landed, and the
+        time they finished.
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="questioned">
+    <h2 id="questioned">A track GlideComp questions</h2>
+    <AppPlace to="task-pilot" />
+    <ul>
+      <li>
+        <strong>Withheld:</strong> scored 0 until you rule on it. Read the reason, then
+        <strong>Score this track anyway</strong> if you accept it.
+      </li>
+      <li><strong>Flagged:</strong> scored as normal, with a note.</li>
+      <li><a href="/scoring/track-validity">What is checked, and why</a>.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="penalties">
+    <h2 id="penalties">Penalties and bonuses</h2>
+    <AppPlace to="task-pilot" />
+    <ul>
+      <li>Points, a percentage, or both. The reason is public.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="stopped">
+    <h2 id="stopped">A task stopped in the air</h2>
+    <AppPlace to="task-settings" />
+    <ul>
+      <li>Enter the time you called the stop, under <strong>Task stop</strong>.</li>
+      <li>What it does to the scores.</li>
+      <li>
+        It is not for a day cancelled before anyone flew: see
+        <a href="/organisers/fix#cancelled">the day was cancelled</a>.
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="check">
+    <h2 id="check">Check the scores</h2>
+    <AppPlace to="scores" />
+    <ul>
+      <li>There is no publish button. Scores are public as each track arrives.</li>
+      <li>"Hold tight, scores are being re-scored": what it means, and how long it takes.</li>
+      <li>
+        What to look at: the number of pilots, the day's validity, and the winner's score card.
+      </li>
+      <li>Any pilot can open their score card and see where each point came from.</li>
+      <li>
+        Turn off <strong>Open for track submissions</strong> in the task's settings to stop late
+        tracks for one day. Organisers can still add them.
+      </li>
+    </ul>
+  </section>
+
+  {/* Workaround, #1052: scores have no provisional or official mark. */}
+  <section aria-labelledby="announce">
+    <h2 id="announce">Announce them</h2>
+    <AppPlace to="general" />
+    <ul>
+      <li>
+        GlideComp has no mark for provisional or official scores. Say which they are at the briefing,
+        and when complaints close, and write it in <strong>Notes for every pilot</strong>.
+      </li>
+      <li>
+        When you declare them official, <a href="/organisers/finish#record">download the results
+        record</a>. It is the copy of what they were.
+      </li>
+    </ul>
+  </section>
+</OrganiserGuide>

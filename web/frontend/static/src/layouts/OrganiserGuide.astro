@@ -1,0 +1,80 @@
+---
+/**
+ * The frame of the organiser guide's pages (/organisers and the five under
+ * it): the title, the contents, and how headings, lists and links look, so a
+ * page's own file is its words and nothing else.
+ *
+ * THE GUIDE IS AN OUTLINE. Each page has its headings and the facts each one
+ * has to give, and is not written yet. So the pages are at their final
+ * addresses, but `noindex`, and nothing links to them. When the guide is
+ * written:
+ *
+ *   - take `noindex` and the notice out of this file;
+ *   - add "organisers" to SECTIONS in components/SiteHeader.astro;
+ *   - link it from both footers (components/SiteFooter.astro and
+ *     react/components/Shell.tsx), the setup guide on a competition's page
+ *     (react/comp/CompSetupProgress.tsx), the sitemap
+ *     (functions/sitemap.xml.ts) and public/llms.txt.
+ *
+ * The reader is an organiser (docs/language-guide.md). The first four pages
+ * follow the order of a competition; /organisers/fix is looked up by what the
+ * reader can see.
+ *
+ * The guide covers GlideComp, not how to run the sport's side of a
+ * competition: how scoring works is linked to /scoring, never retold.
+ *
+ * A way round something the app cannot do has the number of its issue in a
+ * comment beside it. The change that closes the issue takes the words out.
+ */
+import Base from "./Base.astro";
+import type { PageId } from "../components/SiteHeader.astro";
+
+interface Props {
+  page: PageId;
+  /** The article's <h1>, and the document's title. */
+  heading: string;
+  description: string;
+  /** One or two sentences under the heading. */
+  intro: string;
+  /** The page's <h2>s, in order: the id each has, and its words. */
+  contents: ReadonlyArray<{ id: string; label: string }>;
+}
+
+const { page, heading, description, intro, contents } = Astro.props;
+---
+
+<Base page={page} title={`GlideComp - ${heading}`} description={description} noindex>
+  <div class="min-h-screen bg-background text-foreground py-6 px-page-safe">
+    <div class="max-w-2xl mx-auto">
+      <header class="mb-8">
+        <h1 class="text-3xl font-bold">{heading}</h1>
+        <p class="mt-4 leading-relaxed text-muted-foreground">{intro}</p>
+      </header>
+
+      <p class="mb-8 rounded-lg bg-warning/10 p-4 text-sm leading-relaxed text-caution">
+        This page is an outline. It lists what the guide will cover. The guide is not written yet.
+      </p>
+
+      <nav aria-labelledby="contents" class="mb-10 rounded-lg border border-border bg-card p-4">
+        <h2 id="contents" class="text-sm font-semibold text-muted-foreground">On this page</h2>
+        <ul class="mt-1">
+          {
+            contents.map(({ id, label }) => (
+              <li>
+                <a href={`#${id}`} class="flex min-h-11 items-center hover:underline">
+                  {label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+
+      <div
+        class="space-y-12 leading-relaxed [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-link [&_code]:font-mono [&_code]:text-sm [&_code]:break-words [&_h2]:mb-4 [&_h2]:text-2xl [&_h2]:font-bold [&_h3]:mt-8 [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_li>ul]:mt-2 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6 [&_p+p]:mt-3 [&_p+ul]:mt-3 [&_ul+p]:mt-3 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6"
+      >
+        <slot />
+      </div>
+    </div>
+  </div>
+</Base>

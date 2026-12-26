@@ -1,0 +1,89 @@
+---
+/** The organiser guide: the whole job on one page, and a reference. Its
+ * outline notice, and what to do when it is written: layouts/OrganiserGuide. */
+import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
+
+const contents = [
+  { id: "short-version", label: "The short version" },
+  { id: "pages", label: "The five parts" },
+  { id: "who", label: "Who can do what" },
+  { id: "limits", label: "Limits" },
+];
+---
+
+<OrganiserGuide
+  page="organisers"
+  heading="Run a competition"
+  description="How to run a hang gliding or paragliding competition on GlideComp: set it up, set tasks, score each day, and put things right."
+  intro="For the people who run a competition on GlideComp. The app's settings call you an admin; this guide says organiser."
+  contents={contents}
+>
+  <section aria-labelledby="short-version">
+    <h2 id="short-version">The short version</h2>
+    <ol>
+      <li><a href="/organisers/set-up#create">Create the competition</a>. It starts hidden.</li>
+      <li>
+        <a href="/organisers/set-up#settings">Check the settings</a>: wing, classes, scoring format,
+        close date.
+      </li>
+      <li>
+        <a href="/organisers/set-up#waypoints">Add the waypoints</a>, and check their altitudes.
+      </li>
+      <li>
+        <a href="/organisers/set-up#pilots">Add the pilots</a>, each with an email or a
+        sporting-body ID.
+      </li>
+      <li>
+        <a href="/organisers/set-up#rehearse">Rehearse</a> with a test pilot and a test track.
+      </li>
+      <li>
+        <a href="/organisers/set-up#public">Make it public</a>, and send the pilots its address.
+      </li>
+      <li>
+        Each day: <a href="/organisers/tasks">set the task</a>, then
+        <a href="/organisers/scoring">collect the tracks, mark who did not fly, and check the
+        scores</a>.
+      </li>
+      <li>
+        At the end: <a href="/organisers/finish">close it, and download the results record</a>.
+      </li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="pages">
+    <h2 id="pages">The five parts</h2>
+    <ul>
+      <li><a href="/organisers/set-up">Set up</a>: once, in the weeks before.</li>
+      <li><a href="/organisers/tasks">Set a task</a>: before each briefing.</li>
+      <li><a href="/organisers/scoring">Score the day</a>: after landing.</li>
+      <li>
+        <a href="/organisers/fix">Put something right</a>: when something is wrong. Find it by what
+        you see.
+      </li>
+      <li><a href="/organisers/finish">Finish</a>: when the last task is scored.</li>
+    </ul>
+    <p>How the points are worked out is in the <a href="/scoring">scoring guide</a>.</p>
+  </section>
+
+  {/* Source: "What is possible, and when" in docs/track-submission.md. */}
+  <section aria-labelledby="who">
+    <h2 id="who">Who can do what</h2>
+    <ul>
+      <li>Anyone: read a public competition, its tasks, its scores and its activity log.</li>
+      <li>
+        A registered pilot: submit a track, and record flights and statuses for other pilots if you
+        allow it.
+      </li>
+      <li>An organiser: everything in this guide.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="limits">
+    <h2 id="limits">Limits</h2>
+    <ul>
+      <li>50 competitions for each organiser.</li>
+      <li>50 tasks and 250 pilots for each competition.</li>
+      <li>2 MB for each track.</li>
+    </ul>
+  </section>
+</OrganiserGuide>

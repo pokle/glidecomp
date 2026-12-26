@@ -1,0 +1,65 @@
+---
+/**
+ * "In the app: …" — the page of the app where a section of the organiser
+ * guide is done.
+ *
+ * Most of these pages belong to one competition, or one task of it, and a
+ * prerendered page does not know which one the reader means. Until there is a
+ * way to choose it, such a place is named and not linked. A place with no
+ * competition in its address is a link now.
+ *
+ * Every place the guide points to is in PLACES and nowhere else, with the
+ * address it has in src/react/routes.tsx, so the links can all be switched on
+ * here.
+ */
+interface Place {
+  /** What the reader presses, from the competition's own page. */
+  label: string;
+  path: string;
+}
+
+const COMP = "/comp/:compId";
+const TASK = `${COMP}/task/:taskId`;
+const PILOT = `${TASK}/pilot/:pilotId`;
+
+const PLACES = {
+  "new-comp": { label: "Competitions → +", path: "/comp/new" },
+  submit: { label: "Submit track", path: "/submit" },
+  settings: { label: "competition → Settings", path: `${COMP}/settings` },
+  general: { label: "competition → Settings → General", path: `${COMP}/settings/general` },
+  access: { label: "competition → Settings → Access", path: `${COMP}/settings/access` },
+  waypoints: { label: "competition → Waypoints", path: `${COMP}/waypoints` },
+  pilots: { label: "competition → Pilots", path: `${COMP}/pilots` },
+  scores: { label: "competition → Scores", path: `${COMP}/scores` },
+  copy: { label: "competition → Settings → Copy to a new competition", path: `${COMP}/copy` },
+  "new-task": { label: "competition → New task", path: `${COMP}/task/new` },
+  task: { label: "competition → the task", path: TASK },
+  route: { label: "task → Edit route", path: `${TASK}/route` },
+  "task-settings": { label: "task → Task settings", path: `${TASK}/settings` },
+  "test-igc": { label: "task → Create test IGC", path: `${TASK}/test-igc` },
+  "task-pilot": {
+    label: "task → Manage pilots & tracks → the pilot",
+    path: `${PILOT}/manage`,
+  },
+} satisfies Record<string, Place>;
+
+interface Props {
+  to: keyof typeof PLACES;
+}
+
+const place: Place = PLACES[Astro.props.to];
+const needsAnId = place.path.includes("/:");
+---
+
+<p class="mb-3 text-sm text-muted-foreground">
+  In the app:{" "}
+  {
+    needsAnId ? (
+      <span class="font-medium text-foreground">{place.label}</span>
+    ) : (
+      <a href={place.path} class="font-medium text-foreground">
+        {place.label}
+      </a>
+    )
+  }
+</p>
