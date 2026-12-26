@@ -256,11 +256,14 @@ it to your account."
 **Unlink account** under the "Linked to the GlideComp account …" line, and
 confirms (`POST /api/comp/:comp_id/pilot/:comp_pilot_id/unlink`). Only the link
 goes: the entry, its tracks and its scores stay, and the audit log says
-"Unlinked "*name*" from GlideComp account". Editing the entry's email or IDs
-cannot undo a link the pilot CLAIMED, because those columns did not make it,
-and `nextPilotLink()` deliberately leaves such a link alone. An account whose
-email or ID matches the entry can still link to it again the usual way, which
-is the right owner turning up.
+"Unlinked "*name*" from GlideComp account". Editing the entry's IDs cannot
+undo a link the pilot CLAIMED, because those columns did not make it, and
+`nextPilotLink()` deliberately leaves such a link alone. The unlink stands
+(`comp_pilot_unlinked`): that account does not link to that entry again, by its
+email, by an ID or by choosing it, until an organiser enters its email address
+on the entry. Where that address is there already, the pilot's page offers
+**Link account** instead. Another account still can. What an organiser confirms is
+[Whose account is it?](#whose-account-is-it) below.
 
 **What is asked once for several files is asked on the first card it is
 about.** Who a signed-out pilot is, and which roster entry a signed-in one
@@ -483,10 +486,12 @@ charged to the per-IP effort budget, like every request that stores nothing.
 ### Open registration
 
 `comp.open_registration` (migration 0027), **on by default**: the signed-in
-route calls `ensureCompPilot`, which creates a `comp_pilot` row when the
-caller has none, so anyone signed in joins a competition the first time they
-submit. Off, the upload answers `403 registration_closed` naming the
-organisers. Pilots the organiser already registered are unaffected, because
+route asks `findEntry()` (`roster-entry.ts`), and `settleEntry()` makes a
+`comp_pilot` row when the caller has none, so anyone signed in joins a
+competition the first time they submit a track that is taken. A track that is
+refused adds nobody. Off, the upload answers `403 registration_closed` naming
+the organisers. A competition holds at most 250 pilots
+(`MAX_PILOTS_PER_COMP`); the 251st is answered `409 comp_full`. Pilots the organiser already registered are unaffected, because
 they are on the roster and nothing needs creating.
 
 Two things that are deliberately NOT this setting:
@@ -503,7 +508,8 @@ Two things that are deliberately NOT this setting:
 The new roster entry takes the IDs on the pilot's own profile (CIVL, SAFA and
 the rest), so the organiser need not ask each such pilot for a CIVL ID by
 hand, and the audit entry names the ones that came. The IDs are the pilot's
-own claim, as they are on the profile: only the email is proven.
+own claim, as they are on the profile: only the email is proven. The
+organisers' list says **added themselves** beside such a pilot.
 
 ### Registering from the submit form
 
@@ -572,7 +578,8 @@ person, in this state, do this thing". The signed-in state picks a
 | **My own track — genuinely not on the roster** | ⚠️ `no_pilot_match`. **If `open_registration`**, the form offers an emailed sign-in code in place, and the track then goes by the signed-in route; else it names the organiser to email | ✅ self-registers **if `open_registration`**, else ❌ `registration_closed`. If the roster holds unclaimed rows I must decline them explicitly first | as pilot |
 | **Another pilot's track** | ⚠️ possible — name their identifier. The deliberate trade-off (see below), contained by the audit log and the email | ✅ only if `open_igc_upload` **and** I am myself on that roster | ✅ always |
 | **Replace a track already on file** | ⚠️ only one that was itself filed without signing in, and only when we have an address to tell the pilot at ([what may replace what](#what-may-replace-what)) | ✅ | ✅ |
-| **More than two days after the task** | ❌ `anonymous_too_late`: sign in | ✅ my own track. ❌ another pilot's | ✅ |
+| **More than two days after the task** | ❌ `anonymous_too_late`: sign in | ✅ my own track; where my account [is not confirmed](#whose-account-is-it), only where nobody else entered a result. ❌ another pilot's | ✅ |
+| **Set a status or a manual flight** | ❌ | ✅ my own, while the task and the competition are open; where my account is not confirmed, only where nobody else entered a result. ❌ another pilot's | ✅ always |
 | **Task closed for submissions** | ❌ hard stop | ❌ | ✅ bypasses |
 | **Task dated after today** | ❌ hard stop | ❌ | ✅ bypasses |
 | **Competition past its close date** | ❌ | ❌ | ❌ — nobody bypasses |
@@ -619,9 +626,8 @@ never push it, because it does not create roster rows.
 
 A signed-in pilot uploads. Whose track is it?
 
-`ensureCompPilot` used to try a row already linked to the account, then an
-exact id/email match via `linkExistingRegistrations`, and then **guess** by
-inserting a new roster row. An organiser who registered a pilot with a
+The route used to try a row already linked to the account, then an exact
+id/email match, and then **guess** by inserting a new roster row. An organiser who registered a pilot with a
 mistyped email, for a pilot whose own profile carried no national ids, got a
 silent duplicate: the organiser's entry sitting empty, a self-made one carrying
 the track, and nobody told. The pilot count feeds launch validity (S7F §10.1),
@@ -630,7 +636,7 @@ so the phantom is a scoring input too.
 ### The rule
 
 **If the competition has ANY unclaimed registration, the server asks.** It does
-not guess, and it does not create a second entry. `ensureCompPilot` returns
+not guess, and it does not create a second entry. `findEntry()` returns
 `ambiguous`, the upload answers `409 identity_ambiguous` with the candidates,
 and the pilot picks — including an explicit "None of these — register me as a
 new pilot".
@@ -681,9 +687,56 @@ says "on behalf", and it never sets `comp_pilot.pilot_id`, so the row would
 stay unclaimed and the next upload would duplicate anyway.
 
 Claiming is the ONE strict thing in an otherwise permissive design: the row
-must be genuinely unclaimed, and a pilot already registered here cannot move.
+must be genuinely unclaimed, not one an organiser unlinked the account from,
+and a pilot already registered here cannot move.
 A wrong track is recoverable ([it is kept, and can be put back](#a-replaced-track-is-kept-for-30-days));
 a wrong claim is a persistent identity link that redirects every future upload.
+
+The answer is worked out before the file is read, and acted on only once the
+file has passed every check (`settleEntry()`): a refused file links nobody and
+registers nobody. Neither does a file that is on file already.
+
+### Whose account is it?
+
+A link says that an entry and an account go together. `comp_pilot.link_basis`
+(migration 0047) says what that rests on. The rule is shared by the two workers
+that make links (`web/workers/shared/src/entry-links.ts`).
+
+| The link was made by | The organisers' list says | Confirmed |
+|---|---|---|
+| The account's email being the one the organiser entered | the email | ✅ |
+| An organiser pressing **Confirm account** on the pilot's page | — | ✅ |
+| The pilot registering themselves | added themselves | ✅ |
+| A CIVL, SAFA or other ID that the account and the entry share | not confirmed | ❌ |
+| The pilot choosing the entry under "Which of these is you?" | not confirmed | ❌ |
+
+An ID names a pilot and not an account, so it finds the entry and does not
+confirm it. Most links of this kind are right, and the pilot notices no
+difference: they see their flights and submit their tracks. Until the link is
+confirmed, the account
+
+- cannot set a status or a manual flight where somebody else has entered
+  anything for the pilot on that task, whether or not it still counts, nor
+  where there is a track, its own included (`authorizeStatusMutation()` in
+  `entry-rights.ts`; `403 link_not_confirmed`). A track makes the pilot Landed
+  whoever set the status before, so over a track the record no longer says
+  whose result stood. It may enter a result where there is none, and change
+  its own;
+- can submit a track over somebody else's for two days after the task, as any
+  registered pilot may for another. After that, only where what counts is its
+  own (`enteredByOthers()`);
+- is not the address that notices go to, and is not sent the link that undoes
+  a replacement ([below](#who-is-told)).
+
+An organiser needs nobody to confirm them: their own entry is theirs to change
+as any other is.
+
+**The email comes before the IDs, and wins.** The account that signs in with
+the address on the entry gets the entry, in place of one that is not
+confirmed. It takes nothing from one that is, nor where the address is on two
+entries in the competition: that does not say whose is whose. Entering an
+address on the pilot's page moves the entry to that address's account whoever
+had it. An ID that two accounts hold links neither of them.
 
 ## Which logger is this?
 
@@ -946,12 +999,9 @@ Where it goes matters (`noticeAddress()`):
 
 | The account linked to the registration | Address | Why |
 |---|---|---|
-| None, or one that has never filed a track for this registration | the **registered** address, only | A link takes only an identifier, and many are public. The account may be the subject of the notice, and a notice sent to its own subject is not a notice. So an account's first track is announced here, as a claim, however and whenever it was linked |
-| Replaces a track that somebody else filed | the **registered** address, only | It does not concern the account alone |
-| Has filed a track for this registration before | the **account** | The registered address may be a typo, and writing to it each time tells a stranger that Jane flew |
-
-A pilot who puts themselves on the roster took nobody's place, and is not
-told about it.
+| Its link [is confirmed](#whose-account-is-it) | the **account** | The registered address may be a typo, and writing to it each time tells a stranger that Jane flew |
+| Its link is not confirmed, or there is none | the **registered** address | A link takes only an identifier, and many are public. The account may be the subject of the notice, and a notice sent to its own subject is not a notice. So its first track is announced here, as a claim, however and whenever it was linked. The email says how to take the entry back: sign in with this address |
+| Not confirmed, and no registered address | the **account**, about what others file, without the link that undoes it | Better than nobody. Its own track is audit-logged as one that nobody could be told of |
 
 The upload and all that follows it (the new scores, the line in the log, this
 email) are finished even when the browser goes away in the middle.
@@ -1169,8 +1219,12 @@ on-behalf upload, the anonymous submit, and the **manual flight**. A manual
 flight is evidence for the task in the same way a tracklog is, and leaving it
 open would make "closed" false.
 
-Deliberately **not** enforced on pilot-status (marking the day's DNFs is what
-an organiser does *after* closing) or on an organiser's restore routes
+Also a pilot's own status, and taking their manual flight off: once the task
+is closed those are the organisers' (`authorizeStatusMutation()` in
+`entry-rights.ts`), and once the competition is.
+
+Deliberately **not** enforced on an organiser's pilot-status (marking the day's
+DNFs is what an organiser does *after* closing) or on their restore routes
 (reactivating evidence the task already holds is a correction, not a
 submission). Both carry a comment saying so, so the next author does not add
 them. The pilot's own restore, from the emailed link, **is** refused on a
@@ -1387,6 +1441,8 @@ is still on the page says why.
 | `comp_not_found` / `task_not_found` | 404 | `task` | Re-picking the task |
 | `invalid_file` | 400 | `file` | Another file |
 | `task_pilot_limit` | 400 | — | The organiser |
+| `comp_full` | 409 | — | The organiser: the competition has 250 pilots, and this one is not on the roster |
+| `link_not_confirmed` | 403 | — | The organiser, who confirms the account on the pilot's page ([whose account is it?](#whose-account-is-it)) |
 | `rate_limited` | 429 | — | Waiting (`Retry-After`, exposed via CORS) |
 | `submissions_closed` | 403 | `task` | Re-picking the task — yesterday's is probably still open — or asking the organiser |
 | `task_not_started` | 403 | `task` | Re-picking the task: this one's day has not come |
@@ -1561,6 +1617,9 @@ stays out of everyone else's bundle.
 | The form's data fetching | `src/react/comp/use-submit-data.ts` |
 | Anonymous route | `web/workers/competition-api/src/routes/igc-anon.ts` |
 | Shared upload half | `web/workers/competition-api/src/track-upload.ts` |
+| Which entry a signed-in pilot's track is for | `web/workers/competition-api/src/roster-entry.ts` |
+| Links to accounts, and what confirms one | `web/workers/shared/src/entry-links.ts`, `web/workers/auth-api/src/pilot-bootstrap.ts` (sign-in) |
+| What a linked account may change | `web/workers/competition-api/src/entry-rights.ts` |
 | Roster matcher | `web/workers/competition-api/src/pilot-linker.ts` |
 | Budgets | `web/workers/competition-api/src/rate-limit.ts` |
 | Replaced tracks: what is kept, the link, the hourly delete | `web/workers/competition-api/src/track-versions.ts` |
@@ -1576,4 +1635,4 @@ stays out of everyone else's bundle.
 | Forging a test tracklog | `web/engine/src/forge-igc.ts` |
 | IGC Forge page | `src/react/pages/TaskTestIgcPage.tsx`, `src/react/comp/ForgeIgcForm.tsx` |
 | IGC Forge CLI | `web/scripts/forge-igc.ts` |
-| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `test/task-not-started.test.ts`, `test/track-day.test.ts`, `test/track-day-doors.test.ts`, `test/track-logger.test.ts`, `test/track-restore.test.ts`, `e2e/track-restore.spec.ts`, `e2e/track-submission.spec.ts`, `e2e/submit-file-first.spec.ts`, `e2e/submit-outbox.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts`, `src/react/comp/submit-files.test.ts`, `src/outbox.test.ts`, `src/submit-shell.test.ts` |
+| Coverage | `test/igc-anon.test.ts`, `test/igc-routes.test.ts`, `test/entry-links.test.ts`, `test/registration-resolve.test.ts`, `test/open-comps.test.ts`, `test/task-not-started.test.ts`, `test/track-day.test.ts`, `test/track-day-doors.test.ts`, `test/track-logger.test.ts`, `test/track-restore.test.ts`, `e2e/track-restore.spec.ts`, `e2e/track-submission.spec.ts`, `e2e/submit-file-first.spec.ts`, `e2e/submit-outbox.spec.ts`, `e2e/share-target.spec.ts`, `src/share-target.test.ts`, `src/react/comp/submit-files.test.ts`, `src/outbox.test.ts`, `src/submit-shell.test.ts` |

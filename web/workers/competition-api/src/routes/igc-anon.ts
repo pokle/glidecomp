@@ -86,6 +86,7 @@ import {
   uploadRejection,
   type GateRefusal,
 } from "../submission-gate";
+import { rosterIsFull } from "../roster-entry";
 
 /**
  * How the submitter names the pilot. Headers, not the query string: the value
@@ -359,10 +360,10 @@ export const igcAnonRoutes = new Hono<AnonEnv>().post(
               identifier_label: label,
               // The way out for a pilot who is on nobody's roster: this route
               // never registers anyone, but a signed-in upload does while the
-              // comp has open registration on. The form offers a sign-in in
+              // comp has open registration on and has room. The form offers a sign-in in
               // place when this is true. Nothing is given away: the pilots
               // list says "Open registration" to anyone who reads it.
-              may_register: !!comp.open_registration,
+              may_register: !!comp.open_registration && !(await rosterIsFull(db, compId)),
               organisers: await organisersOf(db, compId),
             },
             404

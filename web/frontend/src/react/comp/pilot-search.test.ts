@@ -6,6 +6,9 @@ function pilot(overrides: Partial<CompPilot> = {}): CompPilot {
   return {
     comp_pilot_id: "p1",
     linked: false,
+    link_state: null,
+    linked_account: null,
+    linked_name: null,
     linked_email: null,
     linked_username: null,
     name: "Tom Smith",
@@ -66,10 +69,12 @@ describe("matchesPilot", () => {
     expect(matchesPilot(pilot({ linked_username: "tsmith" }), "@tsmith")).toBe(true);
   });
 
-  it("finds a pilot by their account's email when the roster holds none", () => {
-    // The pilot who joined by uploading a track: an account, no roster email.
-    const joined = pilot({ linked: true, linked_email: "tom@account.example", email: null });
-    expect(matchesPilot(joined, "account.example")).toBe(true);
+  it("finds a pilot by their account's name, and by what the row says of the link", () => {
+    const joined = pilot({ linked: true, linked_name: "Thomas Smythe", link_state: "unconfirmed" });
+    expect(matchesPilot(joined, "smythe")).toBe(true);
+    expect(matchesPilot(joined, "not confirmed")).toBe(true);
+    expect(matchesPilot(pilot({ linked: true, link_state: "self" }), "added")).toBe(true);
+    expect(matchesPilot(pilot({ linked: true, link_state: "confirmed" }), "confirmed")).toBe(false);
   });
 
   it("finds a class by its name, so no class filter is needed", () => {

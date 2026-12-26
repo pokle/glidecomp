@@ -389,6 +389,12 @@ export const moveTrackSchema = z.object({
   to_task_id: z.string().min(1).max(64),
 });
 
+/** Confirming or dropping an entry's link names the account it is about: the
+ * roster's `linked_account` (routes/pilot.ts). */
+export const linkedAccountSchema = z.object({
+  linked_account: z.string({ error: "Reload the page, then try again." }).min(1).max(64),
+});
+
 /**
  * Restoring a track (routes/igc.ts). With `version_id`, the earlier track to
  * put back in place of the one on file; without, the track that is on file

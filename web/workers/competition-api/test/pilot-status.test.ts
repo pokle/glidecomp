@@ -30,7 +30,7 @@ async function registerPilot(
 
 /**
  * Register user-3 (Pilot Three) as a *linked* pilot in the comp so we can
- * test self-service and buddy-marking auth paths.
+ * test what a pilot may do, and another pilot may not.
  */
 async function registerLinkedUser3Pilot(compId: string): Promise<string> {
   // Ensure pilot row exists for user-3
@@ -198,8 +198,8 @@ describe("PUT /api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id", () 
     expect(res.status).toBe(200);
   });
 
-  test("buddy marking: another registered pilot can mark when open_igc_upload=true", async () => {
-    const compId = await createComp();
+  test("another registered pilot cannot, even where pilots file tracks for each other", async () => {
+    const compId = await createComp({ open_igc_upload: true });
     const taskId = await createTask(compId);
     const targetCompPilotId = await registerLinkedUser3Pilot(compId);
 
@@ -215,49 +215,20 @@ describe("PUT /api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id", () 
       pilot_class: "open",
     });
 
-    // open_igc_upload defaults to true
-    const res = await request(
-      "PUT",
-      `/api/comp/${compId}/task/${taskId}/pilot-status/${targetCompPilotId}`,
-      {
-        body: { status_key: "absent" },
-        user: "user-2",
-      }
-    );
-    expect(res.status).toBe(200);
-  });
-
-  test("buddy marking is denied when open_igc_upload=false", async () => {
-    const compId = await createComp();
-    const taskId = await createTask(compId);
-    const targetCompPilotId = await registerLinkedUser3Pilot(compId);
-
-    // Disable open_igc_upload
-    await authRequest("PATCH", `/api/comp/${compId}`, {
-      admin_emails: ["pilot@test.com"],
-      open_igc_upload: false,
+    const path = `/api/comp/${compId}/task/${taskId}/pilot-status/${targetCompPilotId}`;
+    const set = await request("PUT", path, { body: { status_key: "absent" }, user: "user-2" });
+    expect(set.status).toBe(403);
+    expect(await set.json()).toEqual({
+      error: "Only the pilot or an organiser can change this.",
+      code: "not_your_result",
     });
 
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO pilot (user_id, name) VALUES (?, ?)"
-    )
-      .bind("user-2", "Admin Two")
-      .run();
-    await authRequest("POST", `/api/comp/${compId}/pilot`, {
-      registered_pilot_name: "Admin Two",
-      registered_pilot_email: "admin2@test.com",
-      pilot_class: "open",
-    });
-
-    const res = await request(
-      "PUT",
-      `/api/comp/${compId}/task/${taskId}/pilot-status/${targetCompPilotId}`,
-      {
-        body: { status_key: "absent" },
-        user: "user-2",
-      }
-    );
-    expect(res.status).toBe(403);
+    await authRequest("PUT", path, { status_key: "absent" });
+    const note = await request("PATCH", path, { body: { note: "gone home" }, user: "user-2" });
+    expect(note.status).toBe(403);
+    expect((await request("DELETE", path, { user: "user-2" })).status).toBe(403);
+    const row = await env.DB.prepare("SELECT status_key, note FROM task_pilot_status").first();
+    expect(row).toEqual({ status_key: "absent", note: null });
   });
 });
 

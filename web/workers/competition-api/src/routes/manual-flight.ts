@@ -2,11 +2,11 @@ import { Hono } from "hono";
 import type { AuthedEnv } from "../env";
 import { encodeId, decodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
-import { requireAuth, optionalAuth } from "../middleware/auth";
+import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
 import { upsertManualFlightSchema, validated } from "../validators";
 import { audit } from "../audit";
 import { bumpAndRevalidateScores } from "../score-store";
-import { authorizeStatusMutation } from "./pilot-status";
+import { authorizeStatusMutation } from "../entry-rights";
 import {
   scoringContext,
   computeManualDistance,
@@ -16,11 +16,7 @@ import {
   type ManualFlightInput,
 } from "../manual-flight-store";
 import { mergeStoredGapParamsJson } from "../scoring";
-import {
-  submissionsBlockedFor,
-  taskNotStartedFor,
-  submissionsClosedBody,
-} from "../submission-gate";
+import { taskNotStartedFor } from "../submission-gate";
 import { hiddenFromCaller, visibleComp } from "../comp-visibility";
 
 interface ManualFlightRow {
@@ -203,10 +199,10 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
       const alphabet = c.env.SQIDS_ALPHABET;
 
       const comp = await c.env.DB.prepare(
-        "SELECT comp_id, open_igc_upload, test FROM comp WHERE comp_id = ?"
+        "SELECT comp_id, test FROM comp WHERE comp_id = ?"
       )
         .bind(compId)
-        .first<{ comp_id: number; open_igc_upload: number; test: number }>();
+        .first<{ comp_id: number; test: number }>();
       if (!comp) return c.json({ error: "Competition not found" }, 404);
 
       // A manual flight is evidence for a task exactly as a tracklog is, so a
@@ -231,25 +227,17 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
         .first<{ comp_pilot_id: number; registered_pilot_name: string }>();
       if (!cp) return c.json({ error: "Pilot not found in this competition" }, 404);
 
-      const authErr = await authorizeStatusMutation(
+      const refused = await authorizeStatusMutation(
         c.env.DB,
         compId,
         taskId,
         compPilotId,
-        user,
-        !!comp.open_igc_upload
+        user
       );
-      if (authErr) return c.json({ error: authErr.error }, authErr.status);
+      if (refused) return c.json(refused.body, refused.status);
 
-      // A closed task stops manual flights too. This is not optional: a manual
-      // flight is evidence for the task in exactly the way a tracklog is, and
-      // leaving it open would make "closed for submissions" false. Organisers
-      // still pass, as they do on the upload routes.
-      if (await submissionsBlockedFor(c.env.DB, compId, taskId, user)) {
-        return c.json(await submissionsClosedBody(c.env.DB, compId, taskId), 403);
-      }
-
-      // And so does a task whose day has not come: nobody has flown it yet.
+      // A task whose day has not come takes no manual flight either: nobody
+      // has flown it yet. (A closed one is refused above.)
       const notStarted = await taskNotStartedFor(c.env.DB, compId, taskId, user);
       if (notStarted) return c.json(notStarted.body, notStarted.status);
 
@@ -358,10 +346,10 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
       const user = c.var.user;
 
       const comp = await c.env.DB.prepare(
-        "SELECT comp_id, open_igc_upload, test FROM comp WHERE comp_id = ?"
+        "SELECT comp_id, test FROM comp WHERE comp_id = ?"
       )
         .bind(compId)
-        .first<{ comp_id: number; open_igc_upload: number; test: number }>();
+        .first<{ comp_id: number; test: number }>();
       if (!comp) return c.json({ error: "Competition not found" }, 404);
 
       // Same gate as the record route above: a hidden test comp is missing to
@@ -384,15 +372,14 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
         .first();
       if (!task) return c.json({ error: "Task not found" }, 404);
 
-      const authErr = await authorizeStatusMutation(
+      const refused = await authorizeStatusMutation(
         c.env.DB,
         compId,
         taskId,
         compPilotId,
-        user,
-        !!comp.open_igc_upload
+        user
       );
-      if (authErr) return c.json({ error: authErr.error }, authErr.status);
+      if (refused) return c.json(refused.body, refused.status);
 
       const active = await c.env.DB.prepare(
         `SELECT task_manual_flight_id FROM task_manual_flight
@@ -430,14 +417,15 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
   // Reactivate a superseded manual flight, re-materializing its made-good
   // against the current route. Supersedes any other active evidence.
   //
-  // Deliberately NOT gated by task.submissions_closed. Restoring evidence the
-  // task already holds is a CORRECTION, not a submission — it is precisely
-  // what an organiser does after closing the task, and it adds nothing that
-  // was not sent while the task was open.
+  // Organisers only, as for an earlier track (`…/igc/:comp_pilot_id/restore`):
+  // it can put an entry back in place of one an organiser made since. Not
+  // gated by task.submissions_closed: restoring evidence the task already
+  // holds is a CORRECTION, which is what they do after closing the task.
   .post(
     "/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/restore/:manual_flight_id",
     requireAuth,
     sqidsMiddleware,
+    requireCompAdmin,
     async (c) => {
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
@@ -448,19 +436,6 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
       const manualFlightId = decodeId(alphabet, c.req.param("manual_flight_id"));
       if (manualFlightId === null) {
         return c.json({ error: "Invalid manual_flight_id" }, 400);
-      }
-
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, open_igc_upload, test FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; open_igc_upload: number; test: number }>();
-      if (!comp) return c.json({ error: "Competition not found" }, 404);
-
-      // Same gate as the record route above: a hidden test comp is missing to
-      // everyone but its admins, on the way in and on the way back out.
-      if (await hiddenFromCaller(c.env.DB, compId, comp.test, user)) {
-        return c.json({ error: "Competition not found" }, 404);
       }
 
       const taskRow = await loadScoringTask(c.env.DB, compId, taskId);
@@ -475,16 +450,6 @@ export const manualFlightRoutes = new Hono<AuthedEnv>()
         .bind(compPilotId, compId)
         .first<{ comp_pilot_id: number; registered_pilot_name: string }>();
       if (!cp) return c.json({ error: "Pilot not found in this competition" }, 404);
-
-      const authErr = await authorizeStatusMutation(
-        c.env.DB,
-        compId,
-        taskId,
-        compPilotId,
-        user,
-        !!comp.open_igc_upload
-      );
-      if (authErr) return c.json({ error: authErr.error }, authErr.status);
 
       const target = await c.env.DB.prepare(
         `SELECT * FROM task_manual_flight
