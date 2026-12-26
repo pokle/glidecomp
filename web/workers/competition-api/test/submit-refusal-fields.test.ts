@@ -21,6 +21,7 @@ import {
   clearCompData,
   createComp,
   createTask,
+  onTheTaskDay,
   uploadRequest,
 } from "./helpers";
 
@@ -65,6 +66,8 @@ async function closeTask(compId: string, taskId: string): Promise<void> {
   });
   expect(res.status).toBe(200);
 }
+
+onTheTaskDay();
 
 beforeEach(async () => {
   await clearCompData();

@@ -27,6 +27,7 @@ import { isCompAdmin, isSuperAdmin } from "./super-admin";
 import { hiddenFromCaller } from "./comp-visibility";
 import { encodeId } from "./sqids";
 import type { TrackSubmissionRejection } from "./track-upload";
+import { formatCalendarDay } from "./track-day";
 
 /** A bare calendar day, the form the settings page stores a close date in. */
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -97,6 +98,41 @@ export function taskNotStarted(
   now: Date = new Date()
 ): boolean {
   return taskDate.slice(0, 10) > todayInZone(timeZone, now);
+}
+
+/**
+ * How many days after its own a task takes tracks from anyone but the pilot
+ * and the organisers (owner's decision, 26 December 2026).
+ */
+export const OTHERS_MAY_SUBMIT_DAYS = 2;
+
+/** The last day (YYYY-MM-DD) on which somebody other than the pilot may submit. */
+export function othersLastDay(taskDate: string): string {
+  const day = new Date(`${taskDate.slice(0, 10)}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + OTHERS_MAY_SUBMIT_DAYS);
+  return day.toISOString().slice(0, 10);
+}
+
+/**
+ * Has the time passed in which a track for this task may come from somebody
+ * who is neither its pilot, signed in, nor an organiser?
+ *
+ * A submission without signing in, or for another pilot, rests on the pilot
+ * reading the email it sends. That holds on the evening of the task and the
+ * days after it, while everyone is still looking. So it is open until the END
+ * of the second day after the task's, in the competition's own zone: a task
+ * on Monday takes these tracks until the end of Wednesday. The pilot signs in
+ * and submits until the competition closes, and an organiser is not limited.
+ *
+ * A competition whose zone is not known yet is given the last one on Earth, so
+ * the day is over there too.
+ */
+export function othersTooLate(
+  taskDate: string,
+  timeZone: string | null | undefined,
+  now: Date = new Date()
+): boolean {
+  return todayInZone(timeZone ?? "Etc/GMT+12", now) > othersLastDay(taskDate);
 }
 
 /**
@@ -313,6 +349,50 @@ export async function compClosedRefusal(
   };
 }
 
+/** A submission without signing in, after `othersTooLate`. Signing in is the repair. */
+export async function anonymousTooLateRefusal(
+  db: D1Database,
+  alphabet: string,
+  comp: SubmissionComp,
+  task: SubmissionTask
+): Promise<GateRefusal> {
+  return {
+    status: 403,
+    body: {
+      error:
+        `${task.name} took tracks without signing in until ` +
+        `${formatCalendarDay(othersLastDay(task.task_date))}. Sign in to submit yours.`,
+      code: "anonymous_too_late",
+      comp: compRef(alphabet, comp),
+      task: { name: task.name },
+      organisers: await organisersOf(db, comp.comp_id),
+    },
+  };
+}
+
+/** A track for another pilot, after `othersTooLate`. They or an organiser can send it. */
+export async function othersTooLateRefusal(
+  db: D1Database,
+  alphabet: string,
+  comp: SubmissionComp,
+  task: SubmissionTask,
+  pilotName: string
+): Promise<GateRefusal> {
+  return {
+    status: 403,
+    body: {
+      error:
+        `Other pilots could submit tracks for ${task.name} until ` +
+        `${formatCalendarDay(othersLastDay(task.task_date))}. ` +
+        `${pilotName} can still sign in and submit this one, or an organiser can.`,
+      code: "others_too_late",
+      comp: compRef(alphabet, comp),
+      task: { name: task.name },
+      organisers: await organisersOf(db, comp.comp_id),
+    },
+  };
+}
+
 /** A task that is not this comp's. Picking another task is the repair. */
 export function taskNotFoundRefusal(alphabet: string, comp: SubmissionComp): GateRefusal {
   return {
@@ -358,6 +438,33 @@ export async function uploadRejection(
     return {
       status: 409,
       body: { error: rejection.message, code: "logger_mismatch", field: SUBMIT_FIELD.identifier },
+    };
+  }
+  if (rejection.kind === "replace_needs_sign_in") {
+    // Nothing on the form fixes it, so no field: the form offers the sign-in.
+    return {
+      status: 403,
+      body: {
+        error: rejection.message,
+        code: "replace_needs_sign_in",
+        organisers: await organisersOf(db, compId),
+      },
+    };
+  }
+  if (rejection.kind === "no_flight_in_file") {
+    return {
+      status: 409,
+      body: { error: rejection.message, code: "no_flight_in_file", field: SUBMIT_FIELD.file },
+    };
+  }
+  if (rejection.kind === "replaced_too_often") {
+    return {
+      status: 409,
+      body: {
+        error: rejection.message,
+        code: "replaced_too_often",
+        organisers: await organisersOf(db, compId),
+      },
     };
   }
   if (rejection.kind === "wrong_day") {

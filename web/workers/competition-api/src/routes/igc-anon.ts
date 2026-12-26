@@ -16,8 +16,14 @@
  *   - the identifier must ALREADY be on the roster. This route never creates
  *     a `pilot` or a `comp_pilot`, so it cannot grow a competition;
  *   - every submission is in the public audit log, named as anonymous;
- *   - a replacement emails the pilot, which is the detection channel;
- *   - the superseded track is retained and an admin can restore it;
+ *   - every submission emails the pilot, which is the detection channel, and
+ *     one that replaced a track carries a link to put it back;
+ *   - the replaced track is kept for 30 days, and an organiser can restore it
+ *     too (track-versions.ts);
+ *   - it replaces only a track that was itself filed without signing in, and
+ *     only when there is an address to tell the pilot at
+ *     (`replacementRefusal()` in track-upload.ts);
+ *   - it ends two days after the task (`othersTooLate` in submission-gate.ts);
  *   - a file not flown on the task's day is refused (track-day.ts), and
  *     track quality still withholds a wrong-place file from scoring, which
  *     defeats the laziest version of the attack;
@@ -62,6 +68,7 @@ import {
 import { ingestTrackSubmission } from "../track-upload";
 import { findLoggerPilot, isPlausibleLoggerId } from "../track-logger";
 import {
+  ANON_REPLACE_PER_ADDRESS,
   ANON_SUBMIT_FUTILE,
   ANON_SUBMIT_PER_COMP,
   ANON_SUBMIT_PER_PILOT,
@@ -70,7 +77,9 @@ import {
   peekBudget,
 } from "../rate-limit";
 import {
+  anonymousTooLateRefusal,
   organisersOf,
+  othersTooLate,
   submissionComp,
   submissionTask,
   SUBMIT_FIELD,
@@ -128,7 +137,11 @@ export type AnonSubmitCode =
   | "task_pilot_limit"
   | "rate_limited"
   | "submissions_closed"
-  | "task_not_started";
+  | "task_not_started"
+  | "anonymous_too_late"
+  | "replace_needs_sign_in"
+  | "no_flight_in_file"
+  | "replaced_too_often";
 
 /** Read and validate the two identifier headers. */
 function readIdentifier(
@@ -276,6 +289,13 @@ export const igcAnonRoutes = new Hono<AnonEnv>().post(
     }
     const { task } = opened;
 
+    // Two days on, the pilot signs in. Before the identifier is looked up, so
+    // an old competition answers nothing about who is on its roster.
+    if (othersTooLate(task.task_date, comp.timezone)) {
+      const late = await anonymousTooLateRefusal(db, alphabet, comp, task);
+      return futile(c.json(late.body, late.status));
+    }
+
     // Now that the competition is known to be real, open and running, its
     // shared allowance is worth consulting. Peeked, never charged here: a
     // comp_id is public in its own URL, so charging on arrival let anyone
@@ -402,6 +422,13 @@ export const igcAnonRoutes = new Hono<AnonEnv>().post(
       // the record lie. `audit()` records actor_name "system" for a null user,
       // so the sentence below carries the anonymity itself.
       actor: null,
+      replacer: "anonymous",
+      // How many tracks this address may replace in a day. A first upload is
+      // never charged for or stopped, and only the pipeline knows which this
+      // is. Charged by asking, just before the store, so requests sent
+      // together cannot all be admitted on the last one left.
+      takeReplacement: async () =>
+        (await chargeBudget(db, "replace", clientIp, ANON_REPLACE_PER_ADDRESS)).allowed,
       uploader: { userId: null, name: ANONYMOUS_ACTOR_NAME },
       submitter: { kind: "anonymous", identifierLabel: label },
       // Identifier LABEL only, never the value — the log is public, and the
@@ -437,7 +464,7 @@ export const igcAnonRoutes = new Hono<AnonEnv>().post(
     // that stores nothing, so it pays what every such exit pays.
     if (ingested.result.duplicate) return futile(answer());
 
-    // ── The track is in. THIS is the damage the two budgets peeked at above
+    // ── The track is in. THIS is the damage the budgets peeked at above
     // bound, so this is where they are charged — not on arrival, where a
     // caller who never uploaded anything could spend them (SEC-39).
     //

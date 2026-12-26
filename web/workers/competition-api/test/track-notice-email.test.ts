@@ -49,6 +49,33 @@ describe("buildTrackNoticeEmail", () => {
     expect(msg.html).toContain('<a href="mailto:sam@example.com">');
   });
 
+  test("links to the page that can put the earlier track back", () => {
+    const restoreUrl = "https://glidecomp.com/restore-track#abc_DEF-123";
+    const msg = build({ restoreUrl });
+    expect(msg.text).toContain(`See both tracks and choose:\n${restoreUrl}`);
+    expect(msg.html).toContain(`<a href="${restoreUrl}">See both tracks and choose</a>`);
+    for (const part of [msg.text, msg.html]) {
+      expect(part).toContain("you can put your earlier track back");
+      expect(part).toContain(
+        "works for 30 days. It ends sooner if the task or the competition closes, or an organiser changes your track or status."
+      );
+      // The key is the permission, so whoever is sent the email on has it.
+      expect(part).toContain("Do not forward it");
+      // The organiser can do it too, and is still named.
+      expect(part).toContain("sam@example.com");
+      expect(part).toContain("The organiser can restore your earlier track for 30 days.");
+    }
+  });
+
+  test("offers no undo where there is no link, or nothing was replaced", () => {
+    const ruling = build();
+    expect(ruling.text).not.toContain("put your earlier track back");
+    expect(ruling.text).toContain("If it was not you, please contact Sam Organiser");
+    const first = build({ replaced: false });
+    expect(first.text).not.toContain("earlier track");
+    expect(first.text).toContain("The organiser can remove it.");
+  });
+
   test("tells a wrong recipient what to do, without a one-click action", () => {
     // Organisers mistype addresses, so the notice can reach a stranger. They
     // get a person to write to — never a link that acts when fetched, which a
@@ -187,68 +214,34 @@ describe("the three things it can be about", () => {
 });
 
 describe("who the notice goes to", () => {
-  test("prefers the account address once the registration is claimed", () => {
-    // The registered address may be the very typo that made the pilot
-    // unmatchable. Writing to it would tell a stranger that Jane flew task 3.
-    expect(
-      noticeAddress({
-        pilot_id: 7,
-        registered_pilot_email: "jane@gmial.com",
-        account_email: "jane@gmail.com",
-      })
-    ).toBe("jane@gmail.com");
+  const JANE = {
+    registered_pilot_email: "jane@gmial.com",
+    account_email: "jane@gmail.com",
+    account_has_filed: 1,
+  };
+
+  test("prefers the account once it has filed a track for this registration", () => {
+    // The registered address may be a typo. Writing to it each time would tell
+    // a stranger that Jane flew task 3.
+    expect(noticeAddress(JANE)).toBe("jane@gmail.com");
+    expect(noticeAddress({ ...JANE, account_email: null })).toBe("jane@gmial.com");
   });
 
-  test("falls back to the registered address while nobody has claimed it", () => {
-    expect(
-      noticeAddress({
-        pilot_id: null,
-        registered_pilot_email: "jane@gmial.com",
-        account_email: null,
-      })
-    ).toBe("jane@gmial.com");
+  test("tells the registered address until then, however the account was linked", () => {
+    // A link takes only an identifier, so the account may be the subject of
+    // the notice. A notice sent to its own subject is not a notice.
+    expect(noticeAddress({ ...JANE, account_has_filed: 0 })).toBe("jane@gmial.com");
+    expect(noticeAddress({ ...JANE, account_email: null, account_has_filed: 0 })).toBe(
+      "jane@gmial.com"
+    );
   });
 
-  test("a CLAIM goes to the registered address, never the claimer's account", () => {
-    // The claim has just set pilot_id to the CLAIMER, so "prefer the account"
-    // would mail the person who did it. A notice sent to its own subject is
-    // not a notice — and this is the event where being told matters most,
-    // because a wrong claim links an account permanently.
+  test("with no registered address there is nobody to tell until then", () => {
+    // Deliberately does NOT fall back to the account. The caller audits the
+    // silence instead.
     expect(
-      noticeAddress(
-        {
-          pilot_id: 7, // the claimer
-          registered_pilot_email: "jane@gmial.com",
-          account_email: "someone-else@example.com",
-        },
-        { forClaim: true }
-      )
-    ).toBe("jane@gmial.com");
-  });
-
-  test("a claim with no registered address has nobody to tell", () => {
-    // Deliberately does NOT fall back to the account: that is the claimer.
-    // The caller audits the silence instead.
-    expect(
-      noticeAddress(
-        {
-          pilot_id: 7,
-          registered_pilot_email: null,
-          account_email: "claimer@example.com",
-        },
-        { forClaim: true }
-      )
+      noticeAddress({ ...JANE, registered_pilot_email: null, account_has_filed: 0 })
     ).toBeNull();
-  });
-
-  test("is null when there is nobody to write to", () => {
-    // Not an error: the upload still stands. The caller audits the silence.
-    expect(
-      noticeAddress({
-        pilot_id: null,
-        registered_pilot_email: null,
-        account_email: null,
-      })
-    ).toBeNull();
+    expect(noticeAddress({ ...JANE, registered_pilot_email: null })).toBe("jane@gmail.com");
   });
 });

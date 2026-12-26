@@ -1,4 +1,5 @@
 import { SELF, env } from "cloudflare:test";
+import { afterEach, beforeEach, vi } from "vitest";
 
 /**
  * Make a request to the worker with optional auth.
@@ -145,10 +146,28 @@ export function isoDaysFromToday(n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * Run a file's tests, or a describe's, on the afternoon of the sample task.
+ *
+ * A track from somebody who is not signed in, or for another pilot, is taken
+ * for two days after its task (`othersTooLate` in submission-gate.ts), and the
+ * sample tracks were flown on one day in January. Only the clock is faked:
+ * timers run as they always do.
+ */
+export function onTheTaskDay(at: string = `${SAMPLE_TASK_DATE}T06:00:00Z`): void {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(at) });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
+
 /** Clear all competition data between tests. */
 export async function clearCompData(): Promise<void> {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM audit_log"),
+    env.DB.prepare("DELETE FROM task_track_version"),
     env.DB.prepare("DELETE FROM task_track"),
     env.DB.prepare("DELETE FROM task_class"),
     env.DB.prepare("DELETE FROM task"),
@@ -212,13 +231,16 @@ export async function flightIgcPayload(
   /** The flight's day, "YYYY-MM-DD". A track is refused on any task of
    * another day, and one file on two tasks (track-day.ts), so a fixture
    * with two tasks needs a file for each. */
-  day: string = SAMPLE_TASK_DATE
+  day: string = SAMPLE_TASK_DATE,
+  /** Another file of the same day's flight, for a test about replacing one. */
+  n = 0
 ): Promise<Uint8Array> {
   const fixes = ["010000", "010010", "010020", "010030"].map(
     (t, i) => `B${t}0000000N0000${i}000EA0100001000`
   );
   const ddmmyy = `${day.slice(8, 10)}${day.slice(5, 7)}${day.slice(2, 4)}`;
-  const text = ["AXCT001Test", `HFDTE${ddmmyy}`, ...fixes, ""].join("\r\n");
+  const extra = n ? [`LGLIDECOMP TEST FLIGHT ${n}`] : [];
+  const text = ["AXCT001Test", `HFDTE${ddmmyy}`, ...extra, ...fixes, ""].join("\r\n");
   const stream = new Response(text).body!.pipeThrough(new CompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }

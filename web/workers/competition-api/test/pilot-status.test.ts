@@ -5,6 +5,7 @@ import {
   clearCompData,
   createComp,
   createTask,
+  onTheTaskDay,
   request,
   uploadRequest,
   flightIgcPayload,
@@ -85,6 +86,8 @@ describe("fixed pilot status vocabulary", () => {
 // ── PUT pilot status ────────────────────────────────────────────────────────
 
 describe("PUT /api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id", () => {
+  onTheTaskDay();
+
   test("admin can mark a pilot Absent with the full English label", async () => {
     const compId = await createComp();
     const taskId = await createTask(compId);

@@ -95,6 +95,23 @@ export const ANON_SUBMIT_PER_COMP: Budget = { max: 300, windowMs: DAY_MS };
 export const ANON_SUBMIT_FUTILE: Budget = { max: 40, windowMs: DAY_MS };
 
 /**
+ * Per client address, on REPLACING a track without signing in. Charged just
+ * before one is replaced, and never for a first upload, so a whole field on one
+ * landing-field connection still gets its files in. Somebody past it is asked
+ * to sign in, which is the way every replacement can be made.
+ */
+export const ANON_REPLACE_PER_ADDRESS: Budget = { max: 10, windowMs: DAY_MS };
+
+/**
+ * The page a track notice links to (routes/track-restore.ts). It needs no
+ * sign-in: the key in the link is the permission. A key cannot be guessed, so
+ * the first budget, per address for a key we do not know, bounds cost and not
+ * disclosure. The second is per link, for the files the page has to read.
+ */
+export const RESTORE_KEY_MISSES: Budget = { max: 40, windowMs: DAY_MS };
+export const RESTORE_LINK_USES: Budget = { max: 60, windowMs: DAY_MS };
+
+/**
  * Per signed-in account, on the registration resolver.
  *
  * That endpoint is read-only and requires an account, so it needs no damage

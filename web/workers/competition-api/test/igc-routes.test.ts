@@ -1,13 +1,14 @@
 import { SELF, env } from "cloudflare:test";
 import { describe, expect, test, beforeEach } from "vitest";
 import {
-  request,
   authRequest,
-  uploadRequest,
+  clearCompData,
   createComp,
   createTask,
-  clearCompData,
+  onTheTaskDay,
   replacementIgcPayload,
+  request,
+  uploadRequest,
 } from "./helpers";
 import { encodeId } from "../src/sqids";
 
@@ -813,6 +814,8 @@ describe("open_igc_upload flag (8f)", () => {
 });
 
 describe("POST .../igc/:comp_pilot_id (upload on behalf, 8f)", () => {
+  onTheTaskDay();
+
   test("registered pilot CAN upload on behalf when open_igc_upload=1", async () => {
     // user-1 is the comp admin; register user-2 as a pilot, then user-3 as
     // another pilot. user-3 uploads for user-2.
