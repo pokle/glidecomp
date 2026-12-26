@@ -232,21 +232,55 @@ describe("registration", () => {
     expect(await clientCount()).toBe(before);
   });
 
+  test("a registration belongs to nobody, whatever the request carries", async () => {
+    const cookie = await loginAs("mcp-registers@example.com", "Registering Pilot");
+    const key = await request("POST", "/api/auth/api-key/create", {
+      cookie,
+      headers: ORIGIN,
+      body: { name: "registers" },
+    });
+    expect(key.status).toBe(200);
+    const { key: apiKey } = (await key.json()) as { key: string };
+
+    for (const credential of [
+      { Cookie: cookie, ...ORIGIN },
+      { "x-api-key": apiKey },
+      { Authorization: `Bearer ${apiKey}` },
+    ]) {
+      const res = await request("POST", "/api/auth/oauth2/register", {
+        headers: { "cf-connecting-ip": freshIp(), ...credential } as Record<string, string>,
+        body: { client_name: "Test assistant", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" },
+      });
+      expect(res.status).toBe(201);
+      const { client_id } = (await res.json()) as { client_id: string };
+      const row = await env.glidecomp_auth
+        .prepare(`SELECT "userId" FROM "oauthClient" WHERE "clientId" = ?`)
+        .bind(client_id)
+        .first<{ userId: string | null }>();
+      expect(row).toEqual({ userId: null });
+    }
+  });
+
   test("registration stops, from every address, once enough clients await consent", async () => {
     const db = env.glidecomp_auth;
     const now = new Date().toISOString();
+    await loginAs("mcp-owner@example.com", "Owning Pilot");
+    const owner = await db
+      .prepare(`SELECT id FROM "user" WHERE email = 'mcp-owner@example.com'`)
+      .first<{ id: string }>();
     // Earlier tests' registrations are waiting too; top up to the ceiling exactly.
     const waiting = await db
       .prepare(
-        `SELECT COUNT(*) AS n FROM "oauthClient" WHERE "userId" IS NULL AND "clientId" NOT IN (SELECT "clientId" FROM "oauthConsent")`
+        `SELECT COUNT(*) AS n FROM "oauthClient" WHERE "clientId" NOT IN (SELECT "clientId" FROM "oauthConsent")`
       )
       .first<{ n: number }>();
     const fill = Array.from({ length: OAUTH_REGISTRATION_LIMITS.maxPendingClients - (waiting?.n ?? 0) }, (_, i) =>
       db
         .prepare(
-          `INSERT INTO "oauthClient" ("id", "clientId", "redirectUris", "createdAt", "updatedAt") VALUES (?, ?, ?, ?, ?)`
+          `INSERT INTO "oauthClient" ("id", "clientId", "redirectUris", "userId", "createdAt", "updatedAt") VALUES (?, ?, ?, ?, ?, ?)`
         )
-        .bind(`pending-${i}`, `pending-${i}`, JSON.stringify([REDIRECT]), now, now)
+        // Every other one names an account: it is waiting all the same.
+        .bind(`pending-${i}`, `pending-${i}`, JSON.stringify([REDIRECT]), i % 2 ? owner!.id : null, now, now)
     );
     await db.batch(fill);
     try {

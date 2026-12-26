@@ -38,6 +38,7 @@ import type { FlightSummaryWire, IGCFile, TrackQualityReport } from "@glidecomp/
 import { audit, type AuditEntry } from "./audit";
 import { bumpAndRevalidateScores, type ScoreStoreContext } from "./score-store";
 import { encodeId } from "./sqids";
+import { fileText } from "./lib/file-text";
 import { sha256Hex } from "./lib/sha256";
 import type { AuthUser } from "./env";
 import { applyStatusOnTrackUpload } from "./routes/pilot-status";
@@ -87,11 +88,11 @@ export function parseUploadedIgc(igcText: string): IGCFile | null {
 
 /**
  * The pilot name the file itself claims, for display beside the roster name.
- * Never used to decide whose track this is.
+ * Never used to decide whose track this is. Cut to the length of a typed name.
  */
 export function igcPilotNameOf(igc: IGCFile | null): string | null {
   if (!igc) return null;
-  return igc.header.pilot || igc.header.competitionId || null;
+  return fileText(igc.header.pilot) ?? fileText(igc.header.competitionId);
 }
 
 export function flightSummaryOf(igc: IGCFile | null): FlightSummaryWire | null {

@@ -692,6 +692,12 @@ app.post("/api/auth/oauth2/register", async (c, next) => {
     c.header("Retry-After", "3600");
     return c.json({ error: "temporarily_unavailable", error_description: "Too many registrations; try again later" }, 429);
   }
+  // A client registers before anyone has signed in to it, so who sent the
+  // request says nothing about the client. Drop the request's credentials, and
+  // every registration is stored the same way: belonging to nobody.
+  const headers = new Headers(c.req.raw.headers);
+  for (const name of ["Cookie", API_KEY_HEADER, "Authorization"]) headers.delete(name);
+  c.req.raw = new Request(c.req.raw, { headers });
   await next();
 });
 

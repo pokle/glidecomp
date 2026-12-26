@@ -72,9 +72,11 @@ export function buildCompStandings(
    */
   classOrder: readonly string[] = []
 ) {
-  const classTotals: Record<string, Record<string, PilotTotals>> = {};
-  // Per class, per task: the day-winner's score (max in the class).
-  const classTaskWinner: Record<string, Record<string, number>> = {};
+  // Maps, because a class is called whatever the organiser typed, and an
+  // object treats some keys specially ("2" sorts ahead of the order they went
+  // in). Each class: its pilots by id, and each task's day-winner's score.
+  const classTotals = new Map<string, Map<string, PilotTotals>>();
+  const classTaskWinner = new Map<string, Map<string, number>>();
 
   for (const task of taskScores) {
     for (const cls of task.classes) {
@@ -90,24 +92,24 @@ export function buildCompStandings(
       ) {
         continue;
       }
-      classTotals[cls.pilot_class] ??= {};
-      classTaskWinner[cls.pilot_class] ??= {};
+      const totals = classTotals.get(cls.pilot_class) ?? new Map<string, PilotTotals>();
+      classTotals.set(cls.pilot_class, totals);
+      const winners = classTaskWinner.get(cls.pilot_class) ?? new Map<string, number>();
+      classTaskWinner.set(cls.pilot_class, winners);
       const winnerScore = cls.pilots.reduce(
         (max, p) => Math.max(max, p.total_score),
         0
       );
-      classTaskWinner[cls.pilot_class][task.task_id] = winnerScore;
+      winners.set(task.task_id, winnerScore);
       for (const pilot of cls.pilots) {
-        if (!classTotals[cls.pilot_class][pilot.comp_pilot_id]) {
-          classTotals[cls.pilot_class][pilot.comp_pilot_id] = {
-            pilot_name: pilot.pilot_name,
-            comp_pilot_id: pilot.comp_pilot_id,
-            team_name: teamByPilot.get(pilot.comp_pilot_id) ?? null,
-            total_score: 0,
-            tasks: [],
-          };
-        }
-        const entry = classTotals[cls.pilot_class][pilot.comp_pilot_id];
+        const entry = totals.get(pilot.comp_pilot_id) ?? {
+          pilot_name: pilot.pilot_name,
+          comp_pilot_id: pilot.comp_pilot_id,
+          team_name: teamByPilot.get(pilot.comp_pilot_id) ?? null,
+          total_score: 0,
+          tasks: [],
+        };
+        totals.set(pilot.comp_pilot_id, entry);
         // Default (sum-of-tasks) total; overwritten below under FTV.
         entry.total_score += pilot.total_score;
         entry.tasks.push({
@@ -136,12 +138,12 @@ export function buildCompStandings(
     : null;
 
   if (ftvActive && ftvFactor !== null) {
-    for (const [clsKey, pilots] of Object.entries(classTotals)) {
+    for (const [clsKey, pilots] of classTotals) {
       const target = calculatedFtv(
-        Object.values(classTaskWinner[clsKey] ?? {}),
+        [...(classTaskWinner.get(clsKey)?.values() ?? [])],
         ftvFactor
       );
-      for (const entry of Object.values(pilots)) {
+      for (const entry of pilots.values()) {
         const res = computeFtvForPilot(
           entry.tasks.map((t) => ({
             taskId: t.task_id,
@@ -172,12 +174,12 @@ export function buildCompStandings(
     return i === -1 ? classOrder.length : i;
   };
   // A stable sort, so classes the comp does not list keep the tasks' order.
-  const classScores = Object.entries(classTotals)
+  const classScores = [...classTotals]
     .sort(([a], [b]) => place(a) - place(b))
     .map(
     ([pilotClass, pilots]) => ({
       pilot_class: pilotClass,
-      pilots: rankByTotalScore(Object.values(pilots)).map((p) => ({
+      pilots: rankByTotalScore([...pilots.values()]).map((p) => ({
         pilot_name: p.pilot_name,
         comp_pilot_id: p.comp_pilot_id,
         team_name: p.team_name,
