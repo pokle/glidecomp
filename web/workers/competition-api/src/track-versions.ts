@@ -25,7 +25,7 @@ import { sha256Hex } from "./lib/sha256";
 export const KEPT_DAYS = 30;
 const KEPT_MS = KEPT_DAYS * 24 * 60 * 60 * 1000;
 
-/** Rows the nightly job deletes at a time. */
+/** Rows the hourly job deletes at a time. */
 const PURGE_BATCH = 200;
 
 /** Who is replacing a track, as far as these rules care. */
@@ -295,7 +295,7 @@ export function endRestoreLinks(
     .bind(taskId, compPilotId);
 }
 
-// ── The nightly job ─────────────────────────────────────────────────────────
+// ── The hourly job ──────────────────────────────────────────────────────────
 
 /** So that a restore which read its track in the last minute of the 30 days
  * has finished before the file can go. */
@@ -303,7 +303,7 @@ const PURGE_GRACE_MS = 60 * 60 * 1000;
 
 /**
  * Delete the tracks that were replaced more than 30 days ago, file first. A
- * storage failure leaves the row, so the next night tries again: deleting the
+ * storage failure leaves the row, so the next hour tries again: deleting the
  * row first would leave a file that nothing names.
  */
 export async function purgeReplacedTracks(
