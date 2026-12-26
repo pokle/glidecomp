@@ -50,10 +50,17 @@ export function slugSegment(id: string, name?: string | null): string {
   return slug ? `${slug}-${id}` : id;
 }
 
+/** No id is a digit, so the API answers this one 404. */
+export const NO_SUCH_ID = "0";
+
 /**
  * The id embedded in a `${slug}-${id}` (or bare `${id}`) path segment. Ids are
- * `[a-z]+` with no dash, so it is the text after the last dash — or the whole
- * segment when there is none. Tolerant of a percent-encoded segment.
+ * `[a-z]+` with no dash (a hidden comp's carries its share key after a `_`), so
+ * it is the text after the last dash — or the whole segment when there is none.
+ * Tolerant of a percent-encoded segment.
+ *
+ * Text that could not be an id comes back as NO_SUCH_ID, and the page answers
+ * as it does for any id nothing has.
  */
 export function idFromSegment(segment: string): string {
   let s = segment;
@@ -62,8 +69,8 @@ export function idFromSegment(segment: string): string {
   } catch {
     // Malformed percent-encoding — fall back to the raw segment.
   }
-  const i = s.lastIndexOf("-");
-  return i === -1 ? s : s.slice(i + 1);
+  const id = s.slice(s.lastIndexOf("-") + 1);
+  return /^[A-Za-z0-9_]+$/.test(id) ? id : NO_SUCH_ID;
 }
 
 /**

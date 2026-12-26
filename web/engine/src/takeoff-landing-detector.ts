@@ -40,24 +40,35 @@ function calculateGroundSpeed(fix1: IGCFix, fix2: IGCFix): number {
 }
 
 /**
- * Find the index of the fix closest to `fixes[refIndex].timestamp + deltaSeconds`.
- * Scans forward (positive delta) or backward (negative delta) from refIndex.
+ * Find the index of the fix closest to `fixes[refIndex].timestamp + deltaSeconds`:
+ * the first fix after refIndex at or past that time (positive delta), or the
+ * last one before refIndex at or ahead of it (negative delta).
  * Returns refIndex if no fix is found at the target time offset.
+ *
+ * A binary search: fixes are in time order.
  */
 function findFixIndexAtTime(fixes: IGCFix[], refIndex: number, deltaSeconds: number): number {
   const targetTime = fixes[refIndex].time + deltaSeconds * 1000;
 
   if (deltaSeconds >= 0) {
-    for (let j = refIndex + 1; j < fixes.length; j++) {
-      if (fixes[j].time >= targetTime) return j;
+    let lo = refIndex + 1;
+    let hi = fixes.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (fixes[mid].time >= targetTime) hi = mid;
+      else lo = mid + 1;
     }
-  } else {
-    for (let j = refIndex - 1; j >= 0; j--) {
-      if (fixes[j].time <= targetTime) return j;
-    }
+    return lo < fixes.length ? lo : refIndex;
   }
 
-  return refIndex;
+  let lo = 0;
+  let hi = refIndex;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (fixes[mid].time <= targetTime) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo > 0 ? lo - 1 : refIndex;
 }
 
 /**
@@ -102,13 +113,18 @@ function evaluateTakeoffCriteria(
  * Verify that flight is sustained between startIdx and endIdx after a
  * potential takeoff point. Checks altitude gain, climb rate, and ground
  * speed within the verification window.
+ *
+ * @param speedCursor - Where the ground-speed check has got to: no fix in the
+ *   windows asked about so far and before it starts two fast intervals. The
+ *   windows only ever move forward, so no fix is measured twice for this check.
  */
 function verifyFlightSustained(
   fixes: IGCFix[],
   startIdx: number,
   endIdx: number,
   startAltitude: number,
-  config: TakeoffLandingConfig
+  config: TakeoffLandingConfig,
+  speedCursor: { index: number }
 ): boolean {
   if (fixAltitude(fixes[endIdx]) - startAltitude > config.minAltitudeGain) {
     return true;
@@ -124,7 +140,7 @@ function verifyFlightSustained(
   // combined displacement is also fast. A single-fix GPS spike while grounded
   // produces two fast intervals (out and back) but near-zero net displacement,
   // so it cannot pass; real flight moves through both intervals.
-  for (let j = startIdx; j + 2 <= endIdx; j++) {
+  for (let j = Math.max(startIdx, speedCursor.index); j + 2 <= endIdx; j++) {
     if (
       calculateGroundSpeed(fixes[j], fixes[j + 1]) > config.minGroundSpeed &&
       calculateGroundSpeed(fixes[j + 1], fixes[j + 2]) > config.minGroundSpeed &&
@@ -132,6 +148,7 @@ function verifyFlightSustained(
     ) {
       return true;
     }
+    speedCursor.index = j + 1;
   }
 
   return false;
@@ -150,6 +167,7 @@ function detectTakeoff(fixes: IGCFix[], config: TakeoffLandingConfig): { index: 
   }
   startAltitude /= startSampleSize;
 
+  const speedCursor = { index: 0 };
   for (let i = 1; i < fixes.length; i++) {
     const criteriaMetCount = evaluateTakeoffCriteria(fixes, i, startAltitude, config);
     if (criteriaMetCount < 1) continue;
@@ -158,7 +176,7 @@ function detectTakeoff(fixes: IGCFix[], config: TakeoffLandingConfig): { index: 
     const verifyEndIndex = findFixIndexAtTime(fixes, i, config.takeoffTimeWindow);
     if (verifyEndIndex <= i) continue;
 
-    if (verifyFlightSustained(fixes, i, verifyEndIndex, startAltitude, config)) {
+    if (verifyFlightSustained(fixes, i, verifyEndIndex, startAltitude, config, speedCursor)) {
       return { index: i, startAltitude };
     }
   }
@@ -175,6 +193,10 @@ function detectLanding(fixes: IGCFix[], config: TakeoffLandingConfig): { index: 
   // fixes, so using it as an index bound assumes 1 Hz logging and can miss a
   // landing early in a low-rate track. The windowStartIndex === i guard below
   // already skips candidates without a full lookback window.
+  //
+  // The windows only ever move back, so each interval's speed is measured once:
+  // none that starts at or after slowFrom, in the windows so far, is fast.
+  let slowFrom = fixes.length;
   for (let i = fixes.length - 2; i >= 1; i--) {
     const windowStartIndex = findFixIndexAtTime(fixes, i, -config.landingTimeWindow);
     if (windowStartIndex === i) continue;
@@ -182,12 +204,13 @@ function detectLanding(fixes: IGCFix[], config: TakeoffLandingConfig): { index: 
     let stillFlying = false;
 
     // Check 1: Any significant ground speed?
-    for (let j = windowStartIndex; j < i; j++) {
+    for (let j = Math.min(i, slowFrom) - 1; j >= windowStartIndex; j--) {
       const speed = calculateGroundSpeed(fixes[j], fixes[j + 1]);
       if (speed > config.minGroundSpeed * config.landingSpeedFactor) {
         stillFlying = true;
         break;
       }
+      slowFrom = j;
     }
 
     // Check 2: Still descending? (indicates approach, not landed)

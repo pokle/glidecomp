@@ -59,6 +59,15 @@ function isPlaceholder(token: string): boolean {
   return /^(.)\1*$/.test(token);
 }
 
+/** The token without the dashes at its ends, read by index in one pass. */
+function trimDashes(token: string): string {
+  let start = 0;
+  let end = token.length;
+  while (start < end && token[start] === '-') start++;
+  while (end > start && token[end - 1] === '-') end--;
+  return token.slice(start, end);
+}
+
 function digitCount(token: string): number {
   return token.replace(/[^0-9]/g, '').length;
 }
@@ -87,7 +96,7 @@ export function igcLoggerId(igcText: string): string | null {
   // 1. A generated ID: a UUID, or a long run of hex. What the phone apps
   //    write, one per install.
   for (const raw of rest.split(/[^A-Za-z0-9-]+/)) {
-    const token = raw.replace(/^-+|-+$/g, '');
+    const token = trimDashes(raw);
     if (token.length > MAX_SERIAL_CHARS || isPlaceholder(token)) continue;
     if (UUID.test(token)) return id(token);
     if (
@@ -102,7 +111,7 @@ export function igcLoggerId(igcText: string): string | null {
 
   // 2. A number the logger labels as its serial.
   for (const match of rest.matchAll(LABELLED_SERIAL)) {
-    const token = match[1].replace(/^-+|-+$/g, '');
+    const token = trimDashes(match[1]);
     if (token.length > MAX_SERIAL_CHARS || isPlaceholder(token)) continue;
     if (digitCount(token) >= MIN_SERIAL_DIGITS) return id(token);
   }

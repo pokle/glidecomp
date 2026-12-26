@@ -46,6 +46,8 @@ import type {
 interface BuildForwardPathParams {
   sssCrossing: CylinderCrossing;
   crossingsByTP: Map<number, CylinderCrossing[]>;
+  /** Of those, the ones that can reach their turnpoint ({@link qualifyingCrossings}). */
+  qualifyingByTP: Map<number, CylinderCrossing[]>;
   sssIdx: number;
   essIdx: number;
   goalIdx: number;
@@ -84,10 +86,45 @@ function reachingAt(
   };
 }
 
+/**
+ * The first position in a time-ordered list at or after an instant, or the
+ * list's length when there is none. A binary search: the ranking of candidate
+ * starts asks once per candidate.
+ */
+function firstAtOrAfter<T>(items: readonly T[], ms: number, timeOf: (item: T) => number): number {
+  let lo = 0;
+  let hi = items.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (timeOf(items[mid]) < ms) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+const crossingTime = (crossing: CylinderCrossing): number => crossing.time.getTime();
+const fixTime = (fix: IGCFix): number => fix.time;
+
+/**
+ * The crossings of each turnpoint that can reach it: within its altitude
+ * limits (§9.2.1) and, for an EXIT cylinder, outward. Still in time order.
+ */
+export function qualifyingCrossings(
+  crossingsByTP: Map<number, CylinderCrossing[]>,
+  directions: TurnpointDirection[],
+): Map<number, CylinderCrossing[]> {
+  return new Map([...crossingsByTP].map(([tpIdx, crossings]) => [
+    tpIdx,
+    crossings.filter(c =>
+      !c.altitudeRejected && (directions[tpIdx] !== 'exit' || c.direction === 'exit')),
+  ]));
+}
+
 export function buildForwardPath(params: BuildForwardPathParams): TurnpointReaching[] {
   const {
     sssCrossing,
     crossingsByTP,
+    qualifyingByTP,
     sssIdx,
     essIdx,
     goalIdx,
@@ -135,11 +172,8 @@ export function buildForwardPath(params: BuildForwardPathParams): TurnpointReach
     // AT the previous reaching time is left to the crossing search below, so
     // the identical co-located ESS/goal cylinder keeps its 'first_crossing'
     // reaching from the shared boundary crossing.
-    let lastCrossingBefore: CylinderCrossing | null = null;
-    for (const crossing of tpCrossings) {
-      if (crossing.time.getTime() >= prevReachingTime) break;
-      lastCrossingBefore = crossing;
-    }
+    const nextCrossing = firstAtOrAfter(tpCrossings, prevReachingTime, crossingTime);
+    const lastCrossingBefore = nextCrossing > 0 ? tpCrossings[nextCrossing - 1] : null;
     const insideAtPrevReaching = lastCrossingBefore
       ? lastCrossingBefore.direction === 'enter'
       : startedInsideTP[tpIdx];
@@ -181,14 +215,9 @@ export function buildForwardPath(params: BuildForwardPathParams): TurnpointReach
     // co-located cylinder still produces a strictly-later crossing (you
     // reach the wider ring first), so >= never over-credits: it only
     // rescues the identical-cylinder case.
-    let validCrossing: CylinderCrossing | null = null;
-    for (const crossing of tpCrossings) {
-      if (crossing.altitudeRejected) continue; // §9.2.1: outside the limits
-      if (crossing.time.getTime() >= prevReachingTime && (!isExit || crossing.direction === 'exit')) {
-        validCrossing = crossing;
-        break;
-      }
-    }
+    const qualifying = qualifyingByTP.get(tpIdx) ?? [];
+    const nextQualifying = firstAtOrAfter(qualifying, prevReachingTime, crossingTime);
+    const validCrossing = nextQualifying < qualifying.length ? qualifying[nextQualifying] : null;
 
     if (!validCrossing) {
       break; // Pilot didn't reach this TP
@@ -274,29 +303,19 @@ const SEARCH_ROUTE_UNITS = 100_000;
 const SEARCH_COMPARISONS = 20_000_000;
 
 /**
- * Compute best progress for a non-goal pilot.
+ * Compute best progress for a non-goal pilot, the §9.3 measurement.
  *
  * Scans all fixes after the last reaching time and finds the one with the
- * minimum remaining distance to goal. What "remaining distance" means
- * depends on the mode:
+ * minimum remaining distance to goal: "for every remaining track point, the
+ * shortest distance to goal is calculated using the method described in
+ * section 6.4.1" — a fresh shortest-path optimisation of the route
+ * {point(fix), un-reached control zones…, goal}
+ * ({@link optimizeRemainingRoute}), NOT the distance to a tag point frozen by
+ * the launch-anchored task line. That cheaper measure ranks candidate starts
+ * ({@link approxRemainingFrom}) and seeds this search.
  *
- * - `'exact'` — the §9.3 measurement: "for every remaining track point,
- *   the shortest distance to goal is calculated using the method described
- *   in section 6.4.1" — a fresh shortest-path optimisation of the route
- *   {point(fix), un-reached control zones…, goal}
- *   ({@link optimizeRemainingRoute}), NOT the distance to a tag point
- *   frozen by the launch-anchored task line. Used for the sequence that
- *   actually scores.
- *
- * - `'approx'` — the cheap single-pass tag/edge measure (the pre-§9.3
- *   behaviour): fix→next-turnpoint by {@link NextTPMeasure}, plus the task
- *   line's frozen legs. Used by the resolver's candidate-start RANKING
- *   loop, where each of many candidate sequences needs a comparable
- *   distance and a few-hundred-metre approximation cannot realistically
- *   reorder candidates whose distances differ by whole turnpoints.
- *
- * The exact mode is a small branch-and-bound, not a per-fix sweep: the
- * approx measure seeds the incumbent; a per-fix LOWER bound — the larger
+ * It is a small branch-and-bound, not a per-fix sweep: the approx measure
+ * seeds the incumbent; a per-fix LOWER bound — the larger
  * of (edge distance to the next zone + the sum of centre-to-centre-minus-
  * radii minimums between remaining zones) and the straight edge distance
  * to goal, no path can beat either — prunes; evaluated fixes prune their
@@ -314,7 +333,7 @@ const SEARCH_COMPARISONS = 20_000_000;
  * @param remainingLegDistances - Optimized distances between consecutive
  *   remaining TPs (heuristic only).
  * @param nextMeasure - The cheap fix→next-turnpoint measure used by the
- *   approx mode and the seeding heuristic (see {@link NextTPMeasure}).
+ *   seeding heuristic (see {@link NextTPMeasure}).
  * @param deadlineMs - The task deadline (FAI S7F §12.1): best distance is
  *   measured up until the pilot landed or the deadline, whichever comes
  *   first — fixes after it are not scanned. Null when the task has none.
@@ -343,10 +362,94 @@ interface BestProgressParams {
   altitudeBonus?: { glideRatio: number; goalAltitude: number } | null;
 }
 
-export function computeBestProgress(
-  params: BestProgressParams,
-  mode: 'approx' | 'exact' = 'exact',
-): BestProgress | null {
+/**
+ * The cheap measure of how far a fix has still to fly to the next zone, and
+ * the lower bound on it. For every kind except 'tag' they are one number:
+ * 'tag' alone aims at the frozen tag point, while its lower bound is the
+ * nearest-edge distance.
+ */
+function boundToNext(
+  fix: IGCFix,
+  nextTP: { lat: number; lon: number; radius: number },
+  nextMeasure: NextTPMeasure,
+): number {
+  if (nextMeasure.kind === 'goal-line') {
+    return distanceToGoalLine(nextMeasure.line, fix.latitude, fix.longitude);
+  }
+  const dCentre = ellipsoidDistance(fix.latitude, fix.longitude, nextTP.lat, nextTP.lon);
+  return nextMeasure.kind === 'exit-boundary'
+    ? Math.max(0, nextTP.radius - dCentre)
+    : Math.max(0, dCentre - nextTP.radius);
+}
+
+function distanceToTag(fix: IGCFix, point: { lat: number; lon: number }): number {
+  return ellipsoidDistance(fix.latitude, fix.longitude, point.lat, point.lon);
+}
+
+/**
+ * The cheap tag/edge measure of the remaining distance (the pre-§9.3
+ * behaviour: fix→next turnpoint by {@link NextTPMeasure}, plus the task
+ * line's frozen legs), for the resolver's candidate-start RANKING loop. Many
+ * candidate sequences each need a comparable distance there, and a
+ * few-hundred-metre approximation cannot realistically reorder candidates
+ * whose distances differ by whole turnpoints.
+ *
+ * Returns a function: the least remaining distance over the fixes at or after
+ * an instant, or null when no fix is. The candidates differ only in that
+ * instant, so the least value from each fix on is worked out once, backwards,
+ * and a candidate costs one search.
+ *
+ * @param earliestMs - No instant asked for is before this one.
+ */
+export function approxRemainingFrom(
+  params: Omit<
+    BestProgressParams,
+    'task' | 'lastReachedIndex' | 'lastReachingTime'
+  > & { earliestMs: number },
+): (lastReachingMs: number) => number | null {
+  const {
+    fixes, earliestMs, remainingTPs, remainingLegDistances,
+    nextMeasure, deadlineMs, altitudeBonus = null,
+  } = params;
+  let interTPDistance = 0;
+  for (const d of remainingLegDistances) interTPDistance += d;
+  const nextTP = remainingTPs[0];
+
+  const begin = firstAtOrAfter(fixes, earliestMs, fixTime);
+  // §12.1: flying after the task deadline earns no further distance.
+  let end = begin;
+  while (end < fixes.length && !(deadlineMs !== null && fixes[end].time > deadlineMs)) end++;
+
+  const leastFrom = new Float64Array(end - begin);
+  let least = Infinity;
+  for (let i = end - 1; i >= begin; i--) {
+    const fix = fixes[i];
+    const geometric = interTPDistance + (nextMeasure.kind === 'tag'
+      ? distanceToTag(fix, nextMeasure.point)
+      : boundToNext(fix, nextTP, nextMeasure));
+    // §13.4.6: only the position at the stop, the last fix scanned, carries one.
+    const bonus = altitudeBonus && i === end - 1
+      ? Math.min(geometric, bonusDistance(fix, altitudeBonus))
+      : 0;
+    least = Math.min(least, geometric - bonus);
+    leastFrom[i - begin] = least;
+  }
+
+  return (lastReachingMs) => {
+    const i = firstAtOrAfter(fixes, lastReachingMs, fixTime);
+    return i < end ? leastFrom[i - begin] : null;
+  };
+}
+
+/** The §13.4.6 bonus distance at a fix, before it is held to the distance left. */
+function bonusDistance(
+  fix: IGCFix,
+  bonus: { glideRatio: number; goalAltitude: number },
+): number {
+  return bonus.glideRatio * Math.max(0, fixAltitude(fix) - bonus.goalAltitude);
+}
+
+export function computeBestProgress(params: BestProgressParams): BestProgress | null {
   const {
     task,
     lastReachedIndex,
@@ -374,7 +477,7 @@ export function computeBestProgress(
       ellipsoidDistance(a.lat, a.lon, b.lat, b.lon) - a.radius - b.radius,
     );
   }
-  // Straight-to-goal lower bound pieces (exact mode): the goal zone's
+  // Straight-to-goal lower bound pieces: the goal zone's
   // centre/radius, or its LINE geometry.
   const goalTP = remainingTPs[remainingTPs.length - 1];
   const goalLine =
@@ -396,16 +499,13 @@ export function computeBestProgress(
     }
   }
   const capFor = (fix: IGCFix, index: number): number =>
-    altitudeBonus && index === lastEligibleIndex
-      ? altitudeBonus.glideRatio * Math.max(0, fixAltitude(fix) - altitudeBonus.goalAltitude)
-      : 0;
+    altitudeBonus && index === lastEligibleIndex ? bonusDistance(fix, altitudeBonus) : 0;
 
-  // Pass 1 — cheap scan: the approx value for every eligible fix (the
-  // whole answer in approx mode; the incumbent seed in exact mode), plus
-  // the lower bound used for pruning.
+  // Pass 1 — cheap scan: the approx value for every eligible fix, whose
+  // least one seeds the incumbent, plus the lower bound used for pruning.
   interface Candidate { index: number; lb: number }
   const candidates: Candidate[] = [];
-  let seed: { index: number; value: number; bonus: number } | null = null;
+  let seed: { index: number; value: number } | null = null;
   for (let i = 0; i < fixes.length; i++) {
     const fix = fixes[i];
     // Strictly BEFORE the reaching is excluded; a fix exactly AT the
@@ -418,52 +518,24 @@ export function computeBestProgress(
     // (For a stopped task the caller folds the §13.4.4 window end in here.)
     if (deadlineMs !== null && fix.time > deadlineMs) break;
 
-    const dCentre = ellipsoidDistance(fix.latitude, fix.longitude, nextTP.lat, nextTP.lon);
-    // The fix→next-zone LOWER-BOUND measure. For every kind except 'tag'
-    // this is also the heuristic measure — 'tag' alone aims at the frozen
-    // tag point while its lower bound is the nearest-edge distance.
-    const lbNext =
-      nextMeasure.kind === 'exit-boundary'
-        ? Math.max(0, nextTP.radius - dCentre)
-        : nextMeasure.kind === 'goal-line'
-          ? distanceToGoalLine(nextMeasure.line, fix.latitude, fix.longitude)
-          : Math.max(0, dCentre - nextTP.radius);
+    const lbNext = boundToNext(fix, nextTP, nextMeasure);
     const heuristicNext =
-      nextMeasure.kind === 'tag'
-        ? ellipsoidDistance(fix.latitude, fix.longitude, nextMeasure.point.lat, nextMeasure.point.lon)
-        : lbNext;
+      nextMeasure.kind === 'tag' ? distanceToTag(fix, nextMeasure.point) : lbNext;
     const cap = capFor(fix, i);
     const geometric = heuristicNext + interTPDistance;
-    const bonus = Math.min(geometric, cap);
-    const heuristic = geometric - bonus;
-    if (!seed || heuristic < seed.value) seed = { index: i, value: heuristic, bonus };
+    const heuristic = geometric - Math.min(geometric, cap);
+    if (!seed || heuristic < seed.value) seed = { index: i, value: heuristic };
 
-    if (mode === 'exact') {
-      const lbGoal = goalLine
-        ? distanceToGoalLine(goalLine, fix.latitude, fix.longitude)
-        : Math.max(
-            0,
-            ellipsoidDistance(fix.latitude, fix.longitude, goalTP.lat, goalTP.lon) - goalTP.radius,
-          );
-      const lb = Math.max(0, Math.max(lbNext + minInterZone, lbGoal) - cap);
-      candidates.push({ index: i, lb });
-    }
+    const lbGoal = goalLine
+      ? distanceToGoalLine(goalLine, fix.latitude, fix.longitude)
+      : Math.max(
+          0,
+          ellipsoidDistance(fix.latitude, fix.longitude, goalTP.lat, goalTP.lon) - goalTP.radius,
+        );
+    const lb = Math.max(0, Math.max(lbNext + minInterZone, lbGoal) - cap);
+    candidates.push({ index: i, lb });
   }
   if (!seed) return null;
-
-  if (mode === 'approx') {
-    const fix = fixes[seed.index];
-    return {
-      fixIndex: seed.index,
-      time: new Date(fix.time),
-      latitude: fix.latitude,
-      longitude: fix.longitude,
-      distanceToGoal: seed.value,
-      ...(altitudeBonus
-        ? { altitudeBonus: seed.bonus, altitude: fixAltitude(fix) }
-        : {}),
-    };
-  }
 
   // Exact effective remaining distance at one fix.
   const exactAt = (i: number): {

@@ -615,11 +615,11 @@ export interface TurnpointSequenceResult {
 }
 
 /**
- * How the CHEAP fix→next-turnpoint measure in {@link computeBestProgress}
- * works. This is no longer the scored measurement: the scored remaining
+ * How the CHEAP fix→next-turnpoint measure works. This is no longer the scored measurement: the scored remaining
  * distance is the §9.3 per-fix route optimisation (`optimizeRemainingRoute`
- * in task-optimizer.ts), and these measures serve the 'approx' mode — the
- * candidate-start ranking loop and the exact search's seeding heuristic.
+ * in task-optimizer.ts), and these measures serve the candidate-start
+ * ranking loop (`approxRemainingFrom`) and the seeding heuristic of the exact
+ * search (`computeBestProgress`), both in turnpoint-sequence-path.ts.
  * - 'tag': to the optimizer's tag point on the cylinder — keeps the
  *   remaining route continuous with the onward optimized legs. The default
  *   for an intermediate ENTER turnpoint.

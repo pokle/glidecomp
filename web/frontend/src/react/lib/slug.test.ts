@@ -3,6 +3,7 @@ import {
   slugify,
   slugSegment,
   idFromSegment,
+  NO_SUCH_ID,
   nameSlugFromSegment,
   compPath,
   compScoresPath,
@@ -75,6 +76,12 @@ describe("slugSegment / idFromSegment round-trip", () => {
     expect(idFromSegment("corryong-cup-2026-voqc")).toBe("voqc");
     expect(idFromSegment("task-3-open-zqfs")).toBe("zqfs");
     expect(idFromSegment("corryong-cup-2026-voqc".replace(/-/g, "%2D"))).toBe("voqc");
+  });
+
+  test("answers NO_SUCH_ID for text that could not be an id", () => {
+    for (const segment of ["", "corryong-cup-2026-", "corryong-cup-2026-vo.qc", "vo%20qc"]) {
+      expect(idFromSegment(segment)).toBe(NO_SUCH_ID);
+    }
   });
 
   test("recovers the name slug — what a dead URL still says it wanted", () => {
