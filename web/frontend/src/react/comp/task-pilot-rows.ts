@@ -4,6 +4,7 @@
  * tested directly (task-pilot-rows.test.ts).
  */
 import type {
+  EarlierTrack,
   ManualFlightEntry,
   PilotListEntry,
   PilotScoreEntry,
@@ -34,6 +35,8 @@ export interface RowPilot {
   activeManual: ManualFlightEntry | null;
   /** The pilot's active track: its penalty and the organiser's ruling on it. */
   activeTrack: TrackInfo | null;
+  /** The tracks that were replaced and can still be put back. */
+  earlierTracks: readonly EarlierTrack[];
 }
 
 /** One class of the task: its pilots in the order the list shows them. */
@@ -72,6 +75,7 @@ export function buildClassRows(
   const activeManuals = new Map(
     manualFlights.filter((m) => m.active).map((m) => [m.comp_pilot_id, m])
   );
+  const earlierTracks = new Map(tracks.map((t) => [t.comp_pilot_id, t.earlier_tracks ?? []]));
   const supersededTrackIds = new Set(tracks.filter((t) => !t.active).map((t) => t.comp_pilot_id));
   const supersededManualIds = new Set(
     manualFlights.filter((m) => !m.active).map((m) => m.comp_pilot_id)
@@ -104,6 +108,7 @@ export function buildClassRows(
     supersededManual: supersededManualIds.has(compPilotId),
     activeManual: activeManuals.get(compPilotId) ?? null,
     activeTrack: activeTracks.get(compPilotId) ?? null,
+    earlierTracks: earlierTracks.get(compPilotId) ?? [],
   });
 
   return score.class_scores.map((cls) => {

@@ -21,6 +21,7 @@ import { igcAnonRoutes } from "./routes/igc-anon";
 import { openCompsRoutes } from "./routes/open-comps";
 import { registrationRoutes } from "./routes/registration";
 import { myTrackRoutes } from "./routes/my-track";
+import { trackRestoreRoutes } from "./routes/track-restore";
 import { loggerRoutes } from "./routes/logger";
 import { scanLoggerIds } from "./track-logger";
 import { pilotRoutes } from "./routes/pilot";
@@ -37,6 +38,7 @@ import { adminRoutes } from "./routes/admin";
 import { cacheRoutes } from "./routes/cache";
 import { civlRankingsRoutes } from "./routes/civl-rankings";
 import { purgeExpiredAuthData } from "./data-retention";
+import { purgeReplacedTracks } from "./track-versions";
 import { mcpFence } from "./middleware/mcp-fence";
 
 const app = new Hono<AuthedEnv>();
@@ -152,8 +154,10 @@ const routes = app
   .route("/", pilotRoutes)
   .route("/", pilotStatusRoutes)
   .route("/", manualFlightRoutes)
-  // Ahead of compRoutes: /api/comp/lookup, /api/comp/search and
-  // /api/comp/open-now must win over /api/comp/:comp_id.
+  // Ahead of compRoutes: /api/comp/lookup, /api/comp/search,
+  // /api/comp/open-now and /api/comp/restore-track must win over
+  // /api/comp/:comp_id.
+  .route("/", trackRestoreRoutes)
   .route("/", lookupRoutes)
   .route("/", searchRoutes)
   .route("/", openCompsRoutes)
@@ -194,7 +198,9 @@ export default {
    * changes what a document contains leaves every existing row describing the
    * old shape, and this is what makes that heal on its own.
    *
-   * Hourly as well: the logger-ID backfill, until it has nothing left to read.
+   * Hourly as well: delete the replaced tracks whose 30 days are up
+   * (./track-versions.ts), and the logger-ID backfill, until it has nothing
+   * left to read.
    */
   async scheduled(controller, env: Env, _ctx) {
     let swept = 0;
@@ -213,6 +219,11 @@ export default {
     console.log(
       `[search] cron ${controller.cron}: ${swept} documents swept, ${drained} rebuilt`
     );
+
+    // Hourly, not nightly: the privacy policy says a replaced track is deleted
+    // within a day of its 30 days. A run that fails is tried again in an hour.
+    const tracks = await purgeReplacedTracks(env.DB, env.R2);
+    if (tracks > 0) console.log(`[retention] deleted ${tracks} replaced tracks`);
 
     // The logger-ID backfill (./track-logger.ts): read the A record of every
     // track stored before migration 0042. Once none is left this is one

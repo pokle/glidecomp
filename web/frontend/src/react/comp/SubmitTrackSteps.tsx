@@ -31,6 +31,7 @@ import {
   needsSignIn,
   sameName,
   SUBMIT_FIELD,
+  type FlightSummaryWire,
   type IdentifierKind,
   type RegistrationState,
   type SubmitError,
@@ -379,12 +380,39 @@ export function TracksAccepted({
   );
 }
 
+/**
+ * The flight in a tracklog, as facts a pilot can recognise it by: on the
+ * receipt, and beside each track on the page that restores one
+ * (pages/RestoreTrackPage.tsx).
+ */
+export function FlightFacts({
+  summary: s,
+  timezone,
+}: {
+  summary: FlightSummaryWire;
+  timezone: string | null;
+}) {
+  const units = useUnits();
+  return (
+    <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))] gap-x-6 gap-y-2 text-sm">
+      <Fact label="Date" value={s.flight_date ?? "Not stated in the file"} />
+      <Fact label="Take off" value={formatClockInZone(s.takeoff_at, timezone)} />
+      <Fact label="Landing" value={formatClockInZone(s.landing_at, timezone)} />
+      <Fact label="Airborne" value={formatDuration(s.duration_seconds)} />
+      <Fact label="Track length" value={formatTrackDistance(s.track_length_m, units)} />
+      <Fact label="Highest point" value={formatTrackAltitude(s.max_altitude_m, units)} />
+      {s.header_glider_type ? <Fact label="Glider" value={s.header_glider_type} /> : null}
+      {s.header_pilot_name ? (
+        <Fact label="Named in the file" value={s.header_pilot_name} />
+      ) : null}
+    </dl>
+  );
+}
+
 /** One accepted track: what it was filed as, the flight, and its score card. */
 function TrackReceipt({ result }: { result: SubmitTrackResult }) {
   const s = result.flightSummary;
   const findings = result.trackQuality.findings;
-  const zone = result.timezone;
-  const units = useUnits();
 
   return (
     <div className="flex flex-col gap-4">
@@ -409,28 +437,7 @@ function TrackReceipt({ result }: { result: SubmitTrackResult }) {
         </AlertDescription>
       </Alert>
 
-      {s ? (
-        <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))] gap-x-6 gap-y-2 text-sm">
-          <Fact label="Date" value={s.flight_date ?? "Not stated in the file"} />
-          <Fact label="Take off" value={formatClockInZone(s.takeoff_at, zone)} />
-          <Fact label="Landing" value={formatClockInZone(s.landing_at, zone)} />
-          <Fact label="Airborne" value={formatDuration(s.duration_seconds)} />
-          <Fact
-            label="Track length"
-            value={formatTrackDistance(s.track_length_m, units)}
-          />
-          <Fact
-            label="Highest point"
-            value={formatTrackAltitude(s.max_altitude_m, units)}
-          />
-          {s.header_glider_type ? (
-            <Fact label="Glider" value={s.header_glider_type} />
-          ) : null}
-          {s.header_pilot_name ? (
-            <Fact label="Named in the file" value={s.header_pilot_name} />
-          ) : null}
-        </dl>
-      ) : null}
+      {s ? <FlightFacts summary={s} timezone={result.timezone} /> : null}
 
       {findings.length > 0 ? (
         <Alert variant="destructive">

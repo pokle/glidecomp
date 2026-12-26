@@ -8,10 +8,11 @@
  * again), and never after a hard cutoff 14 days from publication — past that
  * the change is in force and the notice has done its job.
  *
- * To announce a new change: set `PUBLISHED` to the day it goes live (and the
- * /legal "Last updated" date to match) and reword `message`. /legal prints the
+ * To announce a new change: set `PUBLISHED` to the day it goes live (and
+ * `updated` in legal.astro to match) and reword `message`. /legal prints the
  * effective date from the same constant. The date must differ from the last
- * notice's, or readers who closed that one never see this one.
+ * notice's, or readers who closed that one never see this one. A clarification
+ * needs no notice: change the page and its `updated`, and leave this alone.
  *
  * Signed-in only: the terms bind account holders, and a result page read by
  * a visitor from a search engine should not open with a legal banner. The
@@ -22,7 +23,7 @@
  */
 
 export interface LegalNotice {
-  /** The /legal "Last updated" date this announces, as YYYY-MM-DD. */
+  /** The day the change this announces was published, as YYYY-MM-DD. */
   version: string;
   message: string;
 }

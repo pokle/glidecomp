@@ -16,6 +16,7 @@ import {
   clearCompData,
   createComp,
   createTask,
+  onTheTaskDay,
   request,
   uploadRequest,
 } from "./helpers";
@@ -100,6 +101,8 @@ beforeEach(async () => {
 });
 
 describe("a task closed for submissions", () => {
+  onTheTaskDay();
+
   test("refuses a pilot's own upload, with a code and someone to ask", async () => {
     const f = await fixture();
     await close(f);

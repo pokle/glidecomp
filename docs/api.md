@@ -301,18 +301,20 @@ yet are scheduled and reported as `pending` rather than computed inline.
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Set a penalty or bonus (points and/or a percentage, S7F §13.5) or its reason — **admin** |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/quality-override` | Overrule a track-quality verdict (FAI S7A §4.4.6) — **admin** |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Withdraw the track — **admin** |
-| `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Restore a withdrawn track — **admin** |
+| `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Restore a withdrawn track, or with `{ version_id }` one that was replaced in the last 30 days (`earlier_tracks` in the list of tracks, for an admin) — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/move` | Move the track to the task of the day it was flown (`{ to_task_id }`) — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/open-submit` | Anonymous submission, when the organiser has opened it. Names the pilot by an ID or address on the roster, or by the file's own logger once that logger has flown for them |
+| `POST` | `/api/comp/restore-track/look` | The track on file and the ones it replaced, for the key in the link emailed to the pilot (`{ key }`). No sign-in |
+| `POST` | `/api/comp/restore-track` | Put one of them back (`{ key, version_id }`). No sign-in |
 | `GET` | `/api/comp/:comp_id/task/:task_id/manual-flight` | Manual (track-less) flight reports for the task |
 | `GET` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/history` | Every version of one pilot's report — nothing is deleted |
-| `PUT` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Record a manual flight — **admin**, the pilot, or open upload |
-| `DELETE` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Supersede it — **admin**, the pilot, or open upload |
-| `POST` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/restore/:manual_flight_id` | Reinstate an earlier version — **admin**, the pilot, or open upload |
+| `PUT` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Record a manual flight — **admin**, the pilot, or open upload for two days |
+| `DELETE` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Supersede it — **admin**, the pilot, or open upload for two days |
+| `POST` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/restore/:manual_flight_id` | Reinstate an earlier version — **admin**, the pilot, or open upload for two days |
 | `GET` | `/api/comp/:comp_id/task/:task_id/pilot-status` | Who is absent, DNF or landed — these feed launch validity |
-| `PUT` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Set a pilot's status — **admin**, the pilot, or open upload |
-| `PATCH` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Amend it — **admin**, the pilot, or open upload |
-| `DELETE` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Clear it — **admin**, the pilot, or open upload |
+| `PUT` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Set a pilot's status — **admin**, the pilot, or open upload for two days |
+| `PATCH` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Amend it — **admin**, the pilot, or open upload for two days |
+| `DELETE` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Clear it — **admin**, the pilot, or open upload for two days |
 
 A manual flight and a pilot's status take the same three callers: an admin of
 the competition; the pilot the row is about, signed in to the account linked
@@ -613,7 +615,8 @@ gzip -c flight.igc | \
 ```
 
 This is allowed only if your key belongs to a comp admin, or to a registered
-pilot when the comp has open track upload enabled — otherwise `403`.
+pilot when the comp has open track upload enabled — otherwise `403`. A pilot
+may do it until the end of the second day after the task.
 
 You can download any track back out (raw IGC) from a public comp:
 

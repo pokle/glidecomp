@@ -55,6 +55,19 @@ The writing rules (Australian English, never respelling code) are in
   closed task and a task whose day has not come, never this. The day is the
   engine's `judgeTrackDay()`, the function the scorer uses. Never write a
   second date comparison: the upload and the scorer must not disagree.
+- **A replaced track is kept, and can be put back**
+  ([docs/track-submission.md](track-submission.md#a-replaced-track-is-kept-for-30-days)).
+  The email that tells a pilot their track was replaced carries a link to put
+  it back. So every upload writes an R2 key of its own (`newTrackKey()`); a
+  statement that changes a `task_track` row's file goes in one batch with
+  `keepCurrentTrack()` (`competition-api/src/track-versions.ts`), or swaps the
+  two rows as `restoreTrackVersion()` does; and only the hourly
+  `purgeReplacedTracks()` deletes a kept file, 30 days on (`KEPT_DAYS`). What
+  may replace what is `replacementRefusal()` in `track-upload.ts`. Its answer
+  is about one file, so the write that follows matches that file name
+  (`AND igc_filename = ?`) and asks again when the row has changed. A route
+  that deletes tracks does it through `deleteWithTrackFiles()`
+  (`track-files.ts`), which takes the files too.
 - **A team is one name, spelt the roster's way.** Teams are scored by their
   exact name (`aggregateTeams()` in `src/scores-views.ts`, and the results
   record), so "Alpha Gliders" and "alpha  gliders" published two teams with
@@ -76,8 +89,8 @@ The writing rules (Australian English, never respelling code) are in
   `describeChange()`. The audit log is publicly visible for non-test comps and is
   the competition's transparency record. Adding the audit call is part of "done".
   - Deleting a competition takes no `audit()`, because its log goes with it. It
-    goes through `deleteComp()` (`competition-api/src/comp-deletion.ts`), which
-    records who did it in the private `comp_deletion` table
+    goes through `deleteCompStatements()` (`competition-api/src/comp-deletion.ts`),
+    which records who did it in the private `comp_deletion` table
     ([database.md](database.md#competition-deletions)).
 - **Every mutation that changes a scoring input MUST also mark the materialized
   scores stale.** Scores are stale-first rows in D1 (`task_scores`,

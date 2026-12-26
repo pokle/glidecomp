@@ -107,6 +107,10 @@ These two are part of "done" for every mutating route handler.
   asks `trackPlacementRefusal()` (`competition-api/src/track-day.ts`), which
   uses the engine's `judgeTrackDay()`. No bypass, no override flag, no second
   date comparison.
+- **A replaced track is kept 30 days, and the pilot can put it back.** Every
+  upload writes an R2 key of its own; a write that changes a `task_track`
+  row's file goes in one batch with `keepCurrentTrack()`
+  (`competition-api/src/track-versions.ts`).
 - **A team is one name.** Every write of `team_name` goes through
   `TeamSpellings` (`competition-api/src/team-name.ts`). A near miss is
   offered ("Did you mean…?"), never applied.

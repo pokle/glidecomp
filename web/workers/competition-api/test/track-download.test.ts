@@ -21,7 +21,6 @@ import {
   createComp,
   createTask,
   flightIgcPayload,
-  replacementIgcPayload,
   uploadRequest,
 } from "./helpers";
 
@@ -114,22 +113,25 @@ describe("the tracklog download", () => {
     await stale.arrayBuffer();
   });
 
-  test("a re-upload to the same key changes the ETag, so a kept copy is not reused", async () => {
+  test("a replacement changes the ETag, so a reader's kept copy is not reused", async () => {
     const { path } = await compWithTrack();
     const first = await get(path);
     const etag = first.headers.get("ETag")!;
     await first.arrayBuffer();
 
     const upload = path.replace(/\/download$/, "");
-    const replaced = await uploadRequest(upload, await replacementIgcPayload(), { user: "user-1" });
+    const replaced = await uploadRequest(upload, await flightIgcPayload(undefined, 1), {
+      user: "user-1",
+    });
     expect(replaced.status).toBe(200);
     expect(((await replaced.json()) as { replaced: boolean }).replaced).toBe(true);
-    expect((await env.R2.list()).objects).toHaveLength(1);
+    // The track it replaced is kept beside it (track-restore.test.ts).
+    expect((await env.R2.list()).objects).toHaveLength(2);
 
     const after = await get(path, { "If-None-Match": etag });
     expect(after.status).toBe(200);
     expect(after.headers.get("ETag")).not.toBe(etag);
-    expect((await unwrap(new Uint8Array(await after.arrayBuffer()))).text).toContain("REPLACEMENT");
+    expect((await unwrap(new Uint8Array(await after.arrayBuffer()))).text).toContain("FLIGHT 1");
   });
 
   test("Cache-Control: anonymous readers revalidate, signed-in readers keep nothing", async () => {

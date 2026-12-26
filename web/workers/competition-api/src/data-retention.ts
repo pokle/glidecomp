@@ -29,6 +29,10 @@
  *   to their account) goes after DELETION_ACTOR_RETENTION_MS. The row stays:
  *   the policy keeps which competition, when, and how much it held.
  *
+ * The policy's other promise, a replaced track deleted after 30 days, has files
+ * in R2 as well as rows, and is `purgeReplacedTracks()` in track-versions.ts,
+ * which runs hourly.
+ *
  * The auth tables live in this worker's D1 database (the same binding as
  * everything else), and this worker already runs the nightly cron — hence
  * here rather than in auth-api.

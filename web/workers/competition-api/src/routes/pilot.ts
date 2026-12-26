@@ -17,7 +17,7 @@ import { resolvePilotId, type MatchedBy } from "../pilot-resolver";
 import { audit, auditAll, describeChange, describePrivateChange } from "../audit";
 import { mapWithConcurrency } from "../lib/concurrency";
 import { bumpAndRevalidateScores, taskIdsForPilots } from "../score-store";
-import { deleteTrackFiles, trackFileKeysForPilots } from "../track-files";
+import { deleteWithTrackFiles, trackFilesOfPilots } from "../track-files";
 import { TeamSpellings, rosterTeamNames } from "../team-name";
 import { bindList, chunkForBinds } from "../lib/bind-chunks";
 
@@ -110,8 +110,8 @@ const COMP_PILOT_COLUMNS = [
  * How many tracks a roster row holds, as a column of the row's own SELECT.
  *
  * Removing a pilot deletes their tracks with them (the cascade, plus
- * deleteTrackFiles), so an editor that offers Remove needs this number to say
- * what Remove costs. Served by idx_task_track_by_pilot (migration 0020).
+ * deleteWithTrackFiles), so an editor that offers Remove needs this number to
+ * say what Remove costs. Served by idx_task_track_by_pilot (migration 0020).
  */
 const TRACK_COUNT_COLUMN =
   "(SELECT COUNT(*) FROM task_track tt WHERE tt.comp_pilot_id = cp.comp_pilot_id) AS track_count";
@@ -793,12 +793,12 @@ export const pilotRoutes = new Hono<AuthedEnv>()
 
       // The removed pilots' track files, named before the cascade drops the
       // rows that point at them.
-      const trackKeys = await trackFileKeysForPilots(c.env.DB, toDelete);
-
-      if (statements.length > 0) {
-        await c.env.DB.batch(statements);
-      }
-      await deleteTrackFiles(c.env.R2, trackKeys);
+      await deleteWithTrackFiles(
+        c.env.DB,
+        c.env.R2,
+        trackFilesOfPilots(c.env.DB, toDelete),
+        statements
+      );
 
       await bumpAndRevalidateScores(c, scoreAffectedTaskIds);
 
@@ -1231,15 +1231,10 @@ export const pilotRoutes = new Hono<AuthedEnv>()
       // task_track rows this looks at.
       const affectedTaskIds = await taskIdsForPilots(c.env.DB, [compPilotId]);
 
-      const trackKeys = await trackFileKeysForPilots(c.env.DB, [compPilotId]);
-
       // Cascade deletes task_track rows for this comp_pilot.
-      await c.env.DB.prepare(
-        "DELETE FROM comp_pilot WHERE comp_pilot_id = ?"
-      )
-        .bind(compPilotId)
-        .run();
-      await deleteTrackFiles(c.env.R2, trackKeys);
+      await deleteWithTrackFiles(c.env.DB, c.env.R2, trackFilesOfPilots(c.env.DB, [compPilotId]), [
+        c.env.DB.prepare("DELETE FROM comp_pilot WHERE comp_pilot_id = ?").bind(compPilotId),
+      ]);
 
       await bumpAndRevalidateScores(c, affectedTaskIds);
       await audit(c.env.DB, c.var.user, compId, {

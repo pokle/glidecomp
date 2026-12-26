@@ -35,7 +35,7 @@ import {
   unreadableTrackReport,
 } from "@glidecomp/engine";
 import type { FlightSummaryWire, IGCFile, TrackQualityReport } from "@glidecomp/engine";
-import { audit, type AuditEntry } from "./audit";
+import { ANONYMOUS_ACTOR_NAME, audit, type AuditEntry } from "./audit";
 import { bumpAndRevalidateScores, type ScoreStoreContext } from "./score-store";
 import { encodeId } from "./sqids";
 import { fileText } from "./lib/file-text";
@@ -43,10 +43,29 @@ import { sha256Hex } from "./lib/sha256";
 import type { AuthUser } from "./env";
 import { applyStatusOnTrackUpload } from "./routes/pilot-status";
 import { validateAndDecompressIgc, IgcValidationException } from "./igc-validation";
-import { noticeOnUpload, type NoticeSubmitter } from "./track-notice-email";
+import {
+  noticeAddress,
+  noticeOnUpload,
+  pilotAddresses,
+  type NoticeSubmitter,
+  type PilotAddresses,
+} from "./track-notice-email";
 import { organisersOf } from "./submission-gate";
 import { findLoggerPilot, loggerIdForStorage, NO_LOGGER_ID } from "./track-logger";
 import { trackPlacementRefusal, type TrackPlacementRefusal } from "./track-day";
+import { deleteUnnamedFiles } from "./track-files";
+import { afterResponse } from "./lib/after-response";
+import {
+  KEPT_DAYS,
+  countKept,
+  endRestoreLinks,
+  keepCurrentTrack,
+  keptLimitFor,
+  newTrackKey,
+  restoreLink,
+  type Replacer,
+} from "./track-versions";
+import { fetchIgcFile } from "./scoring/track-store";
 
 /** Above this a task stops being a competition and starts being a denial of service. */
 export const MAX_PILOTS_PER_TASK = 250;
@@ -212,6 +231,35 @@ export interface StoredTrack {
   replaced: boolean;
   /** When the track being replaced was uploaded — null on a first upload. */
   previousUploadedAt: string | null;
+  /** The kept copy of the track this one replaced — null on a first upload. */
+  keptVersionId: number | null;
+}
+
+/** The track a pilot already has on a task, as the replacement rules read it. */
+interface TrackOnFile {
+  task_track_id: number;
+  task_id: number;
+  igc_filename: string;
+  uploaded_at: string;
+  uploaded_by_user_id: string | null;
+  uploaded_by_name: string | null;
+  quality_override: number;
+  replace_needs_sign_in: number;
+}
+
+function trackOnFile(
+  db: D1Database,
+  taskId: number,
+  compPilotId: number
+): Promise<TrackOnFile | null> {
+  return db
+    .prepare(
+      `SELECT task_track_id, task_id, igc_filename, uploaded_at, uploaded_by_user_id,
+              uploaded_by_name, quality_override, replace_needs_sign_in
+       FROM task_track WHERE task_id = ? AND comp_pilot_id = ?`
+    )
+    .bind(taskId, compPilotId)
+    .first<TrackOnFile>();
 }
 
 /** Thrown when a task already holds MAX_PILOTS_PER_TASK tracks. */
@@ -230,16 +278,24 @@ export const igcSha256Hex: (igcText: string) => Promise<string> = sha256Hex;
  * Put the file in R2 and record it in D1, replacing this pilot's existing
  * track for the task if there is one.
  *
- * Identity is `(task_id, comp_pilot_id)`, so the R2 key is derived rather than
- * chosen by the caller — a submitter can never name an object. A replacement
- * preserves any penalty the scorekeeper applied and re-activates the row;
- * it does not count against the per-task pilot cap, because the pilot was
- * already there.
+ * Identity is `(task_id, comp_pilot_id)`, and the R2 key is made here, new for
+ * every upload — a submitter can never name an object, and an upload can never
+ * write over the file it replaces. The replaced track is kept, row and file,
+ * for 30 days (track-versions.ts), in the same transaction that replaces it.
+ *
+ * A replacement preserves any penalty the scorekeeper applied and re-activates
+ * the row; it does not count against the per-task pilot cap, because the pilot
+ * was already there. The scorekeeper's ruling on data quality does not carry
+ * over: it was about the other file (FAI S7A §4.4.6), and stays with it.
  *
  * The caller is still responsible for `bumpAndRevalidateScores()` and
  * `audit()`. See this module's header for why. Not exported: the one caller
  * is `ingestTrackSubmission`, which has asked `trackPlacementRefusal()`
  * first, and nothing may store a track that has not.
+ *
+ * Answers null, having stored nothing, when what is on file is no longer
+ * `existingTrack`: the rules were asked about that one, so the caller has to
+ * ask them again.
  */
 async function storeUploadedTrack(
   db: D1Database,
@@ -260,16 +316,24 @@ async function storeUploadedTrack(
      * for another file's content. */
     loggerId: string;
     uploader: TrackUploader;
+    /** What the row holds now, as `ingestTrackSubmission` read it. */
+    existingTrack: TrackOnFile | null;
+    /** An organiser's replacement ends the links that would undo it. */
+    byOrganiser: boolean;
   }
-): Promise<StoredTrack> {
-  const { compId, taskId, compPilotId, body, igcPilotName, igcSha256, loggerId, uploader } = opts;
-
-  const existingTrack = await db
-    .prepare(
-      "SELECT task_track_id, igc_filename, uploaded_at FROM task_track WHERE task_id = ? AND comp_pilot_id = ?"
-    )
-    .bind(taskId, compPilotId)
-    .first<{ task_track_id: number; igc_filename: string; uploaded_at: string }>();
+): Promise<StoredTrack | null> {
+  const {
+    compId,
+    taskId,
+    compPilotId,
+    body,
+    igcPilotName,
+    igcSha256,
+    loggerId,
+    uploader,
+    existingTrack,
+    byOrganiser,
+  } = opts;
 
   if (!existingTrack) {
     const pilotCount = await db
@@ -281,32 +345,70 @@ async function storeUploadedTrack(
     }
   }
 
-  const r2Key = `c/${compId}/t/${taskId}/${compPilotId}.igc`;
+  const r2Key = newTrackKey(compId, taskId, compPilotId);
   const now = new Date().toISOString();
 
-  await r2.put(r2Key, body, {
-    httpMetadata: {
-      contentType: "application/octet-stream",
-      contentEncoding: "gzip",
-    },
-  });
+  const base = {
+    r2Key,
+    uploadedAt: now,
+    fileSize: body.byteLength,
+    replaced: existingTrack !== null,
+    previousUploadedAt: existingTrack?.uploaded_at ?? null,
+  };
+  try {
+    await r2.put(r2Key, body, {
+      httpMetadata: {
+        contentType: "application/octet-stream",
+        contentEncoding: "gzip",
+      },
+    });
 
-  if (existingTrack) {
-    // The key is derived from comp_pilot_id, so this should never differ —
-    // but an old row written under another scheme would otherwise leak an
-    // orphaned object.
-    if (existingTrack.igc_filename !== r2Key) {
-      await r2.delete(existingTrack.igc_filename);
+    if (existingTrack) {
+      const [kept] = await db.batch([
+        keepCurrentTrack(db, existingTrack, now),
+        db
+          .prepare(
+            `UPDATE task_track
+             SET igc_filename = ?, uploaded_at = ?, file_size = ?, igc_pilot_name = ?,
+                 igc_sha256 = ?, logger_id = ?, uploaded_by_user_id = ?, uploaded_by_name = ?,
+                 quality_override = 0, active = 1
+             WHERE task_track_id = ? AND task_id = ? AND igc_filename = ?`
+          )
+          .bind(
+            r2Key,
+            now,
+            body.byteLength,
+            igcPilotName,
+            igcSha256,
+            loggerId,
+            uploader.userId,
+            uploader.name,
+            existingTrack.task_track_id,
+            taskId,
+            existingTrack.igc_filename
+          ),
+        ...(byOrganiser ? [endRestoreLinks(db, taskId, compPilotId)] : []),
+      ]);
+      if (!kept.meta.changes) {
+        await deleteUnnamedFiles(db, r2, [r2Key]);
+        return null;
+      }
+      return {
+        ...base,
+        taskTrackId: existingTrack.task_track_id,
+        keptVersionId: kept.meta.last_row_id,
+      };
     }
 
-    await db
+    const inserted = await db
       .prepare(
-        `UPDATE task_track
-         SET igc_filename = ?, uploaded_at = ?, file_size = ?, igc_pilot_name = ?,
-             igc_sha256 = ?, logger_id = ?, uploaded_by_user_id = ?, uploaded_by_name = ?, active = 1
-         WHERE task_track_id = ?`
+        `INSERT INTO task_track (task_id, comp_pilot_id, igc_filename, uploaded_at, file_size, igc_pilot_name, igc_sha256, logger_id, uploaded_by_user_id, uploaded_by_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (task_id, comp_pilot_id) DO NOTHING`
       )
       .bind(
+        taskId,
+        compPilotId,
         r2Key,
         now,
         body.byteLength,
@@ -314,48 +416,38 @@ async function storeUploadedTrack(
         igcSha256,
         loggerId,
         uploader.userId,
-        uploader.name,
-        existingTrack.task_track_id
+        uploader.name
       )
       .run();
-
-    return {
-      taskTrackId: existingTrack.task_track_id,
-      r2Key,
-      uploadedAt: now,
-      fileSize: body.byteLength,
-      replaced: true,
-      previousUploadedAt: existingTrack.uploaded_at,
-    };
+    if (!inserted.meta.changes) {
+      await deleteUnnamedFiles(db, r2, [r2Key]);
+      return null;
+    }
+    return { ...base, taskTrackId: inserted.meta.last_row_id, keptVersionId: null };
+  } catch (err) {
+    // The write may have happened, and only its answer been lost. Then the
+    // track is on file, and everything that follows an upload still has to.
+    const filed = await db
+      .prepare(
+        `SELECT tt.task_track_id, v.task_track_version_id
+         FROM task_track tt
+         LEFT JOIN task_track_version v
+           ON v.task_track_id = tt.task_track_id AND v.igc_filename = ?
+         WHERE tt.task_id = ? AND tt.comp_pilot_id = ? AND tt.igc_filename = ?`
+      )
+      .bind(existingTrack?.igc_filename ?? "", taskId, compPilotId, r2Key)
+      .first<{ task_track_id: number; task_track_version_id: number | null }>()
+      .catch(() => null);
+    if (filed) {
+      return {
+        ...base,
+        taskTrackId: filed.task_track_id,
+        keptVersionId: filed.task_track_version_id,
+      };
+    }
+    await deleteUnnamedFiles(db, r2, [r2Key]);
+    throw err;
   }
-
-  const inserted = await db
-    .prepare(
-      `INSERT INTO task_track (task_id, comp_pilot_id, igc_filename, uploaded_at, file_size, igc_pilot_name, igc_sha256, logger_id, uploaded_by_user_id, uploaded_by_name)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .bind(
-      taskId,
-      compPilotId,
-      r2Key,
-      now,
-      body.byteLength,
-      igcPilotName,
-      igcSha256,
-      loggerId,
-      uploader.userId,
-      uploader.name
-    )
-    .run();
-
-  return {
-    taskTrackId: inserted.meta.last_row_id,
-    r2Key,
-    uploadedAt: now,
-    fileSize: body.byteLength,
-    replaced: false,
-    previousUploadedAt: null,
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -404,6 +496,15 @@ export interface TrackSubmission {
   filedForName: string;
   /** Who is recorded as having done it — null user for anonymous. */
   actor: AuthUser | null;
+  /** Who this is to the pilot, which decides what they may replace. */
+  replacer: Replacer;
+  /**
+   * Takes one replacement from the caller's allowance (the anonymous route's
+   * per-address budget) and says whether there was one left. Asked last,
+   * once nothing else stands in the way of a replacement, and never for a
+   * first upload.
+   */
+  takeReplacement?: () => Promise<boolean>;
   uploader: TrackUploader;
   submitter: NoticeSubmitter;
   /**
@@ -414,6 +515,8 @@ export interface TrackSubmission {
   describeUpload: (opts: { replaced: boolean; size: string; previously: string }) => string;
   /** Set when the pilot claimed this registration in the same request. */
   claimedRegistration?: boolean;
+  /** Set when the pilot added themselves to the roster in the same request. */
+  registeredNow?: boolean;
   /** Suppresses the notice when the address is provably the submitter's own. */
   submitterEmail?: string | null;
   /**
@@ -456,6 +559,10 @@ export type TrackSubmissionRejection =
   | { kind: "invalid_file"; message: string; reason: string }
   | { kind: "task_pilot_limit"; message: string }
   | { kind: "logger_mismatch"; message: string }
+  // What is on file stays: see `replacementRefusal()`.
+  | { kind: "replace_needs_sign_in"; message: string }
+  | { kind: "no_flight_in_file"; message: string }
+  | { kind: "replaced_too_often"; message: string }
   // The file may not sit on this task (track-day.ts): flown another day,
   // naming no day, or already another task's track.
   | TrackPlacementRefusal;
@@ -497,6 +604,95 @@ async function alreadySubmitted(
 }
 
 /**
+ * Why this file may not take the place of the track on file, or null when it
+ * may. Asked after `alreadySubmitted()`, so a re-send of a file that did
+ * arrive is never refused, and before anything is stored.
+ *
+ * 1. WITHOUT SIGNING IN, a track may replace only another track that was filed
+ *    without signing in, and only while there is an address to tell the pilot
+ *    at. One that somebody signed in to file, and one the pilot has already
+ *    put back, need a sign-in to replace. So does everything from an address
+ *    that has used up its replacements for the day. All of these are one
+ *    answer, because which one it was says something about the pilot (that no
+ *    email is registered for them, say) and the repair is the same.
+ * 2. A FILE WITH NO FLIGHT IN IT never replaces a track that has one, whoever
+ *    sends it (`flightIn()`).
+ * 3. NO ROOM. Earlier tracks are kept, not dropped, so there is a limit to how
+ *    many times a track can be replaced (`keptLimitFor`).
+ */
+async function replacementRefusal(
+  c: ScoreStoreContext,
+  sub: TrackSubmission,
+  onFile: TrackOnFile,
+  addresses: PilotAddresses,
+  igc: IGCFile | null,
+  quality: TrackQualityReport | null
+): Promise<TrackSubmissionRejection | null> {
+  const db = c.env.DB;
+  const name = sub.filedForName;
+  const needsSignIn = {
+    kind: "replace_needs_sign_in",
+    message: `${name} already has a track on file for ${sub.task.name}. Sign in to replace it.`,
+  } as const;
+
+  if (sub.replacer === "anonymous") {
+    const filedAnonymously =
+      onFile.uploaded_by_user_id === null && onFile.uploaded_by_name === ANONYMOUS_ACTOR_NAME;
+    const allowed =
+      filedAnonymously && !onFile.replace_needs_sign_in && noticeAddress(addresses) !== null;
+    if (!allowed) return needsSignIn;
+  }
+
+  const holds = flightIn(igc, quality);
+  if (holds < FlightIn.flight) {
+    const held = await fetchIgcFile(c.env.R2, onFile.igc_filename);
+    if (holds < flightIn(held, await assessUploadedTrack(db, sub.taskId, held))) {
+      return {
+        kind: "no_flight_in_file",
+        message: `This file has no flight in it. We kept the track on file for ${name}.`,
+      };
+    }
+  }
+
+  if ((await countKept(db, onFile.task_track_id)) >= keptLimitFor(sub.replacer)) {
+    return {
+      kind: "replaced_too_often",
+      message:
+        `${name}'s track for ${sub.task.name} has been replaced too many times in the ` +
+        `last ${KEPT_DAYS} days. ` +
+        (sub.replacer === "organiser"
+          ? "Delete the track on file, then upload this one."
+          : "Ask the organiser to upload this one."),
+    };
+  }
+
+  // Last, because it is spent by asking.
+  if (sub.takeReplacement && !(await sub.takeReplacement())) return needsSignIn;
+  return null;
+}
+
+/** How much of a flight a file holds. Ordered: no file takes the place of one
+ * that holds more. */
+export enum FlightIn {
+  noFixes,
+  /** The data-quality checks say that the logger never left the ground: it
+   * recorded the drive to launch, say. */
+  neverAirborne,
+  flight,
+}
+
+export function flightIn(igc: IGCFile | null, quality: TrackQualityReport | null): FlightIn {
+  if (!igc || igc.fixes.length === 0) return FlightIn.noFixes;
+  return quality?.findings.some((f) => f.id === "never-airborne")
+    ? FlightIn.neverAirborne
+    : FlightIn.flight;
+}
+
+/** How often a submission starts again because the track on file changed
+ * while it was being stored. */
+const MAX_ATTEMPTS = 3;
+
+/**
  * The audit sentence for a track whose logger last flew for somebody else.
  *
  * Not an accusation and not a finding: trackers are lent, and a pilot who
@@ -519,19 +715,36 @@ export function loggerAuditLine(pilotName: string, lastFlewFor: string): string 
  * touching R2) → parse ONCE → assess data quality → stop here if these exact
  * bytes are already this pilot's track (`alreadySubmitted()`) → REFUSE a file
  * that was not flown on this task's day, or is another task's track
- * (`trackPlacementRefusal()`, for every caller) → store → mark
- * scores stale → audit the upload → audit any quality finding, and a logger
- * that last flew for somebody else → set the pilot's status → email the
- * registered pilot → answer.
+ * (`trackPlacementRefusal()`, for every caller), or may not take the place of
+ * the track on file (`replacementRefusal()`) → store, keeping the replaced
+ * track for 30 days → mark scores stale → audit the upload → audit any quality
+ * finding, and a logger that last flew for somebody else → set the pilot's
+ * status → email the registered pilot → answer.
  *
  * Returns either the wire result or a rejection, which every route answers
  * through `uploadRejection()` (submission-gate.ts) — so a signed-in pilot who
  * hits the task's pilot limit is told who to write to, as an anonymous one is.
  */
-export async function ingestTrackSubmission(
+export function ingestTrackSubmission(
   c: ScoreStoreContext,
   sub: TrackSubmission
-): Promise<{ ok: true; result: TrackSubmissionResult; status: 200 | 201 } | { ok: false; rejection: TrackSubmissionRejection }> {
+): Promise<IngestOutcome> {
+  // Finished even if the browser goes away in the middle: a track is not on
+  // file without its new scores, its line in the log and the pilot's notice.
+  const work = ingest(c, sub, 1);
+  afterResponse(c, work.catch(() => {}));
+  return work;
+}
+
+type IngestOutcome =
+  | { ok: true; result: TrackSubmissionResult; status: 200 | 201 }
+  | { ok: false; rejection: TrackSubmissionRejection };
+
+async function ingest(
+  c: ScoreStoreContext,
+  sub: TrackSubmission,
+  attempt: number
+): Promise<IngestOutcome> {
   const db = c.env.DB;
   const alphabet = c.env.SQIDS_ALPHABET;
   const { compId, taskId, compPilotId, filedForName } = sub;
@@ -612,6 +825,24 @@ export async function ingestTrackSubmission(
   const misplaced = await trackPlacementRefusal(db, { compId, taskId, igc, igcSha256 });
   if (misplaced) return { ok: false, rejection: misplaced };
 
+  const onFile = await trackOnFile(db, taskId, compPilotId);
+  const addresses = await pilotAddresses(db, compPilotId);
+  const kept = onFile && (await replacementRefusal(c, sub, onFile, addresses, igc, quality));
+  if (kept) return { ok: false, rejection: kept };
+
+  // Is this the account's first word on whose registration it is? One that has
+  // filed a track for it before was announced then. A pilot who put themselves
+  // on the roster just now took nobody's place.
+  const own = sub.replacer === "pilot";
+  if (sub.claimedRegistration) addresses.account_has_filed = 0;
+  if (sub.registeredNow) addresses.account_has_filed = 1;
+  const accountIsNew = own && !addresses.account_has_filed;
+  // The track that goes was filed by somebody else, so the account is not the
+  // only one it concerns.
+  if (own && onFile && onFile.uploaded_by_user_id !== sub.uploader.userId) {
+    addresses.account_has_filed = 0;
+  }
+
   // Who this logger last flew for here, asked BEFORE the store: afterwards the
   // newest track is this one, and the answer is always "this pilot".
   const loggerBefore =
@@ -621,7 +852,7 @@ export async function ingestTrackSubmission(
       ? loggerBefore
       : null;
 
-  let stored: StoredTrack;
+  let stored: StoredTrack | null;
   try {
     stored = await storeUploadedTrack(db, c.env.R2, {
       compId,
@@ -632,12 +863,20 @@ export async function ingestTrackSubmission(
       igcSha256,
       loggerId,
       uploader: sub.uploader,
+      existingTrack: onFile,
+      byOrganiser: sub.replacer === "organiser",
     });
   } catch (err) {
     if (err instanceof TaskPilotLimitError) {
       return { ok: false, rejection: { kind: "task_pilot_limit", message: err.message } };
     }
     throw err;
+  }
+  if (!stored) {
+    // Another upload, a restore or a delete got there first. Every question
+    // above was about a track that is no longer the one on file, so ask again.
+    if (attempt < MAX_ATTEMPTS) return ingest(c, sub, attempt + 1);
+    throw new Error("The track on file kept changing while this one was being stored.");
   }
 
   await bumpAndRevalidateScores(c, [taskId]);
@@ -660,6 +899,13 @@ export async function ingestTrackSubmission(
     })
   );
 
+  if (onFile?.quality_override) {
+    await auditTrack(
+      `The organiser's acceptance of ${filedForName}'s earlier tracklog does not ` +
+        `cover this one, which goes through the data-quality checks again.`
+    );
+  }
+
   const qualityLine = quality && qualityAuditLine(filedForName, quality);
   if (qualityLine) await auditTrack(qualityLine);
 
@@ -679,9 +925,9 @@ export async function ingestTrackSubmission(
   // the submit form promises the notice unconditionally, and a first upload
   // against somebody's registration is exactly as unverified as a replacement.
   const origin = c.env.SITE_ORIGIN ?? "https://glidecomp.com";
+  const { keptVersionId } = stored;
   const notified = await noticeOnUpload(
     {
-      db,
       email: c.env.EMAIL,
       waitUntil: (p) => c.executionCtx.waitUntil(p),
       origin,
@@ -690,6 +936,7 @@ export async function ingestTrackSubmission(
       compId,
       taskId,
       compPilotId,
+      to: noticeAddress(addresses),
       // Bare-id paths are valid URLs on their own — building a slugged one
       // would put URL knowledge in the worker, which is where it drifts.
       taskUrl: `${origin}/comp/${encodeId(alphabet, compId)}/task/${encodeId(alphabet, taskId)}`,
@@ -698,7 +945,13 @@ export async function ingestTrackSubmission(
       pilotName: filedForName,
       submitter: sub.submitter,
       replaced: stored.replaced,
-      claimedRegistration: sub.claimedRegistration,
+      claimedRegistration: accountIsNew,
+      // The pilot can undo what somebody else did to their track. An
+      // organiser's replacement is a ruling: that is theirs to undo.
+      restoreLink:
+        keptVersionId !== null && sub.replacer !== "organiser"
+          ? (sentTo) => restoreLink(db, keptVersionId, origin, sentTo, stored.r2Key)
+          : undefined,
       organisers: await organisersOf(db, compId),
       submitterEmail: sub.submitterEmail,
       audit: auditTrack,
