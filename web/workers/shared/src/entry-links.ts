@@ -21,7 +21,8 @@
  * - **The address the organiser entered wins.** The account that signs in with
  *   it gets the entry, in place of an account whose link is not confirmed.
  * - **An organiser's unlink stands** (`comp_pilot_unlinked`). Nothing links
- *   that account to that entry again until an organiser enters its address.
+ *   that account to that entry again until an organiser enters its address, or
+ *   links it again.
  * - **Whatever sets `pilot_id` sets `link_basis` with it.**
  */
 
@@ -58,6 +59,8 @@ export const noOtherEntrySql = (pilotId: string): string =>
  *
  * Not in a competition where the account has another entry: it may hold one
  * per competition, and which of the two is its own is the organiser's to say.
+ * And not another account's entry when the address is on more than one there
+ * (a couple's, a club's): the address does not say which of them is whose.
  *
  * Compared without regard to capitals. An account's address is stored in lower
  * case, and the organiser's copy as it was typed.
@@ -75,6 +78,11 @@ export async function entriesByEmail(
          AND (cp.pilot_id IS NULL OR cp.link_basis IS NULL)
          AND ${notUnlinkedSql("?2")}
          AND ${noOtherEntrySql("?2")}
+         AND (cp.pilot_id IS NULL OR cp.pilot_id = ?2
+              OR NOT EXISTS (SELECT 1 FROM comp_pilot other
+                             WHERE other.comp_id = cp.comp_id
+                               AND other.comp_pilot_id <> cp.comp_pilot_id
+                               AND other.registered_pilot_email = ?1 COLLATE NOCASE))
          ${compId === undefined ? "" : "AND cp.comp_id = ?3"}
        ORDER BY cp.comp_pilot_id`
     )

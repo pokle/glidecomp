@@ -237,6 +237,8 @@ export interface PilotAddresses {
   registered_pilot_email: string | null;
   /** Of the account that is linked to the registration. */
   account_email: string | null;
+  /** The linked account, or null. */
+  account_user_id: string | null;
   /** That link is confirmed (worker-kit's entry-links.ts). */
   account_confirmed: number;
   /** That account has filed a track for this registration before. */
@@ -273,7 +275,7 @@ export async function pilotAddresses(
 ): Promise<PilotAddresses> {
   const row = await db
     .prepare(
-      `SELECT cp.registered_pilot_email, u.email AS account_email,
+      `SELECT cp.registered_pilot_email, u.email AS account_email, u.id AS account_user_id,
               (cp.pilot_id IS NOT NULL AND cp.link_basis IS NOT NULL) AS account_confirmed,
               EXISTS (SELECT 1 FROM task_track tt
                       WHERE tt.comp_pilot_id = cp.comp_pilot_id
@@ -292,6 +294,7 @@ export async function pilotAddresses(
     row ?? {
       registered_pilot_email: null,
       account_email: null,
+      account_user_id: null,
       account_confirmed: 0,
       account_has_filed: 0,
     }
@@ -325,6 +328,9 @@ export async function noticeOnUpload(
     compPilotId: number;
     /** Where to write, by `noticeAddress()`. Null when there is no address. */
     to: string | null;
+    /** The address on the roster entry. The submitter is told where the notice
+     *  went only when it went there: an account's own address is the account's. */
+    registeredEmail: string | null;
     taskUrl: string;
     compName: string;
     taskName: string;
@@ -391,7 +397,9 @@ export async function noticeOnUpload(
       })
     )
   );
-  return { emailed: true, masked_to: maskEmailForNotice(to) };
+  return to.toLowerCase() === args.registeredEmail?.toLowerCase()
+    ? { emailed: true, masked_to: maskEmailForNotice(to) }
+    : { emailed: true };
 }
 
 /** Local copy of the mask so this module has no route-layer imports. */

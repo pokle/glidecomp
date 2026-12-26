@@ -138,7 +138,9 @@ export function RegistrationNote({
       <p className="text-sm text-muted-foreground">
         {registration.may_register
           ? "You're not on the roster yet. Submitting adds you."
-          : "You're not on the roster, and this competition doesn't let pilots add themselves. Ask the organiser."}
+          : registration.full
+            ? "You're not on the roster, and it is full. Ask the organiser."
+            : "You're not on the roster, and this competition doesn't let pilots add themselves. Ask the organiser."}
       </p>
     );
   }
@@ -468,7 +470,7 @@ function TrackReceipt({ result }: { result: SubmitTrackResult }) {
 
       {result.notified?.emailed ? (
         <p className="text-sm text-muted-foreground">
-          We emailed {result.notified.masked_to} to tell them
+          We emailed {result.notified.masked_to ?? "the pilot"} to tell them
           {result.replaced
             ? " their track was replaced."
             : " a track was submitted for them."}

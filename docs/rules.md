@@ -36,6 +36,9 @@ The writing rules (Australian English, never respelling code) are in
     `web/workers/shared/src/entry-links.ts` is the way to, outside the roster
     routes. An unlink by an organiser stands (`comp_pilot_unlinked`): every
     query that proposes entries to an account carries `notUnlinkedSql()`.
+    A save from the roster routes changes the link only when what the
+    organiser entered does, through `linkStatements()` (`routes/pilot.ts`): the
+    link may have changed since the page was loaded.
   - **What a pilot may change is `entry-rights.ts`**
     (`authorizeStatusMutation()`, `enteredByOthers()`). Another pilot may file
     a track for them and nothing else, because a track is the one thing they

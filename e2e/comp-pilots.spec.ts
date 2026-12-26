@@ -616,12 +616,12 @@ test("an organiser unlinks an account from a pilot's entry", async ({ page }) =>
     `Linked to the GlideComp account ${TEST_USER.name} · @${user.username}`
   );
 
-  // It asks first, and says what stays and where the emails go.
+  // It asks first, and says what stays and how to bring the account back.
   await sheet.getByRole("button", { name: "Unlink account" }).click();
   const ask = page.getByRole("alertdialog");
   await expect(ask).toContainText(`Unlink Rohan Claimed from @${user.username}?`);
   await expect(ask).toContainText(
-    `Their tracks and scores stay as they are. Tracks submitted as “Myself” from @${user.username} will no longer go to Rohan Claimed, and emails about this entry will go to the address below instead. The account cannot be linked to this entry again unless you enter its email address here.`
+    `Their tracks and scores stay as they are. Tracks submitted as “Myself” from @${user.username} will no longer go to Rohan Claimed. The account stays unlinked until you press Link account.`
   );
   await ask.getByRole("button", { name: "Cancel" }).click();
   expect((await rosterOf(compId)).find((p) => p.name === "Rohan Claimed")?.linked).toBe(true);
@@ -639,8 +639,29 @@ test("an organiser unlinks an account from a pilot's entry", async ({ page }) =>
   const after = (await rosterOf(compId)).find((p) => p.name === "Rohan Claimed");
   expect(after?.linked).toBe(false);
   expect(after?.email).toBe(TEST_USER.email); // the entry itself is untouched
-  const log = await api.get(`/api/comp/${compId}/audit`);
-  expect(await log.text()).toMatch(/Unlinked \\?"Rohan Claimed\\?" from GlideComp account/);
+  const log = async () => (await api.get(`/api/comp/${compId}/audit`)).text();
+  expect(await log()).toMatch(/Unlinked \\?"Rohan Claimed\\?" from GlideComp account/);
+
+  // Pressed by mistake: the address is on the entry already, so there is
+  // nothing to enter again, and a button brings the account back. The page
+  // says the same when it is opened again.
+  await page.reload();
+  await expect(sheet).toContainText("It stays unlinked until you press Link account.");
+  const link = sheet.getByRole("button", { name: "Link account", exact: true });
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  // It links the account whose address is stored, so not while the field says
+  // another.
+  const email = sheet.getByRole("textbox", { name: "Email" });
+  await email.fill("somebody@else.test");
+  await expect(link).toHaveCount(0);
+  await email.fill(TEST_USER.email);
+  await link.click();
+  await expect(page.getByText(`Linked Rohan Claimed to @${user.username}`)).toBeVisible();
+  await expect(sheet.getByText("Linked to the GlideComp account")).toBeFocused();
+  await expect(link).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Unlink account" })).toBeVisible();
+  expect((await rosterOf(compId)).find((p) => p.name === "Rohan Claimed")?.linked).toBe(true);
+  expect(await log()).toMatch(/Linked \\?"Rohan Claimed\\?" to existing GlideComp account/);
 });
 
 test("Add test pilots: a refusal shows under the bar, never in a toast", async ({ page }) => {

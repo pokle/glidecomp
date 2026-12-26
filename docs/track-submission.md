@@ -261,7 +261,8 @@ undo a link the pilot CLAIMED, because those columns did not make it, and
 `nextPilotLink()` deliberately leaves such a link alone. The unlink stands
 (`comp_pilot_unlinked`): that account does not link to that entry again, by its
 email, by an ID or by choosing it, until an organiser enters its email address
-on the entry. Another account still can. What an organiser confirms is
+on the entry. Where that address is there already, the pilot's page offers
+**Link account** instead. Another account still can. What an organiser confirms is
 [Whose account is it?](#whose-account-is-it) below.
 
 **What is asked once for several files is asked on the first card it is
@@ -714,20 +715,28 @@ confirm it. Most links of this kind are right, and the pilot notices no
 difference: they see their flights and submit their tracks. Until the link is
 confirmed, the account
 
-- cannot change a status or a manual flight while somebody else's entry is
-  what counts for the pilot on that task (`enteredByOthers()` in
-  `entry-rights.ts`; `403 link_not_confirmed`). It may enter a result where
-  there is none, and change its own;
+- cannot set a status or a manual flight where somebody else has entered
+  anything for the pilot on that task, whether or not it still counts, nor
+  where there is a track, its own included (`authorizeStatusMutation()` in
+  `entry-rights.ts`; `403 link_not_confirmed`). A track makes the pilot Landed
+  whoever set the status before, so over a track the record no longer says
+  whose result stood. It may enter a result where there is none, and change
+  its own;
 - can submit a track over somebody else's for two days after the task, as any
-  registered pilot may for another, and not after;
+  registered pilot may for another. After that, only where what counts is its
+  own (`enteredByOthers()`);
 - is not the address that notices go to, and is not sent the link that undoes
   a replacement ([below](#who-is-told)).
 
+An organiser needs nobody to confirm them: their own entry is theirs to change
+as any other is.
+
 **The email comes before the IDs, and wins.** The account that signs in with
 the address on the entry gets the entry, in place of one that is not
-confirmed. It takes nothing from one that is. Entering an address on the
-pilot's page moves the entry to that address's account whoever had it. An ID
-that two accounts hold links neither of them.
+confirmed. It takes nothing from one that is, nor where the address is on two
+entries in the competition: that does not say whose is whose. Entering an
+address on the pilot's page moves the entry to that address's account whoever
+had it. An ID that two accounts hold links neither of them.
 
 ## Which logger is this?
 

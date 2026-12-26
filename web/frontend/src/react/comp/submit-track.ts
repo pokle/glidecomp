@@ -415,7 +415,8 @@ export type RegistrationState =
       may_register: boolean;
       candidates: RegistrationCandidate[];
     }
-  | { state: "new"; may_register: boolean; candidates: [] };
+  /** `full`: the competition has as many pilots as one can hold. */
+  | { state: "new"; may_register: boolean; full?: true; candidates: [] };
 
 /** The header value meaning "none of these — register me as a new pilot". */
 export const NEW_PILOT_SENTINEL = "new-pilot";

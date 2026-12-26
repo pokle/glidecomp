@@ -24,8 +24,10 @@ ALTER TABLE comp_pilot ADD COLUMN link_basis TEXT
   CHECK (link_basis IN ('email', 'organiser', 'self'));
 
 -- The links that exist. The two facts that confirm one are on record: the two
--- addresses, and the line the public log got when a pilot registered
--- themselves. An organiser's unlink after that line ends what it says.
+-- addresses, and the line the public log has had since 3 August 2026 when a
+-- pilot registers themselves. An organiser's unlink after that line ends what
+-- it says. A pilot who registered themselves before that date is not
+-- confirmed, unless the addresses say so.
 UPDATE comp_pilot SET link_basis = 'email'
 WHERE pilot_id IS NOT NULL AND EXISTS (
   SELECT 1 FROM pilot p JOIN "user" u ON u.id = p.user_id
@@ -55,7 +57,7 @@ WHERE pilot_id IS NOT NULL AND link_basis IS NULL AND EXISTS (
 --
 -- The accounts an organiser unlinked from an entry. Nothing links one to that
 -- entry again, whatever it matches, until an organiser enters its address on
--- the entry; that deletes the row.
+-- the entry or links it again; that deletes the row.
 
 CREATE TABLE "comp_pilot_unlinked" (
   "comp_pilot_id" INTEGER NOT NULL REFERENCES "comp_pilot"("comp_pilot_id") ON DELETE CASCADE,

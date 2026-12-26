@@ -34,6 +34,7 @@ import { maskEmail } from "../submission-gate";
 import { hiddenFromCaller } from "../comp-visibility";
 import { RESOLVE_PER_USER, chargeBudget } from "../rate-limit";
 import { findLoggerPilot } from "../track-logger";
+import { rosterIsFull } from "../roster-entry";
 
 const MAX_IDENTIFIER_CHARS = 190;
 
@@ -104,8 +105,6 @@ export const registrationRoutes = new Hono<AuthedEnv>().post(
       return c.json({ error: "Competition not found" }, 404);
     }
 
-    const mayRegister = !!comp.open_registration;
-
     // Already linked? Then there is nothing to ask, and the form says who they
     // are rather than offering a list.
     const pilot = await db
@@ -137,6 +136,9 @@ export const registrationRoutes = new Hono<AuthedEnv>().post(
         });
       }
     }
+
+    const full = !!comp.open_registration && (await rosterIsFull(db, compId));
+    const mayRegister = !!comp.open_registration && !full;
 
     // An identifier the pilot typed — "I'm registered under my CIVL id". Reuses
     // the anonymous route's matcher, which searches BOTH the registered
@@ -190,7 +192,12 @@ export const registrationRoutes = new Hono<AuthedEnv>().post(
 
     const unclaimed = await findUnclaimedRegistrations(db, compId, pilotId);
     if (unclaimed.length === 0) {
-      return c.json({ state: "new", may_register: mayRegister, candidates: [] });
+      return c.json({
+        state: "new",
+        may_register: mayRegister,
+        ...(full ? { full: true as const } : {}),
+        candidates: [],
+      });
     }
 
     // Ordered most-likely-you first. Ordering ONLY — see nameAffinity: the

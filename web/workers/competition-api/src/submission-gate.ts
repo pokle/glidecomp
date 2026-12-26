@@ -526,7 +526,7 @@ export function compFullRejection(
     kind: "comp_full",
     message:
       `You are not registered for ${compName}, and it already has ${MAX_PILOTS_PER_COMP} pilots, ` +
-      `the most a competition can hold. Ask the organiser to add you.`,
+      `the most a competition can hold. The organiser has to remove one before you can be added.`,
   };
 }
 

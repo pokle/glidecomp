@@ -55,8 +55,11 @@ import {
   isBlankDraft,
   isDirtyDraft,
   linkedAccountLine,
+  linkedAgain,
   patchBody,
   unlinkWords,
+  LINK_AGAIN_HINT,
+  NOT_LINKED,
   type EntryLinkFacts,
 } from "./pilot-edit";
 import { TeamField } from "./TeamField";
@@ -235,7 +238,7 @@ function PilotFields({
 }) {
   const confirm = useConfirm();
   const { pending } = useFormState();
-  // Confirm and Unlink are not the form's submit: a refusal goes in the form's
+  // Confirm, Unlink and Link are not the form's submit: a refusal goes in the form's
   // banner, focused, like a failed Save.
   const linking = useFormAction();
   // The link as it is now, so the page says so without a reload.
@@ -258,15 +261,18 @@ function PilotFields({
     );
   const text = (key: DraftKey) => (draft[key] ?? "") as string;
   const account = link
-    ? (linkedAccountLine(link) ?? (linkChanged ? "Not linked to a GlideComp account" : null))
+    ? (linkedAccountLine(link) ??
+      (linkChanged || link.link_state === "unlinked" ? NOT_LINKED : null))
     : null;
+  // Link account is about the address that is stored, so not while the field
+  // holds another.
+  const canLinkAgain =
+    link?.link_state === "unlinked" && text("email").trim() === (pilot?.email ?? "");
 
-  // Both name the account this page shows: the server refuses if the entry
-  // has passed to another since (routes/pilot.ts).
-  const request = () => ({
-    param: { comp_id: compId, comp_pilot_id: pilot!.comp_pilot_id },
-    json: { linked_account: link!.linked_account! },
-  });
+  // Confirm and Unlink name the account this page shows: the server refuses if
+  // the entry has passed to another since (routes/pilot.ts).
+  const param = () => ({ comp_id: compId, comp_pilot_id: pilot!.comp_pilot_id });
+  const request = () => ({ param: param(), json: { linked_account: link!.linked_account! } });
   const entry = api.api.comp[":comp_id"].pilot[":comp_pilot_id"];
 
   // An organiser's word that the account is this pilot's. Nothing is asked
@@ -288,6 +294,15 @@ function PilotFields({
     if (!res) return;
     setLink(await res.json());
     toast.success(words.done);
+  }
+
+  // Unlink pressed by mistake: the account with the address on the entry, back.
+  async function linkAgain() {
+    const res = await linking.run(() => entry.link.$post({ param: param() }), { key: "link" });
+    if (!res) return;
+    const linked = await res.json();
+    setLink(linked);
+    toast.success(linkedAgain(pilot!.name, linked));
   }
 
   return (
@@ -380,6 +395,22 @@ function PilotFields({
                 Unlink account
               </Button>
             </div>
+          ) : null}
+          {canLinkAgain ? (
+            <>
+              <p className="text-sm text-muted-foreground">{LINK_AGAIN_HINT}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start"
+                isPending={linking.pendingKey === "link"}
+                pendingLabel="Linking"
+                isDisabled={pending || linking.pending}
+                onPress={() => void linkAgain()}
+              >
+                Link account
+              </Button>
+            </>
           ) : null}
           <TextField
             label="Email"

@@ -466,7 +466,7 @@ describe("POST .../igc (upload)", () => {
       code: "comp_full",
       error:
         "You are not registered for Test Comp, and it already has 250 pilots, the most a " +
-        "competition can hold. Ask the organiser to add you.",
+        "competition can hold. The organiser has to remove one before you can be added.",
       organisers: [{ email: "pilot@test.com", name: "Test Pilot" }],
     });
     const roster = await env.DB.prepare("SELECT COUNT(*) AS n FROM comp_pilot").first<{ n: number }>();

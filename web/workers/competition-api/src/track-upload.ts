@@ -875,6 +875,17 @@ async function ingest(
   // pilot about the link too.
   const addresses = await pilotAddresses(db, compPilotId);
   const own = sub.replacer === "pilot" || sub.replacer === "unconfirmed";
+  if (own && addresses.account_user_id !== sub.uploader.userId) {
+    // An organiser unlinked the account while the file was on its way.
+    return {
+      ok: false,
+      rejection: {
+        kind: "entry_taken",
+        message:
+          "That registration is not linked to your account any more. Ask the organiser if it should be yours.",
+      },
+    };
+  }
   const settledNow = settledBefore || sub.settleEntry !== undefined;
   const announceLink =
     own && !addresses.account_confirmed && (settledNow || !addresses.account_has_filed);
@@ -976,6 +987,7 @@ async function ingest(
       // With no address known to be the pilot's, the linked account is told
       // about what somebody else filed, without the means to undo it.
       to: known ?? (own ? null : addresses.account_email),
+      registeredEmail: addresses.registered_pilot_email,
       // Bare-id paths are valid URLs on their own — building a slugged one
       // would put URL knowledge in the worker, which is where it drifts.
       taskUrl: `${origin}/comp/${encodeId(alphabet, compId)}/task/${encodeId(alphabet, taskId)}`,

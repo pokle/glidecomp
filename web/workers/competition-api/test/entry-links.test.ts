@@ -6,7 +6,7 @@
  * Sign-in is the other place a link is made: auth-api's
  * pilot-bootstrap.test.ts.
  */
-import { env } from "cloudflare:test";
+import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   AS_NEW_PILOT,
@@ -15,10 +15,13 @@ import {
   createComp,
   createTask,
   flightIgcPayload,
+  gzipIgc,
   onTheTaskDay,
   request,
   uploadRequest,
 } from "./helpers";
+import worker from "../src/index";
+import type { Env } from "../src/env";
 import { decodeId } from "../src/sqids";
 
 type Body = Record<string, any>;
@@ -102,11 +105,80 @@ async function setLink(id: string, user: string, basis: string | null): Promise<
     .run();
 }
 
-async function unlink(compId: string, id: string): Promise<void> {
-  const { pilots } = await bodyOf(await authRequest("GET", `/api/comp/${compId}/pilot`));
-  const { linked_account } = pilots.find((p: Body) => p.comp_pilot_id === id);
-  const res = await authRequest("POST", `/api/comp/${compId}/pilot/${id}/unlink`, { linked_account });
+const entryOf = async (compId: string, id: string): Promise<Body> =>
+  (await bodyOf(await authRequest("GET", `/api/comp/${compId}/pilot`))).pilots.find(
+    (p: Body) => p.comp_pilot_id === id
+  );
+
+async function press(compId: string, id: string, button: "unlink" | "confirm-link"): Promise<void> {
+  const { linked_account } = await entryOf(compId, id);
+  const res = await authRequest("POST", `/api/comp/${compId}/pilot/${id}/${button}`, { linked_account });
   expect(res.status).toBe(200);
+}
+const unlink = (compId: string, id: string) => press(compId, id, "unlink");
+
+const saveRoster = (compId: string, pilots: Record<string, unknown>[]) =>
+  authRequest("POST", `/api/comp/${compId}/pilot/bulk`, {
+    pilots: pilots.map((p) => ({ registered_pilot_name: "Jane Smith", pilot_class: "open", ...p })),
+    remove: [],
+  });
+
+/** Send a request during which `act` happens, once, just before the first
+ * statement that holds `sql`. */
+async function crossing(
+  sql: string,
+  act: () => Promise<unknown>,
+  method: string,
+  path: string,
+  user: string,
+  body: BodyInit
+): Promise<Response> {
+  let done = false;
+  const meet = async (text: string | undefined) => {
+    if (done || !text?.includes(sql)) return;
+    done = true;
+    await act();
+  };
+  const sources = new WeakMap<object, string>();
+  const noting = (statement: D1PreparedStatement, source: string): D1PreparedStatement => {
+    sources.set(statement, source);
+    const bind = statement.bind.bind(statement);
+    statement.bind = (...values: unknown[]) => noting(bind(...values), source);
+    for (const name of ["run", "first", "all"] as const) {
+      const real = (statement as any)[name].bind(statement);
+      (statement as any)[name] = async (...args: unknown[]) => {
+        await meet(source);
+        return real(...args);
+      };
+    }
+    return statement;
+  };
+  const DB = new Proxy(env.DB, {
+    get(target, name) {
+      if (name === "prepare") return (source: string) => noting(target.prepare(source), source);
+      if (name === "batch") {
+        return async (statements: D1PreparedStatement[]) => {
+          for (const statement of statements) await meet(sources.get(statement));
+          return target.batch(statements);
+        };
+      }
+      const value = Reflect.get(target, name);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const ctx = createExecutionContext();
+  const res = await worker.fetch(
+    new Request(`https://test${path}`, {
+      method,
+      body,
+      headers: { "content-type": "application/json", cookie: `better-auth.test-user=${user}` },
+    }) as never,
+    { ...env, DB } as unknown as Env,
+    ctx
+  );
+  await waitOnExecutionContext(ctx);
+  expect(done, `nothing ran "${sql}"`).toBe(true);
+  return res;
 }
 
 const rosterSize = async () =>
@@ -194,6 +266,51 @@ describe("what a link rests on", () => {
     );
   });
 
+  test("an address on two entries takes neither from the account that has it", async () => {
+    // A couple's address, or a club's. Ben has chosen his entry; Anna signs in
+    // with the address, and gets the one that nobody has.
+    await account("user-2");
+    await account("user-3");
+    const compId = await createComp();
+    const ben = (await enter(compId, { registered_pilot_name: "Ben" })).comp_pilot_id;
+    const anna = (await enter(compId, { registered_pilot_name: "Anna" })).comp_pilot_id;
+    await env.DB.prepare("UPDATE comp_pilot SET registered_pilot_email = 'pilot3@test.com'").run();
+    await setLink(ben, "user-2", null);
+    await saveProfile("user-3", { name: "Anna" });
+    expect(await linkOf(ben)).toEqual({ user: "user-2", basis: null });
+    expect(await linkOf(anna)).toEqual({ user: "user-3", basis: "email" });
+    // With hers taken by somebody else too, neither says it is hers.
+    await setLink(anna, "user-1", null);
+    await saveProfile("user-3", { name: "Anna" });
+    expect((await linkOf(ben)).user).toBe("user-2");
+  });
+
+  test("a link is not made to an entry that changed since it was looked up", async () => {
+    await account("user-2", { civl_id: "C-1" });
+    await account("user-3");
+    const LINKING = "UPDATE comp_pilot AS cp SET pilot_id = ?1, link_basis = ?2";
+    const saving = (user: string, act: () => Promise<unknown>) =>
+      crossing(LINKING, act, "PATCH", "/api/comp/pilot", user, JSON.stringify({ name: "Jane" }));
+
+    // An organiser confirms the account that the address would have replaced.
+    const compId = await createComp();
+    const jane = (await enter(compId)).comp_pilot_id;
+    await env.DB.prepare("UPDATE comp_pilot SET registered_pilot_email = 'pilot3@test.com'").run();
+    await setLink(jane, "user-2", null);
+    await saving("user-3", () => press(compId, jane, "confirm-link"));
+    expect(await linkOf(jane)).toEqual({ user: "user-2", basis: "organiser" });
+
+    // An organiser links the account, sees that it is wrong, and unlinks it.
+    const other = await createComp({ name: "Other" });
+    const jon = (await enter(other)).comp_pilot_id;
+    await env.DB.prepare("UPDATE comp_pilot SET registered_pilot_civl_id = 'C-1' WHERE pilot_id IS NULL").run();
+    await saving("user-2", async () => {
+      await setLink(jon, "user-2", null);
+      await unlink(other, jon);
+    });
+    expect(await linkOf(jon)).toEqual({ user: null, basis: null });
+  });
+
   test("an ID that two accounts hold is nobody's", async () => {
     await account("user-2", { civl_id: "C-1" });
     await account("user-3", { civl_id: "C-1" });
@@ -261,6 +378,70 @@ describe("a file that is refused leaves the roster as it was", () => {
     const both = await Promise.all([1, 2].map((n) => upload(compId, taskId, "user-2", {}, n)));
     expect(both.map((r) => r.status).sort()).toEqual([200, 201]);
     expect(await rosterSize()).toBe(1);
+  });
+});
+
+describe("a competition with as many pilots as it can hold", () => {
+  onTheTaskDay();
+
+  async function filledTo(compId: string, n: number): Promise<void> {
+    await env.DB.prepare(
+      `WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < ?1)
+       INSERT INTO comp_pilot (comp_id, pilot_id, link_basis, registered_pilot_name, pilot_class)
+       SELECT ?2, NULL, NULL, 'Pilot ' || i, 'open' FROM k`
+    )
+      .bind(n - (await rosterSize()), decodeId(env.SQIDS_ALPHABET, compId))
+      .run();
+  }
+  const FULL =
+    "You are not registered for Test Comp, and it already has 250 pilots, the most a competition " +
+    "can hold. The organiser has to remove one before you can be added.";
+
+  test("nobody can add themselves, and the submit page says so", async () => {
+    const compId = await createComp();
+    const taskId = await createTask(compId);
+    await filledTo(compId, 250);
+    const res = await upload(compId, taskId, "user-2", AS_NEW_PILOT);
+    expect(res.status).toBe(409);
+    expect(await bodyOf(res)).toMatchObject({ code: "comp_full", error: FULL });
+
+    const asked = await request("POST", `/api/comp/${compId}/registration/resolve`, {
+      user: "user-2",
+      body: {},
+    });
+    // There are entries nobody has, so it asks; "none of these" is not on offer.
+    expect(await bodyOf(asked)).toMatchObject({ state: "choose", may_register: false });
+    await account("user-3");
+    await env.DB.prepare(
+      `INSERT INTO comp_pilot_unlinked (comp_pilot_id, pilot_id)
+       SELECT cp.comp_pilot_id, p.pilot_id FROM comp_pilot cp, pilot p WHERE p.user_id = 'user-3'`
+    ).run();
+    const nobody = await request("POST", `/api/comp/${compId}/registration/resolve`, {
+      user: "user-3",
+      body: {},
+    });
+    expect(await bodyOf(nobody)).toEqual({
+      state: "new",
+      may_register: false,
+      full: true,
+      candidates: [],
+    });
+  });
+
+  test("two pilots cannot both take the last place", async () => {
+    const compId = await createComp();
+    const taskId = await createTask(compId);
+    const res = await crossing(
+      "INSERT INTO comp_pilot (comp_id, pilot_id, link_basis",
+      () => filledTo(compId, 250),
+      "POST",
+      `/api/comp/${compId}/task/${taskId}/igc`,
+      "user-2",
+      await flightIgcPayload()
+    );
+    expect(res.status).toBe(409);
+    expect((await bodyOf(res)).code).toBe("comp_full");
+    expect(await rosterSize()).toBe(250);
   });
 });
 
@@ -332,6 +513,107 @@ describe("an organiser's unlink stands", () => {
     const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM comp_pilot_unlinked").first<Body>();
     expect(left!.n).toBe(0);
   });
+
+  test("the bulk save does not bring it back either", async () => {
+    const { compId, jane } = await unlinked({ registered_pilot_civl_id: "C-1" });
+    const row = { comp_pilot_id: jane, registered_pilot_civl_id: "C-1" };
+    expect((await saveRoster(compId, [{ ...row, registered_pilot_safa_id: "S-9" }])).status).toBe(200);
+    expect((await linkOf(jane)).user).toBeNull();
+    expect(
+      (await saveRoster(compId, [{ ...row, registered_pilot_email: "admin2@test.com" }])).status
+    ).toBe(200);
+    expect(await linkOf(jane)).toEqual({ user: "user-2", basis: "email" });
+  });
+
+  test("with the account's address there already, the organiser links it again", async () => {
+    const { compId, jane } = await unlinked({ registered_pilot_email: "admin2@test.com" });
+    expect(await entryOf(compId, jane)).toMatchObject({ linked: false, link_state: "unlinked" });
+    // Saving the same address is not entering it, whatever its capitals, and
+    // nor is an edit of something else.
+    await edit(compId, jane, { registered_pilot_email: "Admin2@Test.com" });
+    await edit(compId, jane, { registered_pilot_safa_id: "S-9" });
+    await saveRoster(compId, [
+      { comp_pilot_id: jane, registered_pilot_email: "admin2@test.com", registered_pilot_safa_id: "S-8" },
+    ]);
+    expect((await linkOf(jane)).user).toBeNull();
+
+    const path = `/api/comp/${compId}/pilot/${jane}/link`;
+    expect((await request("POST", path, { user: "user-2" })).status).toBe(403);
+    const res = await authRequest("POST", path);
+    expect(res.status).toBe(200);
+    expect(await bodyOf(res)).toMatchObject({ link_state: "confirmed", linked_email: "admin2@test.com" });
+    expect(await linkOf(jane)).toEqual({ user: "user-2", basis: "email" });
+    expect((await auditLines()).at(-1)).toBe(
+      'Linked "Jane Smith" to existing GlideComp account (matched by email)'
+    );
+    // Linked now, so a second press is about nothing.
+    expect((await authRequest("POST", path)).status).toBe(409);
+  });
+
+  test("an entry with no account's address on it has nothing to link again", async () => {
+    const { compId, jane } = await unlinked({ registered_pilot_civl_id: "C-1" });
+    expect((await entryOf(compId, jane)).link_state).toBeNull();
+    const res = await authRequest("POST", `/api/comp/${compId}/pilot/${jane}/link`);
+    expect(res.status).toBe(409);
+    expect((await bodyOf(res)).error).toBe("No GlideComp account has the email address on this entry.");
+    // Another account may have it by then, or this one another entry.
+    const second = (await enter(compId, { registered_pilot_name: "Second" })).comp_pilot_id;
+    await setLink(second, "user-2", "self");
+    await env.DB.prepare("UPDATE comp_pilot SET registered_pilot_email = 'admin2@test.com' WHERE pilot_id IS NULL").run();
+    const taken = await authRequest("POST", `/api/comp/${compId}/pilot/${jane}/link`);
+    expect(taken.status).toBe(409);
+    expect((await bodyOf(taken)).error).toBe(
+      "The GlideComp account with this email is linked to Second. If Second is somebody else, " +
+        "unlink it on their page first."
+    );
+  });
+
+  test("a track that is on its way when the account is unlinked is refused", async () => {
+    await account("user-2");
+    const compId = await createComp();
+    const taskId = await createTask(compId);
+    const jane = (await enter(compId)).comp_pilot_id;
+    await setLink(jane, "user-2", "organiser");
+    const res = await crossing(
+      "u.email AS account_email",
+      () => unlink(compId, jane),
+      "POST",
+      `/api/comp/${compId}/task/${taskId}/igc`,
+      "user-2",
+      await flightIgcPayload()
+    );
+    expect(res.status).toBe(409);
+    expect(await bodyOf(res)).toMatchObject({
+      code: "claim_rejected",
+      error:
+        "That registration is not linked to your account any more. Ask the organiser if it should be yours.",
+    });
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM task_track").first<Body>())!.n).toBe(0);
+  });
+
+  test("the pilot's logger proposes the entry until then, and not after", async () => {
+    await account("user-2", { civl_id: "C-1" });
+    const elsewhere = await createComp({ name: "Elsewhere" });
+    const day = await createTask(elsewhere);
+    const file = await gzipIgc("AXCT1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed\r\nHFDTE010126\r\nLGLIDECOMP TEST FLIGHT\r\n");
+    const flown = await uploadRequest(`/api/comp/${elsewhere}/task/${day}/igc`, file, { user: "user-2" });
+    expect(flown.status).toBe(201);
+    const { logger_id } = (await env.DB.prepare("SELECT logger_id FROM task_track").first<Body>())!;
+    expect(logger_id).toBeTruthy();
+
+    const compId = await createComp();
+    const jane = (await enter(compId, { registered_pilot_civl_id: "C-1" })).comp_pilot_id;
+    const proposed = async () =>
+      (await bodyOf(
+        await request("POST", `/api/comp/${compId}/logger/resolve`, {
+          user: null,
+          body: { logger_ids: [logger_id] },
+        })
+      )).loggers[logger_id]?.comp_pilot_id;
+    expect(await proposed()).toBe(jane);
+    await unlink(compId, jane);
+    expect(await proposed()).toBeUndefined();
+  });
 });
 
 describe("an organiser's edit and the link", () => {
@@ -393,6 +675,131 @@ describe("an organiser's edit and the link", () => {
     expect(await linkOf(jane)).toEqual({ user: "user-2", basis: "organiser" });
     await edit(compId, jane, { registered_pilot_email: null });
     expect(await linkOf(jane)).toEqual({ user: "user-2", basis: "organiser" });
+  });
+
+  test("entering the address of a pilot who added themselves confirms them, and stands", async () => {
+    const { compId, jane } = await linkedAs("self");
+    const saved = await edit(compId, jane, { registered_pilot_email: "admin2@test.com" });
+    expect(saved.link_state).toBe("confirmed");
+    expect((await auditLines()).at(-1)).toBe(
+      'Confirmed the GlideComp account linked to "Jane Smith" (matched by email)'
+    );
+    await edit(compId, jane, { registered_pilot_email: null });
+    expect(await linkOf(jane)).toEqual({ user: "user-2", basis: "organiser" });
+  });
+
+  test("an edit of an ID leaves a confirmed link, whoever has the address by then", async () => {
+    for (const basis of ["self", "organiser", "email"]) {
+      for (const save of ["the page", "the roster"]) {
+        await clearCompData();
+        const { compId, jane } = await linkedAs(basis);
+        // An address that became an account's after the entry was linked.
+        await env.DB.prepare("UPDATE comp_pilot SET registered_pilot_email = 'pilot3@test.com'").run();
+        const ids = { registered_pilot_safa_id: "S-1" };
+        if (save === "the page") await edit(compId, jane, ids);
+        else {
+          const res = await saveRoster(compId, [
+            { comp_pilot_id: jane, registered_pilot_email: "pilot3@test.com", ...ids },
+          ]);
+          expect(res.status).toBe(200);
+        }
+        expect(await linkOf(jane), `${basis}, ${save}`).toEqual({ user: "user-2", basis });
+      }
+    }
+  });
+
+  test("a save leaves a link that changed while it was on its way", async () => {
+    const row = (jane: string) => ({ registered_pilot_name: "Jane Smith", pilot_class: "open", comp_pilot_id: jane });
+    const saves: [string, (compId: string, jane: string) => [string, string, unknown]][] = [
+      ["page", (compId, jane) => ["PATCH", `/api/comp/${compId}/pilot/${jane}`, { team_name: "Alpha" }]],
+      ["roster", (compId, jane) => [
+        "POST",
+        `/api/comp/${compId}/pilot/bulk`,
+        { pilots: [{ ...row(jane), team_name: "Alpha" }], remove: [] },
+      ]],
+      // One that changes the link itself: the other got there first.
+      ["ID", (compId, jane) => [
+        "PATCH",
+        `/api/comp/${compId}/pilot/${jane}`,
+        { registered_pilot_civl_id: "C-3" },
+      ]],
+    ];
+    for (const [name, request] of saves) {
+      await clearCompData();
+      const { compId, jane } = await linkedAs(null, { registered_pilot_civl_id: "C-1" });
+      const during = async (act: () => Promise<unknown>) => {
+        const [method, path, body] = request(compId, jane);
+        const res = await crossing("UPDATE comp_pilot SET registered_pilot_name", act, method, path, "user-1", JSON.stringify(body));
+        expect(res.status, name).toBe(200);
+      };
+      await during(() => press(compId, jane, "confirm-link"));
+      expect(await linkOf(jane), name).toEqual({ user: "user-2", basis: "organiser" });
+
+      await env.DB.prepare("UPDATE comp_pilot SET registered_pilot_civl_id = 'C-1'").run();
+      await setLink(jane, "user-2", null);
+      if (name === "ID") continue;
+      await during(() => unlink(compId, jane));
+      expect((await linkOf(jane)).user, name).toBeNull();
+      const memory = await env.DB.prepare("SELECT COUNT(*) AS n FROM comp_pilot_unlinked").first<Body>();
+      expect(memory!.n, name).toBe(1);
+    }
+  });
+
+  test("the roster save swaps two pilots' addresses, and says that the links moved", async () => {
+    await account("user-2");
+    await account("user-3");
+    const compId = await createComp();
+    const [ben, anna] = [
+      (await enter(compId, { registered_pilot_name: "Ben", registered_pilot_email: "admin2@test.com" })).comp_pilot_id,
+      (await enter(compId, { registered_pilot_name: "Anna", registered_pilot_email: "pilot3@test.com" })).comp_pilot_id,
+    ];
+    const res = await saveRoster(compId, [
+      { comp_pilot_id: ben, registered_pilot_name: "Ben", registered_pilot_email: "pilot3@test.com" },
+      { comp_pilot_id: anna, registered_pilot_name: "Anna", registered_pilot_email: "admin2@test.com" },
+    ]);
+    expect(res.status).toBe(200);
+    expect(await linkOf(ben)).toEqual({ user: "user-3", basis: "email" });
+    expect(await linkOf(anna)).toEqual({ user: "user-2", basis: "email" });
+    expect((await auditLines()).slice(-4)).toEqual([
+      'Updated pilot "Ben"',
+      'Updated pilot "Anna"',
+      'Linked "Ben" to existing GlideComp account (matched by email)',
+      'Linked "Anna" to existing GlideComp account (matched by email)',
+    ]);
+
+    // A new entry may take the account that another lets go of.
+    const moved = await saveRoster(compId, [
+      { comp_pilot_id: ben, registered_pilot_name: "Ben" },
+      { registered_pilot_name: "Cass", registered_pilot_email: "pilot3@test.com" },
+      ...["D", "E", "F", "G"].map((n) => ({ registered_pilot_name: n })),
+    ]);
+    expect(moved.status).toBe(200);
+    expect((await linkOf(ben)).user).toBeNull();
+    const cass = (await bodyOf(moved)).pilots.find((p: Body) => p.name === "Cass");
+    expect(await linkOf(cass.comp_pilot_id)).toEqual({ user: "user-3", basis: "email" });
+    expect((await auditLines()).at(-1)).toBe(
+      "Bulk pilot update: 5 added, 1 updated, 1 GlideComp account link changed"
+    );
+  });
+
+  test("an address whose account is on another pilot says where to unlink it", async () => {
+    await account("user-2");
+    const compId = await createComp();
+    const jon = (await enter(compId, { registered_pilot_name: "Jon Smith" })).comp_pilot_id;
+    await setLink(jon, "user-2", null);
+    const jane = (await enter(compId)).comp_pilot_id;
+    const elsewhere = {
+      error:
+        "The GlideComp account with this email is linked to Jon Smith. If Jon Smith is somebody " +
+        "else, unlink it on their page first.",
+      field: "registered_pilot_email",
+    };
+    expect(await edit(compId, jane, { registered_pilot_email: "admin2@test.com" })).toEqual(elsewhere);
+    await edit(compId, jon, { registered_pilot_email: "Admin2@test.com" });
+    expect(await edit(compId, jane, { registered_pilot_email: "admin2@test.com" })).toEqual({
+      error: "Jon Smith is already registered with this email.",
+      field: "registered_pilot_email",
+    });
   });
 
   test("the bulk save keeps each link and what it rests on", async () => {
@@ -510,6 +917,46 @@ describe("what an account may change on its entry", () => {
     }
   });
 
+  test("not confirmed: a track of its own does not open what somebody else entered", async () => {
+    for (const entered of [
+      (s: Setup) => status(s, "user-1", "absent"),
+      (s: Setup) => flight(s, "user-1"),
+      (s: Setup) => track(s, "user-1", 1),
+    ]) {
+      await clearCompData();
+      const s = await setUp(null);
+      expect((await entered(s)).ok).toBe(true);
+      expect((await upload(s.compId, s.taskId, "user-2", {}, 2)).ok).toBe(true);
+      for (const res of [await status(s, "user-2"), await flight(s, "user-2")]) {
+        expect(res.status).toBe(403);
+        expect((await bodyOf(res)).code).toBe("link_not_confirmed");
+      }
+    }
+    // After the first, the track is all there is, and the answer says that.
+    await clearCompData();
+    const s = await setUp(null);
+    await upload(s.compId, s.taskId, "user-2", {}, 2);
+    expect((await bodyOf(await status(s, "user-2"))).error).toBe(
+      "Jane Smith has a track for Test Task. An organiser has to confirm that this entry is yours " +
+        "before you can set a status or a manual flight."
+    );
+  });
+
+  test("an organiser who flies needs nobody to confirm them", async () => {
+    await account("user-1");
+    const compId = await createComp();
+    const taskId = await createTask(compId, { xctsk: ROUTE });
+    const jane = (await enter(compId)).comp_pilot_id;
+    await setLink(jane, "user-1", null);
+    await env.DB.prepare(
+      `INSERT INTO task_pilot_status (comp_id, task_id, comp_pilot_id, status_key, set_by_user_id, set_by_name, set_at)
+       SELECT t.comp_id, t.task_id, cp.comp_pilot_id, 'dnf', 'user-2', 'Admin Two', '2026-01-05T00:00:00Z'
+       FROM task t, comp_pilot cp`
+    ).run();
+    vi.setSystemTime(new Date("2026-01-09T06:00:00Z"));
+    expect((await upload(compId, taskId, "user-1", {}, 1)).status).toBe(201);
+  });
+
   test("confirmed: all of its own results", async () => {
     for (const basis of ["email", "organiser", "self"]) {
       await clearCompData();
@@ -590,6 +1037,30 @@ describe("what an account may change on its entry", () => {
       );
     expect((await restore("user-2")).status).toBe(403);
     expect((await restore("user-1")).status).toBe(200);
+  });
+});
+
+describe("where a notice went, as the submitter is told", () => {
+  onTheTaskDay();
+
+  test("the entry's own address, masked, and never the account's", async () => {
+    await account("user-2");
+    const compId = await createComp();
+    const taskId = await createTask(compId);
+    const jane = (await enter(compId)).comp_pilot_id;
+    await setLink(jane, "user-2", "organiser");
+    const file = async (n: number) =>
+      (await bodyOf(
+        await uploadRequest(
+          `/api/comp/${compId}/task/${taskId}/igc/${jane}`,
+          await flightIgcPayload(undefined, n),
+          { user: "user-1" }
+        )
+      )).notified;
+    // No address on the entry: the account's own is not the submitter's to see.
+    expect(await file(1)).toEqual({ emailed: true });
+    await edit(compId, jane, { registered_pilot_email: "Admin2@test.com" });
+    expect(await file(2)).toEqual({ emailed: true, masked_to: "a***@test.com" });
   });
 });
 

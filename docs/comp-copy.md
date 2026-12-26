@@ -79,7 +79,8 @@ the roster.
   link is already established. An unlinked row goes through the import's
   resolver (`pilot-resolver.ts`: an email, then an ID, never a name alone). An
   account that an organiser unlinked from the source row stays unlinked from
-  the copy.
+  the copy. A pilot who added themselves to the source still says "added
+  themselves" in the copy.
 - **Classes.** A class that the target competition does not have becomes the
   target's default class. The review page says so.
 - **Teams** go through `TeamSpellings`, as every write of `team_name` does.

@@ -13,7 +13,7 @@ import {
   validated,
   MAX_PILOTS_PER_COMP,
 } from "../validators";
-import type { LinkBasis } from "@glidecomp/worker-kit/entry-links";
+import { notUnlinkedSql, type LinkBasis } from "@glidecomp/worker-kit/entry-links";
 import { matchRoster, type RankedEntry } from "../civl-ranking-match";
 import { resolvePilotId, type MatchedBy } from "../pilot-resolver";
 import { audit, auditAll, describeChange, describePrivateChange } from "../audit";
@@ -150,7 +150,22 @@ type LinkedAccount = {
   linked_email?: string | null;
   linked_name?: string | null;
   linked_username?: string | null;
+  /** Present when the SELECT included LINKED_ACCOUNT_COLUMNS. */
+  address_unlinked?: number;
 };
+
+/**
+ * The linked account's columns, for a SELECT that joins `pilot` and `"user"`
+ * as `p` and `u`. The last says that the entry has nobody, and that an
+ * organiser unlinked the account which has the address on it.
+ */
+const LINKED_ACCOUNT_COLUMNS = `u.email AS linked_email, u.name AS linked_name, u.username AS linked_username,
+  (cp.pilot_id IS NULL AND EXISTS (
+     SELECT 1 FROM comp_pilot_unlinked un
+     JOIN pilot up ON up.pilot_id = un.pilot_id
+     JOIN "user" uu ON uu.id = up.user_id
+     WHERE un.comp_pilot_id = cp.comp_pilot_id
+       AND uu.email = cp.registered_pilot_email COLLATE NOCASE)) AS address_unlinked`;
 
 /** An account's address is shown only to an organiser who already has it: the
  * one they entered on the entry themselves. */
@@ -168,10 +183,13 @@ function serializeCompPilot(alphabet: string, row: CompPilotRow & LinkedAccount)
     /**
      * How sure it is that the account is this pilot's (worker-kit's
      * entry-links.ts): "confirmed", "self" (they registered themselves) or
-     * "unconfirmed". Null with no link.
+     * "unconfirmed". With no link, null, or "unlinked" where the account that
+     * has the address on the entry was unlinked, and `…/link` puts it back.
      */
     link_state: !linked
-      ? null
+      ? row.address_unlinked
+        ? ("unlinked" as const)
+        : null
       : row.link_basis === null
         ? ("unconfirmed" as const)
         : row.link_basis === "self"
@@ -235,11 +253,9 @@ function serializeCompPilotPublic(
 
 // The columns that both the INSERT and the UPDATE write. The two SQL
 // templates below and the bound values (writeValues) are built from this
-// list. The link's two must stay first: writeValues takes them as its own
-// argument.
+// list. The link is not among them: an INSERT names it as well, and an UPDATE
+// leaves it to linkStatements().
 const COMP_PILOT_WRITE_COLUMNS = [
-  "pilot_id",
-  "link_basis",
   "registered_pilot_name",
   "registered_pilot_email",
   "registered_pilot_civl_id",
@@ -280,8 +296,8 @@ interface WritableFields {
 }
 
 const INSERT_COMP_PILOT_SQL = `INSERT INTO comp_pilot (
-  comp_id, ${COMP_PILOT_WRITE_COLUMNS.join(", ")}
-) VALUES (?, ${COMP_PILOT_WRITE_COLUMNS.map(() => "?").join(", ")})`;
+  comp_id, pilot_id, link_basis, ${COMP_PILOT_WRITE_COLUMNS.join(", ")}
+) VALUES (?, ?, ?, ${COMP_PILOT_WRITE_COLUMNS.map(() => "?").join(", ")})`;
 
 const UPDATE_COMP_PILOT_SQL = `UPDATE comp_pilot SET ${COMP_PILOT_WRITE_COLUMNS
   .map((c) => `${c} = ?`)
@@ -289,36 +305,98 @@ const UPDATE_COMP_PILOT_SQL = `UPDATE comp_pilot SET ${COMP_PILOT_WRITE_COLUMNS
 
 /** The values to bind for COMP_PILOT_WRITE_COLUMNS, in the same order. A
  * column added to that list is bound here without further change. */
-function writeValues(link: Link, row: WritableFields): unknown[] {
-  const [, , ...columns] = COMP_PILOT_WRITE_COLUMNS;
-  return [link.pilot_id, link.link_basis, ...columns.map((column) => row[column] ?? null)];
+function writeValues(row: WritableFields): unknown[] {
+  return COMP_PILOT_WRITE_COLUMNS.map((column) => row[column] ?? null);
 }
 
 function buildInsertValues(compId: number, link: Link, row: WritableFields): unknown[] {
-  return [compId, ...writeValues(link, row)];
+  return [compId, link.pilot_id, link.link_basis, ...writeValues(row)];
 }
 
-/**
- * The statements that store an edited entry and its link, for one batch. An
- * account the entry is linked to is no longer one it is unlinked from.
- */
-function updateStatements(
+/** The statement that stores an edited entry's fields, and not its link. */
+function updateStatement(
   db: D1Database,
   compId: number,
   compPilotId: number,
-  link: Link,
   row: WritableFields
-): D1PreparedStatement[] {
-  const update = db
-    .prepare(UPDATE_COMP_PILOT_SQL)
-    .bind(...writeValues(link, row), compPilotId, compId);
-  if (link.pilot_id === null) return [update];
-  return [
-    update,
+): D1PreparedStatement {
+  return db.prepare(UPDATE_COMP_PILOT_SQL).bind(...writeValues(row), compPilotId, compId);
+}
+
+/** An entry whose link a save changes. */
+interface LinkChange {
+  compPilotId: number;
+  before: Link;
+  after: NextLink;
+}
+
+/**
+ * The statements that change the links a save changes. Only those: an edit of
+ * anything else leaves the link as it is NOW, which may not be as the save
+ * read it. For the same reason a link that has changed since stays, and the
+ * pilot who signed in or the organiser who unlinked meanwhile is not undone.
+ *
+ * In two parts, because an account holds one entry in a competition and a save
+ * can swap two pilots' addresses: every entry lets go of its account
+ * (`release`) before any takes one (`take`). A batch ends with `take`, whose
+ * results `linksChanged()` reads.
+ */
+function linkStatements(
+  db: D1Database,
+  changes: LinkChange[]
+): { release: D1PreparedStatement[]; take: D1PreparedStatement[] } {
+  const release = changes.map(({ compPilotId, before }) =>
     db
-      .prepare("DELETE FROM comp_pilot_unlinked WHERE comp_pilot_id = ? AND pilot_id = ?")
-      .bind(compPilotId, link.pilot_id),
+      .prepare(
+        `UPDATE comp_pilot SET pilot_id = NULL, link_basis = NULL
+         WHERE comp_pilot_id = ? AND pilot_id IS ? AND link_basis IS ?`
+      )
+      .bind(compPilotId, before.pilot_id, before.link_basis)
+  );
+  const take = [
+    // Entering an account's address is how an organiser links it again.
+    ...changes.flatMap(({ compPilotId, after }) =>
+      after.matched_by === "email"
+        ? [
+            db
+              .prepare("DELETE FROM comp_pilot_unlinked WHERE comp_pilot_id = ? AND pilot_id = ?")
+              .bind(compPilotId, after.pilot_id),
+          ]
+        : []
+    ),
+    ...changes.map(({ compPilotId, after }) =>
+      db
+        .prepare(
+          `UPDATE comp_pilot AS cp SET pilot_id = ?1, link_basis = ?2
+           WHERE cp.comp_pilot_id = ?3 AND cp.pilot_id IS NULL
+             AND (?1 IS NULL OR ${notUnlinkedSql("?1")})`
+        )
+        .bind(after.pilot_id, after.link_basis, compPilotId)
+    ),
   ];
+  return { release, take };
+}
+
+/** The changes that happened, from the results of a batch that ended with
+ * their `take`. */
+const linksChanged = (changes: LinkChange[], results: D1Result[]): LinkChange[] =>
+  changes.filter(
+    (_, i) => results[results.length - changes.length + i].meta.changes > 0
+  );
+
+const sameLink = (a: Link, b: Link): boolean =>
+  a.pilot_id === b.pilot_id && a.link_basis === b.link_basis;
+
+/** How a change of link reads in the audit log. The log is public: it does
+ * not say which account. */
+function linkChangeSentence(name: string, { before, after }: LinkChange): string {
+  if (after.pilot_id === null) return `Unlinked "${name}" from GlideComp account`;
+  if (after.pilot_id !== before.pilot_id) {
+    return `Linked "${name}" to existing GlideComp account${matchNote(after)}`;
+  }
+  return after.link_basis
+    ? `Confirmed the GlideComp account linked to "${name}"${matchNote(after)}`
+    : `The GlideComp account linked to "${name}" is no longer confirmed`;
 }
 
 async function fetchCompPilot(
@@ -327,7 +405,7 @@ async function fetchCompPilot(
 ): Promise<(CompPilotRow & LinkedAccount) | null> {
   return db
     .prepare(
-      `SELECT ${COMP_PILOT_COLUMNS.join(", ")}, ${TRACK_COUNT_COLUMN}, u.email AS linked_email, u.name AS linked_name, u.username AS linked_username
+      `SELECT ${COMP_PILOT_COLUMNS.join(", ")}, ${TRACK_COUNT_COLUMN}, ${LINKED_ACCOUNT_COLUMNS}
        FROM comp_pilot cp
        LEFT JOIN pilot p ON cp.pilot_id = p.pilot_id
        LEFT JOIN "user" u ON p.user_id = u.id
@@ -417,13 +495,15 @@ async function unlinkedAccounts(
  *
  * So:
  *   - An edit that leaves the identity alone leaves the link alone.
- *   - An email that is an account's links the row to that account, whoever had
- *     it, and confirms the link: the organiser has said whose the entry is.
- *     (An organiser who then unlinks that account is taken at their word until
- *     they enter the address again.)
+ *   - An email that the organiser enters, and that is an account's, links the
+ *     row to that account, whoever had it, and confirms the link: the
+ *     organiser has said whose the entry is. (An organiser who then unlinks
+ *     that account is taken at their word until they link it again.)
+ *   - Nothing but an email they enter moves a row from an account that is
+ *     confirmed. The address that was there already is not a new statement.
  *   - An ID that is an account's links a row that nobody has. It takes the row
  *     only from an account that the OLD identity put there, never from one
- *     that is confirmed or that chose the row, and it never confirms.
+ *     that chose the row, and it never confirms.
  *   - An identity that matches nobody drops the link only if the old identity
  *     is what made it. That keeps "I typed the wrong email, and it linked to
  *     the wrong person" fixable, without letting an organiser adding a SAFA
@@ -437,40 +517,48 @@ async function nextPilotLink(
   next: LinkIdentity,
   isUnlinked: (compPilotId: number, pilotId: number) => boolean
 ): Promise<NextLink> {
-  // Blank and absent are the same fact: the column is empty either way.
+  // Blank and absent are the same fact: the column is empty either way. An
+  // address in other capitals is the same address.
+  const held = (row: LinkIdentity | null, field: (typeof LINK_IDENTITY_FIELDS)[number]) =>
+    (field === "registered_pilot_email" ? row?.[field]?.toLowerCase() : row?.[field]) || null;
   const same = (field: (typeof LINK_IDENTITY_FIELDS)[number]) =>
-    (before?.[field] || null) === (next[field] || null);
+    held(before, field) === held(next, field);
   const keep: NextLink = {
     pilot_id: before?.pilot_id ?? null,
     link_basis: before?.pilot_id == null ? null : before.link_basis,
     matched_by: null,
   };
   if (before && LINK_IDENTITY_FIELDS.every(same)) return keep;
+  const emailEntered = !same("registered_pilot_email");
+  if (keep.link_basis !== null && !emailEntered) return keep;
 
   const { pilot_id, matched_by } = await resolvePilotId(db, resolverFields(next));
   const byEmail = matched_by === "email";
-  // Entering an address is how an organiser links an account again.
   const refused =
     before !== null &&
     pilot_id !== null &&
     isUnlinked(before.comp_pilot_id, pilot_id) &&
-    !(byEmail && !same("registered_pilot_email"));
+    !(byEmail && emailEntered);
 
   if (pilot_id !== null && !refused) {
     if (byEmail) {
-      // A link confirmed another way stays that: it does not depend on the
-      // address, and must not go when the address does.
-      return pilot_id === keep.pilot_id && keep.link_basis !== null
-        ? { ...keep, matched_by }
-        : { pilot_id, link_basis: "email", matched_by };
+      // The account of a pilot who registered themselves, or whom an organiser
+      // confirmed. Entering its address is an organiser's word too, and one
+      // that stands when the address goes.
+      const stands = pilot_id === keep.pilot_id && keep.link_basis !== null;
+      return {
+        pilot_id,
+        link_basis: stands && keep.link_basis !== "email" ? "organiser" : "email",
+        matched_by,
+      };
     }
     if (keep.pilot_id === null) return { pilot_id, link_basis: null, matched_by };
   }
 
   if (before === null || keep.pilot_id === null) return NOBODY;
   if (keep.link_basis === "organiser" || keep.link_basis === "self") return keep;
-  // The email that confirmed the link is no longer on the row, or the account
-  // no longer has it.
+  // The email that confirmed the link is no longer on the row, or an ID that
+  // made it is not.
   const madeByOldIdentity =
     keep.link_basis === "email" ||
     (await resolvePilotId(db, resolverFields(before))).pilot_id === keep.pilot_id;
@@ -488,7 +576,10 @@ function matchNote({ matched_by, link_basis }: NextLink): string {
 }
 
 /** What the resolver matched on, as the request field and the words for it. */
-const MATCHED_FIELD: Record<NonNullable<MatchedBy>, { field: string; noun: string }> = {
+const MATCHED_FIELD: Record<
+  NonNullable<MatchedBy>,
+  { field: (typeof LINK_IDENTITY_FIELDS)[number]; noun: string }
+> = {
   email: { field: "registered_pilot_email", noun: "email" },
   civl_id: { field: "registered_pilot_civl_id", noun: "CIVL ID" },
   safa_id: { field: "registered_pilot_safa_id", noun: "SAFA ID" },
@@ -504,26 +595,36 @@ const MATCHED_FIELD: Record<NonNullable<MatchedBy>, { field: string; noun: strin
  * roster: who they are, and which field said so — so the form can put it
  * under that field ("Tushar Pokle is already registered with this email.")
  * instead of leaving the organiser to work out which of eight fields it means.
+ *
+ * Where the other entry does not carry that email or ID itself, its account
+ * does, and it may be on the wrong pilot: the way on is to unlink it there.
  */
 async function alreadyRegistered(
   db: D1Database,
   compId: number,
-  pilotId: number,
-  matchedBy: MatchedBy,
+  link: NextLink,
+  entered: LinkIdentity,
   exceptCompPilotId: number | null = null
 ): Promise<{ error: string; field?: string }> {
+  const matched = link.matched_by ? MATCHED_FIELD[link.matched_by] : null;
   const row = await db
     .prepare(
-      `SELECT registered_pilot_name FROM comp_pilot
+      `SELECT registered_pilot_name, ${LINK_IDENTITY_FIELDS.join(", ")} FROM comp_pilot
         WHERE comp_id = ? AND pilot_id = ? AND comp_pilot_id IS NOT ?`
     )
-    .bind(compId, pilotId, exceptCompPilotId)
-    .first<{ registered_pilot_name: string }>();
+    .bind(compId, link.pilot_id, exceptCompPilotId)
+    .first<LinkIdentity>();
   const who = row?.registered_pilot_name ?? "This pilot";
-  const matched = matchedBy ? MATCHED_FIELD[matchedBy] : null;
-  return matched
-    ? { error: `${who} is already registered with this ${matched.noun}.`, field: matched.field }
-    : { error: `${who} is already registered in this competition.` };
+  if (!matched) return { error: `${who} is already registered in this competition.` };
+  const { field, noun } = matched;
+  const onTheirEntry = row?.[field]?.toLowerCase() === entered[field]?.toLowerCase();
+  return {
+    error: onTheirEntry
+      ? `${who} is already registered with this ${noun}.`
+      : `The GlideComp account with this ${noun} is linked to ${who}. If ${who} is somebody else, ` +
+        `unlink it on their page first.`,
+    field,
+  };
 }
 
 /** The entry changed hands after the organiser's page was loaded. */
@@ -576,7 +677,7 @@ export const pilotRoutes = new Hono<AuthedEnv>()
         compId,
         "name",
         c.env.DB.prepare(
-          `SELECT ${COMP_PILOT_COLUMNS.join(", ")}, ${TRACK_COUNT_COLUMN}, u.email AS linked_email, u.name AS linked_name, u.username AS linked_username
+          `SELECT ${COMP_PILOT_COLUMNS.join(", ")}, ${TRACK_COUNT_COLUMN}, ${LINKED_ACCOUNT_COLUMNS}
            FROM comp_pilot cp
            LEFT JOIN pilot p ON cp.pilot_id = p.pilot_id
            LEFT JOIN "user" u ON p.user_id = u.id
@@ -658,7 +759,7 @@ export const pilotRoutes = new Hono<AuthedEnv>()
           .first();
         if (dupe) {
           return c.json(
-            await alreadyRegistered(c.env.DB, compId, link.pilot_id, link.matched_by),
+            await alreadyRegistered(c.env.DB, compId, link, body),
             409
           );
         }
@@ -905,6 +1006,17 @@ export const pilotRoutes = new Hono<AuthedEnv>()
         }),
       ]);
 
+      const linkChanges = planned.flatMap((p, i): LinkChange[] => {
+        if (p.kind === "insert") return [];
+        const { pilot_id, link_basis } = existingById.get(p.id)!;
+        const before = { pilot_id, link_basis: pilot_id === null ? null : link_basis };
+        return sameLink(before, links[i])
+          ? []
+          : [{ compPilotId: p.id, before, after: links[i] }];
+      });
+
+      const linking = linkStatements(c.env.DB, linkChanges);
+
       // Build the batch. All statements execute atomically in D1.batch().
       const statements: D1PreparedStatement[] = [
         ...toDelete.map((id) =>
@@ -912,29 +1024,36 @@ export const pilotRoutes = new Hono<AuthedEnv>()
             "DELETE FROM comp_pilot WHERE comp_pilot_id = ? AND comp_id = ?"
           ).bind(id, compId)
         ),
+        ...planned.flatMap((p) =>
+          p.kind === "update" ? [updateStatement(c.env.DB, compId, p.id, p.row)] : []
+        ),
+        ...linking.release,
         ...planned.flatMap((p, i) =>
-          p.kind === "update"
-            ? updateStatements(c.env.DB, compId, p.id, links[i], p.row)
-            : [
+          p.kind === "insert"
+            ? [
                 c.env.DB.prepare(INSERT_COMP_PILOT_SQL).bind(
                   ...buildInsertValues(compId, links[i], p.row)
                 ),
               ]
+            : []
         ),
+        ...linking.take,
       ];
 
       // The removed pilots' track files, named before the cascade drops the
       // rows that point at them.
-      await deleteWithTrackFiles(
+      const results = await deleteWithTrackFiles(
         c.env.DB,
         c.env.R2,
         trackFilesOfPilots(c.env.DB, toDelete),
         statements
       );
+      const relinked = linksChanged(linkChanges, results);
 
       await bumpAndRevalidateScores(c, scoreAffectedTaskIds);
 
-      // Audit: one per change up to 5 total, otherwise a single rollup.
+      // Audit: one per change up to 5 total, otherwise a single rollup. A
+      // change of link is a line of its own, as it is from the pilot's page.
       const updates = planned.length - inserts;
       const totalChanges = planned.length + toDelete.length;
       if (totalChanges > 0) {
@@ -959,6 +1078,17 @@ export const pilotRoutes = new Hono<AuthedEnv>()
                   subject_name: existingById.get(id)!.registered_pilot_name,
                   description: `Removed pilot "${existingById.get(id)!.registered_pilot_name}"`,
                 })),
+                ...relinked.map((change) => {
+                  const name = planned.find(
+                    (p) => p.kind === "update" && p.id === change.compPilotId
+                  )!.row.registered_pilot_name;
+                  return {
+                    subject_type: "pilot" as const,
+                    subject_id: change.compPilotId,
+                    subject_name: name,
+                    description: linkChangeSentence(name, change),
+                  };
+                }),
               ]
             : [
                 {
@@ -969,6 +1099,9 @@ export const pilotRoutes = new Hono<AuthedEnv>()
                     inserts > 0 ? `${inserts} added` : null,
                     updates > 0 ? `${updates} updated` : null,
                     toDelete.length > 0 ? `${toDelete.length} removed` : null,
+                    relinked.length > 0
+                      ? `${relinked.length} GlideComp account link${relinked.length === 1 ? "" : "s"} changed`
+                      : null,
                   ]
                     .filter(Boolean)
                     .join(", ")}`,
@@ -979,7 +1112,7 @@ export const pilotRoutes = new Hono<AuthedEnv>()
 
       // Return the new state of all pilots in the comp.
       const after = await c.env.DB.prepare(
-        `SELECT ${COMP_PILOT_COLUMNS.join(", ")}, ${TRACK_COUNT_COLUMN}, u.email AS linked_email, u.name AS linked_name, u.username AS linked_username
+        `SELECT ${COMP_PILOT_COLUMNS.join(", ")}, ${TRACK_COUNT_COLUMN}, ${LINKED_ACCOUNT_COLUMNS}
          FROM comp_pilot cp
          LEFT JOIN pilot p ON cp.pilot_id = p.pilot_id
          LEFT JOIN "user" u ON p.user_id = u.id
@@ -1206,13 +1339,26 @@ export const pilotRoutes = new Hono<AuthedEnv>()
           .first();
         if (dupe) {
           return c.json(
-            await alreadyRegistered(c.env.DB, compId, newPilotId, link.matched_by, compPilotId),
+            await alreadyRegistered(c.env.DB, compId, link, merged, compPilotId),
             409
           );
         }
       }
 
-      await c.env.DB.batch(updateStatements(c.env.DB, compId, compPilotId, link, merged));
+      const before: Link = {
+        pilot_id: existing.pilot_id,
+        link_basis: existing.pilot_id === null ? null : existing.link_basis,
+      };
+      const linkChanges = sameLink(before, link) ? [] : [{ compPilotId, before, after: link }];
+      const linking = linkStatements(c.env.DB, linkChanges);
+      const relinked = linksChanged(
+        linkChanges,
+        await c.env.DB.batch([
+          updateStatement(c.env.DB, compId, compPilotId, merged),
+          ...linking.release,
+          ...linking.take,
+        ])
+      );
 
       // Scores embed the pilot's name and are grouped by class — a change to
       // either marks every task holding one of their tracks stale.
@@ -1269,22 +1415,12 @@ export const pilotRoutes = new Hono<AuthedEnv>()
           description: `${subjectName}: ${change}`,
         });
       }
-      const linkChange =
-        newPilotId !== existing.pilot_id
-          ? newPilotId
-            ? `Linked "${subjectName}" to existing GlideComp account${matchNote(link)}`
-            : `Unlinked "${subjectName}" from GlideComp account`
-          : newPilotId && link.link_basis !== existing.link_basis
-            ? link.link_basis
-              ? `Confirmed the GlideComp account linked to "${subjectName}"${matchNote(link)}`
-              : `The GlideComp account linked to "${subjectName}" is no longer confirmed`
-            : null;
-      if (linkChange) {
+      for (const change of relinked) {
         await audit(c.env.DB, c.var.user, compId, {
           subject_type: "pilot",
           subject_id: compPilotId,
           subject_name: subjectName,
-          description: linkChange,
+          description: linkChangeSentence(subjectName, change),
         });
       }
 
@@ -1345,7 +1481,8 @@ export const pilotRoutes = new Hono<AuthedEnv>()
   // Only the link goes. The entry, its tracks and its scores stay; pilot_id
   // is not a scoring input, so there is nothing to bump. The account does not
   // link to this entry again, by its email, by an ID or by choosing it, until
-  // an organiser enters its address here (`comp_pilot_unlinked`).
+  // an organiser enters its address here, or links it below
+  // (`comp_pilot_unlinked`).
   .post(
     "/api/comp/:comp_id/pilot/:comp_pilot_id/unlink",
     requireAuth,
@@ -1377,6 +1514,64 @@ export const pilotRoutes = new Hono<AuthedEnv>()
         subject_id: compPilotId,
         subject_name: entry.name,
         description: `Unlinked "${entry.name}" from GlideComp account`,
+      });
+
+      const row = await fetchCompPilot(c.env.DB, compPilotId);
+      return c.json(serializeCompPilot(c.env.SQIDS_ALPHABET, row!));
+    }
+  )
+
+  // ── POST /api/comp/:comp_id/pilot/:comp_pilot_id/link ── Admin: put the
+  // link back
+  //
+  // Unlink pressed by mistake, or an answer that has changed. The account is
+  // the one that has the address already on the entry (`link_state` is
+  // "unlinked"): with the address there, there is nothing to enter again.
+  .post(
+    "/api/comp/:comp_id/pilot/:comp_pilot_id/link",
+    requireAuth,
+    sqidsMiddleware,
+    requireCompAdmin,
+    async (c) => {
+      const compId = c.var.ids.comp_id!;
+      const compPilotId = c.var.ids.comp_pilot_id!;
+      const entry = await c.env.DB.prepare(
+        `SELECT pilot_id, registered_pilot_name, registered_pilot_email
+         FROM comp_pilot WHERE comp_pilot_id = ? AND comp_id = ?`
+      )
+        .bind(compPilotId, compId)
+        .first<LinkIdentity & { pilot_id: number | null }>();
+      if (!entry) return c.json({ error: "Pilot not found in this competition" }, 404);
+      if (entry.pilot_id !== null) return c.json({ error: LINK_CHANGED }, 409);
+
+      const { pilot_id } = await resolvePilotId(c.env.DB, {
+        email: entry.registered_pilot_email ?? null,
+      });
+      if (pilot_id === null) {
+        return c.json({ error: "No GlideComp account has the email address on this entry." }, 409);
+      }
+      const after: NextLink = { pilot_id, link_basis: "email", matched_by: "email" };
+      const dupe = await c.env.DB.prepare(
+        "SELECT comp_pilot_id FROM comp_pilot WHERE comp_id = ? AND pilot_id = ?"
+      )
+        .bind(compId, pilot_id)
+        .first();
+      if (dupe) return c.json(await alreadyRegistered(c.env.DB, compId, after, entry), 409);
+
+      const change: LinkChange = {
+        compPilotId,
+        before: { pilot_id: null, link_basis: null },
+        after,
+      };
+      const results = await c.env.DB.batch(linkStatements(c.env.DB, [change]).take);
+      if (linksChanged([change], results).length === 0) {
+        return c.json({ error: LINK_CHANGED }, 409);
+      }
+      await audit(c.env.DB, c.var.user, compId, {
+        subject_type: "pilot",
+        subject_id: compPilotId,
+        subject_name: entry.registered_pilot_name,
+        description: linkChangeSentence(entry.registered_pilot_name, change),
       });
 
       const row = await fetchCompPilot(c.env.DB, compPilotId);

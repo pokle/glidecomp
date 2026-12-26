@@ -8,6 +8,7 @@ import {
   isBlankDraft,
   isDirtyDraft,
   linkedAccountLine,
+  linkedAgain,
   unlinkWords,
   patchBody,
 } from "./pilot-edit";
@@ -177,6 +178,10 @@ describe("emailHint", () => {
     expect(
       emailHint(pilot({ linked: true, link_state: "confirmed", linked_email: "tom@example.com" }))
     ).toBe("The address of their account. It links them to this entry.");
+    // The account that has it was unlinked, so it links nobody.
+    expect(emailHint(pilot({ link_state: "unlinked" }))).toBe(
+      "The address they sign in with. Change it if they use another."
+    );
   });
 });
 
@@ -217,12 +222,31 @@ describe("unlinkWords", () => {
     );
   });
 
+  it("with the account's address on the entry, says what brings it back", () => {
+    // The emails went to that address before, and go there after.
+    expect(unlinkWords(rohan({ linked_email: "rohan@example.com" })).message).toBe(
+      "Their tracks and scores stay as they are. Tracks submitted as “Myself” from @piloty will no longer go to Rohan Holtkamp. " +
+        "The account stays unlinked until you press Link account."
+    );
+  });
+
   it("names an account with no username by its address, else by its name", () => {
     expect(
       unlinkWords(rohan({ linked_username: null, linked_email: "rohan@example.com" })).title
     ).toBe("Unlink Rohan Holtkamp from rohan@example.com?");
     expect(unlinkWords(rohan({ linked_username: null })).title).toBe(
       "Unlink Rohan Holtkamp from Pilot Why’s account?"
+    );
+  });
+});
+
+describe("linkedAgain", () => {
+  it("names the pilot and the account", () => {
+    expect(linkedAgain("Tom Smith", pilot({ linked: true, linked_username: "tsmith" }))).toBe(
+      "Linked Tom Smith to @tsmith"
+    );
+    expect(linkedAgain("Tom Smith", pilot({ linked: true }))).toBe(
+      "Linked Tom Smith to their GlideComp account"
     );
   });
 });

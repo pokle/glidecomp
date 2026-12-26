@@ -228,12 +228,14 @@ export async function findRegistrationsOfPilot(
     conditions.push(`registered_pilot_email = ?${bindings.length} COLLATE NOCASE`);
   }
   const unclaimed =
-    conditions.length > 0 ? `OR (pilot_id IS NULL AND (${conditions.join(" OR ")}))` : "";
+    conditions.length > 0
+      ? `OR (pilot_id IS NULL AND ${notUnlinkedSql("?2")} AND (${conditions.join(" OR ")}))`
+      : "";
 
   const rows = await db
     .prepare(
       `SELECT comp_pilot_id, registered_pilot_name, pilot_class
-       FROM comp_pilot
+       FROM comp_pilot cp
        WHERE comp_id = ?1 AND (pilot_id = ?2 ${unclaimed})
        ORDER BY comp_pilot_id`
     )

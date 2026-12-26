@@ -319,8 +319,9 @@ yet are scheduled and reported as `pending` rather than computed inline.
 A manual flight and a pilot's status take the same two callers: an admin of
 the competition, and the pilot the row is about, signed in to the account
 linked to that registration. The pilot is refused once the task or the
-competition has closed, and with `403 link_not_confirmed` when somebody else
-entered the result and no organiser has confirmed the account. Every change is
+competition has closed. Where the account is not confirmed to be theirs, they
+are also refused, with `403 link_not_confirmed`, when somebody else has entered
+a result or there is a track. Every change is
 in the competition's public activity log.
 
 ### List tracks on a task
@@ -347,6 +348,7 @@ Returns one entry per submitted track (`comp_pilot_id`, `pilot_name`,
 | `PATCH` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Edit a roster entry — **admin** |
 | `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/confirm-link` | Confirm that the GlideComp account linked to a roster entry is this pilot's (`{ linked_account }`, as the roster gives it) — **admin** |
 | `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/unlink` | Unlink the GlideComp account from a roster entry (`{ linked_account }`), keeping the entry, its tracks and scores. It cannot link itself again — **admin** |
+| `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/link` | Link the account that has the email address on the entry, after an unlink — **admin**. `409` when the entry is linked, no account has the address, or the account has another entry here |
 | `DELETE` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Remove a pilot — **admin** |
 | `POST` | `/api/comp/:comp_id/registration/resolve` | Say which unclaimed roster entry you are, before uploading |
 | `POST` | `/api/comp/:comp_id/logger/resolve` | Which pilot of this comp each logger last flew for (`logger_ids`, at most 25). Public and read-only: an answer is a proposal for a person to confirm — see [track-submission.md](track-submission.md#which-logger-is-this) |
@@ -368,7 +370,8 @@ tracks that removing them would delete.
 
 For an admin, `link_state` says how sure the link to a GlideComp account is:
 `confirmed`, `self` (the pilot registered themselves), `unconfirmed` (matched
-by an ID, or chosen by whoever uploaded), or `null` with no link.
+by an ID, or chosen by whoever uploaded), `unlinked` (no link, and an admin
+unlinked the account that has the address on the entry), or otherwise `null`.
 `linked_email` is the account's address only where an admin entered the same
 address on the entry.
 

@@ -23,10 +23,11 @@ export interface CompPilot {
   /**
    * How sure it is that the linked account is this pilot's: they registered
    * themselves ("self"), or it was matched by an ID or chosen by whoever
-   * uploaded, and nothing has confirmed it yet. Null with no link, and for a
-   * reader who is not an organiser.
+   * uploaded, and nothing has confirmed it yet. "unlinked": linked to nobody,
+   * and an organiser unlinked the account that has the address on the entry.
+   * Null otherwise with no link, and for a reader who is not an organiser.
    */
-  link_state: "confirmed" | "self" | "unconfirmed" | null;
+  link_state: "confirmed" | "self" | "unconfirmed" | "unlinked" | null;
   /** Names the account to Confirm and Unlink. */
   linked_account: string | null;
   linked_name: string | null;

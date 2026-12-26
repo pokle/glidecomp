@@ -136,8 +136,26 @@ export function confirmHint(pilot: CompPilot): string {
   );
 }
 
+/**
+ * The Contact section's first line for an entry with nobody, when that is news:
+ * an organiser unlinked the account that has the address on it.
+ */
+export const NOT_LINKED = "Not linked to a GlideComp account";
+
+/** Said beside Link account: what the button is for. */
+export const LINK_AGAIN_HINT =
+  "The account with the email address below was unlinked. It stays unlinked until you press Link account.";
+
+/** The toast after Link account. */
+export function linkedAgain(name: string, link: EntryLinkFacts): string {
+  return `Linked ${name} to ${accountHandle(link) ?? "their GlideComp account"}`;
+}
+
 /** What the Email field says it is for. It decides which account gets the entry. */
 export function emailHint(link: EntryLinkFacts | null): string {
+  if (link?.link_state === "unlinked") {
+    return "The address they sign in with. Change it if they use another.";
+  }
   if (!link?.linked) return "The address they sign in with — it's how their tracks find them.";
   if (link.linked_email) return "The address of their account. It links them to this entry.";
   if (link.link_state === "unconfirmed") {
@@ -161,8 +179,9 @@ function accountHandle(link: EntryLinkFacts): string | null {
  * The words of "Unlink account" on a linked pilot's page: its confirmation and
  * the toast after it. Only the link goes — the entry, its tracks and its
  * scores stay. The confirmation says where this entry's emails go next, where
- * they went to the ACCOUNT (track-notice-email.ts), and that the account
- * cannot come back by itself.
+ * that changes (track-notice-email.ts), that the account cannot
+ * come back by itself, and how an organiser brings it back: with its address on
+ * the entry already, by the button that takes this one's place.
  */
 export function unlinkWords(
   pilot: CompPilot,
@@ -175,7 +194,7 @@ export function unlinkWords(
   const account = accountHandle(link);
   const name = pilot.name;
   const emails =
-    link.link_state === "unconfirmed"
+    link.link_state === "unconfirmed" || link.linked_email
       ? ""
       : pilot.email
         ? ", and emails about this entry will go to the address below instead"
@@ -184,8 +203,10 @@ export function unlinkWords(
     title: account ? `Unlink ${name} from ${account}?` : `Unlink ${name} from their GlideComp account?`,
     message:
       `Their tracks and scores stay as they are. Tracks submitted as “Myself” from ` +
-      `${account ?? "that account"} will no longer go to ${name}${emails}. The account cannot be ` +
-      `linked to this entry again unless you enter its email address here.`,
+      `${account ?? "that account"} will no longer go to ${name}${emails}. ` +
+      (link.linked_email
+        ? `The account stays unlinked until you press Link account.`
+        : `The account cannot be linked to this entry again unless you enter its email address here.`),
     done: account ? `Unlinked ${name} from ${account}` : `Unlinked ${name} from their GlideComp account`,
   };
 }

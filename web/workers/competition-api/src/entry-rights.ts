@@ -7,10 +7,11 @@
  * is no such email for a status.
  *
  * An account whose link is not CONFIRMED (worker-kit's entry-links.ts) has
- * less: it may enter a result where there is none, and change what it entered
- * itself. What somebody else entered stays until the organiser confirms the
- * link. A track is the exception for as long as anybody's track is taken for
- * the pilot (`othersTooLate`), because then any other account could file it.
+ * less. It may set a status or a manual flight only where nobody else has
+ * entered a result and there is no track (`unconfirmedRefusal`). It may submit
+ * a track over somebody else's for as long as anybody's track is taken for the
+ * pilot (`othersTooLate`), because then any other account could file it; after
+ * that, only where what counts is its own (`enteredByOthers`).
  */
 
 import type { AuthUser } from "./env";
@@ -59,6 +60,50 @@ export async function enteredByOthers(
 export const notConfirmedMessage = (pilotName: string, taskName: string): string =>
   `Somebody else entered ${pilotName}'s result for ${taskName}. An organiser has to confirm ` +
   `that this entry is yours before you can change it.`;
+
+/**
+ * Why an account whose link is not confirmed may not set this pilot's status
+ * or manual flight, or null when it may.
+ *
+ * Unlike `enteredByOthers()`, this looks past what counts now. A track makes
+ * the pilot Landed and puts a manual flight aside, whoever entered them, so
+ * once there is a track the status row cannot say whose result stood before
+ * it. Hence no status over a track, the account's own included, and none where
+ * somebody else's manual flight or track was ever on file.
+ */
+async function unconfirmedRefusal(
+  db: D1Database,
+  taskId: number,
+  compPilotId: number,
+  userId: string,
+  pilotName: string,
+  taskName: string
+): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT EXISTS (SELECT 1 FROM task_track
+                      WHERE task_id = ?1 AND comp_pilot_id = ?2) AS track,
+              EXISTS (SELECT 1 FROM task_track
+                      WHERE task_id = ?1 AND comp_pilot_id = ?2
+                        AND uploaded_by_user_id IS NOT ?3)
+           OR EXISTS (SELECT 1 FROM task_manual_flight
+                      WHERE task_id = ?1 AND comp_pilot_id = ?2
+                        AND set_by_user_id IS NOT ?3)
+           OR EXISTS (SELECT 1 FROM task_pilot_status
+                      WHERE task_id = ?1 AND comp_pilot_id = ?2
+                        AND set_by_user_id IS NOT ?3) AS others`
+    )
+    .bind(taskId, compPilotId, userId)
+    .first<{ track: number; others: number }>();
+  if (row?.others) return notConfirmedMessage(pilotName, taskName);
+  if (row?.track) {
+    return (
+      `${pilotName} has a track for ${taskName}. An organiser has to confirm that this entry is ` +
+      `yours before you can set a status or a manual flight.`
+    );
+  }
+  return null;
+}
 
 /**
  * Why the caller may not change this pilot's status or manual flight on a
@@ -120,11 +165,22 @@ export async function authorizeStatusMutation(
     return { status: 403, body: await submissionsClosedBody(db, compId, taskId) };
   }
 
-  if (row.link_basis === null && (await enteredByOthers(db, taskId, compPilotId, user.id))) {
+  const unconfirmed =
+    row.link_basis === null
+      ? await unconfirmedRefusal(
+          db,
+          taskId,
+          compPilotId,
+          user.id,
+          row.registered_pilot_name,
+          row.task_name
+        )
+      : null;
+  if (unconfirmed) {
     return {
       status: 403,
       body: {
-        error: notConfirmedMessage(row.registered_pilot_name, row.task_name),
+        error: unconfirmed,
         code: "link_not_confirmed",
         organisers: await organisersOf(db, compId),
       },

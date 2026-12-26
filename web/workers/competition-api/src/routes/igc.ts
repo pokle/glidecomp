@@ -272,7 +272,12 @@ export const igcRoutes = new Hono<AuthedEnv>()
         body: await c.req.arrayBuffer(),
         filedForName,
         actor: user,
-        replacer: planConfirms(entry) ? "pilot" : "unconfirmed",
+        // An organiser's own entry needs nobody else's word: they could file
+        // the same track by the route below.
+        replacer:
+          planConfirms(entry) || (await isCompAdmin(c.env.DB, compId, user))
+            ? "pilot"
+            : "unconfirmed",
         uploader: { userId: user.id, name: user.name },
         submitter: { kind: "person", name: user.name },
         submitterEmail: user.email,

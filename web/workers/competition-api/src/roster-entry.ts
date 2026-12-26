@@ -77,6 +77,15 @@ export type EntryAnswer =
       reason: "not_found" | "already_claimed" | "already_registered" | "unlinked";
     };
 
+/** Has the competition as many pilots as one can hold? */
+export async function rosterIsFull(db: D1Database, compId: number): Promise<boolean> {
+  const roster = await db
+    .prepare("SELECT COUNT(*) AS cnt FROM comp_pilot WHERE comp_id = ?")
+    .bind(compId)
+    .first<{ cnt: number }>();
+  return (roster?.cnt ?? 0) >= MAX_PILOTS_PER_COMP;
+}
+
 export async function findEntry(
   db: D1Database,
   compId: number,
@@ -174,11 +183,7 @@ export async function findEntry(
   if (!mayRegister) return { outcome: "registration-closed" };
 
   // 6. Genuinely new, if there is room for one more.
-  const roster = await db
-    .prepare("SELECT COUNT(*) AS cnt FROM comp_pilot WHERE comp_id = ?")
-    .bind(compId)
-    .first<{ cnt: number }>();
-  if ((roster?.cnt ?? 0) >= MAX_PILOTS_PER_COMP) return { outcome: "full" };
+  if (await rosterIsFull(db, compId)) return { outcome: "full" };
   return { outcome: "register", declined: unclaimed.length };
 }
 
