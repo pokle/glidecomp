@@ -372,6 +372,7 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     expect(html).toContain(
       `href="/analysis?compId=${compId}&amp;taskId=${taskId}&amp;pilotId=${pilotId}"`
     );
+    expect(html).toContain(`href="/api/comp/${compId}/task/${taskId}/igc/${pilotId}/kml"`);
     // Some scoring-explanation prose is present in the server HTML.
     expect(html.toLowerCase()).toMatch(/scored|distance|goal|points/);
     // What was earned and lost is there too, each part leading to its working.

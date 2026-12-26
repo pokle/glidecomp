@@ -19,7 +19,7 @@
  * inset because the list surface clips at its rounded corners.
  */
 import { Link as AriaLink, Button as AriaButton, FileTrigger } from "react-aria-components";
-import { ChevronRightIcon, type LucideIcon } from "lucide-react";
+import { ChevronRightIcon, DownloadIcon, type LucideIcon } from "lucide-react";
 import { cn } from "@/react/lib/utils";
 import { cardSurface, CardTitle } from "./card";
 import { Spinner } from "./progress";
@@ -75,14 +75,16 @@ function RowBody({
   value,
   description,
   icon,
-  chevron = true,
+  end = "chevron",
 }: {
   label: string;
   value?: React.ReactNode;
   description?: React.ReactNode;
   icon?: React.ReactNode;
-  chevron?: boolean;
+  /** The glyph at the right: a page opens, a file is saved, or neither. */
+  end?: "chevron" | "download" | null;
 }) {
+  const EndIcon = end === "download" ? DownloadIcon : ChevronRightIcon;
   return (
     <>
       {icon ? (
@@ -105,8 +107,8 @@ function RowBody({
           {value}
         </span>
       ) : null}
-      {chevron ? (
-        <ChevronRightIcon
+      {end ? (
+        <EndIcon
           aria-hidden
           className="size-4 shrink-0 text-muted-foreground"
         />
@@ -121,6 +123,7 @@ export function NavRow({
   value,
   description,
   icon,
+  download,
   className,
 }: {
   to: string;
@@ -134,16 +137,19 @@ export function NavRow({
   description?: React.ReactNode;
   /** Left of the label: an icon, or a small figure that identifies the row. */
   icon?: React.ReactNode;
+  /** `to` is a file to save, under the name the server gives it. */
+  download?: boolean;
   className?: string;
 }) {
   return (
     <li>
-      <AriaLink href={to} className={cn(rowClass, className)}>
+      <AriaLink href={to} download={download} className={cn(rowClass, className)}>
         <RowBody
           label={label}
           value={value}
           description={description}
           icon={icon}
+          end={download ? "download" : "chevron"}
         />
       </AriaLink>
     </li>
@@ -160,6 +166,11 @@ export interface Place {
   to: string;
   /** Right-aligned summary, as on a NavRow: how many there are. */
   value?: React.ReactNode;
+  /**
+   * `to` is a file that another app shows (a track for Google Earth). The
+   * row's description says that it is a file.
+   */
+  download?: boolean;
 }
 
 /**
@@ -244,7 +255,7 @@ export function NavActionRow({
           description={description}
           icon={icon}
           value={isPending ? <Spinner label={pendingLabel} /> : value}
-          chevron={false}
+          end={null}
         />
       </AriaButton>
     </li>
@@ -289,7 +300,7 @@ export function NavFileRow({
             label={label}
             description={description}
             value={isPending ? <Spinner label={pendingLabel} /> : undefined}
-            chevron={false}
+            end={null}
           />
         </AriaButton>
       </FileTrigger>

@@ -813,6 +813,11 @@ this [More] menu if you really need it."
     through the score and is ready for the next page. Only reference follows
     them: "This task in the competition", with the facts of record, and the
     terms (owner's decision, 25 December 2026).
+  - One row is a file, because the place is another app: "Google Earth" on
+    the report card saves the track as KML. Google documents no link that
+    opens a track held on another site. Such a row (`download` on a `Place`)
+    says in its line that it is a file, and ends in the download glyph, not
+    the chevron. A file to keep, such as a CSV, stays in ⋯.
 - Rows are grouped by rules. Rare rows go behind one row.
 - **"Submit your track" is a labelled button of the bar, after ⋯**, on the
   competition and task pages while the reader may submit (the bar's
@@ -859,6 +864,7 @@ from Lucide, and one icon means one thing everywhere.
 |---|---|
 | `MapIcon` | Opens tracks on a map |
 | `Rotate3dIcon` | The 3D replay |
+| `EarthIcon` | A track for Google Earth |
 | `ChartColumnIcon` | Task analysis and comp analysis, and nothing else |
 | `UsersIcon`, `CalendarDaysIcon`, `TrophyIcon`, `MapPinIcon` | A competition's pilots, tasks, scores and waypoints: the rows of its page |
 | `ShareIcon`, `QrCodeIcon` | Sharing |

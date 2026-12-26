@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { KML_MIME_TYPE, trackKmlFilename, trackToKML } from "@glidecomp/engine";
 import type { AuthedEnv } from "../env";
 import { encodeId, decodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
@@ -14,6 +15,7 @@ import {
 import { audit } from "../audit";
 import { describePenalty, describePenaltyChange } from "../penalty-audit";
 import { bumpAndRevalidateScores, storedBodyCacheControl } from "../score-store";
+import { fetchIgcFile } from "../scoring";
 import { getStoredObject, hasBody, storedObjectResponse } from "../stored-file";
 import {
   ID_FIELDS as ROSTER_ID_KINDS,
@@ -50,7 +52,7 @@ import {
   SUBMIT_FIELD,
   uploadRejection,
 } from "../submission-gate";
-import { visibleComp } from "../comp-visibility";
+import { firstRow, readVisibleComp, visibleComp } from "../comp-visibility";
 
 /**
  * Ensure a `pilot` row exists for the given user. Returns the pilot_id.
@@ -757,6 +759,52 @@ export const igcRoutes = new Hono<AuthedEnv>()
       };
       if (!hasBody(object)) return new Response(null, { status: 304, headers });
       return storedObjectResponse(object, { headers });
+    }
+  )
+
+  // ── GET /api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/kml ── The track for Google Earth
+  .get(
+    "/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/kml",
+    optionalAuth,
+    sqidsMiddleware,
+    async (c) => {
+      const compId = c.var.ids.comp_id!;
+      const taskId = c.var.ids.task_id!;
+      const compPilotId = c.var.ids.comp_pilot_id!;
+
+      // One D1 round trip: the gate and the track in one batch.
+      const read = await readVisibleComp(
+        c,
+        compId,
+        "name",
+        c.env.DB.prepare(
+          `SELECT tt.igc_filename, t.name AS task_name, t.task_date,
+                  cp.registered_pilot_name
+           FROM task_track tt
+           JOIN task t ON tt.task_id = t.task_id
+           JOIN comp_pilot cp ON tt.comp_pilot_id = cp.comp_pilot_id
+           WHERE tt.task_id = ? AND tt.comp_pilot_id = ? AND t.comp_id = ?
+             AND cp.comp_id = t.comp_id`
+        ).bind(taskId, compPilotId, compId)
+      );
+      if (!read) return c.json({ error: "Not found" }, 404);
+      const track = firstRow<{
+        igc_filename: string;
+        task_name: string;
+        task_date: string;
+        registered_pilot_name: string;
+      }>(read.rows[0]);
+      if (!track) return c.json({ error: "Track not found" }, 404);
+
+      const igc = await fetchIgcFile(c.env.R2, track.igc_filename);
+      if (!igc) return c.json({ error: "This track has no positions to show" }, 404);
+
+      const about = [track.registered_pilot_name, track.task_name, track.task_date];
+      return c.body(trackToKML(igc.fixes, about.join(", ")), 200, {
+        "Content-Type": KML_MIME_TYPE,
+        "Content-Disposition": `inline; filename="${trackKmlFilename(...about)}"`,
+        "Cache-Control": "no-store",
+      });
     }
   )
 
