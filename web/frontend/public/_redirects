@@ -19,6 +19,7 @@
 /submit  /app  200
 /add-waypoint  /app  200
 /restore-track  /app  200
+/organise/*  /app  200
 /scores  /app  200
 /profile  /app  200
 /settings  /app  200

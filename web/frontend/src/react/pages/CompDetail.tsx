@@ -9,8 +9,8 @@
  *
  * Built on the RAC kit (src/react/rac/) like the task detail page.
  */
-import { Fragment, useEffect } from "react";
-import { useLocation, useNavigationType, useParams } from "react-router-dom";
+import { Fragment } from "react";
+import { useParams } from "react-router-dom";
 import {
   CalendarDaysIcon,
   ChartColumnIcon,
@@ -31,7 +31,7 @@ import { categoryLabel, formatTaskDateRange, scoringFormatLabel, todayInZone } f
 import { PlaceList, type Place } from "@/react/rac/nav-list";
 import { type BarAction, Page, PageBar } from "@/react/rac/page-bar";
 import { COMP_ANALYSIS_LABEL, compCrumbs, compPages } from "../lib/crumbs";
-import { isBackOrForward } from "../lib/scroll-restoration";
+import { useHashScroll } from "../lib/use-hash-scroll";
 import { submitTrackAction } from "../comp/submit-track";
 import {
   compAnalysisPath,
@@ -71,8 +71,6 @@ export function CompDetail() {
   const { compId: compParam } = useParams<{ compId: string }>();
   // The route param may be a `${slug}-${id}` — the id is what the API needs.
   const compId = idFromSegment(compParam ?? "");
-  const location = useLocation();
-  const navigationType = useNavigationType();
   // SSR seed: the server ran loadCompDetail for this URL, so render the comp in
   // the first paint and hydrate the same markup. Null on client boot / SPA nav.
   const initial = useInitialData<CompDetailLoaderData>();
@@ -109,16 +107,8 @@ export function CompDetail() {
   };
 
   // Deep links like /comp/:id#scores (the old /scores page redirects there):
-  // scroll once the sections exist. Keyed on the history entry as well as the
-  // hash, so pressing the Tasks row a second time scrolls again even though
-  // the hash has not changed. Back or Forward to an entry the reader has
-  // already been on is the scroll restorer's (lib/scroll-restoration.ts):
-  // they return to where they were, not to the top of the section.
-  useEffect(() => {
-    if (!comp || !location.hash) return;
-    if (isBackOrForward(navigationType)) return;
-    document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  }, [comp, location.hash, location.key, navigationType]);
+  // scroll once the sections exist.
+  useHashScroll(comp);
 
   // This page is server-rendered, so anything clock-dependent has to settle
   // after hydration rather than differ from the server's markup.

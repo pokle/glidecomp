@@ -63,7 +63,7 @@ const contents = [
 
   <section aria-labelledby="tracks">
     <h2 id="tracks">Tracks</h2>
-    <AppPlace to="task-pilot" />
+    <AppPlace to="task/pilots" />
 
     {/* Workaround, #1047: no button moves a track to another day. */}
     <h3 id="wrong-day">"A track can only be filed on the day it was flown"</h3>
@@ -86,15 +86,28 @@ const contents = [
     {/* Workaround, #1047: no button takes a track off a pilot. */}
     <h3 id="wrong-pilot">A track is on the wrong pilot</h3>
     <p>
-      Upload the file to the right pilot. If the wrong pilot has a track of their own, upload it in
-      place of this one. If not, set their status to Absent, then back to Present. The track stays on
-      file and is no longer scored.
+      Upload the file to the right pilot. If it replaced the wrong pilot's own track, restore that
+      one under <strong>Earlier tracks</strong>. If they had none, set their status to Absent, then
+      back to Present. The track stays on file and is no longer scored.
     </p>
 
     <h3 id="replaced">A good track was replaced by a bad one</h3>
     <p>
-      Upload the good one again. GlideComp does not keep the file that was replaced, so ask the pilot
-      for it.
+      Restore the good one under <strong>Earlier tracks</strong>. GlideComp keeps a replaced track for
+      30 days. The pilot can restore it too, from the email that told them, unless an organiser
+      replaced it.
+    </p>
+
+    <h3 id="too-late">"… took tracks without signing in until …"</h3>
+    <p>
+      That ends two days after the task. The pilot can still sign in and submit it, or you can upload
+      it.
+    </p>
+
+    <h3 id="sign-in-to-replace">"… already has a track on file for … Sign in to replace it."</h3>
+    <p>
+      The pilot signs in, or you upload it. Without an account, a pilot can replace only a track that
+      was sent the same way.
     </p>
 
     <h3 id="flew-after-all">You marked a pilot Did Not Fly, and they flew</h3>
@@ -183,7 +196,7 @@ const contents = [
 
   <section aria-labelledby="competition">
     <h2 id="competition">The competition</h2>
-    <AppPlace to="access" />
+    <AppPlace to="settings/access" />
 
     <h3 id="closed">"… has closed for track submissions"</h3>
     <p>Move the <strong>Close date</strong>.</p>

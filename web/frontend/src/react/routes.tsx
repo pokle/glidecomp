@@ -84,6 +84,8 @@ const DevImportCompPage = import.meta.env.DEV || import.meta.env.MODE === "e2e"
 // Starting a competition — signed-in only, a noindex shell in the SSR Function.
 // Choosing which competition a map point goes into (analysis/map-add-waypoint.ts).
 const AddWaypointChooser = lazyNamed(() => import("./pages/AddWaypointChooser"), "AddWaypointChooser");
+// Choosing which competition, and which task, a link of the organiser guide opens.
+const OrganiserPlacePage = lazyNamed(() => import("./pages/OrganiserPlacePage"), "OrganiserPlacePage");
 // The link in the email that says a pilot's track was replaced.
 const RestoreTrackPage = lazyNamed(() => import("./pages/RestoreTrackPage"), "RestoreTrackPage");
 const NewCompPage = lazyNamed(() => import("./pages/NewCompPage"), "NewCompPage");
@@ -235,6 +237,9 @@ export function AppRoutes() {
                 segment of its own, never under /comp: `/comp/add-waypoint`
                 would read as a comp named "add" with the id "waypoint". */}
             <Route path="/add-waypoint" element={<AddWaypointChooser />} />
+            {/* The organiser guide's links, with the ids left out. Not
+                /organisers, which is the guide itself: a content page. */}
+            <Route path="/organise/*" element={<OrganiserPlacePage />} />
             {/* Never under /comp either: its key is in the fragment, and the
                 page is not about one competition until that is read. */}
             <Route path="/restore-track" element={<RestoreTrackPage />} />

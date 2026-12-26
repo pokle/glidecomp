@@ -107,6 +107,9 @@ export const MOBILE_SPEC_FILES = [
   // screen in thumb reach. The fourteen-column grid it replaced showed about
   // one and a half columns at this width.
   "comp-pilots.spec.ts",
+  // The organiser guide's links into the app: which competition, then which
+  // task. The guide is read on the hill, on the phone the day is run from.
+  "organiser-places.spec.ts",
   // The roster's CSV import and CIVL fill (#810), pages under the pilots list
   // where they were full-screen sheets over it — the shape that stopped
   // answering taps on an iPhone. Back and a reload are the browser's now.

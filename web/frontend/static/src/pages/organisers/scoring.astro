@@ -29,6 +29,10 @@ const contents = [
       <li>The pilot submits the file. The day it was flown chooses the task.</li>
       <li>With an account or without one, and what each needs.</li>
       <li>
+        For two days after the task, a track can also come without an account, or from another pilot.
+        After that, only from the pilot, signed in, or from an organiser.
+      </li>
+      <li>
         You can submit for any pilot, on the same page or from
         <strong>Manage pilots &amp; tracks</strong>.
       </li>
@@ -42,7 +46,7 @@ const contents = [
       It does not, and these three lines are right. */}
   <section aria-labelledby="missing">
     <h2 id="missing">Who is missing</h2>
-    <AppPlace to="task-pilot" />
+    <AppPlace to="task/pilots" />
     <p>Pilots without a score are at the bottom of each class. Each one is one of these:</p>
     <ul>
       <li>
@@ -59,7 +63,7 @@ const contents = [
 
   <section aria-labelledby="no-track">
     <h2 id="no-track">A pilot with no track</h2>
-    <AppPlace to="task-pilot" />
+    <AppPlace to="task/pilots" />
     <ul>
       <li>
         <strong>Add manual flight:</strong> the last turnpoint reached, where they landed, and the
@@ -70,7 +74,7 @@ const contents = [
 
   <section aria-labelledby="questioned">
     <h2 id="questioned">A track GlideComp questions</h2>
-    <AppPlace to="task-pilot" />
+    <AppPlace to="task/pilots" />
     <ul>
       <li>
         <strong>Withheld:</strong> scored 0 until you rule on it. Read the reason, then
@@ -83,7 +87,7 @@ const contents = [
 
   <section aria-labelledby="penalties">
     <h2 id="penalties">Penalties and bonuses</h2>
-    <AppPlace to="task-pilot" />
+    <AppPlace to="task/pilots" />
     <ul>
       <li>Points, a percentage, or both. The reason is public.</li>
     </ul>
@@ -91,7 +95,7 @@ const contents = [
 
   <section aria-labelledby="stopped">
     <h2 id="stopped">A task stopped in the air</h2>
-    <AppPlace to="task-settings" />
+    <AppPlace to="task/settings" />
     <ul>
       <li>Enter the time you called the stop, under <strong>Task stop</strong>.</li>
       <li>What it does to the scores.</li>
@@ -122,7 +126,7 @@ const contents = [
   {/* Workaround, #1052: scores have no provisional or official mark. */}
   <section aria-labelledby="announce">
     <h2 id="announce">Announce them</h2>
-    <AppPlace to="general" />
+    <AppPlace to="settings/general" />
     <ul>
       <li>
         GlideComp has no mark for provisional or official scores. Say which they are at the briefing,
