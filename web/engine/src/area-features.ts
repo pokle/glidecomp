@@ -143,7 +143,7 @@ function htmlToText(html: string): string {
   );
 }
 
-const escapeXml = (text: string) =>
+export const escapeXml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // ── KML ──────────────────────────────────────────────────────────────────────
@@ -641,7 +641,7 @@ export function areaFeaturesToGeoJSON(collection: AreaFeatureCollection): string
 }
 
 /** `#rrggbb` → KML's `aabbggrr`. */
-const toKmlColour = (colour: string, alpha: string) =>
+export const toKmlColour = (colour: string, alpha: string) =>
   `${alpha}${colour.slice(5, 7)}${colour.slice(3, 5)}${colour.slice(1, 3)}`;
 
 /**

@@ -238,6 +238,7 @@ Tracks are uploaded one-by-one, typically by pilots after the competition. Uploa
 | POST | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Admin / open-upload | Upload on behalf of a specific registered pilot. |
 | GET | `/api/comp/:comp_id/task/:task_id/igc` | Optional | List tracks with metadata (pilot name, filename, size, upload date, penalties, uploader attribution). Public for non-test. |
 | GET | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/download` | Optional | Download one pilot's raw IGC. Public for non-test. |
+| GET | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/kml` | Optional | The same track as a KML file, for Google Earth. Public for non-test. |
 | PATCH | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Admin | Update penalty_points (±10,000), penalty_percent (±100, optional: left out, the track keeps its percentage) and penalty_reason on a pilot's ACTIVE track. Negative is a bonus. Audit-logged and rescored; a save that changes nothing does neither. Not reachable by an assistant (not in the MCP fence). |
 | PATCH | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/quality-override` | Admin | Override the computed track-quality verdict (`task_track.quality_override`, migration 0024 — FAI S7A §4.4.6 makes rejection the organiser's call). `uploaded_at`, optional, says which file was ruled on: 409 `track_changed` when another is on file by then. |
 | DELETE | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Admin | Delete a pilot's track for this task. |
