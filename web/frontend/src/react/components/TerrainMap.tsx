@@ -19,6 +19,7 @@ export function TerrainMap({
   lines,
   names = [],
   towns = [],
+  overlay,
   children,
   pad = 14,
   eager = false,
@@ -37,6 +38,9 @@ export function TerrainMap({
   names?: MapName[];
   /** The names of the ground, drawn quieter. */
   towns?: MapName[];
+  /** HTML that is part of the picture, such as a label: nothing to press. */
+  overlay?: ReactNode;
+  /** Marks a reader can press. */
   children?: ReactNode;
   /** Least room between what is shown and the box's edge, in pixels. */
   pad?: number;
@@ -85,6 +89,7 @@ export function TerrainMap({
         {/* Over the lines, or a busy map hides the names it needs most. */}
         {towns.map((n) => letter(n, "text-muted-foreground"))}
         {names.map((n) => letter(n, "font-semibold text-(--map-ink)"))}
+        {overlay}
         {children}
       </div>
       {picture ? (

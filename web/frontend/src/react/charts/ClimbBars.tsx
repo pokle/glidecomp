@@ -36,12 +36,18 @@ export function ClimbBars({
   units,
   summary,
   describe,
+  onPoint,
+  onPick,
 }: {
   /** This pilot, then the other. */
   rows: [ClimbRow, ClimbRow];
   units: UnitPreferences;
   summary: string;
   describe: (row: number, climb: number) => string;
+  /** A mouse is over a climb, or no longer is (null). */
+  onPoint: (at: { row: number; climb: number } | null) => void;
+  /** A climb was chosen. */
+  onPick: (at: { row: number; climb: number }) => void;
 }) {
   const { ref, box } = useChartBox();
   const { width: W, fontSize: em } = box;
@@ -109,8 +115,14 @@ export function ClimbBars({
         {...nearestPointerProps({
           viewBoxWidth: W,
           nearest,
-          onHover: setHovered,
-          onPick: setChosen,
+          onHover: (i) => {
+            setHovered(i);
+            onPoint(i === null ? null : bars[i]);
+          },
+          onPick: (i) => {
+            setChosen(i);
+            onPick(bars[i]);
+          },
         })}
       >
         <g aria-hidden fontSize={em}>

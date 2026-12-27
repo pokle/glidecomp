@@ -428,6 +428,7 @@ export function FloatingContent({
   label,
   ariaLabel,
   fullTo,
+  fullLabel = `Expand ${label}`,
   onLeaveFull,
   icon: TabGlyph = MapIcon,
   tallBar = false,
@@ -445,6 +446,9 @@ export function FloatingContent({
    * Without one the ladder is small and large, and the column has no button.
    */
   fullTo?: string;
+  /** What the link to it is called, where "Expand map" would not say enough:
+   * the page shows another kind of map. */
+  fullLabel?: string;
   /** Leave the full-size page ("smaller", on that page). The page's own
    * way out: `leave(...)` from `useLeave()`. */
   onLeaveFull?: () => void;
@@ -668,8 +672,8 @@ export function FloatingContent({
               {fullTo ? (
                 <Link
                   to={fullTo}
-                  title={`Expand ${label}`}
-                  aria-label={`Expand ${label}`}
+                  title={fullLabel}
+                  aria-label={fullLabel}
                   className={CONTROL}
                 >
                   <Maximize2Icon aria-hidden className="size-5" />
@@ -714,8 +718,8 @@ export function FloatingContent({
       {mode == null && fullTo ? (
         <Link
           to={fullTo}
-          title={`Expand ${label}`}
-          aria-label={`Expand ${label}`}
+          title={fullLabel}
+          aria-label={fullLabel}
           className={cn(CONTROL, "absolute top-1.5 right-1.5 z-20 print:hidden")}
         >
           <Maximize2Icon aria-hidden className="size-5" />

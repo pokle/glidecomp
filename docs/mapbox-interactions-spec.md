@@ -214,7 +214,7 @@ Shown for open-distance tasks (single TAKEOFF turnpoint): one line per visible p
 
 ## Best-Progress Route (landed-out distance to goal)
 
-A landed-out pilot's routed remaining distance, drawn on the report card's map (`ScoreDetailMap`) so the "measured along the task, X km short of goal" wording is visible rather than implied by a lone pin. The polyline runs from the pilot's best-progress point, through each un-reached turnpoint's optimal tag point, to goal.
+A landed-out pilot's routed remaining distance, drawn on the full-size map of a report card (`ScoreDetailMap`) so the "measured along the task, X km short of goal" wording is visible rather than implied by a lone pin. The polyline runs from the pilot's best-progress point, through each un-reached turnpoint's optimal tag point, to goal.
 
 - Set via `setBestProgressRoute(route)` / cleared via `clearBestProgressRoute()`; `BestProgressRoute` carries `coords` (ordered `{ lat, lon }` vertices) and `distanceToGoal` (metres). Fewer than two vertices renders nothing. Re-applied on style reload
 - **Line** (`best-progress-route-line` layer): solid amber `#f59e0b`, width 2.5, opacity 0.9, round join/cap — solid and amber so it reads as distinct from the dashed orange task line it runs alongside
@@ -505,7 +505,7 @@ On style change, all custom sources/layers are re-added and current track/task/e
 
 ## Resizing an embedded map
 
-The report card's map keeps the same ground in view when its box changes
+A report card's full-size map keeps the same ground in view when its box changes
 size (`invalidateSize({ keepView: true })`): the zoom is scaled by the box's
 shorter side. Mapbox alone keeps the zoom, so a box that shrinks shows a crop.
 The analysis page does not pass the option, and behaves as Mapbox does.
@@ -519,7 +519,7 @@ straight down.
 Without it a map opens on the last map's view, or on the whole world, then
 flies to the data, and downloads every tile of the view it leaves.
 
-The report card's map waits for the tracklog and opens on the flight, so its
+A report card's full-size map waits for the tracklog and opens on the flight, so its
 first fit does not move it. Without a tracklog (none uploaded, or the download
 failed) it opens on the task's turnpoints. Until then the box says "Loading
 map…". Once made, the map stays: another pilot's track moves it with the

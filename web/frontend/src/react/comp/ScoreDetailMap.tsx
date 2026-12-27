@@ -1,5 +1,7 @@
 /**
- * Read-only evidence map for the score-details page.
+ * The full-size map of a pilot's flight, `/pilot/:id/map`: read-only, to pan
+ * and to zoom. The report card itself has the pre-rendered map
+ * (score-detail/FlightMap.tsx).
  *
  * Thin React wrapper around the shared analysis MapProvider (Mapbox — the
  * same renderer the analysis page uses, so visuals follow

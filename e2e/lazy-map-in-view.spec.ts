@@ -46,13 +46,15 @@ test.beforeAll(async ({ playwright }) => {
   await api.dispose();
 });
 
-test("the pilot score map mounts when the page is reached by a link, not just directly", async ({
+test("the pilot's full map mounts when the page is reached by a link, not just directly", async ({
   page,
 }) => {
   await page.goto(`${FRONTEND_URL}/comp/${compId}/task/${taskId}`);
   await page.getByRole("link", { name: pilotName }).first().click();
   await page.waitForURL(/\/pilot\//);
   await expect(page.getByRole("heading", { name: pilotName })).toBeVisible();
+  await page.getByRole("link", { name: "Open full map" }).click();
+  await page.waitForURL(/\/map$/);
 
   // The gate opened and the lazy chunk mounted: the placeholder is gone.
   await expect(page.getByText(/^Loading map/)).toHaveCount(0, { timeout: 30_000 });
