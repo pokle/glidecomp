@@ -52,8 +52,10 @@ Nobody waits for a picture. Painting reads 40 to 80 tiles and takes seconds.
 - The queue is worked off after the response to the change, after the
   response to a reader who opens a competition that is waiting, and hourly
   (`MAPS_PER_CRON` at a time). A failure is tried again, later each time.
-- `task_reach` is written when a task's tracks are first drawn. If the
-  flights went off the picture, it is painted again, wider.
+- `task_reach` is written when a task's tracks are first drawn, and again
+  when they are not the ones it was measured from: one was replaced, or an
+  earlier one was put back. If the flights went off the picture, it is painted
+  again, wider.
 - A picture that still shows all of the ground is kept, so moving a turnpoint
   a little paints nothing.
 - **A change to how a picture looks bumps `MAP_PICTURE_REV`.** The nightly
@@ -115,7 +117,9 @@ show any task alone. An eleventh task starts the colours again.
 their reach, without the drives before and after (`flightSpan()` in the
 engine) and without names. Corryong Cup 2026, 150 flights over six tasks, is
 94 KB compressed. The browser asks three tasks at a time, once the map is
-near the screen.
+near the screen. It always asks the server whether what the browser holds is
+still right (`cache: "no-cache"`), so a track that was replaced is not drawn
+beside the scores of the one that replaced it.
 
 ## Local development
 
