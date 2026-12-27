@@ -201,7 +201,22 @@ test.describe("the analysis page's bar", () => {
       const text = readFileSync(await kml.path(), "utf8");
       expect(text).toContain(`<name>${pilotName}, `);
       expect(text).toContain("<name>Ground track</name>");
+      // The flight's pieces, the task's cylinders and the comp's waypoints.
+      for (const folder of ["Glides", "Turnpoints", "Waypoints"]) {
+        expect(text).toContain(`<Folder><name>${folder}</name>`);
+      }
       await expect(more(page)).not.toHaveAttribute("open", "");
+
+      // The waypoints are asked for on the press. Without them the reader
+      // still gets their track, and is told what is missing.
+      const waypoints = "**/api/comp/*/waypoints";
+      await page.route(waypoints, (route) => route.fulfill({ status: 503 }));
+      await dots(page).click();
+      const [without] = await Promise.all([page.waitForEvent("download"), row.click()]);
+      expect(readFileSync(await without.path(), "utf8")).not.toContain("<name>Waypoints</name>");
+      await expect(page.locator("#status")).toContainText("saved without them");
+      await page.unroute(waypoints);
+      await page.locator("#status").getByRole("button").click();
     });
 
     await test.step("the panel button opens the panel, and the bar keeps clear of it", async () => {

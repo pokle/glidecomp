@@ -1,5 +1,11 @@
 import { Hono } from "hono";
-import { KML_MIME_TYPE, trackKmlFilename, trackToKML } from "@glidecomp/engine";
+import {
+  KML_MIME_TYPE,
+  trackKmlFilename,
+  trackToKML,
+  type WaypointFileRecord,
+  type XCTask,
+} from "@glidecomp/engine";
 import type { AuthedEnv } from "../env";
 import { encodeId, decodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
@@ -593,26 +599,28 @@ export const igcRoutes = new Hono<AuthedEnv>()
       const taskId = c.var.ids.task_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
 
-      // One D1 round trip: the gate and the track in one batch.
-      const read = await readVisibleComp(
+      // One D1 round trip: the gate, the track, and what is drawn around it.
+      const read = await readVisibleComp<{ timezone: string | null }>(
         c,
         compId,
-        "name",
+        "timezone",
         c.env.DB.prepare(
-          `SELECT tt.igc_filename, t.name AS task_name, t.task_date,
+          `SELECT tt.igc_filename, t.name AS task_name, t.task_date, t.xctsk,
                   cp.registered_pilot_name
            FROM task_track tt
            JOIN task t ON tt.task_id = t.task_id
            JOIN comp_pilot cp ON tt.comp_pilot_id = cp.comp_pilot_id
            WHERE tt.task_id = ? AND tt.comp_pilot_id = ? AND t.comp_id = ?
              AND cp.comp_id = t.comp_id`
-        ).bind(taskId, compPilotId, compId)
+        ).bind(taskId, compPilotId, compId),
+        c.env.DB.prepare("SELECT waypoints FROM comp_waypoints WHERE comp_id = ?").bind(compId)
       );
       if (!read) return c.json({ error: "Not found" }, 404);
       const track = firstRow<{
         igc_filename: string;
         task_name: string;
         task_date: string;
+        xctsk: string | null;
         registered_pilot_name: string;
       }>(read.rows[0]);
       if (!track) return c.json({ error: "Track not found" }, 404);
@@ -621,7 +629,13 @@ export const igcRoutes = new Hono<AuthedEnv>()
       if (!igc) return c.json({ error: "This track has no positions to show" }, 404);
 
       const about = [track.registered_pilot_name, track.task_name, track.task_date];
-      return c.body(trackToKML(igc.fixes, about.join(", ")), 200, {
+      const waypoints = firstRow<{ waypoints: string }>(read.rows[1])?.waypoints;
+      const kml = trackToKML(igc.fixes, about.join(", "), {
+        timeZone: read.comp.timezone ?? undefined,
+        task: track.xctsk ? (JSON.parse(track.xctsk) as XCTask) : null,
+        waypoints: waypoints ? (JSON.parse(waypoints) as WaypointFileRecord[]) : [],
+      });
+      return c.body(kml, 200, {
         "Content-Type": KML_MIME_TYPE,
         "Content-Disposition": `inline; filename="${trackKmlFilename(...about)}"`,
         "Cache-Control": "no-store",

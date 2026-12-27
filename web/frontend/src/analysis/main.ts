@@ -10,7 +10,7 @@
  * - Event detection and display
  */
 
-import { parseIGC, trackToKML, trackKmlFilename, KML_MIME_TYPE, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type WaypointRecord, type PilotFlight, type TaskScoreResult, type GAPParameters, DEFAULT_GAP_PARAMETERS } from '@glidecomp/engine';
+import { parseIGC, trackToKML, trackKmlFilename, KML_MIME_TYPE, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type TrackKmlOptions, type WaypointFileRecord, type WaypointRecord, type PilotFlight, type TaskScoreResult, type GAPParameters, DEFAULT_GAP_PARAMETERS } from '@glidecomp/engine';
 import { getCurrentUserOnce, needsOnboarding } from '../auth/client';
 import { isPublicCompLink } from './public-deep-link';
 import { createMapProvider, type MapProvider, type LoadedTrack, type OpenDistanceLine } from './map-provider';
@@ -19,6 +19,7 @@ import { bestPublishedDistance, fieldScoreMode, localStandings, pairPublishedFie
 import { fetchScoreBody } from '../published-scores';
 import { pilotPath } from '../react/lib/slug';
 import { downloadFile } from '../react/lib/format';
+import { fetchWithRetry } from '../react/lib/retry';
 import { loadCorryongWaypoints } from './waypoint-loader';
 import { config } from './config';
 import { formatAltitude, formatDistance, onUnitsChanged } from './units-browser';
@@ -56,7 +57,7 @@ import { installStaleDeployReload } from '../react/lib/stale-deploy';
 import { installBrowserErrorReporting } from '../browser-errors';
 import { installDefaultTrustedTypesPolicy } from '../trusted-types';
 import { registerServiceWorker } from '../register-sw';
-import { formatClock } from './clock';
+import { clockZone, formatClock } from './clock';
 
 declare const __GIT_SHA__: string;
 
@@ -556,16 +557,41 @@ async function init(): Promise<void> {
   // The track as a file for Google Earth: Google documents no link to open one.
   // Made here rather than fetched: a track the reader opened from their own
   // files is not on the server.
-  menuDownloadKml?.addEventListener('click', () => {
+  menuDownloadKml?.addEventListener('click', async () => {
     const track = shownTrack();
     if (!track) return;
     const about = [track.pilotName, track.date?.toISOString().slice(0, 10)];
+    const options: TrackKmlOptions = {
+      timeZone: clockZone() ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+      units: config.getUnits(),
+      thresholds: config.getPartialThresholds(),
+      task: state.task,
+    };
+    const waypoints = await compWaypointsOf(track);
+    if (!waypoints) {
+      showStatus("The competition's waypoints did not load. The file was saved without them.", 'warning');
+    }
     downloadFile(
       trackKmlFilename(...about),
-      trackToKML(track.fixes, about.filter(Boolean).join(', ')),
+      trackToKML(track.fixes, about.filter(Boolean).join(', '), { ...options, waypoints: waypoints ?? [] }),
       KML_MIME_TYPE,
     );
   });
+
+  /**
+   * The waypoints of the competition a track was loaded from: none for a track
+   * from anywhere else, and null when the server did not say.
+   */
+  async function compWaypointsOf(track: LoadedTrack): Promise<WaypointFileRecord[] | null> {
+    const compId = track.compPilotId && new URLSearchParams(location.search).get('compId');
+    if (!compId) return [];
+    try {
+      const res = await fetchWithRetry(() => fetch(`/api/comp/${encodeURIComponent(compId)}/waypoints`));
+      return res.ok ? ((await res.json()) as { waypoints: WaypointFileRecord[] }).waypoints : null;
+    } catch {
+      return null;
+    }
+  }
 
   /** The one track on the page, or null for none or a whole field. */
   function shownTrack(): LoadedTrack | null {

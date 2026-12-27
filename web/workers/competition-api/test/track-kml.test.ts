@@ -4,7 +4,7 @@
  * Here: who may have it, what it is called, and what a track with nothing to
  * show answers.
  */
-import { SELF } from "cloudflare:test";
+import { env, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, test } from "vitest";
 import {
   authRequest,
@@ -21,10 +21,11 @@ beforeEach(clearCompData);
 /** A comp with one task and one pilot, and that pilot's track if given one. */
 async function compWithPilot(
   track: Uint8Array | null,
-  overrides: Record<string, unknown> = {}
+  overrides: Record<string, unknown> = {},
+  task: Record<string, unknown> = {}
 ): Promise<{ compId: string; path: string; shareKey: string | null }> {
   const compId = await createComp(overrides);
-  const taskId = await createTask(compId);
+  const taskId = await createTask(compId, task);
   const pilot = await authRequest("POST", `/api/comp/${compId}/pilot`, {
     registered_pilot_name: "Zoë & Download",
     pilot_class: "open",
@@ -56,6 +57,30 @@ describe("a track for Google Earth", () => {
     expect(kml).toContain("<name>Zoë &amp; Download, ");
     // The payload's four fixes, on the equator at 1000 m.
     expect(kml).toMatch(/<coordinates>0\.\d{6},0\.000000,1000( \S+,1000){3}<\/coordinates>/);
+  });
+
+  test("holds the climbs and glides in the comp's time, the task's cylinders and the comp's waypoints", async () => {
+    const files = JSON.parse(env.SAMPLE_IGC_FILES) as Record<string, string>;
+    const { compId, path } = await compWithPilot(
+      await gzipIgc(files["durand_45515_050126.igc"]!),
+      { timezone: "Australia/Melbourne" },
+      { xctsk: JSON.parse(env.SAMPLE_TASK_XCTSK) }
+    );
+    const before = await (await get(path)).text();
+    expect(before).toMatch(/<Folder><name>Glides<\/name>\s*<Placemark><name>Glide 1: /);
+    expect(before).toContain("14:29 AEDT");
+    expect(before).toMatch(/<Folder><name>Turnpoints<\/name>\s*<Placemark><name>Takeoff: ELLIOT, /);
+    // This comp has no waypoints yet, so the file has no folder for them.
+    expect(before).not.toContain("<name>Waypoints</name>");
+
+    const put = await authRequest("PUT", `/api/comp/${compId}/waypoints`, {
+      waypoints: [{ code: "CORRYO", name: "Corryong", latitude: -36.19, longitude: 147.9, radius: 400 }],
+    });
+    expect(put.status).toBe(200);
+    await put.body?.cancel();
+    expect(await (await get(path)).text()).toMatch(
+      /<Folder><name>Waypoints<\/name>\s*<Placemark><name>CORRYO<\/name>/
+    );
   });
 
   test("a hidden comp's track needs the comp's link, as the IGC does", async () => {
