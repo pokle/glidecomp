@@ -102,9 +102,9 @@ test("goal is one pin, and any pilot in it can be reached with the keyboard alon
 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem")).toHaveCount(home.length);
-  // The list is drawn a moment before it takes the focus, and a key pressed
-  // in between goes to the pin.
-  await expect(page.locator("[role=menu]:focus, [role=menu] :focus")).toHaveCount(1);
+  // On the first pilot, and not on the list's box, so a screen reader says the
+  // name. The list is drawn a moment before it takes the focus.
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect.poll(() => chosen(page)).toBe(home[1].comp_pilot_id);
