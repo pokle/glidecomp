@@ -7,6 +7,7 @@
  * and the commit button live there, so the form has to wrap it.
  */
 import { Page, PageBar, type BarAction, type Related } from "@/react/rac/page-bar";
+import type { FootActions } from "@/react/rac/page-foot";
 import type { Crumb } from "@/react/lib/crumbs";
 
 export function SettingsPage({
@@ -16,6 +17,7 @@ export function SettingsPage({
   description,
   actions,
   related,
+  foot,
   children,
 }: {
   /** The pages above this one, from the builders in lib/crumbs.ts. */
@@ -29,6 +31,8 @@ export function SettingsPage({
   actions?: BarAction[];
   /** The pages beside or under this one, in the title's menu. */
   related?: Related;
+  /** The buttons the page ends in, main one first. */
+  foot?: FootActions;
   children: React.ReactNode;
 }) {
   return (
@@ -42,6 +46,7 @@ export function SettingsPage({
           related={related}
         />
       }
+      foot={foot}
       className="flex flex-col gap-6"
     >
       {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}

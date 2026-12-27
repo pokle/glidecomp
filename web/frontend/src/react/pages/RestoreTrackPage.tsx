@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import type { RestorePageWire, RestoreTrackWire } from "../../../../workers/competition-api/src/routes/track-restore";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
-import { Button, LinkButton } from "@/react/rac/button";
+import { Button } from "@/react/rac/button";
 import { Card } from "@/react/rac/card";
 import { ActionErrorBanner, UNREACHABLE, readRefusal, useAction } from "@/react/rac/form";
 import { Page, PageBar } from "@/react/rac/page-bar";
@@ -123,9 +123,22 @@ export function RestoreTrackPage() {
 
   const { page } = lookup;
   const { comp, task } = page;
+  // Once there is nothing left to choose, what the page ends in. While there
+  // is, its Restore buttons are the choice it asks for, and it has no foot.
+  const scoreCard = {
+    label: "See the score card",
+    to: pilotPath(
+      comp.comp_id,
+      comp.name,
+      task.task_id,
+      task.name,
+      page.comp_pilot_id,
+      page.pilot_name
+    ),
+  };
   if (restored) {
     return (
-      <Page bar={bar}>
+      <Page bar={bar} foot={[scoreCard]}>
         <Restored page={page} track={restored} />
       </Page>
     );
@@ -142,7 +155,7 @@ export function RestoreTrackPage() {
   }
 
   return (
-    <Page bar={bar} className="flex flex-col gap-6">
+    <Page bar={bar} foot={[page.closed && scoreCard]} className="flex flex-col gap-6">
       <p>
         {page.pilot_name}, {task.name} ({formatTaskDate(task.task_date)}), {comp.name}.
         {page.closed ? null : " If the wrong track is on file, restore the right one."}
@@ -253,19 +266,6 @@ function Restored({ page, track }: { page: RestorePageWire; track: RestoreTrackW
         </AlertDescription>
       </Alert>
       <Track heading="On file now" track={track} timezone={comp.timezone} />
-      <LinkButton
-        variant="outline"
-        href={pilotPath(
-          comp.comp_id,
-          comp.name,
-          task.task_id,
-          task.name,
-          page.comp_pilot_id,
-          page.pilot_name
-        )}
-      >
-        See the score card
-      </LinkButton>
     </div>
   );
 }

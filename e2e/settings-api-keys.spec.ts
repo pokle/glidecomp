@@ -59,7 +59,7 @@ const keyRow = (page: Page, text: string) => main(page).getByRole("row").filter(
 
 /** From the list: + in the bar opens the page that makes a key. */
 async function openNewKey(page: Page): Promise<void> {
-  await main(page).getByRole("link", { name: "Create API key" }).click();
+  await main(page).locator("header").getByRole("link", { name: "Create API key" }).click();
   await expect(page).toHaveURL(/\/settings\/api-keys\/new$/);
   await expect(page.getByRole("heading", { name: "New API key", level: 1 })).toBeVisible();
 }

@@ -236,6 +236,12 @@ export function Dashboard() {
             }
           />
         }
+        foot={[
+          { label: "Submit your track", to: "/submit" },
+          // The + again, in the same words.
+          { label: adding.label, onAction: () => fileInput.current?.click() },
+          { label: "Browse competitions", to: "/comp" },
+        ]}
         // A stack of panels, like every other page.
         className="flex flex-col gap-6"
       >

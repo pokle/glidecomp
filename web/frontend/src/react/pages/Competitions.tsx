@@ -161,6 +161,17 @@ export function Competitions() {
           }
         />
       }
+      // Not while the list is on its way: it would sit under "Loading…" and
+      // then jump down the page.
+      foot={
+        searching || loadError || filteredComps !== null
+          ? [
+              { label: "Submit your track", to: "/submit" },
+              { label: "Start a new competition", to: newCompPath() },
+              { label: "How scoring works", to: "/scoring" },
+            ]
+          : undefined
+      }
     >
       {/* Announce filter results to screen readers as the list narrows. The
           search view has its own live region — see SearchResults. */}
