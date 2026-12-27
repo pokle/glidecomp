@@ -141,6 +141,7 @@ export function ApiKeysPage() {
           add={{ label: "Create API key", to: NEW_API_KEY_PATH }}
         />
       }
+      foot={[{ label: "Create API key", to: NEW_API_KEY_PATH }]}
       className="flex flex-col gap-6"
     >
       <p className="text-sm text-muted-foreground">
