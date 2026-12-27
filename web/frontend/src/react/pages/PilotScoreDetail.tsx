@@ -22,11 +22,13 @@
  * IGC is fetched separately, only to draw the track on the map.
  */
 import {
+  ArrowRightIcon,
   ClipboardPenIcon,
   EarthIcon,
   FocusIcon,
   MapIcon,
   Rotate3dIcon,
+  RouteIcon,
 } from "lucide-react";
 import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -40,9 +42,10 @@ import { gunzipResponse } from "../../analysis/storage";
 import { formatTaskDate, ordinal } from "../lib/format";
 import { zoneNameWithOffset } from "../lib/time";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
+import type { FootActions } from "@/react/rac/page-foot";
 import { PlaceList, type Place } from "@/react/rac/nav-list";
 import { Loading } from "@/react/rac/progress";
-import { underPilot, underTask } from "../lib/crumbs";
+import { TASK_PAGE_LABEL, underPilot, underTask } from "../lib/crumbs";
 import { retry } from "../lib/retry";
 import {
   compUrlId,
@@ -408,9 +411,10 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // — so it is also static markup, identical on the server and after
   // hydration, rather than something that appears once /api/auth/me answers.
   //
-  // It is a row near the foot of the page (`places` below). It was a button over the map,
-  // where it sat on top of the map's own "Find my location", and then a row
-  // of the bar's ⋯, where it went unfound.
+  // It is a row near the foot of the page (`places` below), a button at the
+  // foot and a row of ⋯. It was a button over the map, where it sat on top of
+  // the map's own "Find my location", and then in ⋯ alone, where it went
+  // unfound.
   const analysisUrl = `/analysis?compId=${encodeURIComponent(
     urlId,
   )}&taskId=${encodeURIComponent(taskId)}&pilotId=${encodeURIComponent(pilotId)}`;
@@ -529,11 +533,62 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // Generic labels until the data arrives; the links work either way. The
   // bar is there in every state, so the page does not jump when it loads.
   const ready = readyData;
+  // The other views of this flight: rows near the foot of a long page, so in ⋯
+  // as well. Plain links out of the SPA, to the vanilla analysis and replay
+  // entries, and to the track as a file: Google documents no link that opens
+  // one in Google Earth. A manual flight has no track to show.
+  const flight = {
+    map: {
+      label: "Climbs and glides",
+      icon: MapIcon,
+      to: analysisUrl,
+    },
+    replay: {
+      label: "3D replay",
+      icon: Rotate3dIcon,
+      to: `/replay?comp=${encodeURIComponent(urlId)}&task=${encodeURIComponent(taskId)}`,
+    },
+    earth: {
+      label: "Google Earth",
+      icon: EarthIcon,
+      to: `/api/comp/${encodeURIComponent(urlId)}/task/${encodeURIComponent(taskId)}/igc/${encodeURIComponent(pilotId)}/kml`,
+      download: true,
+    },
+  };
+  const places: Place[] = ready?.hasTrack
+    ? [
+        { ...flight.map, description: "Each climb and glide, on a map" },
+        { ...flight.replay, description: "Watch the whole task over the terrain" },
+        { ...flight.earth, description: "Download this track as a KML file" },
+      ]
+    : [];
+  // The pilot after this one in the class, as they are placed.
+  const next = ready?.field[ready.field.findIndex((p) => p.id === pilotId) + 1];
+  const foot: FootActions = ready
+    ? [
+        ready.hasTrack && flight.replay,
+        ready.hasTrack && flight.map,
+        next && {
+          label: `Next pilot: ${next.name}`,
+          icon: ArrowRightIcon,
+          to: pilotPath(urlId, ready.comp.name, taskId, ready.task.name, next.id, next.name),
+        },
+        {
+          label: TASK_PAGE_LABEL,
+          icon: RouteIcon,
+          to: taskPath(urlId, ready.comp.name, taskId, ready.task.name),
+        },
+      ]
+    : [];
+
   const actions: BarAction[] = [];
+  // The foot has the other two, and the bar takes those from there.
+  if (ready?.hasTrack && view === "card") actions.push({ id: "earth", ...flight.earth, onPage: true });
   if (isAdmin && ready) {
     actions.push({
       id: "manual",
       icon: ClipboardPenIcon,
+      group: true,
       label: "Record a manual flight",
       to: manualFlightPath(
         urlId,
@@ -836,38 +891,10 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     />
   );
 
-  // The other views of this flight. Plain links out of the SPA, to the
-  // vanilla analysis and replay entries, and to the track as a file: Google
-  // documents no link that opens one in Google Earth. A manual flight has no
-  // track to show.
-  const places: Place[] = data.hasTrack
-    ? [
-        {
-          label: "Climbs and glides",
-          description: "Each climb and glide, on a map",
-          icon: MapIcon,
-          to: analysisUrl,
-        },
-        {
-          label: "3D replay",
-          description: "Watch the whole task over the terrain",
-          icon: Rotate3dIcon,
-          to: `/replay?comp=${encodeURIComponent(urlId)}&task=${encodeURIComponent(taskId)}`,
-        },
-        {
-          label: "Google Earth",
-          description: "Download this track as a KML file",
-          icon: EarthIcon,
-          to: `/api/comp/${encodeURIComponent(urlId)}/task/${encodeURIComponent(taskId)}/igc/${encodeURIComponent(pilotId)}/kml`,
-          download: true,
-        },
-      ]
-    : [];
-
   return (
     <>
     {floatingContent}
-    <Page width="wide" bar={bar}>
+    <Page width="wide" bar={bar} foot={foot}>
       {/* The result comes first. The pilot's name is the bar's title, and the
           page's <h1>; the competition and the task are its trail. The rest of
           what identifies the score is near the foot (`ScoreFacts`). */}

@@ -314,7 +314,9 @@ The writing rules (Australian English, never respelling code) are in
   repeat them. The date, class, rank, time zone, official standing, compute
   time, rules edition and the notice for older competitions (`ScoreFacts`)
   close the section "This task in the competition". "See this flight" comes
-  just before that section, and the terms are last.
+  just before that section, and the terms are last. The page is long, so
+  "See this flight" is in the bar's ⋯ too. The buttons at the foot follow
+  the terms.
 - Sections carry a `docHref` into `/scoring/gap`, so a reader who doesn't know
   GAP always has a way out of the page.
 

@@ -12,13 +12,15 @@
  *
  * Its actions are ON the page, not in the bar's ⋯: they are what the page is
  * for (docs/interaction-guide.md, "The page is for information, and every action goes in the
- * bar", and its exception for a page whose content IS its actions).
+ * bar", and its exception for a page whose content IS its actions). ⋯ has
+ * only what is at the foot: the next pilot, and the score card.
  *
  * A PAGE with its own URL, never an overlay. The pilot is named by the URL
  * and everything is fetched here (comp/task-pilots.tsx), so a reload and a
  * shared link open the same page. Admin-only and never server-rendered;
  * anyone else is sent to the task page (components/OrganisersOnly.tsx).
  */
+import { ArrowRightIcon, ReceiptTextIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
@@ -145,10 +147,12 @@ export function TaskPilotPage() {
       foot={[
         next && {
           label: `Next pilot: ${next.name}`,
+          icon: ArrowRightIcon,
           to: taskPilotPath(urlId, comp.name, taskId, task.name, next.compPilotId, next.name),
         },
         scored && {
           label: "Score card",
+          icon: ReceiptTextIcon,
           to: pilotPath(urlId, comp.name, taskId, task.name, row.compPilotId, row.name),
         },
       ]}

@@ -682,8 +682,8 @@ test.describe("the pilot report card", () => {
       await cardMapStyle;
       await page.waitForLoadState("networkidle");
 
-      // A row on the page, for a reader with no session too, and not a row
-      // of ⋯ or a button over the map.
+      // A row on the page, for a reader with no session too, and not a
+      // button over the map.
       const places = page.getByRole("navigation", { name: "See this flight" });
       const link = places.getByRole("link", { name: "Climbs and glides" });
       await expect(link).toBeVisible({ timeout: 30_000 });
@@ -700,8 +700,21 @@ test.describe("the pilot report card", () => {
       expect(kml.suggestedFilename()).toMatch(/\.kml$/);
       expect(readFileSync(await kml.path(), "utf8")).toContain("<name>Ground track</name>");
       await expect(page).toHaveURL(new RegExp(`${cardPilot.comp_pilot_id}$`));
-      // Everything a pilot can do from here is on the page: no empty ⋯.
-      await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
+      // The rows are under the whole score, so ⋯ has them too. A visitor has
+      // nothing else in it.
+      await page.getByRole("button", { name: "More actions" }).click();
+      const more = page.getByRole("menuitem");
+      await expect(more.first()).toBeVisible();
+      const menu = await more.allInnerTexts();
+      expect(menu.slice(0, 2)).toEqual(["3D replay", "Climbs and glides"]);
+      expect(menu.at(-1)).toBe("Google Earth");
+      expect(menu).toContain("Route and scores");
+      expect(menu).not.toContain("Record a manual flight");
+      await expect(more.filter({ hasText: "Climbs and glides" })).toHaveAttribute(
+        "href",
+        (await link.getAttribute("href"))!
+      );
+      await page.keyboard.press("Escape");
       // `pilotId` is what narrows the viewer to this one track, which is what
       // keeps its panel in single-track mode. Without it the reader lands on
       // the whole field and the per-track tabs are replaced by a score table

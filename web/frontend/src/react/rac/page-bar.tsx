@@ -31,7 +31,8 @@
  * the server's HTML. Two visually hidden `<nav>`s carry them as real links:
  * "Breadcrumb" (the pages above, then this page as `aria-current`; the
  * accessibility standard §4.3, and the `BreadcrumbList` structured data the
- * SSR Function publishes) and "Page actions" (every ⋯ row that opens a page).
+ * SSR Function publishes) and "Page actions" (every ⋯ row that opens a page,
+ * unless the page itself already has that link).
  * The back control is a real link to the page
  * above, so it works with JavaScript off.
  *
@@ -68,7 +69,7 @@ import {
 import { Button, LinkButton, buttonVariants } from "./button";
 import { useFormState } from "./form";
 import { Menu, MenuHeader, MenuItem, MenuSection, MenuSeparator } from "./menu";
-import { PageFoot, type FootActions } from "./page-foot";
+import { PageFoot, type FootAction, type FootActions } from "./page-foot";
 import { useTabsCollectionPass } from "./tabs";
 import { cn } from "@/react/lib/utils";
 import { keyboardIsUp } from "@/react/lib/keyboard";
@@ -104,6 +105,10 @@ export interface BarAction {
   group?: boolean;
   /** Shown, but not available just now. */
   isDisabled?: boolean;
+  /** The page has this link too, as a row: the hidden "Page actions" list
+   * leaves it out, so a screen reader and a crawler meet it once. A link that
+   * is at the page's foot is left out without this. */
+  onPage?: boolean;
   /** A group of actions behind this row, opened as a second menu. */
   children?: BarAction[];
   /**
@@ -195,6 +200,8 @@ export function BarCommit() {
 export type PageWidth = "narrow" | "wide";
 const WIDTH: Record<PageWidth, string> = { narrow: "max-w-3xl", wide: "max-w-6xl" };
 const PageWidthContext = createContext<PageWidth>("narrow");
+/** The page's `foot`, for its bar: the same actions are in ⋯. */
+const PageFootContext = createContext<FootActions>([]);
 
 /**
  * The bar. Under `Tabs` (a tab strip in `below`), RAC renders the page once
@@ -229,7 +236,8 @@ function Bar({
   related?: Related;
   /** A form: the leading control is the word Cancel, and leaves through this. */
   cancel?: () => void;
-  /** The page's actions, under ⋯. Pass only the ones this reader may use. */
+  /** The page's actions, under ⋯. Pass only the ones this reader may use.
+   * The page's `foot` goes above them by itself: do not pass it here. */
   actions?: BarAction[];
   /**
    * "Add one", beside ⋯: a page it opens, or something it does here. A page
@@ -413,7 +421,14 @@ function Bar({
   );
 
   const adds = add == null ? [] : Array.isArray(add) ? add : [add];
-  const hasGroup = !!status || adds.length > 0 || actions.length > 0;
+  // What is at the foot of the page is in ⋯ too, first and as its own group.
+  // Not on a top-level page: its ☰ has the places the app starts from, and a
+  // phone's bar has no room there for ⋯ beside + and Sign in.
+  const foot = useContext(PageFootContext);
+  const rows = parent
+    ? withFoot(foot, actions, [...adds, ...(primary ? [primary] : [])])
+    : actions;
+  const hasGroup = !!status || adds.length > 0 || rows.length > 0;
   const trailing = (
     <div className="pointer-events-auto flex shrink-0 items-center gap-2">
       {hasGroup ? (
@@ -447,7 +462,7 @@ function Bar({
               </Button>
             );
           })}
-          {actions.length > 0 ? (
+          {rows.length > 0 ? (
             <MenuTrigger>
               <Button
                 variant="ghost"
@@ -458,7 +473,7 @@ function Bar({
                 <EllipsisIcon className="size-5" />
               </Button>
               <Menu placement="bottom end" className={cn(MENU, "min-w-56")}>
-                {menuItems(actions)}
+                {menuItems(rows)}
               </Menu>
             </MenuTrigger>
           ) : null}
@@ -486,7 +501,9 @@ function Bar({
     </div>
   );
 
-  const linkActions = flatten(actions).filter((a) => a.to && !a.isDisabled);
+  const linkActions = flatten(actions).filter(
+    (a) => a.to && !a.isDisabled && !a.onPage && !foot.some((f) => f && f.to === a.to)
+  );
   const headerRef = useKeepOnScreen();
 
   return (
@@ -599,6 +616,37 @@ function useKeepOnScreen() {
 
 function flatten(actions: BarAction[]): BarAction[] {
   return actions.flatMap((a) => (a.children ? flatten(a.children) : [a]));
+}
+
+/**
+ * The rows of ⋯: what is at the foot of the page, in the foot's order, a rule,
+ * then the rest of the page's own. An action that is in both comes up to the
+ * first group. One that is a button beside ⋯, or in a second menu, is not
+ * repeated.
+ */
+function withFoot(
+  foot: FootActions,
+  actions: BarAction[],
+  buttons: Array<{ label: string; to?: string }>
+): BarAction[] {
+  const same = (a: FootAction, b: { label: string; to?: string }) =>
+    a.label === b.label || (!!a.to && a.to === b.to);
+  const elsewhere = [...buttons, ...actions.flatMap((a) => flatten(a.children ?? []))];
+  const first = foot
+    .filter((a): a is FootAction => !!a)
+    .filter((a) => !elsewhere.some((b) => same(a, b)))
+    .map((a) => ({ id: `foot-${a.label}`, ...a }));
+  if (first.length === 0) return actions;
+  // The rule above a row that has moved up stays with the row that follows it.
+  let rule = true;
+  const rest: BarAction[] = [];
+  for (const action of actions) {
+    rule ||= !!action.group;
+    if (first.some((a) => same(a, action))) continue;
+    rest.push(rule ? { ...action, group: true } : action);
+    rule = false;
+  }
+  return [...first, ...rest];
 }
 
 /** The rows of an actions menu: rules between groups, a second menu behind a row with children. */
@@ -803,7 +851,8 @@ export function Page({
    * too. The bar keeps the page's width. For a map with the page to itself. */
   fill?: boolean | "viewport";
   /** The buttons the page ends in, main one first (rac/page-foot.tsx and the
-   * interaction guide's 5.4). Not drawn with `fill`: that page has no foot. */
+   * interaction guide's 5.4). The bar has them in ⋯ too. Not drawn with
+   * `fill`: that page has no foot. */
   foot?: FootActions;
   className?: string;
   children: ReactNode;
@@ -811,7 +860,7 @@ export function Page({
   const hasFoot = !fill && !!foot?.some(Boolean);
   return (
     <PageWidthContext.Provider value={width}>
-      {bar}
+      <PageFootContext.Provider value={hasFoot ? foot! : []}>{bar}</PageFootContext.Provider>
       <div
         data-page-fill={fill ? true : undefined}
         className={cn(

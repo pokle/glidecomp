@@ -174,8 +174,8 @@ export interface Place {
 }
 
 /**
- * The pages to look at from this one, as large rows on the page. They were
- * rows of ⋯, where a reader who did not open it never learned they existed.
+ * The pages to look at from this one, as large rows on the page. They were in
+ * ⋯ alone, where a reader who did not open it never learned they existed.
  * A navigation landmark named by its heading. Renders nothing with no places.
  */
 export function PlaceList({

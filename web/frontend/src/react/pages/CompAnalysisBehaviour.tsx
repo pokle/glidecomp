@@ -15,6 +15,7 @@
  * PUBLIC and SSR'd through the comp analysis loader, and always noindexed:
  * it is a closer look at one row of a page the index already holds.
  */
+import { ArrowRightIcon, ChartColumnIcon } from "lucide-react";
 import { Link as AriaLink } from "react-aria-components";
 import { useParams, useSearchParams } from "react-router-dom";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
@@ -122,9 +123,14 @@ export function CompAnalysisBehaviour() {
       foot={[
         next && {
           label: `Next: ${next.label}`,
+          icon: ArrowRightIcon,
           to: compAnalysisBehaviourPath(urlCompId, canonicalName, next.id, query),
         },
-        { label: COMP_ANALYSIS_LABEL, to: compAnalysisPath(urlCompId, canonicalName) + query },
+        {
+          label: COMP_ANALYSIS_LABEL,
+          icon: ChartColumnIcon,
+          to: compAnalysisPath(urlCompId, canonicalName) + query,
+        },
       ]}
       className="font-hyperlegible"
     >

@@ -472,7 +472,10 @@ test("the competition page's actions are in the bar's menu, and Submit your trac
   // Submit your track is not a row: it is the bar's own button, after ⋯,
   // until the competition's close date (this competition's has passed or
   // not, as the fixture has it; task-submit-link.spec.ts presses it).
+  // The first three are at the foot of the page too.
   expect(labels).toEqual([
+    "Waypoints",
+    "Comp analysis",
     "Download the results record (PDF)",
     "Copy to a new competition…",
     "Settings",

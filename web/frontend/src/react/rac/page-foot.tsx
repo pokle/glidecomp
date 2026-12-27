@@ -8,11 +8,14 @@
  *
  * `Page` draws it from its `foot` prop (rac/page-bar.tsx), so the row has the
  * same column and the same space above it on every page. A page passes the
- * actions and nothing else. The plain-HTML twin, for the prerendered content
+ * actions and nothing else. The bar reads the same list and puts it in ⋯, for
+ * a reader who is not at the foot of a long page and does not want to scroll
+ * there (owner's decision, 27 December 2026). The plain-HTML twin, for the prerendered content
  * pages, is `static/src/components/PageFoot.astro`.
  *
  * Kit file — see docs/2026-07-18-rac-adoption-guide.md.
  */
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/react/lib/utils";
 import { Button, LinkButton } from "./button";
 import { useTabsCollectionPass } from "./tabs";
@@ -21,11 +24,13 @@ import { useTabsCollectionPass } from "./tabs";
 export type FootAction = {
   /** What it does, in words. The same words as its ⋯ row, where it has one. */
   label: string;
+  /** Its icon in ⋯ (the guide's 5.5). The button has none. */
+  icon: LucideIcon;
 } & (
   | {
       to: string;
       /** The link is a file to keep: `""`, or the name to save it under. */
-      download?: string;
+      download?: boolean | string;
       target?: "_blank";
       onAction?: never;
     }

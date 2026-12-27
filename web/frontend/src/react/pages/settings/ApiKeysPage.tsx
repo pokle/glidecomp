@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/react/rac/button";
 import { TextField } from "@/react/rac/field";
@@ -141,7 +142,7 @@ export function ApiKeysPage() {
           add={{ label: "Create API key", to: NEW_API_KEY_PATH }}
         />
       }
-      foot={[{ label: "Create API key", to: NEW_API_KEY_PATH }]}
+      foot={[{ label: "Create API key", icon: PlusIcon, to: NEW_API_KEY_PATH }]}
       className="flex flex-col gap-6"
     >
       <p className="text-sm text-muted-foreground">
