@@ -27,7 +27,7 @@ FROM docker.io/node:22.24.0-slim
 # one dies. curl drives the readiness wait; rsync stages /src into /app.
 RUN apt-get update && apt-get install -y --no-install-recommends procps curl rsync \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g bun@1.4.5
+    && npm install -g bun@1.5.0
 
 WORKDIR /app
 
@@ -41,7 +41,13 @@ COPY web/samples/package.json ./web/samples/
 COPY web/workers/auth-api/package.json ./web/workers/auth-api/
 COPY web/workers/competition-api/package.json ./web/workers/competition-api/
 COPY web/workers/airscore-api/package.json ./web/workers/airscore-api/
-RUN bun install --frozen-lockfile
+COPY web/workers/browser-errors/package.json ./web/workers/browser-errors/
+COPY web/workers/dev-router/package.json ./web/workers/dev-router/
+COPY web/workers/mcp-api/package.json ./web/workers/mcp-api/
+COPY web/workers/shared/package.json ./web/workers/shared/
+# --ignore-scripts: the root postinstall runs a script from the source tree, which
+# is not in this image. The entrypoint has the source, and generates it there.
+RUN bun install --frozen-lockfile --ignore-scripts
 
 # D1 and R2 land here as Miniflare SQLite files. The run script mounts a named
 # volume over it — that is what isolates one preview's data from another's, and
