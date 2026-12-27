@@ -158,6 +158,7 @@ export const E2E_SHARDS = {
     "task-weather-charts.spec.ts", // 8.9s (chromium + mobile)
     "task-analysis-contents.spec.ts", // 6.9s (chromium + mobile)
     "comp-analysis.spec.ts", // 6.5s (chromium + mobile)
+    "page-foot.spec.ts", // new — measure: the buttons every page ends in (chromium + mobile)
     "kit-touch-targets.spec.ts", // 4.8s (mobile only)
   ],
 

@@ -34,8 +34,9 @@ import {
   SIMILARITY_WITH_PARAM,
   useSimilarity,
 } from "../analysis/use-similarity";
+import { taskAnalysisFoot } from "../analysis/TaskAnalysisFrame";
 import { underTaskAnalysis } from "../lib/crumbs";
-import { taskSimilarityPath } from "../lib/slug";
+import { compUrlId, taskSimilarityPairPath, taskSimilarityPath } from "../lib/slug";
 import { useDocumentTitle } from "../lib/use-document-title";
 
 export function TaskPilotSimilarityPair() {
@@ -110,8 +111,34 @@ export function TaskPilotSimilarityPair() {
   const byGap = similarity.ranking === "gap";
   const count = other.sharedMetrics;
 
+  // The next pilot of the results this page is opened from, against the same
+  // subject, on the same behaviours.
+  const nextOther = similarity.neighbours[similarity.neighbours.indexOf(other) + 1];
+  const nextSearch = new URLSearchParams(searchParams);
+  if (nextOther) nextSearch.set(SIMILARITY_WITH_PARAM, nextOther.pilotName);
+
   return (
-    <Page width="wide" bar={bar} className="flex flex-col gap-6">
+    <Page
+      width="wide"
+      bar={bar}
+      foot={taskAnalysisFoot({
+        next: nextOther && {
+          label: nextOther.pilotName,
+          to: taskSimilarityPairPath(
+            compUrlId(comp, compId),
+            comp?.name,
+            taskId,
+            task?.name,
+            `?${nextSearch.toString()}`
+          ),
+        },
+        compUrlId: compUrlId(comp, compId),
+        compName: comp?.name,
+        taskId,
+        taskName: task?.name,
+      })}
+      className="flex flex-col gap-6"
+    >
       <Card aria-labelledby="pair-heading" className="gap-3">
         <h2 id="pair-heading" className="text-lg font-semibold">
           {subject.pilotName} and {other.pilotName}

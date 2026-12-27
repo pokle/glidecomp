@@ -4,6 +4,7 @@
  * open-distance scoring pages. The example figures are generated from real
  * archive tracklogs by web/scripts/generate-data-cleaning-charts.ts. */
 import Base from "../../layouts/Base.astro";
+import PageFoot from "../../components/PageFoot.astro";
 import DataCleaningCharts from "../../components/DataCleaningCharts.astro";
 import DataCleaningChartsSynthetic from "../../components/DataCleaningChartsSynthetic.astro";
 ---
@@ -262,6 +263,14 @@ import DataCleaningChartsSynthetic from "../../components/DataCleaningChartsSynt
           </p>
         </div>
       </section>
+
+      <PageFoot
+        class="pb-6"
+        actions={[
+          { label: "How track validity checks work", href: "/scoring/track-validity" },
+          { label: "How GAP scoring works", href: "/scoring/gap" },
+        ]}
+      />
     </div>
   </div>
 </Base>

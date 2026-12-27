@@ -74,7 +74,7 @@ test("dev login, create competition and task", async ({ page, request }) => {
   // Step 3: Create a competition. "Start a new competition" (the + beside the
   // search) opens a page of its own, /comp/new (e2e/comp-new.spec.ts holds
   // that page's URL, Back and reload).
-  await page.getByRole("link", { name: "Start a new competition" }).click();
+  await page.locator("main header").getByRole("link", { name: "Start a new competition" }).click();
   await expect(page).toHaveURL(/\/comp\/new$/);
   const createForm = page.getByRole("main");
   await createForm.getByLabel("Name").fill(COMP_NAME);
