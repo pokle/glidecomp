@@ -383,6 +383,7 @@ Object.assign(PAGE_BUTTONS, {
   "pages/PilotScoreDetail.tsx": { count: 1, why: "Show the whole flight, on the map itself when it is panned off the flight (converted from a raw button to RAC Button + TooltipTrigger)" },
   "pages/settings/ApiKeysPage.tsx": { count: 2, why: "Revoke on a row, and Copy beside a new key" },
   "pages/settings/ConnectedAssistantsPage.tsx": { count: 2, why: "Disconnect on a row, and Copy beside the MCP address" },
+  "pages/RestoreTrackPage.tsx": { count: 2, why: "Restore this track, under the facts of the track it restores, and Try again where the tracks could not be fetched" },
   "pages/SignIn.tsx": { count: 4, why: "No bar: the ways to sign in" },
   "pages/TaskPilotPenaltyPage.tsx": { count: 1, why: "The destructive action at the foot of the form: Remove penalty (or Remove bonus)" },
   "pages/TaskPilotSimilarity.tsx": { count: 3, why: "Select all and Clear on the behaviour picker, and Show all pilots under the list" },

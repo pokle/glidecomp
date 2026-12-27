@@ -11,13 +11,13 @@
  */
 import type { AuthUser } from "./env";
 
-/** Delete a competition and record who did it. */
-export async function deleteComp(
+/** The statements that delete a competition and record who did it. */
+export function deleteCompStatements(
   db: D1Database,
   user: AuthUser,
   compId: number
-): Promise<void> {
-  await db.batch([
+): D1PreparedStatement[] {
+  return [
     db.prepare("DELETE FROM comp WHERE comp_id = ?").bind(compId),
     // `in_app = 0`: if two organisers delete at once, the second finds the row
     // already claimed and the first keeps it. The id is looked up rather than
@@ -32,7 +32,7 @@ export async function deleteComp(
           WHERE comp_id = ? AND in_app = 0`
       )
       .bind(user.id, user.name, compId),
-  ]);
+  ];
 }
 
 /**

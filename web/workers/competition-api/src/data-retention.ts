@@ -18,9 +18,9 @@
  *
  * - `oauthRefreshToken` — past `expiresAt`, or revoked (Disconnect revokes
  *   them) more than a day ago. Each names the user it was issued for.
- * - `oauthClient` — a client that registered itself (no `userId`) more than
- *   UNUSED_CLIENT_GRACE_MS ago and that nobody consented to, with no live
- *   refresh token. Registration is open by design, because MCP clients
+ * - `oauthClient` — a client registered more than UNUSED_CLIENT_GRACE_MS ago
+ *   that nobody consented to, with no live refresh token, whether or not its
+ *   row names an account. Registration is open by design, because MCP clients
  *   register themselves, so this is what keeps those rows from piling up.
  *
  * And one table of ours:
@@ -28,6 +28,10 @@
  * - `comp_deletion` — the name of whoever deleted a competition (and the link
  *   to their account) goes after DELETION_ACTOR_RETENTION_MS. The row stays:
  *   the policy keeps which competition, when, and how much it held.
+ *
+ * The policy's other promise, a replaced track deleted after 30 days, has files
+ * in R2 as well as rows, and is `purgeReplacedTracks()` in track-versions.ts,
+ * which runs hourly.
  *
  * The auth tables live in this worker's D1 database (the same binding as
  * everything else), and this worker already runs the nightly cron — hence
@@ -81,8 +85,7 @@ export async function purgeExpiredAuthData(
     db
       .prepare(
         `DELETE FROM "oauthClient"
-          WHERE "userId" IS NULL
-            AND "createdAt" < ?
+          WHERE "createdAt" < ?
             AND "clientId" NOT IN (SELECT "clientId" FROM "oauthConsent")
             AND "clientId" NOT IN (SELECT "clientId" FROM "oauthRefreshToken" WHERE "revoked" IS NULL)`
       )

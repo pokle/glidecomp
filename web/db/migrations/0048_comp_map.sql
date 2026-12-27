@@ -24,8 +24,13 @@ CREATE TABLE "comp_map" (
 -- How far a task's flights went, in degrees: written when its tracks are
 -- thinned for a drawing (routes/visualization.ts), so the picture reaches as
 -- far as the pilots did and not only as far as the route.
+--   tracks   names the set of tracks it was measured from (diagramTracksKey()).
+--            Another set on file, and it is measured again: a track that was
+--            replaced can be put back (0046), and the thinned tracks from
+--            before are then still in the cache.
 CREATE TABLE "task_reach" (
   "task_id" INTEGER PRIMARY KEY REFERENCES "task"("task_id") ON DELETE CASCADE,
+  "tracks"  TEXT NOT NULL,
   "south"   REAL NOT NULL,
   "west"    REAL NOT NULL,
   "north"   REAL NOT NULL,

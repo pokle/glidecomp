@@ -9,6 +9,7 @@ import { SAMPLE_COMP_NAME } from "../sample";
 import { encodeId } from "../sqids";
 import { buildTask3dvisBundle, compute3dvisCacheKey, NoTracksToPack } from "../visualization";
 import {
+  diagramTrackLatLon,
   diagramTrackResolution,
   diagramTracks,
   overviewTracks,
@@ -16,7 +17,6 @@ import {
   readTraces,
   tracesReach,
   type DiagramTracks,
-  type PilotTrace,
 } from "@glidecomp/engine";
 import type { LatLon } from "@glidecomp/base-map/frame";
 import { paintCompMaps, recordTaskReach } from "../comp-map";
@@ -48,8 +48,12 @@ export const REPLAY_TASK_HEADER = "X-Replay-Task";
  * route itself would refuse — the same rule as the score route's
  * cacheControl(). `private` still lets the viewer's own browser cache and
  * revalidate, so the ETag saving is kept.
+ *
+ * With no key the answer is of no one state of the task (`serve3dvis`), so
+ * nothing may keep it.
  */
-export function bundleHeaders(cacheKey: string, signedIn: boolean) {
+export function bundleHeaders(cacheKey: string | null, signedIn: boolean): Record<string, string> {
+  if (cacheKey === null) return { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" };
   return {
     "Content-Type": "application/octet-stream",
     "Cache-Control": `${signedIn ? "private" : "public"}, max-age=300, stale-while-revalidate=86400`,
@@ -64,12 +68,17 @@ export function bundleHeaders(cacheKey: string, signedIn: boolean) {
  * `body` is null when the caller's If-None-Match already matches: the bundle
  * is then never read out of KV at all, so a 304 costs one D1 key computation
  * rather than a multi-megabyte KV read.
+ *
+ * `cacheKey` is null when the task changed while its bundle was being built.
+ * The bundle may then hold the new track under the old key, and an old key
+ * comes back when a replaced track is put back (../track-restore.ts), so it is
+ * not kept.
  */
 async function serve3dvis(
   env: Env,
   taskId: number,
   ifNoneMatch?: string | null
-): Promise<{ body: ArrayBuffer | null; cache: "HIT" | "MISS" | "304"; cacheKey: string }> {
+): Promise<{ body: ArrayBuffer | null; cache: "HIT" | "MISS" | "304"; cacheKey: string | null }> {
   const t0 = performance.now();
   const cacheKey = await compute3dvisCacheKey(taskId, env.DB);
   if (ifNoneMatch && etagMatches(ifNoneMatch, cacheKey)) {
@@ -91,6 +100,10 @@ async function serve3dvis(
     bundle.byteOffset,
     bundle.byteOffset + bundle.byteLength
   ) as ArrayBuffer;
+  if ((await compute3dvisCacheKey(taskId, env.DB)) !== cacheKey) {
+    console.log(`[3dvis] task ${taskId}: changed while its bundle was built, not cached`);
+    return { body, cache: "MISS", cacheKey: null };
+  }
   const tPutStart = performance.now();
   await env.glidecomp_scores_cache.put(cacheKey, body, { expirationTtl: 604800 });
   console.log(
@@ -154,7 +167,7 @@ export function diagramTracksKey(bundleKey: string): string {
  */
 async function visibleTask(
   c: Context<AuthedEnv>
-): Promise<{ taskId: number; xctsk: string } | Response> {
+): Promise<{ taskId: number; xctsk: string; measured: string | null } | Response> {
   const compId = c.var.ids.comp_id!;
   const taskId = c.var.ids.task_id!;
   // One D1 round trip: the gate and the task in one batch.
@@ -162,23 +175,24 @@ async function visibleTask(
     c,
     compId,
     "name",
-    c.env.DB.prepare("SELECT task_id, xctsk FROM task WHERE task_id = ? AND comp_id = ?").bind(
-      taskId,
-      compId
-    )
+    c.env.DB.prepare(
+      `SELECT t.xctsk, r.tracks AS measured FROM task t LEFT JOIN task_reach r ON r.task_id = t.task_id
+        WHERE t.task_id = ? AND t.comp_id = ?`
+    ).bind(taskId, compId)
   );
   if (!read) return c.json({ error: "Not found" }, 404);
-  const task = firstRow<{ task_id: number; xctsk: string | null }>(read.rows[0]);
+  const task = firstRow<{ xctsk: string | null; measured: string | null }>(read.rows[0]);
   if (!task) return c.json({ error: "Task not found" }, 404);
   if (!task.xctsk) return c.json({ error: "Task has no xctsk defined" }, 422);
-  return { taskId, xctsk: task.xctsk };
+  return { taskId, xctsk: task.xctsk, measured: task.measured };
 }
 
 /** The points of the flights in these tracks, without the drives round them. */
-function* flownPlaces(traces: PilotTrace[]): Generator<LatLon> {
-  for (const { points, flight } of traces) {
-    const [first, last] = flight ?? [0, points.length / 2 - 1];
-    for (let i = first; i <= last; i++) yield { lat: points[i * 2], lon: points[i * 2 + 1] };
+function* flownPlaces({ gridMetres, tracks }: DiagramTracks, takeoff: LatLon): Generator<LatLon> {
+  for (const { steps, flight } of tracks) {
+    const places = diagramTrackLatLon(steps, gridMetres, takeoff);
+    const [first, last] = flight ?? [0, places.length - 1];
+    for (const [lat, lon] of places.slice(first, last + 1)) yield { lat, lon };
   }
 }
 
@@ -187,11 +201,18 @@ function tracksJson(thinned: { gridMetres: number; toleranceMetres: number; trac
   return JSON.stringify({ grid_m: thinned.gridMetres, tolerance_m: thinned.toleranceMetres, tracks: thinned.tracks });
 }
 
-/** The same body cut down for `?detail=overview` (engine overviewTracks). */
-function overviewJson(json: string): string {
-  const full = JSON.parse(json) as { grid_m: number; tolerance_m: number; tracks: DiagramTracks["tracks"] };
-  return tracksJson(overviewTracks({ gridMetres: full.grid_m, toleranceMetres: full.tolerance_m, tracks: full.tracks }));
+/** tracksJson, read back. */
+function tracksOf(json: string): DiagramTracks {
+  const { grid_m, tolerance_m, tracks } = JSON.parse(json) as {
+    grid_m: number;
+    tolerance_m: number;
+    tracks: DiagramTracks["tracks"];
+  };
+  return { gridMetres: grid_m, toleranceMetres: tolerance_m, tracks };
 }
+
+/** The same body cut down for `?detail=overview` (engine overviewTracks). */
+const overviewJson = (json: string): string => tracksJson(overviewTracks(tracksOf(json)));
 
 export const visualizationRoutes = new Hono<AuthedEnv>()
 
@@ -277,7 +298,7 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
     async (c) => {
       const visible = await visibleTask(c);
       if (visible instanceof Response) return visible;
-      const { taskId, xctsk } = visible;
+      const { taskId, xctsk, measured } = visible;
 
       const overview = c.req.query("detail") === "overview";
       const key = diagramTracksKey(await compute3dvisCacheKey(taskId, c.env.DB));
@@ -287,29 +308,44 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
         "Cache-Control": bundleHeaders(key, c.var.user != null)["Cache-Control"],
         ETag: `"${etag}"`,
       };
+      const takeoff = parseXCTask(xctsk).turnpoints[0]?.waypoint;
+      // The map's picture reaches as far as the flights did. They are measured
+      // whenever the tracks on file are not the ones measured last, cached or
+      // not: put a replaced track back, and what was cached for it is found
+      // again.
+      const measure = async (json: string | null) => {
+        if (!json || !takeoff || measured === key) return;
+        const compId = c.var.ids.comp_id!;
+        await recordTaskReach(c.env.DB, compId, taskId, key, flownPlaces(tracksOf(json), takeoff));
+        await paintCompMaps(c.env, { compId });
+      };
       const ifNoneMatch = c.req.header("If-None-Match");
-      if (ifNoneMatch && etagMatches(ifNoneMatch, etag)) return c.body(null, 304, headers);
+      if (ifNoneMatch && etagMatches(ifNoneMatch, etag)) {
+        if (measured !== key) afterResponse(c, c.env.glidecomp_scores_cache.get(key, "text").then(measure));
+        return c.body(null, 304, headers);
+      }
 
       const cached = await c.env.glidecomp_scores_cache.get(key, "text");
-      if (cached) return c.body(overview ? overviewJson(cached) : cached, 200, { ...headers, "X-Cache": "HIT" });
+      if (cached) {
+        afterResponse(c, measure(cached));
+        return c.body(overview ? overviewJson(cached) : cached, 200, { ...headers, "X-Cache": "HIT" });
+      }
 
       const served = await serve3dvisOrNothing(c.env, taskId);
       if (!served?.body) return c.json({ error: "No tracks to draw" }, 404);
-      const takeoff = parseXCTask(xctsk).turnpoints[0]?.waypoint;
       if (!takeoff) return c.json({ error: "Task has no take-off" }, 422);
       // Read finely first: the thinning depends on how far the field went,
       // and that is only known once the tracks are.
       const traces = await readTraces(served.body, 5, { flights: true });
       const thinned = diagramTracks(traces, takeoff, diagramTrackResolution(tracesReach(traces, takeoff)));
       const json = tracksJson(thinned);
+      const body = overview ? overviewJson(json) : json;
+      // The task changed on the way, so these are not the tracks `key` names.
+      if (!served.cacheKey || diagramTracksKey(served.cacheKey) !== key) {
+        return c.body(body, 200, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Cache": "MISS" });
+      }
       await c.env.glidecomp_scores_cache.put(key, json, { expirationTtl: 604800 });
-      // Now that the flights have been read, the map's picture can reach as
-      // far as they did.
-      const compId = c.var.ids.comp_id!;
-      afterResponse(
-        c,
-        recordTaskReach(c.env.DB, compId, taskId, flownPlaces(traces)).then(() => paintCompMaps(c.env, { compId }))
-      );
-      return c.body(overview ? overviewJson(json) : json, 200, { ...headers, "X-Cache": "MISS" });
+      afterResponse(c, measure(json));
+      return c.body(body, 200, { ...headers, "X-Cache": "MISS" });
     }
   );

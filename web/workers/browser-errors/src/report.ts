@@ -129,12 +129,22 @@ export function readBody(body: string): LoggedReport[] | null {
 }
 
 /**
+ * A built file's name carries a hash of its content: `/assets/app-BFrp-HbB.css`
+ * from Vite, `/_astro/Base.CvppkQhU.css` from Astro. The hash is 8 characters
+ * of base64url, so it may itself hold a `-`.
+ */
+const HASHED_ASSET = /(\/(?:assets|_astro)\/[^\s?#"'()]*?[-.])[\w-]{8}(?=\.(?:js|css)\b)/g;
+
+/**
  * The first argument of the log line. Issues groups `console.error` output by
  * its text, so this names the error itself, and one bug is one Issue rather
- * than every browser error being one.
+ * than every browser error being one. A built file is named without its hash
+ * (`/assets/app-*.css`), or the same fault would be a new Issue after every
+ * build that changed the file. The report's `message` keeps the full name.
  */
 export function logTitle(report: LoggedReport): string {
-  const what = report.name ? `${report.name}: ${report.message}` : report.message;
+  const message = report.message.replace(HASHED_ASSET, "$1*");
+  const what = report.name ? `${report.name}: ${message}` : message;
   return `[browser-error] ${report.kind} ${what.slice(0, 200)}`;
 }
 

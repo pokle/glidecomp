@@ -18,8 +18,8 @@ The writing rules (Australian English, never respelling code) are in
 - **A pilot's registration is never guessed**
   ([docs/track-submission.md](track-submission.md) has the flow and the
   reasons). If a competition holds any UNCLAIMED `comp_pilot` row, a
-  signed-in upload asks which one the pilot is (`ensureCompPilot` in
-  `routes/igc.ts` → `409 identity_ambiguous`; the form settles it beforehand
+  signed-in upload asks which one the pilot is (`findEntry()` in
+  `roster-entry.ts` → `409 identity_ambiguous`; the form settles it beforehand
   via `POST /api/comp/:comp_id/registration/resolve`). Guessing used to make a
   silent second roster row whenever the organiser mistyped an email, and the
   phantom counted in launch validity (S7F §10.1).
@@ -27,6 +27,25 @@ The writing rules (Australian English, never respelling code) are in
     the pilot's own entry is first. Nothing branches on it, and the decision to
     ask involves no names at all. `pilot-linker.ts` and `pilot-resolver.ts`
     still refuse to auto-link on a name, and must keep refusing.
+  - **A link to an account is confirmed, or it is not**
+    ([docs/track-submission.md](track-submission.md#whose-account-is-it)).
+    `comp_pilot.link_basis` says which: the email the organiser entered, an
+    organiser's Confirm, or the pilot registering themselves. An ID or a choice
+    from the list links and does not confirm. Whatever sets `pilot_id` sets
+    `link_basis` in the same statement; `linkEntry()` in
+    `web/workers/shared/src/entry-links.ts` is the way to, outside the roster
+    routes. An unlink by an organiser stands (`comp_pilot_unlinked`): every
+    query that proposes entries to an account carries `notUnlinkedSql()`.
+    A save from the roster routes changes the link only when what the
+    organiser entered does, through `linkStatements()` (`routes/pilot.ts`): the
+    link may have changed since the page was loaded.
+  - **What a pilot may change is `entry-rights.ts`**
+    (`authorizeStatusMutation()`, `enteredByOthers()`). Another pilot may file
+    a track for them and nothing else, because a track is the one thing they
+    are emailed about and can undo.
+  - **An account's email address is the account's.** The roster shows it to an
+    organiser only where they entered the same address on the entry
+    (`knownEmail()` in `routes/pilot.ts`, and the comp export).
   - **A logger may propose, never dispose** either. The form names "the pilot
     this logger last flew for" (`igcLoggerId()`, `task_track.logger_id`,
     `findLoggerPilots()`) and waits: nothing is filed under anyone until a
@@ -55,6 +74,19 @@ The writing rules (Australian English, never respelling code) are in
   closed task and a task whose day has not come, never this. The day is the
   engine's `judgeTrackDay()`, the function the scorer uses. Never write a
   second date comparison: the upload and the scorer must not disagree.
+- **A replaced track is kept, and can be put back**
+  ([docs/track-submission.md](track-submission.md#a-replaced-track-is-kept-for-30-days)).
+  The email that tells a pilot their track was replaced carries a link to put
+  it back. So every upload writes an R2 key of its own (`newTrackKey()`); a
+  statement that changes a `task_track` row's file goes in one batch with
+  `keepCurrentTrack()` (`competition-api/src/track-versions.ts`), or swaps the
+  two rows as `restoreTrackVersion()` does; and only the hourly
+  `purgeReplacedTracks()` deletes a kept file, 30 days on (`KEPT_DAYS`). What
+  may replace what is `replacementRefusal()` in `track-upload.ts`. Its answer
+  is about one file, so the write that follows matches that file name
+  (`AND igc_filename = ?`) and asks again when the row has changed. A route
+  that deletes tracks does it through `deleteWithTrackFiles()`
+  (`track-files.ts`), which takes the files too.
 - **A team is one name, spelt the roster's way.** Teams are scored by their
   exact name (`aggregateTeams()` in `src/scores-views.ts`, and the results
   record), so "Alpha Gliders" and "alpha  gliders" published two teams with
@@ -76,8 +108,8 @@ The writing rules (Australian English, never respelling code) are in
   `describeChange()`. The audit log is publicly visible for non-test comps and is
   the competition's transparency record. Adding the audit call is part of "done".
   - Deleting a competition takes no `audit()`, because its log goes with it. It
-    goes through `deleteComp()` (`competition-api/src/comp-deletion.ts`), which
-    records who did it in the private `comp_deletion` table
+    goes through `deleteCompStatements()` (`competition-api/src/comp-deletion.ts`),
+    which records who did it in the private `comp_deletion` table
     ([database.md](database.md#competition-deletions)).
 - **Every mutation that changes a scoring input MUST also mark the materialized
   scores stale.** Scores are stale-first rows in D1 (`task_scores`,

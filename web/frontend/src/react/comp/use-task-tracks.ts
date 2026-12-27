@@ -6,6 +6,9 @@
  *
  * They come from `diagram-tracks?detail=overview` (competition-api
  * routes/visualization.ts): the flights alone, without the drives round them.
+ * The browser asks each time whether the copy it holds is still right (a 304
+ * when it is): the answer may be kept for minutes, and a map of a track that
+ * was replaced must not stand beside the scores of the new one.
  * A 404 is the answer that a task has nothing to draw. Any other failure,
  * after the retries, is `failed`, and never taken for "no tracks".
  */
@@ -56,7 +59,7 @@ export function useTaskTracks({
         const { id, takeoff } = task;
         try {
           const url = `/api/comp/${encodeURIComponent(compUrlId)}/task/${encodeURIComponent(id)}/diagram-tracks?detail=overview`;
-          const res = await fetchWithRetry(() => fetch(url, { signal: abort.signal }), { signal: abort.signal });
+          const res = await fetchWithRetry(() => fetch(url, { signal: abort.signal, cache: "no-cache" }), { signal: abort.signal });
           if (!res.ok && res.status !== 404) throw new Error(`diagram-tracks ${res.status}`);
           const body = res.ok
             ? ((await res.json()) as { grid_m: number; tracks: Array<{ id: string; steps: number[] }> })

@@ -10,6 +10,9 @@ import {
 // The same constant drives the "terms changed" toast, so the date the page
 // prints and the date the toast announces cannot disagree.
 const published = formatLegalDate(LEGAL_NOTICE.version);
+// The day this page last changed. Terms §11 lets a clarification take effect
+// without a notice, so this can be later than the date of the last notice.
+const updated = formatLegalDate("2026-12-27");
 const effective = formatLegalDate(legalNoticeEffectiveDate(LEGAL_NOTICE));
 ---
 
@@ -21,9 +24,9 @@ const effective = formatLegalDate(legalNoticeEffectiveDate(LEGAL_NOTICE));
           <img src="/icon.svg" alt="GlideComp logo" class="w-8 h-8" />
           Privacy Policy &amp; Terms
         </h1>
-        <p class="text-muted-foreground mt-1">Last updated: {published}</p>
+        <p class="text-muted-foreground mt-1">Last updated: {updated}</p>
         <p class="text-muted-foreground mt-1">
-          The changes of {published} (Privacy Policy sections 8 and 9) take effect on {effective}.
+          The changes of {published} (Privacy Policy sections 8 and 9, on deleted competitions) take effect on {effective}.
         </p>
       </header>
 
@@ -152,6 +155,7 @@ const effective = formatLegalDate(legalNoticeEffectiveDate(LEGAL_NOTICE));
               <li><strong>Sign-in codes:</strong> they expire after 10 minutes, and we delete them within a day.</li>
               <li><strong>IP addresses used to limit abuse</strong> (for example, of sign-in attempts and submissions made without an account): deleted within two days.</li>
               <li><strong>Competition data</strong> (registrations, tracks, scores and the activity log): kept as the published record of the competition, unless its organiser deletes the competition or we remove it on request (see section 9).</li>
+              <li><strong>Tracks that were replaced:</strong> when a competition track is replaced, we keep the earlier one for 30 days so that it can be put back, then delete it within a day.</li>
               <li><strong>Competition deletions:</strong> when a competition is deleted, we keep a private record of its name, when it was deleted, how many tasks, pilots and tracks it had, and who deleted it. We remove the person&rsquo;s name after 12 months. We keep the rest.</li>
             </ul>
           </div>

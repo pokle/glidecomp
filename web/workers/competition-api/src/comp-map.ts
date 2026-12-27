@@ -3,7 +3,7 @@
  * it is read (docs/comp-map.md; the painting is @glidecomp/base-map).
  *
  * Painting reads some sixty map tiles and takes seconds, so no reader ever
- * waits for one. Triggers (migration 0046) queue a competition when its
+ * waits for one. Triggers (migration 0048) queue a competition when its
  * waypoints or a route change, and every competition there was when the
  * feature arrived. The queue is worked off
  *
@@ -294,19 +294,26 @@ export function readCompMap(row: {
 
 /**
  * Record how far a task's flights went, and queue the picture when they went
- * off it. `places` are the tracks' own points.
+ * off it. `places` are the tracks' own points, and `tracks` names the set of
+ * tracks they are from.
  */
-export async function recordTaskReach(db: D1Database, compId: number, taskId: number, places: Iterable<LatLon>): Promise<void> {
+export async function recordTaskReach(
+  db: D1Database,
+  compId: number,
+  taskId: number,
+  tracks: string,
+  places: Iterable<LatLon>
+): Promise<void> {
   const reach = boundsOf(places);
   if (!reach) return;
   await db
     .prepare(
-      `INSERT INTO task_reach (task_id, south, west, north, east)
-       SELECT task_id, ?, ?, ?, ? FROM task WHERE task_id = ?
+      `INSERT INTO task_reach (task_id, tracks, south, west, north, east)
+       SELECT task_id, ?, ?, ?, ?, ? FROM task WHERE task_id = ?
        ON CONFLICT(task_id) DO UPDATE SET
-         south = excluded.south, west = excluded.west, north = excluded.north, east = excluded.east`
+         tracks = excluded.tracks, south = excluded.south, west = excluded.west, north = excluded.north, east = excluded.east`
     )
-    .bind(reach.south, reach.west, reach.north, reach.east, taskId)
+    .bind(tracks, reach.south, reach.west, reach.north, reach.east, taskId)
     .run();
   const read = await readGround(db, compId);
   if (!read?.ground || serves(read.row, read.ground)) return;

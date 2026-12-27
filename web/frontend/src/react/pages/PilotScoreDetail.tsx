@@ -721,7 +721,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       <FloatingMapBox
         mode={mode}
         docked={docked}
-        flowClassName="relative h-56 overflow-hidden rounded-lg border sm:h-72 @5xl:h-[calc(100vh-8rem)]"
+        flowClassName="relative h-56 overflow-hidden rounded-lg border sm:h-72 @5xl:h-[calc(100dvh-8rem)]"
         overlay={
           /* Off the flight: one press puts the whole of it back in view. Not
              on the small window, whose map takes no touch. */

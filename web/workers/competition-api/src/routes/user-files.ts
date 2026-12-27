@@ -13,11 +13,13 @@
  *   - 500 tracks
  *   - 200 tasks
  *   - 200 MiB total track storage (gzipped)
+ *   - 1000 map strokes on a track, 5000 in all, 8 MiB of points in all
  */
 import { Hono } from "hono";
 import { z } from "zod";
 import { parseIGC, parseXCTask, type XCTask, type IGCFile } from "@glidecomp/engine";
 import type { PublicEnv } from "../env";
+import { fileText } from "../lib/file-text";
 import { sha256Hex } from "../lib/sha256";
 import { requireAuth, optionalAuth } from "../middleware/auth";
 import { xctskSchema, validated } from "../validators";
@@ -32,6 +34,9 @@ import {
 export const MAX_USER_TRACKS = 500;
 export const MAX_USER_TASKS = 200;
 export const MAX_USER_BYTES = 200 * 1024 * 1024; // 200 MiB gzipped
+export const MAX_TRACK_STROKES = 1000;
+export const MAX_USER_STROKES = 5000;
+export const MAX_USER_STROKE_BYTES = 8 * 1024 * 1024; // 8 MiB of serialised points
 
 // ── Validators ──────────────────────────────────────────────────────────────
 
@@ -84,7 +89,7 @@ function trackR2Key(userId: string, trackId: string): string {
 }
 
 function deriveTrackName(filename: string, igc: IGCFile): string {
-  const pilot = igc.header.pilot;
+  const pilot = fileText(igc.header.pilot);
   const date = igc.header.date;
   if (pilot) {
     if (date) {
@@ -120,7 +125,7 @@ async function resolveUserIdByUsername(
   return row?.id ?? null;
 }
 
-function quotaError(c: { json: (b: object, status: number) => Response }, kind: "tracks" | "tasks" | "bytes") {
+function quotaError(c: { json: (b: object, status: number) => Response }, kind: "tracks" | "tasks" | "bytes" | "strokes") {
   if (kind === "tracks") {
     return c.json(
       {
@@ -135,6 +140,15 @@ function quotaError(c: { json: (b: object, status: number) => Response }, kind: 
       {
         error: `You've reached the ${MAX_USER_TASKS}-task limit. Delete a task to free up space.`,
         quota: { kind, limit: MAX_USER_TASKS },
+      },
+      400
+    );
+  }
+  if (kind === "strokes") {
+    return c.json(
+      {
+        error: "You've reached the limit for map drawings. Erase some to make room for more.",
+        quota: { kind, limit: MAX_TRACK_STROKES },
       },
       400
     );
@@ -302,8 +316,8 @@ export const userFilesRoutes = new Hono<PublicEnv>()
     let displayName = filename.replace(/\.igc$/i, "");
     try {
       const igc = parseIGC(igcText);
-      pilot = igc.header.pilot ?? null;
-      glider = igc.header.gliderType ?? null;
+      pilot = fileText(igc.header.pilot);
+      glider = fileText(igc.header.gliderType);
       flightDate = igc.header.date
         ? igc.header.date.toISOString().split("T")[0]
         : null;
@@ -638,18 +652,41 @@ export const userFilesRoutes = new Hono<PublicEnv>()
         return c.json({ error: "Stroke too large (max 64 KB serialised)" }, 400);
       }
 
-      await c.env.DB.prepare(
-        `INSERT INTO user_annotation
+      // The limits are checked by the statement that writes, so strokes sent
+      // together cannot pass them. The stroke being rewritten is left out of
+      // the count: replacing it needs no room.
+      const stored = await c.env.DB.prepare(
+        `WITH others AS (
+           SELECT COUNT(*) AS strokes,
+                  COALESCE(SUM(track_id = ?2), 0) AS on_track,
+                  COALESCE(SUM(LENGTH(points)), 0) AS bytes
+             FROM user_annotation
+            WHERE user_id = ?1 AND NOT (track_id = ?2 AND stroke_id = ?3)
+         )
+         INSERT INTO user_annotation
            (user_id, track_id, stroke_id, color, width, points, timestamp)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 FROM others
+          WHERE on_track < ?8 AND strokes < ?9 AND bytes + LENGTH(?6) <= ?10
          ON CONFLICT(user_id, track_id, stroke_id) DO UPDATE SET
            color = excluded.color,
            width = excluded.width,
            points = excluded.points,
            timestamp = excluded.timestamp`
       )
-        .bind(user.id, trackId, strokeId, body.color, body.width, points, body.timestamp)
+        .bind(
+          user.id,
+          trackId,
+          strokeId,
+          body.color,
+          body.width,
+          points,
+          body.timestamp,
+          MAX_TRACK_STROKES,
+          MAX_USER_STROKES,
+          MAX_USER_STROKE_BYTES
+        )
         .run();
+      if (stored.meta.changes === 0) return quotaError(c, "strokes");
 
       return c.json({ success: true });
     }

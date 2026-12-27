@@ -1,50 +1,54 @@
 /**
- * Reverse direction of `resolvePilotId`: given an existing `pilot` row,
- * find unlinked `comp_pilot` rows that were pre-registered by an admin
- * for the same person and claim them by setting their `pilot_id`.
+ * Reverse direction of `resolvePilotId`: given an existing `pilot` row, find
+ * the `comp_pilot` entries an organiser made for the same person, and link
+ * them to the account by setting their `pilot_id`.
  *
- * This is the mechanism by which a user who signed up AFTER an admin
- * pre-registered them from a spreadsheet gets automatically linked to
- * their pre-existing competition registration.
+ * This is how a user who signed up AFTER an organiser registered them from a
+ * spreadsheet gets their own entry.
  *
- * Triggered in two places (see docs/competition-spec.md, Iteration 8g):
+ * Asked in two places (see docs/competition-spec.md, Iteration 8g):
  *
  *   1. `PATCH /api/comp/pilot` — after the user saves their pilot
- *      profile, scan ALL competitions for unlinked rows matching the
- *      updated identity. Closed comps are included deliberately: a link
- *      is a statement about identity, not a competition mutation (it
+ *      profile, in ALL competitions. Closed comps are included deliberately:
+ *      a link is a statement about identity, not a competition mutation (it
  *      never touches scores), and the "My Flights" competition-flights
  *      list is mostly about historical comps — a pilot who signs up
  *      after the season must still be able to claim their record.
- *   2. `ensureCompPilot` in the IGC upload path — before inserting a
- *      fresh comp_pilot row, check for a matching unlinked row in the
- *      SAME comp and claim it instead of creating a duplicate.
+ *   2. The upload path (roster-entry.ts) — before a fresh comp_pilot row is
+ *      made, in the SAME comp, so the pilot's own entry is used instead of a
+ *      duplicate.
  *
- * Priority chain (first hit wins per comp_pilot row):
- *   1. CIVL ID
- *   2. Any of SAFA / USHPA / BHPA / DHV / FFVL / FAI IDs
- *   3. Email (via user.email)
+ * In this order:
+ *   1. The email the organiser entered. This match confirms the link, and
+ *      takes the entry over from an account whose link is not confirmed
+ *      (worker-kit's entry-links.ts, which auth-api applies at sign-in).
+ *   2. The federation IDs. Only an entry nobody is linked to, and only when
+ *      `resolvePilotId` asked about that entry names this account: an ID two
+ *      accounts hold, or an entry whose IDs name two accounts, links nobody.
+ *      This link is not confirmed.
  *
  * Name-only matches are intentionally excluded — same rationale as the
  * resolver: two people can share a name. The admin will still need to
  * fix up name-only pre-registrations by hand.
  */
 
-export interface LinkedRegistration {
-  comp_pilot_id: number;
-  comp_id: number;
-  /** Denormalised pilot name from the comp_pilot row, used for audit. */
-  registered_pilot_name: string;
-  /** Which field the link was made on — for audit descriptions. */
-  matched_by:
-    | "civl_id"
-    | "safa_id"
-    | "ushpa_id"
-    | "bhpa_id"
-    | "dhv_id"
-    | "ffvl_id"
-    | "fai_id"
-    | "email";
+import {
+  emailLinkSentence,
+  entriesByEmail,
+  linkEntry,
+  noOtherEntrySql,
+  notUnlinkedSql,
+  type EntryLink,
+} from "@glidecomp/worker-kit/entry-links";
+import { mapWithConcurrency } from "./lib/concurrency";
+import { resolvePilotId } from "./pilot-resolver";
+
+/** How many entries are asked about at once. */
+const RESOLVE_CONCURRENCY = 10;
+
+/** An entry that matches the account, and by what. */
+export interface EntryMatch extends EntryLink {
+  matched_by: IdField | "email";
 }
 
 interface PilotIdentity {
@@ -92,136 +96,111 @@ async function loadPilotIdentity(
 }
 
 /**
- * Scan unlinked `comp_pilot` rows matching the given pilot's identity
- * and set `pilot_id` on each match. Returns the list of newly linked
- * registrations so the caller can write audit entries.
+ * The entries the account may be linked to, by the order and the rules at the
+ * top of this file. READ-ONLY: `linkEntry()` makes the link.
  *
  * @param scope
  *   - `"all-comps"`: search every competition, closed ones included
  *     (see the header note). Used by profile updates.
  *   - `{ comp_id }`: search only within the given competition. Used by
- *     the IGC upload path so we scope to the comp being uploaded to.
- *
- * Concurrency: two updates can race to claim the same unlinked row. The
- * partial unique index on (comp_id, pilot_id) WHERE pilot_id IS NOT NULL
- * catches this — the losing update throws with a UNIQUE violation. We
- * catch and ignore per-row errors so a single conflict doesn't abort the
- * whole linking pass.
+ *     the upload path so we scope to the comp being uploaded to.
+ */
+export async function entriesToLink(
+  db: D1Database,
+  pilotId: number,
+  scope: "all-comps" | { comp_id: number }
+): Promise<EntryMatch[]> {
+  const identity = await loadPilotIdentity(db, pilotId);
+  if (!identity) return [];
+  const compId = scope === "all-comps" ? undefined : scope.comp_id;
+
+  const byEmail: EntryMatch[] = identity.email
+    ? (await entriesByEmail(db, { pilot_id: pilotId, email: identity.email }, compId)).map(
+        (link) => ({ ...link, matched_by: "email" as const })
+      )
+    : [];
+
+  const held = ID_FIELDS.filter((f) => identity[f] !== null);
+  if (held.length === 0) return byEmail;
+
+  const candidates = await db
+    .prepare(
+      `SELECT cp.comp_pilot_id, cp.comp_id, cp.registered_pilot_name, cp.registered_pilot_email,
+              ${ID_FIELDS.map((f) => `cp.registered_pilot_${f}`).join(", ")}
+       FROM comp_pilot cp
+       WHERE cp.pilot_id IS NULL
+         AND (${held.map((f, i) => `cp.registered_pilot_${f} = ?${i + 2}`).join(" OR ")})
+         AND ${notUnlinkedSql("?1")}
+         AND ${noOtherEntrySql("?1")}
+         ${compId === undefined ? "" : `AND cp.comp_id = ?${held.length + 2}`}
+       ORDER BY cp.comp_pilot_id`
+    )
+    .bind(pilotId, ...held.map((f) => identity[f]), ...(compId === undefined ? [] : [compId]))
+    .all<
+      { comp_pilot_id: number; comp_id: number; registered_pilot_name: string } & {
+        registered_pilot_email: string | null;
+      } & Record<`registered_pilot_${IdField}`, string | null>
+    >();
+
+  const emailed = new Set(byEmail.map((link) => link.comp_pilot_id));
+  const byId = await mapWithConcurrency(
+    candidates.results.filter((row) => !emailed.has(row.comp_pilot_id)),
+    RESOLVE_CONCURRENCY,
+    async (row): Promise<EntryMatch | null> => {
+      const { pilot_id, matched_by } = await resolvePilotId(db, {
+        email: row.registered_pilot_email,
+        ...Object.fromEntries(ID_FIELDS.map((f) => [f, row[`registered_pilot_${f}`]])),
+      });
+      if (pilot_id !== pilotId || matched_by === null || matched_by === "email") return null;
+      return {
+        comp_pilot_id: row.comp_pilot_id,
+        comp_id: row.comp_id,
+        registered_pilot_name: row.registered_pilot_name,
+        linked_to: null,
+        basis: null,
+        matched_by,
+      };
+    }
+  );
+  return [...byEmail, ...byId.filter((link) => link !== null)];
+}
+
+/**
+ * Link every entry `entriesToLink()` finds, at most one per competition (the
+ * database allows no more), and return those that were linked so the caller
+ * can write audit entries.
  */
 export async function linkExistingRegistrations(
   db: D1Database,
   pilotId: number,
   scope: "all-comps" | { comp_id: number }
-): Promise<LinkedRegistration[]> {
-  const identity = await loadPilotIdentity(db, pilotId);
-  if (!identity) return [];
-
-  // Nothing to match on — skip entirely.
-  const hasAnyId = ID_FIELDS.some((f) => identity[f] !== null);
-  if (!hasAnyId && !identity.email) return [];
-
-  // Build the WHERE clause. Each field contributes an "OR" branch that
-  // matches against the corresponding registered_pilot_<field> column.
-  // Email matches registered_pilot_email.
-  const conditions: string[] = [];
-  const bindings: unknown[] = [];
-  for (const field of ID_FIELDS) {
-    const value = identity[field];
-    if (value === null) continue;
-    conditions.push(`registered_pilot_${field} = ?`);
-    bindings.push(value);
-  }
-  if (identity.email) {
-    // Whatever its capitals: an account's address is stored lower-case, and
-    // the organiser's copy is stored as typed ("Jane@Example.com", straight
-    // out of a spreadsheet). A match that failed on capitals left the row
-    // unlinked, and the pilot was asked which registration was theirs.
-    conditions.push("registered_pilot_email = ? COLLATE NOCASE");
-    bindings.push(identity.email);
-  }
-
-  // Scope: every comp, or a specific one (the IGC-upload path).
-  let compScopeSql = "";
-  if (scope !== "all-comps") {
-    compScopeSql = "AND comp_id = ?";
-    bindings.push(scope.comp_id);
-  }
-
-  const candidates = await db
-    .prepare(
-      `SELECT comp_pilot_id, comp_id, registered_pilot_name,
-              registered_pilot_civl_id, registered_pilot_safa_id,
-              registered_pilot_ushpa_id, registered_pilot_bhpa_id,
-              registered_pilot_dhv_id, registered_pilot_ffvl_id,
-              registered_pilot_fai_id, registered_pilot_email
-       FROM comp_pilot
-       WHERE pilot_id IS NULL
-         AND (${conditions.join(" OR ")})
-         ${compScopeSql}`
-    )
-    .bind(...bindings)
-    .all<{
-      comp_pilot_id: number;
-      comp_id: number;
-      registered_pilot_name: string;
-      registered_pilot_civl_id: string | null;
-      registered_pilot_safa_id: string | null;
-      registered_pilot_ushpa_id: string | null;
-      registered_pilot_bhpa_id: string | null;
-      registered_pilot_dhv_id: string | null;
-      registered_pilot_ffvl_id: string | null;
-      registered_pilot_fai_id: string | null;
-      registered_pilot_email: string | null;
-    }>();
-
-  if (candidates.results.length === 0) return [];
-
-  // Classify each candidate by which field drove the match, preserving
-  // priority order (CIVL first). One comp_pilot row might match multiple
-  // fields; we record the highest-priority match for the audit.
-  const linked: LinkedRegistration[] = [];
-  for (const row of candidates.results) {
-    const matched_by = classifyMatch(identity, row);
-    if (!matched_by) continue; // shouldn't happen — the WHERE clause guarantees a match
-
-    // Claim the row. On UNIQUE violation (another concurrent update won
-    // the race), silently skip — we don't want a partial failure to
-    // abort the rest of the pass.
-    try {
-      const res = await db
-        .prepare(
-          "UPDATE comp_pilot SET pilot_id = ? WHERE comp_pilot_id = ? AND pilot_id IS NULL"
-        )
-        .bind(pilotId, row.comp_pilot_id)
-        .run();
-      // Another account claimed it between the SELECT and here. It is theirs:
-      // reporting it as linked would file this pilot's track under their row.
-      if (!res.meta.changes) continue;
-    } catch (err) {
-      // Most likely the partial unique index fired because the pilot is
-      // already linked to another row in this comp. That's a pre-existing
-      // inconsistency (admin pre-registered the same person twice), not
-      // something we should mask the whole linker for — but within a
-      // single link pass we skip and continue.
-      console.error("pilot-linker claim failed", { err, row });
-      continue;
-    }
-
-    linked.push({
-      comp_pilot_id: row.comp_pilot_id,
-      comp_id: row.comp_id,
-      registered_pilot_name: row.registered_pilot_name,
-      matched_by,
-    });
+): Promise<EntryMatch[]> {
+  const linked: EntryMatch[] = [];
+  const done = new Set<number>();
+  for (const link of await entriesToLink(db, pilotId, scope)) {
+    if (done.has(link.comp_id)) continue;
+    if (!(await linkEntry(db, pilotId, link))) continue;
+    done.add(link.comp_id);
+    linked.push(link);
   }
   return linked;
+}
+
+/** The audit line for a link, whichever way it was made. `when` as in
+ * `emailLinkSentence()`. */
+export function linkSentence(link: EntryMatch, pilotId: number, when = ""): string {
+  if (link.matched_by === "email") return emailLinkSentence(link, pilotId, when);
+  const how = `matched by ${PILOT_IDENTIFIER_LABELS[link.matched_by]}${when ? ` ${when}` : ""}`;
+  return (
+    `Linked pre-registered pilot "${link.registered_pilot_name}" to GlideComp account ` +
+    `(${how}, not confirmed)`
+  );
 }
 
 /**
  * The entries on one competition's roster that are this account's: the one
  * already linked to it, or unclaimed ones that carry exactly its IDs or its
- * address. READ-ONLY — the same match `linkExistingRegistrations` makes, with
- * nothing claimed — for a caller that wants to PROPOSE the pilot to somebody
+ * address. READ-ONLY, for a caller that wants to PROPOSE the pilot to somebody
  * (track-logger.ts) and must leave no trace if they say no.
  *
  * Never a name, for the reason at the top of this file. Returns every match:
@@ -249,12 +228,14 @@ export async function findRegistrationsOfPilot(
     conditions.push(`registered_pilot_email = ?${bindings.length} COLLATE NOCASE`);
   }
   const unclaimed =
-    conditions.length > 0 ? `OR (pilot_id IS NULL AND (${conditions.join(" OR ")}))` : "";
+    conditions.length > 0
+      ? `OR (pilot_id IS NULL AND ${notUnlinkedSql("?2")} AND (${conditions.join(" OR ")}))`
+      : "";
 
   const rows = await db
     .prepare(
       `SELECT comp_pilot_id, registered_pilot_name, pilot_class
-       FROM comp_pilot
+       FROM comp_pilot cp
        WHERE comp_id = ?1 AND (pilot_id = ?2 ${unclaimed})
        ORDER BY comp_pilot_id`
     )
@@ -367,41 +348,6 @@ export async function findCompPilotsByIdentifier(
   }));
 }
 
-/**
- * Work out which field a candidate matched against, in priority order.
- * Returns the first field that agrees. Used for audit descriptions and
- * to distinguish real matches from phantom ones (shouldn't happen given
- * the WHERE clause, but defensive).
- */
-function classifyMatch(
-  identity: PilotIdentity,
-  row: {
-    registered_pilot_civl_id: string | null;
-    registered_pilot_safa_id: string | null;
-    registered_pilot_ushpa_id: string | null;
-    registered_pilot_bhpa_id: string | null;
-    registered_pilot_dhv_id: string | null;
-    registered_pilot_ffvl_id: string | null;
-    registered_pilot_fai_id: string | null;
-    registered_pilot_email: string | null;
-  }
-): IdField | "email" | null {
-  for (const field of ID_FIELDS) {
-    const pilotValue = identity[field];
-    const rowValue = row[`registered_pilot_${field}` as keyof typeof row];
-    if (pilotValue !== null && rowValue === pilotValue) {
-      return field;
-    }
-  }
-  if (
-    identity.email !== null &&
-    row.registered_pilot_email?.toLowerCase() === identity.email.toLowerCase()
-  ) {
-    return "email";
-  }
-  return null;
-}
-
 // ---------------------------------------------------------------------------
 // Names may propose, never dispose
 // ---------------------------------------------------------------------------
@@ -472,7 +418,9 @@ export interface UnclaimedRegistration {
 }
 
 /**
- * Every registration in this comp that no account has claimed.
+ * Every registration in this comp that no account has claimed, without the
+ * ones an organiser has unlinked this account from: those are not its to pick
+ * (worker-kit's entry-links.ts).
  *
  * This is what makes the duplicate impossible: if the answer is non-empty, the
  * upload route asks the pilot which of these they are rather than guessing.
@@ -482,17 +430,19 @@ export interface UnclaimedRegistration {
  */
 export async function findUnclaimedRegistrations(
   db: D1Database,
-  compId: number
+  compId: number,
+  /** Null for an account that has no `pilot` row yet. */
+  pilotId: number | null
 ): Promise<UnclaimedRegistration[]> {
   const rows = await db
     .prepare(
-      `SELECT comp_pilot_id, registered_pilot_name, pilot_class,
-              registered_pilot_email
-       FROM comp_pilot
-       WHERE comp_id = ? AND pilot_id IS NULL
-       ORDER BY registered_pilot_name`
+      `SELECT cp.comp_pilot_id, cp.registered_pilot_name, cp.pilot_class,
+              cp.registered_pilot_email
+       FROM comp_pilot cp
+       WHERE cp.comp_id = ?1 AND cp.pilot_id IS NULL AND ${notUnlinkedSql("?2")}
+       ORDER BY cp.registered_pilot_name`
     )
-    .bind(compId)
+    .bind(compId, pilotId)
     .all<UnclaimedRegistration>();
   return rows.results;
 }

@@ -207,10 +207,10 @@ describe("the ground", () => {
     const taskId = await createTask(compId, { xctsk: route(-36.2, 147.9) });
     await paint();
     expect(await flownOf(compId)).toEqual({ has_tracks: false, reach: null });
-    await recordTaskReach(env.DB, rowId(compId), rowId(taskId), [{ lat: -36.25, lon: 148 }]);
+    await recordTaskReach(env.DB, rowId(compId), rowId(taskId), "tracks", [{ lat: -36.25, lon: 148 }]);
     expect(await queued()).toEqual([]);
     expect((await flownOf(compId)).reach).toEqual([-36.25, 148, -36.25, 148]);
-    await recordTaskReach(env.DB, rowId(compId), rowId(taskId), [
+    await recordTaskReach(env.DB, rowId(compId), rowId(taskId), "tracks", [
       { lat: -36.25, lon: 148 },
       { lat: -35.2, lon: 148.4 },
     ]);
