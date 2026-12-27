@@ -12,6 +12,7 @@
  * functions/comp/[[path]].ts): the server seeds the most-recently-cached
  * report, or a pending placeholder while the first compute runs.
  */
+import { ChartColumnIcon, TrophyIcon } from "lucide-react";
 import { compAnalysisRows } from "../analysis/types";
 import { formatShownRho, verdictWords } from "../analysis/units";
 import { useMemo } from "react";
@@ -224,8 +225,12 @@ export function CompAnalysis() {
       width="wide"
       bar={bar}
       foot={[
-        lastTask && { label: `${TASK_ANALYSIS_LABEL}: ${lastTask.name}`, to: lastTask.href },
-        { label: "Scores", to: compScoresPath(urlId, canonicalName) },
+        lastTask && {
+          label: `${TASK_ANALYSIS_LABEL}: ${lastTask.name}`,
+          icon: ChartColumnIcon,
+          to: lastTask.href,
+        },
+        { label: "Scores", icon: TrophyIcon, to: compScoresPath(urlId, canonicalName) },
       ]}
       className="font-hyperlegible"
     >

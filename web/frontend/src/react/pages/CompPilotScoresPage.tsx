@@ -18,6 +18,7 @@
  * `loadCompScores` plus a 404 for a pilot the standings do not name), so the
  * two can never disagree and nothing new is fetched or stored.
  */
+import { ArrowRightIcon, ChartColumnIcon, TrophyIcon } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { Page, PageBar } from "@/react/rac/page-bar";
@@ -151,9 +152,13 @@ export function CompPilotScoresPage() {
     <Page
       bar={bar}
       foot={[
-        next && { label: `Next pilot: ${next.label}`, to: next.to },
-        { label: "Scores", to: compScoresPath(urlId, comp.name) },
-        { label: COMP_ANALYSIS_LABEL, to: compAnalysisPath(urlId, comp.name) },
+        next && { label: `Next pilot: ${next.label}`, icon: ArrowRightIcon, to: next.to },
+        { label: "Scores", icon: TrophyIcon, to: compScoresPath(urlId, comp.name) },
+        {
+          label: COMP_ANALYSIS_LABEL,
+          icon: ChartColumnIcon,
+          to: compAnalysisPath(urlId, comp.name),
+        },
       ]}
     >
       <div className="flex flex-col gap-4">

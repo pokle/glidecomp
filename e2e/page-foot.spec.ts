@@ -10,7 +10,9 @@
  * - every button is 44 px or more tall. On a phone each is the full width of
  *   the row, one under the other; on a desktop they share a line;
  * - the row is in the page's flow, after everything else in <main>, and
- *   nothing scrolls sideways at 320 px.
+ *   nothing scrolls sideways at 320 px;
+ * - the bar's ⋯ opens on the same actions, in the same order, each with the
+ *   same destination. On a long page that saves the scroll to the end.
  *
  * Read-only against the seeded sample comp (seeded here if the store is
  * cold), except a competition of the test's own for the organiser's pages.
@@ -111,6 +113,11 @@ test("a signed-out reader's pages end in what comes next", async ({ page }) => {
   const task = `${comp}/task/${sample.task}`;
   const expected: Array<[string, Array<string | RegExp>]> = [
     ["/comp", ["Submit your track", "Start a new competition", "How scoring works"]],
+    // This competition is closed, so none of its pages offers to take a track.
+    [comp, ["Waypoints", "Comp analysis", "Download the results record (PDF)"]],
+    [`${comp}/scores`, ["Comp analysis", "Results record (PDF)"]],
+    [task, ["QR code", "Task file (.xctsk)", "Scores"]],
+    [`${task}/pilot/${sample.first.id}`, ["3D replay", "Climbs and glides", /^Next pilot: /, "Route and scores"]],
     [`${comp}/scores/${sample.first.id}`, [`Next pilot: ${sample.second.name}`, "Scores", "Comp analysis"]],
     // Nobody comes after the last pilot, and then the scores lead.
     [`${comp}/scores/${sample.last.id}`, ["Scores", "Comp analysis"]],
@@ -132,6 +139,46 @@ test("a signed-out reader's pages end in what comes next", async ({ page }) => {
     want.forEach((w, i) =>
       typeof w === "string" ? expect(got[i], path).toBe(w) : expect(got[i], path).toMatch(w)
     );
+  }
+});
+
+test("⋯ has what is at the foot, without the scroll to it", async ({ page }) => {
+  test.setTimeout(120_000);
+  const comp = `/comp/${sample.comp}`;
+  const task = `${comp}/task/${sample.task}`;
+  for (const path of [
+    comp,
+    `${comp}/scores`,
+    `${comp}/scores/${sample.first.id}`,
+    task,
+    `${task}/pilot/${sample.first.id}`,
+    `${task}/analysis/strategies`,
+    `${task}/qr`,
+  ]) {
+    await page.goto(path);
+    await expect(foot(page), path).toBeVisible();
+    const buttons = await foot(page)
+      .getByRole("link")
+      .evaluateAll((links) => links.map((a) => [a.textContent, a.getAttribute("href")]));
+    expect(buttons.length, path).toBeGreaterThan(0);
+
+    await page.getByRole("button", { name: "More actions" }).click();
+    const rows = page.getByRole("menuitem");
+    await expect(rows.first(), path).toBeVisible();
+    const menu = await rows.evaluateAll((links) =>
+      links.map((a) => [a.textContent, a.getAttribute("href")])
+    );
+    // Once each, though a page may have the row for itself as well (the task's
+    // QR code).
+    expect(new Set(menu.map(([label]) => label)).size, path).toBe(menu.length);
+    expect(menu.slice(0, buttons.length), path).toEqual(buttons);
+    // The links are in the markup once: the hidden list leaves these out.
+    const hidden = page.getByRole("navigation", { name: "Page actions" });
+    for (const [label] of buttons) {
+      await expect(hidden.getByRole("link", { name: label!, exact: true }), path).toHaveCount(0);
+    }
+    await expectNoSidewaysScroll(page);
+    await page.keyboard.press("Escape");
   }
 });
 
