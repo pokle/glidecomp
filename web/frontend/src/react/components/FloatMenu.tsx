@@ -3,7 +3,7 @@
  * (FloatingWindow.tsx). The way to move or hide the window that is not a
  * drag.
  */
-import { useEffect, type RefObject } from "react";
+import type { RefObject } from "react";
 import { Menu, MenuItem } from "@/react/rac/menu";
 import type { FloatSide, FloatState } from "./floating-window";
 
@@ -31,19 +31,6 @@ export function FloatMenu({
   focusAfter: () => HTMLElement | null | undefined;
   onChoose: (choice: FloatMenuChoice) => void;
 }) {
-  // Without a MenuTrigger the menu opens with focus on its box, where Enter
-  // does nothing until an arrow key has been pressed. Put it on the first
-  // row, as the kit's triggered menus do.
-  useEffect(() => {
-    if (!isOpen) return;
-    const id = window.setTimeout(() => {
-      const menu = document.activeElement;
-      if (menu?.getAttribute("role") !== "menu") return;
-      menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    }, 50);
-    return () => window.clearTimeout(id);
-  }, [isOpen]);
-
   return (
     <Menu
       placement="bottom"

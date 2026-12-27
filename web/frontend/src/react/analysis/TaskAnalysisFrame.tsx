@@ -13,7 +13,12 @@
  *
  * SSR-safe: `document` is touched only inside an effect.
  */
-import { RefreshCwIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  ChartColumnIcon,
+  RefreshCwIcon,
+  RouteIcon,
+} from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
@@ -391,9 +396,17 @@ export function taskAnalysisFoot({
   taskName: string | null | undefined;
 }): FootActions {
   return [
-    next && { label: `Next: ${next.label}`, to: next.to },
-    !!taskId && { label: TASK_PAGE_LABEL, to: taskPath(compUrlId, compName, taskId, taskName) },
-    { label: COMP_ANALYSIS_LABEL, to: compAnalysisPath(compUrlId, compName) },
+    next && { label: `Next: ${next.label}`, icon: ArrowRightIcon, to: next.to },
+    !!taskId && {
+      label: TASK_PAGE_LABEL,
+      icon: RouteIcon,
+      to: taskPath(compUrlId, compName, taskId, taskName),
+    },
+    {
+      label: COMP_ANALYSIS_LABEL,
+      icon: ChartColumnIcon,
+      to: compAnalysisPath(compUrlId, compName),
+    },
   ];
 }
 

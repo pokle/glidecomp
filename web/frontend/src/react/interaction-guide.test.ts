@@ -211,12 +211,42 @@ Object.assign(ICON_MEANINGS, {
   MapPinIcon: { means: "The competition's waypoints", labels: ["Waypoints"] },
   ChartColumnIcon: {
     means: "Task analysis and comp analysis, and nothing else",
-    labels: ["COMP_ANALYSIS_LABEL", "TASK_ANALYSIS_LABEL"],
+    labels: ["COMP_ANALYSIS_LABEL", "TASK_ANALYSIS_LABEL", "`${TASK_ANALYSIS_LABEL}: ${lastTask.name}`"],
   },
   ShareIcon: { means: "Sharing", labels: ["Share task"] },
   QrCodeIcon: { means: "Sharing, as a QR code", labels: ["QR code", 'showQR ? "Hide QR" : "QR code"'] },
-  // The bar's own button on an open competition and its tasks, not a ⋯ row.
-  CloudUploadIcon: { means: "Submit your track", labels: ["Submit your track"] },
+  // The bar's own button on an open competition and its tasks; a ⋯ row on a
+  // page whose foot has it and whose bar does not.
+  CloudUploadIcon: {
+    means: "Submit a track",
+    labels: ["Submit your track", "Submit another track"],
+  },
+  // Buttons at the foot of a page, which are rows of its ⋯ too (5.4).
+  ArrowRightIcon: {
+    means: "The next one of these",
+    labels: [
+      "`Next: ${next.label}`",
+      "`Next pilot: ${next.label}`",
+      "`Next pilot: ${next.name}`",
+    ],
+  },
+  ReceiptTextIcon: {
+    means: "A pilot's score card",
+    labels: ["Score card", "See the score card", "SCORE_CARD_LABEL"],
+  },
+  CalendarPlusIcon: { means: "A new task", labels: ["New task"] },
+  BookOpenIcon: {
+    means: "How something works",
+    labels: ["How scoring works", "How to connect your assistant"],
+  },
+  ListIcon: { means: "Every competition", labels: ["Browse competitions"] },
+  HouseIcon: { means: "The home page", labels: ["Home page"] },
+  UserIcon: { means: "The reader's own flights", labels: ["My Flights"] },
+  // The bar's own + on these pages, so never a ⋯ row.
+  PlusIcon: {
+    means: "Add one",
+    labels: ["Start a new competition", "adding.label", "Create API key", "add.label"],
+  },
   CopyIcon: {
     means: "Copy between competitions",
     labels: ["Copy from another competition…", "Copy to a new competition…"],
@@ -229,7 +259,7 @@ Object.assign(ICON_MEANINGS, {
   },
   DownloadIcon: {
     means: "Take a file out",
-    labels: ["Download", "Export .xctsk", "Area map (PDF)", "Hazards (KML)"],
+    labels: ["Download", "Export .xctsk", "Area map (PDF)", "Hazards (KML)", "Task file (.xctsk)"],
   },
   FileSpreadsheetIcon: {
     means: "Take a CSV out",
@@ -254,7 +284,10 @@ Object.assign(ICON_MEANINGS, {
   Undo2Icon: { means: "Discard changes", labels: ["Discard changes"] },
   RotateCcwIcon: { means: "Reset to defaults", labels: ["Reset to defaults"] },
   // One row each. They were not in the guide's table before 2026-11-24.
-  RouteIcon: { means: "The task's route", labels: ['hasRoute ? "Edit route" : "Create route"'] },
+  RouteIcon: {
+    means: "The task's route, and the page that shows it",
+    labels: ['hasRoute ? "Edit route" : "Create route"', "TASK_PAGE_LABEL"],
+  },
   NotebookPenIcon: {
     means: "The task's weather notes",
     labels: ['task.weather_notes.trim().length > 0 ? "Edit notes" : "Add notes"'],
@@ -418,7 +451,6 @@ const FORM = "A form: it ends in its commit button";
 const CHOICE = "Its rows are the choice the page asks for";
 const NO_BAR = "No bar and no way on but its own";
 const SITE_ADMIN = "A site admin's or developer's tool";
-const PENDING = "Read, and due a foot: being changed in another branch in December 2026";
 const NO_FOOT: Record<string, string> = {
   "pages/AddWaypointChooser.tsx": CHOICE,
   "pages/AdminCache.tsx": SITE_ADMIN,
@@ -426,14 +458,12 @@ const NO_FOOT: Record<string, string> = {
   "pages/CompAltitudeReviewPage.tsx": FORM,
   "pages/CompCivlFillPage.tsx": FORM,
   "pages/CompCopyPage.tsx": FORM,
-  "pages/CompDetail.tsx": PENDING,
   "pages/CompHazardPage.tsx": FORM,
   "pages/CompHazardsImportPage.tsx": FORM,
   "pages/CompNewTaskPage.tsx": FORM,
   "pages/CompPilotPage.tsx": FORM,
   "pages/CompPilotsCopyPage.tsx": FORM,
   "pages/CompRosterImportPage.tsx": FORM,
-  "pages/CompScoresPage.tsx": PENDING,
   "pages/CompSettingsPage.tsx": "The index's rows are the choice, and each group is a form",
   "pages/CompWaypointNewPage.tsx": FORM,
   "pages/CompWaypointPage.tsx": FORM,
@@ -443,11 +473,9 @@ const NO_FOOT: Record<string, string> = {
   "pages/NewCompPage.tsx": FORM,
   "pages/OAuthConsent.tsx": NO_BAR,
   "pages/Onboarding.tsx": NO_BAR,
-  "pages/PilotScoreDetail.tsx": PENDING,
   "pages/Scores.tsx": "A redirect",
   "pages/Settings.tsx": "The index's rows are the choice, and Delete account is last",
   "pages/SignIn.tsx": NO_BAR,
-  "pages/TaskDetail.tsx": PENDING,
   "pages/TaskPilotPenaltyPage.tsx": FORM,
   "pages/TaskPilotsPage.tsx": CHOICE,
   "pages/TaskRouteAddWaypointPage.tsx": FORM,

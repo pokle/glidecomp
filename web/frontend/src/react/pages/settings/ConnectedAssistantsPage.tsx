@@ -1,3 +1,4 @@
+import { BookOpenIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/react/rac/button";
 import { ActionErrorBanner, useAction } from "@/react/rac/form";
@@ -103,7 +104,7 @@ export function ConnectedAssistantsPage() {
       crumbs={underSettings()}
       title={groupTitle("assistants")}
       description="Assistants you've let act as you. Disconnecting one stops it straight away."
-      foot={[{ label: "How to connect your assistant", to: "/assistant" }]}
+      foot={[{ label: "How to connect your assistant", icon: BookOpenIcon, to: "/assistant" }]}
     >
       <ActionErrorBanner action={disconnect} />
       <div>

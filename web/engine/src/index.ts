@@ -321,6 +321,8 @@ export {
   diagramTrackMetres,
   diagramTrackResolution,
   diagramTracks,
+  flightSpan,
+  overviewTracks,
   tracesReach,
   readTraces,
   simplifyLine,

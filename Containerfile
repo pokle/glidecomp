@@ -34,6 +34,7 @@ WORKDIR /app
 # Manifests only. Keep this list in sync with the root package.json `workspaces`.
 COPY package.json bun.lock ./
 COPY patches/ ./patches/
+COPY web/base-map/package.json ./web/base-map/
 COPY web/engine/package.json ./web/engine/
 COPY web/frontend/package.json ./web/frontend/
 COPY web/samples/package.json ./web/samples/

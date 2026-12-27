@@ -3,6 +3,7 @@
  * Ported from src/comp-detail.ts — the shapes mirror the competition-api
  * serialisers exactly.
  */
+import type { MapPictureInfo } from "../../comp-map/layout";
 import type { CompClassScore, TaskInfo } from "../../scores-views";
 import type {
   GAPParameters,
@@ -70,6 +71,9 @@ export interface CompDetailData {
    */
   share_key?: string | null;
   tasks: TaskSummary[];
+  /** The painted ground its maps are drawn on (docs/comp-map.md). Null until
+   * one has been painted, and absent from an older response. */
+  map?: MapPictureInfo | null;
   /** Real `comp_admin` rows only — never includes a site super admin unless
    *  they also hold a row. Use `is_admin` for "may the viewer administer?". */
   admins: Array<{ email: string; name: string }>;
@@ -116,6 +120,11 @@ export interface TaskSummary {
    * route is set. May be absent from responses cached before it existed.
    */
   route?: XCTask | null;
+  /** A pilot's track has been submitted. Absent from an older response. */
+  has_tracks?: boolean;
+  /** How far the flights went, [south, west, north, east] in degrees. Null
+   * until the task's tracks have first been drawn. */
+  reach?: [number, number, number, number] | null;
 }
 
 export interface TaskDetailData {

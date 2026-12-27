@@ -29,6 +29,7 @@
  * served as the plain shell), but nothing here touches the DOM outside an
  * effect, so rendering it on the server would be harmless.
  */
+import { CloudUploadIcon, HouseIcon, ListIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
@@ -138,9 +139,9 @@ export function NotFound({
     <Page
       bar={<PageBar title={title} trail={NOT_FOUND_TRAIL} />}
       foot={[
-        { label: "Browse competitions", to: "/comp" },
-        { label: "Submit your track", to: "/submit" },
-        { label: "Home page", to: "/" },
+        { label: "Browse competitions", icon: ListIcon, to: "/comp" },
+        { label: "Submit your track", icon: CloudUploadIcon, to: "/submit" },
+        { label: "Home page", icon: HouseIcon, to: "/" },
       ]}
       className="flex flex-col items-start gap-4"
     >

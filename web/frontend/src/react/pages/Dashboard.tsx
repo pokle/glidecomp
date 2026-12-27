@@ -3,6 +3,7 @@
  * Local IGC/XCTSK library backed by the same IndexedDB storage module the
  * (vanilla, imperative-map) analysis page uses.
  */
+import { CloudUploadIcon, ListIcon, PlusIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Tabs, TabList, Tab, TabPanel, TabsContent } from "@/react/rac/tabs";
@@ -237,10 +238,10 @@ export function Dashboard() {
           />
         }
         foot={[
-          { label: "Submit your track", to: "/submit" },
+          { label: "Submit your track", icon: CloudUploadIcon, to: "/submit" },
           // The + again, in the same words.
-          { label: adding.label, onAction: () => fileInput.current?.click() },
-          { label: "Browse competitions", to: "/comp" },
+          { label: adding.label, icon: PlusIcon, onAction: () => fileInput.current?.click() },
+          { label: "Browse competitions", icon: ListIcon, to: "/comp" },
         ]}
         // A stack of panels, like every other page.
         className="flex flex-col gap-6"
