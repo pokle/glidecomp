@@ -7,6 +7,7 @@
  * time (km() below), so the page ships zero client JS — the math is baked in.
  */
 import Base from "../../layouts/Base.astro";
+import PageFoot from "../../components/PageFoot.astro";
 import SpecRef from "../../components/SpecRef.astro";
 import katex from "katex";
 import "katex/dist/katex.min.css";
@@ -1452,6 +1453,14 @@ const S7A_PDF =
         </div>
       </section>
 
+      <PageFoot
+        class="pb-6"
+        actions={[
+          { label: "See a scored competition", href: "/comp/corryong-cup-2026-voqc/scores" },
+          { label: "How track data cleaning works", href: "/scoring/data-cleaning" },
+          { label: "How open distance scoring works", href: "/scoring/open-distance" },
+        ]}
+      />
     </div>
   </div>
 </Base>

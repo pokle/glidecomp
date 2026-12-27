@@ -120,6 +120,7 @@ import {
   registrationAsks,
   StepBox,
   TracksAccepted,
+  tracksAcceptedFoot,
 } from "./SubmitTrackSteps";
 import {
   COMPETITION_FIELD,
@@ -705,13 +706,17 @@ export function SubmitTrackForm({
     />
   );
 
-  // ── The result replaces the form, and stays until the pilot leaves. Its
-  // first action goes to what was made — the pilot's provisional score card.
+  // ── The result replaces the form, and stays until the pilot leaves. The
+  // foot's first button goes to what was made: the pilot's provisional score
+  // card.
   // Nothing is left to submit, so the bar has no commit button. A track that
   // got no answer is first: "Saved, not sent yet" must not be read as done.
   if (done) {
     return (
-      <Page bar={<PageBar title={TITLE} />}>
+      <Page
+        bar={<PageBar title={TITLE} />}
+        foot={tracksAcceptedFoot({ results: receipts, onAnother: startAgain, signedIn: !!user })}
+      >
         {/* The margin clears the bar the page scrolls under. */}
         <div
           ref={resultRef}
@@ -719,7 +724,7 @@ export function SubmitTrackForm({
           className="flex scroll-mt-20 flex-col gap-6 outline-none"
         >
           {outboxPanel}
-          <TracksAccepted results={receipts} onAnother={startAgain} />
+          <TracksAccepted results={receipts} />
         </div>
       </Page>
     );

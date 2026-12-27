@@ -75,7 +75,13 @@ export function useWaypointDeviceExport({
   hostedUrl?: (formatId: string, swap: boolean) => string;
   /** Singular noun for the count, e.g. "waypoint" or "turnpoint". */
   noun?: string;
-}): { actions: BarAction[]; panel: ReactNode } {
+}): {
+  actions: BarAction[];
+  panel: ReactNode;
+  /** Show the QR code and take the reader to it, from anywhere on the page.
+   * Absent where there is none: no waypoints, or too many for one code. */
+  openQR?: () => void;
+} {
   // The panel ⋯ has shown on the page: the QR or the SkySight steps.
   const [shown, setShown] = useState<"qr" | "skysight" | null>(null);
   const showQR = shown === "qr";
@@ -105,6 +111,15 @@ export function useWaypointDeviceExport({
   useEffect(() => {
     if (shown) panelRef.current?.scrollIntoView({ block: "start" });
   }, [shown]);
+
+  // The foot's button is a page away from the code it shows, so focus goes
+  // with the reader; the ⋯ row's stays on ⋯, as every menu's does.
+  const [askedAtFoot, setAskedAtFoot] = useState(0);
+  useEffect(() => {
+    if (!askedAtFoot) return;
+    panelRef.current?.scrollIntoView({ block: "start" });
+    panelRef.current?.focus({ preventScroll: true });
+  }, [askedAtFoot]);
 
   if (!records.length) return { actions: [], panel: null };
 
@@ -227,7 +242,13 @@ export function useWaypointDeviceExport({
     </p>
   ) : showQR ? (
     // Clears the bar and the filter that sticks with it.
-    <div ref={panelRef} className="mb-4 flex scroll-mt-36 flex-col items-center gap-2">
+    <div
+      ref={panelRef}
+      role="group"
+      aria-label="QR code"
+      tabIndex={-1}
+      className="mb-4 flex scroll-mt-36 flex-col items-center gap-2 outline-none"
+    >
       {swapBox}
       <Suspense
         fallback={
@@ -246,5 +267,14 @@ export function useWaypointDeviceExport({
     </div>
   ) : null;
 
-  return { actions, panel };
+  return {
+    actions,
+    panel,
+    openQR: qrTooBig
+      ? undefined
+      : () => {
+          setShown("qr");
+          setAskedAtFoot((n) => n + 1);
+        },
+  };
 }

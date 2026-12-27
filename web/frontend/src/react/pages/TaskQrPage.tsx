@@ -24,7 +24,7 @@
  * a phone shows it edge to edge without scrolling sideways, capped by the
  * viewport's height so the whole code fits on screen at once.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -35,8 +35,8 @@ import {
 import { NotFound } from "@/react/components/NotFound";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
-import { underTask } from "../lib/crumbs";
-import { idFromSegment, taskQrPath } from "../lib/slug";
+import { TASK_PAGE_LABEL, underTask } from "../lib/crumbs";
+import { idFromSegment, taskPath, taskQrPath } from "../lib/slug";
 import { useTaskPage } from "../lib/use-task-page";
 
 const TITLE = "QR code";
@@ -68,9 +68,15 @@ export function TaskQrPage() {
     [xctsk]
   );
 
+  // A touch device opens the file straight into a flight app; a computer saves
+  // it. The task page's Share does the same (comp/TaskExportButtons.tsx).
+  const [openInApp, setOpenInApp] = useState(false);
+  useEffect(() => setOpenInApp(window.matchMedia?.("(pointer: coarse)").matches === true), []);
+
   if (notFound) return <NotFound title="Task not found" />;
 
-  // A read page with nothing to do on it: Back, the title, and no ⋯ (#863).
+  // A read page: Back, the title, and no ⋯ (#863). Where to go from it is at
+  // its foot.
   // The bar is there before the task is, so the page does not jump.
   const bar = (
     <PageBar title={TITLE} trail={underTask(urlId, comp?.name, taskId, task?.name)} />
@@ -87,7 +93,20 @@ export function TaskQrPage() {
     payload !== null && new TextEncoder().encode(payload).length > XCTSK_QR_MAX_BYTES;
 
   return (
-    <Page bar={bar} className="flex flex-col gap-4">
+    <Page
+      bar={bar}
+      foot={[
+        // The same route as a file: for an instrument with no camera, and for
+        // a route too long for one code.
+        payload !== null && {
+          label: "Task file (.xctsk)",
+          to: `/api/comp/${urlId}/task/${taskId}/waypoints/xctsk`,
+          ...(openInApp ? { target: "_blank" as const } : { download: "" }),
+        },
+        { label: TASK_PAGE_LABEL, to: taskPath(urlId, comp.name, taskId, task.name) },
+      ]}
+      className="flex flex-col gap-4"
+    >
       {payload === null ? (
         <p className="text-muted-foreground">No route defined for this task yet.</p>
       ) : tooBig ? (

@@ -179,6 +179,10 @@ styled with the app's Tailwind tokens:
   it (see "The page bar"). It replaced the app header, `breadcrumbs` and
   `priority-nav`. Its vanilla twin, for the prerendered pages, is
   `static/src/components/SiteHeader.astro`.
+- `page-foot` — PageFoot: the one to four buttons a page ends in, the first
+  one filled. A page passes `foot` to `Page` and never draws it. Interaction
+  guide 5.4 says what goes in it. Its plain-HTML twin is
+  `static/src/components/PageFoot.astro`.
 - `nav-list` — NavList/NavRow/NavActionRow: grouped tappable rows for
   hierarchical settings screens. Each row is a RAC Link (or a Button, for an
   action such as "Delete competition") with a label, a muted current-value

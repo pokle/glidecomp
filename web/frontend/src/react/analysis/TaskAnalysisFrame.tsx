@@ -13,11 +13,11 @@
  *
  * SSR-safe: `document` is touched only inside an effect.
  */
-import { ChartColumnIcon, RefreshCwIcon } from "lucide-react";
+import { RefreshCwIcon } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
-import { PlaceList } from "@/react/rac/nav-list";
+import type { FootActions } from "@/react/rac/page-foot";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { ClassPicker } from "./ClassPicker";
 import { cn } from "@/react/lib/utils";
@@ -26,6 +26,8 @@ import { ScoreFreshness } from "../comp/ScoreFreshness";
 import {
   COMP_ANALYSIS_LABEL,
   TASK_ANALYSIS_LABEL,
+  TASK_PAGE_LABEL,
+  pageAfter,
   underTask,
   underTaskAnalysis,
   type Crumb,
@@ -35,6 +37,7 @@ import {
   compAnalysisPath,
   compUrlId,
   taskAnalysisSectionPath,
+  taskPath,
   taskSimilarityPath,
 } from "../lib/slug";
 import { PilotHighlightProvider } from "./PilotHighlightContext";
@@ -78,6 +81,12 @@ export interface TaskAnalysisFrameProps {
    * scroll. It has no second layer: the class rides in the URL.
    */
   fill?: boolean;
+  /**
+   * What a leaf page goes on to: the next behaviour, the next pilot. The foot
+   * of the page leads with it. A section works its own out, from the sections
+   * beside it.
+   */
+  next?: Crumb | null;
   children: (ctx: {
     active: NonNullable<TaskReportBundle["active"]>;
     report: NonNullable<ReturnType<typeof displayReport>>;
@@ -149,6 +158,7 @@ export function TaskAnalysisFrame({
   parent,
   pilotPicker = false,
   fill = false,
+  next,
   children,
 }: TaskAnalysisFrameProps) {
   const {
@@ -290,6 +300,17 @@ export function TaskAnalysisFrame({
       <Page
         width="wide"
         fill={fill}
+        foot={
+          ready && compId
+            ? taskAnalysisFoot({
+                next: section?.slug ? pageAfter(related) : next,
+                compUrlId: compUrlId(comp, compId),
+                compName: comp?.name,
+                taskId,
+                taskName: task?.name,
+              })
+            : undefined
+        }
         // A filled page has no gutter of its own; this one keeps the app's.
         className={cn("min-w-0 font-hyperlegible", fill && "px-gutter-safe")}
         bar={
@@ -344,11 +365,6 @@ export function TaskAnalysisFrame({
                 {children({ active, report })}
               </div>
             ) : null}
-
-            {/* A page with the screen to itself has no foot. */}
-            {fill || !compId ? null : (
-              <CompAnalysisLink compUrlId={compUrlId(comp, compId)} compName={comp?.name} />
-            )}
           </>
         )}
       </Page>
@@ -357,31 +373,28 @@ export function TaskAnalysisFrame({
 }
 
 /**
- * The way from one task's analysis to the whole competition's, at the foot of
- * the page. The trail goes up to the task, so the comp analysis (where the
- * other tasks' analyses are listed) is not in it.
+ * The foot of every page of a task's analysis: on to the next one, out to the
+ * task, and up to the whole competition. The trail goes up to the task, so
+ * the comp analysis (where the other tasks' analyses are listed) is not in it.
  */
-export function CompAnalysisLink({
+export function taskAnalysisFoot({
+  next,
   compUrlId,
   compName,
+  taskId,
+  taskName,
 }: {
+  next?: Crumb | null;
   compUrlId: string;
   compName: string | null | undefined;
-}) {
-  return (
-    <PlaceList
-      label="The whole competition"
-      className="mt-8"
-      places={[
-        {
-          label: COMP_ANALYSIS_LABEL,
-          description: "Every task’s analysis, together",
-          icon: ChartColumnIcon,
-          to: compAnalysisPath(compUrlId, compName),
-        },
-      ]}
-    />
-  );
+  taskId: string | undefined;
+  taskName: string | null | undefined;
+}): FootActions {
+  return [
+    next && { label: `Next: ${next.label}`, to: next.to },
+    !!taskId && { label: TASK_PAGE_LABEL, to: taskPath(compUrlId, compName, taskId, taskName) },
+    { label: COMP_ANALYSIS_LABEL, to: compAnalysisPath(compUrlId, compName) },
+  ];
 }
 
 /** The report's view state alone — the class and the pinned pilot — as a query. */
