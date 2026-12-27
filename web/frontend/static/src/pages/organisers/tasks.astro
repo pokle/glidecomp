@@ -1,5 +1,6 @@
 ---
 /** Organiser guide: set a task, from making it to changing it on the hill. */
+import PageFoot from "../../components/PageFoot.astro";
 import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
 import AppPlace from "../../components/AppPlace.astro";
 
@@ -121,4 +122,12 @@ const contents = [
       <li>If there are tracks already, they are scored again on the new route.</li>
     </ul>
   </section>
+
+  <PageFoot
+    slot="foot"
+    actions={[
+      { label: "Next: Score the day", href: "/organisers/scoring" },
+      { label: "Put something right", href: "/organisers/fix" },
+    ]}
+  />
 </OrganiserGuide>

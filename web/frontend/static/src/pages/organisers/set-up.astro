@@ -1,5 +1,6 @@
 ---
 /** Organiser guide: set up the competition, in the order it is done. */
+import PageFoot from "../../components/PageFoot.astro";
 import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
 import AppPlace from "../../components/AppPlace.astro";
 
@@ -60,9 +61,9 @@ const contents = [
         <strong>Let pilots register themselves by submitting a track.</strong> On to begin with.
       </li>
       <li>
-        <strong>Let registered pilots record flights and statuses for each other.</strong> On to
-        begin with. It also decides whether a track can be submitted without an account. A signed-in
-        pilot can always submit their own.
+        <strong>Let registered pilots submit tracks for each other.</strong> On to begin with. It
+        also decides whether a track can be submitted without an account. Both end two days after the
+        task. A signed-in pilot can always submit their own.
       </li>
       <li>
         <strong>Advanced scoring settings.</strong> Leave them unless your local rules say
@@ -106,7 +107,8 @@ const contents = [
       <li>
         <strong>Give every pilot an email or a sporting-body ID.</strong> It is how a track finds its
         pilot. A name is not enough: a pilot listed by name alone cannot submit without signing in,
-        and can end up on the list twice.
+        and can end up on the list twice. The email is the better one: it also shows which account is
+        theirs.
       </li>
       <li>
         <strong>An imported CSV is the whole list.</strong> A pilot who is not in the file is removed,
@@ -160,4 +162,12 @@ const contents = [
       </li>
     </ul>
   </section>
+
+  <PageFoot
+    slot="foot"
+    actions={[
+      { label: "Next: Set a task", href: "/organisers/tasks" },
+      { label: "Put something right", href: "/organisers/fix" },
+    ]}
+  />
 </OrganiserGuide>

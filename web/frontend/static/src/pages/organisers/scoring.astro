@@ -1,5 +1,6 @@
 ---
 /** Organiser guide: from the first track in to scores worth announcing. */
+import PageFoot from "../../components/PageFoot.astro";
 import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
 import AppPlace from "../../components/AppPlace.astro";
 
@@ -138,4 +139,13 @@ const contents = [
       </li>
     </ul>
   </section>
+
+  <PageFoot
+    slot="foot"
+    actions={[
+      { label: "Put something right", href: "/organisers/fix" },
+      { label: "Set a task", href: "/organisers/tasks" },
+      { label: "Finish, and start the next one", href: "/organisers/finish" },
+    ]}
+  />
 </OrganiserGuide>

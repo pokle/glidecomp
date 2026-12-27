@@ -1,5 +1,6 @@
 ---
 /** Organiser guide: close the competition, keep the results, start the next. */
+import PageFoot from "../../components/PageFoot.astro";
 import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
 import AppPlace from "../../components/AppPlace.astro";
 
@@ -50,4 +51,12 @@ const contents = [
       <li>It does not copy the tasks, the close date or the notes.</li>
     </ul>
   </section>
+
+  <PageFoot
+    slot="foot"
+    actions={[
+      { label: "Start a new competition", href: "/comp/new" },
+      { label: "Organiser guide", href: "/organisers" },
+    ]}
+  />
 </OrganiserGuide>

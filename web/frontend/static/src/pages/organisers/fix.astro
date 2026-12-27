@@ -7,6 +7,7 @@
  * When it is written, each entry has the same four parts: what you see, why,
  * what to do, and what changes in the scores.
  */
+import PageFoot from "../../components/PageFoot.astro";
 import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
 import AppPlace from "../../components/AppPlace.astro";
 
@@ -42,10 +43,17 @@ const contents = [
       Open the pilot, then <strong>Unlink account</strong>. The tracks and the scores stay.
     </p>
 
+    <h3 id="not-confirmed">"not confirmed" beside a pilot's account</h3>
+    <p>
+      The account was matched by an ID, or the pilot chose their name from the list. If it is theirs,
+      open the pilot and <strong>Confirm account</strong>. Until then it cannot change a result that
+      somebody else entered.
+    </p>
+
     <h3 id="no-pilot-match">"No pilot with that email address is registered for…"</h3>
     <p>Add the pilot, or correct their email or ID.</p>
 
-    <h3 id="which-registration">"Which registration are you?"</h3>
+    <h3 id="which-registration">"Which of these is you?"</h3>
     <p>
       The pilot picks their own entry. Do not pick one for somebody else: that links it to your
       account.
@@ -217,4 +225,12 @@ const contents = [
     <h3 id="delete">You are about to delete a competition or a task</h3>
     <p>It cannot be undone. All its tracks go too.</p>
   </section>
+
+  <PageFoot
+    slot="foot"
+    actions={[
+      { label: "Organiser guide", href: "/organisers" },
+      { label: "How scoring works", href: "/scoring" },
+    ]}
+  />
 </OrganiserGuide>

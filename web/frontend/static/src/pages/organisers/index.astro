@@ -1,6 +1,7 @@
 ---
 /** The organiser guide: the whole job on one page, and a reference. Its
  * outline notice, and what to do when it is written: layouts/OrganiserGuide. */
+import PageFoot from "../../components/PageFoot.astro";
 import OrganiserGuide from "../../layouts/OrganiserGuide.astro";
 
 const contents = [
@@ -71,8 +72,8 @@ const contents = [
     <ul>
       <li>Anyone: read a public competition, its tasks, its scores and its activity log.</li>
       <li>
-        A registered pilot: submit a track, and record flights and statuses for other pilots if you
-        allow it.
+        A registered pilot: submit a track, and set their own status or manual flight. If you allow
+        it, submit another pilot's track too, for two days after the task.
       </li>
       <li>An organiser: everything in this guide.</li>
     </ul>
@@ -86,4 +87,12 @@ const contents = [
       <li>2 MB for each track.</li>
     </ul>
   </section>
+
+  <PageFoot
+    slot="foot"
+    actions={[
+      { label: "Set up the competition", href: "/organisers/set-up" },
+      { label: "Start a new competition", href: "/comp/new" },
+    ]}
+  />
 </OrganiserGuide>

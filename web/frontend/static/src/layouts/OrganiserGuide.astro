@@ -78,6 +78,12 @@ const { page, heading, description, intro, contents } = Astro.props;
       >
         <slot />
       </div>
+
+      {/* The page's <PageFoot slot="foot">. Out of the text above, whose
+          links and lists have a look of their own. */}
+      <div class="mt-12 pb-6">
+        <slot name="foot" />
+      </div>
     </div>
   </div>
 </Base>
