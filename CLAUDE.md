@@ -103,6 +103,11 @@ These two are part of "done" for every mutating route handler.
   only order or suggest. `pilot-linker.ts` and `pilot-resolver.ts` must keep
   refusing to auto-link on a name. Every submission emails the registered
   pilot. See [docs/track-submission.md](docs/track-submission.md).
+- **A link to an account is confirmed, or it is not** (`link_basis`). Whatever
+  sets `comp_pilot.pilot_id` sets it too (`linkEntry()`,
+  `web/workers/shared/src/entry-links.ts`), and what an account may change on
+  its entry is `competition-api/src/entry-rights.ts`. Never show an organiser
+  an account's email they did not enter.
 - **A track is filed on the day it was flown.** Every write of a track's task
   asks `trackPlacementRefusal()` (`competition-api/src/track-day.ts`), which
   uses the engine's `judgeTrackDay()`. No bypass, no override flag, no second

@@ -28,11 +28,13 @@
  *
  * ── Linking to accounts ───────────────────────────────────────────────────
  *
- * A source row that is linked to an account stays linked: the source is a
- * competition the caller administers, so this copies a link that is already
- * established. Nothing here guesses one. An unlinked row goes through the
- * same resolver as a roster import (pilot-resolver.ts: an ID, then an email,
- * never a name alone), so a pilot who has made an account since is linked.
+ * A source row that is linked to an account stays linked, and as sure as it
+ * was (`link_basis`): the source is a competition the caller administers, so
+ * this copies a link that is already established. Nothing here guesses one. An
+ * unlinked row goes through the same resolver as a roster import
+ * (pilot-resolver.ts: an email, then an ID, never a name alone), so a pilot who
+ * has made an account since is linked. An account that an organiser unlinked
+ * from the source row stays unlinked from the copy.
  *
  * ── Classes and teams ─────────────────────────────────────────────────────
  *
@@ -47,6 +49,7 @@
  * pilot the same way). The caller writes the audit entries:
  * `rosterCopyAudits()` gives them, in the bulk save's shape.
  */
+import type { LinkBasis } from "@glidecomp/worker-kit/entry-links";
 import type { AuditEntry } from "./audit";
 import { mapWithConcurrency } from "./lib/concurrency";
 import { resolvePilotId } from "./pilot-resolver";
@@ -60,6 +63,7 @@ const RESOLVE_CONCURRENCY = 10;
 interface RosterRow {
   comp_pilot_id: number;
   pilot_id: number | null;
+  link_basis: LinkBasis | null;
   registered_pilot_name: string;
   registered_pilot_email: string | null;
   registered_pilot_civl_id: string | null;
@@ -93,12 +97,16 @@ export interface CopiedPilot {
   source: RosterRow;
   /** The account the new row is linked to, or null. */
   pilot_id: number | null;
+  /** What confirms that link (worker-kit's entry-links.ts). */
+  link_basis: LinkBasis | null;
   /** The class the new row gets (the source's, or the target's default). */
   pilot_class: string;
   /** The team as it will be stored. */
   team_name: string | null;
   /** Someone already on the target roster with the same name, if any. */
   same_name_as: string | null;
+  /** An organiser unlinked an account from the source row. That is copied too. */
+  has_unlinked: boolean;
 }
 
 /** One pilot the copy leaves out, and why. */
@@ -117,7 +125,7 @@ export interface RosterCopyPlan {
   error: string | null;
 }
 
-const ROSTER_SELECT = `SELECT cp.comp_pilot_id, cp.pilot_id, cp.registered_pilot_name,
+const ROSTER_SELECT = `SELECT cp.comp_pilot_id, cp.pilot_id, cp.link_basis, cp.registered_pilot_name,
     cp.registered_pilot_email, cp.registered_pilot_civl_id, cp.registered_pilot_safa_id,
     cp.registered_pilot_ushpa_id, cp.registered_pilot_bhpa_id, cp.registered_pilot_dhv_id,
     cp.registered_pilot_ffvl_id, cp.registered_pilot_fai_id, cp.registered_pilot_glider,
@@ -147,7 +155,7 @@ function emailsOf(row: RosterRow): string[] {
 
 /**
  * Who on `target` is the same person as `row`, and by what, or null.
- * Account first, then the IDs, then email: the resolver's order.
+ * Account first, then the IDs, then email.
  */
 function sameAs(
   row: RosterRow,
@@ -192,10 +200,23 @@ export async function planRosterCopy(
     readRoster(db, toCompId),
   ]);
 
-  // An unlinked source row may belong to someone who has made an account
-  // since: the resolver links on an ID or an email, never a name alone.
-  const links = await mapWithConcurrency(source, RESOLVE_CONCURRENCY, async (row) => {
-    if (row.pilot_id !== null) return row.pilot_id;
+  // A linked source row brings its link, and what confirmed it. An unlinked
+  // one may belong to someone who has made an account since: the resolver
+  // links on an ID or an email, never a name alone, and never to an account
+  // an organiser unlinked from the row.
+  const unlinked = await db
+    .prepare(
+      `SELECT un.comp_pilot_id, un.pilot_id FROM comp_pilot_unlinked un
+       JOIN comp_pilot cp ON cp.comp_pilot_id = un.comp_pilot_id WHERE cp.comp_id = ?`
+    )
+    .bind(fromCompId)
+    .all<{ comp_pilot_id: number; pilot_id: number }>();
+  const nobody = { pilot_id: null, link_basis: null };
+  const links = await mapWithConcurrency<
+    RosterRow,
+    { pilot_id: number | null; link_basis: LinkBasis | null }
+  >(source, RESOLVE_CONCURRENCY, async (row) => {
+    if (row.pilot_id !== null) return { pilot_id: row.pilot_id, link_basis: row.link_basis };
     const resolved = await resolvePilotId(db, {
       name: row.registered_pilot_name,
       email: row.registered_pilot_email,
@@ -207,7 +228,14 @@ export async function planRosterCopy(
       ffvl_id: row.registered_pilot_ffvl_id,
       fai_id: row.registered_pilot_fai_id,
     });
-    return resolved.pilot_id;
+    const refused = unlinked.results.some(
+      (u) => u.comp_pilot_id === row.comp_pilot_id && u.pilot_id === resolved.pilot_id
+    );
+    if (refused) return nobody;
+    return {
+      pilot_id: resolved.pilot_id,
+      link_basis: resolved.matched_by === "email" ? "email" : null,
+    };
   });
 
   const fallback = toClasses.includes(toDefaultClass) ? toDefaultClass : toClasses[0];
@@ -218,9 +246,10 @@ export async function planRosterCopy(
   const linkedSoFar = new Map<number, string>(); // pilot_id → name, among the copied
   const remapped = new Map<string, number>();
   const plan: RosterCopyPlan = { copy: [], skip: [], remapped: [], error: null };
+  const hasUnlinked = new Set(unlinked.results.map((u) => u.comp_pilot_id));
 
   source.forEach((row, i) => {
-    const pilotId = links[i];
+    const { pilot_id: pilotId, link_basis } = links[i];
     const already = sameAs(row, pilotId, target);
     if (already) {
       plan.skip.push({
@@ -245,9 +274,11 @@ export async function planRosterCopy(
     plan.copy.push({
       source: row,
       pilot_id: pilotId,
+      link_basis,
       pilot_class: keepsClass ? row.pilot_class : fallback,
       team_name: spellings.spell(row.team_name),
       same_name_as: targetNames.get(row.registered_pilot_name.trim().toLowerCase()) ?? null,
+      has_unlinked: hasUnlinked.has(row.comp_pilot_id),
     });
   });
 
@@ -265,11 +296,15 @@ export async function planRosterCopy(
 }
 
 const INSERT_SQL = `INSERT INTO comp_pilot (
-  comp_id, pilot_id, registered_pilot_name, registered_pilot_email,
+  comp_id, pilot_id, link_basis, registered_pilot_name, registered_pilot_email,
   registered_pilot_civl_id, registered_pilot_safa_id, registered_pilot_ushpa_id,
   registered_pilot_bhpa_id, registered_pilot_dhv_id, registered_pilot_ffvl_id,
   registered_pilot_fai_id, registered_pilot_glider, pilot_class, team_name, driver_contact
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+/** Runs straight after the INSERT of the row it is about. */
+const INSERT_UNLINKED_SQL = `INSERT INTO comp_pilot_unlinked (comp_pilot_id, pilot_id)
+  SELECT last_insert_rowid(), pilot_id FROM comp_pilot_unlinked WHERE comp_pilot_id = ?`;
 
 /**
  * The INSERTs that apply a plan, for the caller to run in one `batch()` —
@@ -282,12 +317,13 @@ export function rosterCopyStatements(
   plan: RosterCopyPlan
 ): D1PreparedStatement[] {
   if (plan.error) throw new Error(plan.error);
-  return plan.copy.map((p) =>
-    db
+  return plan.copy.flatMap((p) => {
+    const insert = db
       .prepare(INSERT_SQL)
       .bind(
         toCompId,
         p.pilot_id,
+        p.link_basis,
         p.source.registered_pilot_name,
         p.source.registered_pilot_email,
         p.source.registered_pilot_civl_id,
@@ -301,8 +337,11 @@ export function rosterCopyStatements(
         p.pilot_class,
         p.team_name,
         p.source.driver_contact
-      )
-  );
+      );
+    return p.has_unlinked
+      ? [insert, db.prepare(INSERT_UNLINKED_SQL).bind(p.source.comp_pilot_id)]
+      : [insert];
+  });
 }
 
 /** "sport became open for 3 pilots; tandem became open for 1 pilot". */
