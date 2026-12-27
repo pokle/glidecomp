@@ -62,21 +62,33 @@ export async function loadTrackAnalyses(
   );
 }
 
+/** The most one analysis may take: D1 holds a row of at most 2,000,000 bytes. */
+const MAX_ANALYSIS_BYTES = 1_900_000;
+
 /**
  * Persist freshly computed per-track analyses in one transactional batch.
  * The conflict guard keeps an out-of-order writer (a slow compute finishing
  * after the track was re-uploaded and re-analyzed) from replacing a newer
  * analysis with an older one for the same geometry. Best-effort: a failure
  * (e.g. a track deleted mid-compute) only costs a recompute next time.
+ *
+ * An analysis too big for a D1 row is left out, so the rest of the batch is
+ * still saved; that one track is analysed again each time.
  */
 export async function saveTrackAnalyses(
   db: D1Database,
   writes: TrackAnalysisWrite[]
 ): Promise<void> {
-  if (writes.length === 0) return;
+  const fitting = writes.filter((w) => {
+    const bytes = new TextEncoder().encode(w.payload_json).length;
+    if (bytes <= MAX_ANALYSIS_BYTES) return true;
+    console.warn(`track_analysis of track ${w.task_track_id} not saved: ${bytes} bytes`);
+    return false;
+  });
+  if (fitting.length === 0) return;
   try {
     await db.batch(
-      writes.map((w) =>
+      fitting.map((w) =>
         db
           .prepare(
             `INSERT INTO track_analysis (task_track_id, variant, geom_hash, uploaded_at, payload_json)

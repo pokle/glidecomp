@@ -530,8 +530,8 @@ export function MasterDetail({
               ? // Stacked the pane is the whole view, so it takes the page's
                 // scroll rather than a cap of its own; the cap comes back
                 // with the side-by-side column.
-                "@5xl:max-h-[calc(100vh-7rem)] @5xl:overflow-y-auto"
-              : "overflow-y-auto max-h-[19rem] sm:max-h-[23rem] @5xl:max-h-[calc(100vh-7rem)]",
+                "@5xl:max-h-[calc(100dvh-7rem)] @5xl:overflow-y-auto"
+              : "overflow-y-auto max-h-[19rem] sm:max-h-[23rem] @5xl:max-h-[calc(100dvh-7rem)]",
             "focus-visible:focus-ring",
             "print:max-h-none print:overflow-visible",
             !navigation && collapsed && "hidden @5xl:block",

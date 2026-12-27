@@ -8,21 +8,14 @@ import {
   updatePenaltySchema,
   trackQualityOverrideSchema,
   moveTrackSchema,
+  restoreTrackSchema,
   validated,
 } from "../validators";
 import { audit } from "../audit";
 import { describePenalty, describePenaltyChange } from "../penalty-audit";
 import { bumpAndRevalidateScores, storedBodyCacheControl } from "../score-store";
 import { getStoredObject, hasBody, storedObjectResponse } from "../stored-file";
-import {
-  ID_FIELDS as ROSTER_ID_KINDS,
-  PILOT_IDENTIFIER_LABELS,
-  findUnclaimedRegistrations,
-  linkExistingRegistrations,
-  orderByLikelihood,
-} from "../pilot-linker";
-
-type RosterIdKind = (typeof ROSTER_ID_KINDS)[number];
+import { findEntry, planConfirms, settleEntry, type SelfClaim } from "../roster-entry";
 import {
   supersedeActiveManualFlights,
   markLandedFromEvidence,
@@ -36,9 +29,20 @@ import {
 import { validateAndDecompressIgc } from "../igc-validation";
 import { applyStatusOnTrackUpload } from "./pilot-status";
 import { trackPlacementRefusal, formatCalendarDay } from "../track-day";
+import { deleteWithTrackFiles, trackFilesOf } from "../track-files";
+import { restorableTrack, restoreTrackVersion } from "../track-restore";
 import {
-  maskEmail,
+  endRestoreLinks,
+  keptUntil,
+  keptVersions,
+  trackFileId,
+  type Replacer,
+} from "../track-versions";
+import {
+  compFullRejection,
   organisersOf,
+  othersTooLate,
+  othersTooLateRefusal,
   submissionComp,
   submissionTask,
   SUBMIT_FIELD,
@@ -47,24 +51,26 @@ import {
 import { visibleComp } from "../comp-visibility";
 
 /**
- * Ensure a `pilot` row exists for the given user. Returns the pilot_id.
+ * Ensure a `pilot` row exists for the given user. Returns the pilot_id. Two
+ * uploads sent at the same moment both get the one row.
  */
 async function ensurePilot(
   db: D1Database,
   userId: string,
   userName: string
 ): Promise<number> {
-  const existing = await db
-    .prepare("SELECT pilot_id FROM pilot WHERE user_id = ?")
-    .bind(userId)
-    .first<{ pilot_id: number }>();
+  const find = () =>
+    db
+      .prepare("SELECT pilot_id FROM pilot WHERE user_id = ?")
+      .bind(userId)
+      .first<{ pilot_id: number }>();
+  const existing = await find();
   if (existing) return existing.pilot_id;
-
-  const res = await db
-    .prepare("INSERT INTO pilot (user_id, name) VALUES (?, ?)")
+  await db
+    .prepare("INSERT OR IGNORE INTO pilot (user_id, name) VALUES (?, ?)")
     .bind(userId, userName)
     .run();
-  return res.meta.last_row_id;
+  return (await find())!.pilot_id;
 }
 
 /**
@@ -95,202 +101,6 @@ function readSelfClaim(
   return { kind: "row", compPilotId: id };
 }
 
-/**
- * Which registration a signed-in pilot says this track belongs to.
- *
- * `auto` is the ordinary case — nothing was said, so the server works it out
- * (and refuses to guess when it cannot). The other two come from the
- * `x-comp-pilot` header, and are the pilot answering the question.
- */
-export type SelfClaim =
-  | { kind: "auto" }
-  | { kind: "row"; compPilotId: number }
-  | { kind: "new" };
-
-/** A registration the pilot might be, offered when the server will not guess. */
-export interface IdentityCandidate {
-  comp_pilot_id: number;
-  registered_pilot_name: string;
-  pilot_class: string;
-  /** Masked, so a pilot can recognise their own old address without the
-   *  roster becoming an address book. */
-  notify_email_masked: string | null;
-}
-
-export type EnsureResult =
-  | { outcome: "existing"; compPilotId: number }
-  /** An exact id/email match claimed the organiser's row. */
-  | { outcome: "claimed"; compPilotId: number; preRegName: string }
-  /** The pilot pointed at the row themselves. */
-  | { outcome: "claimed-by-choice"; compPilotId: number; preRegName: string }
-  | {
-      outcome: "registered";
-      compPilotId: number;
-      declined: number;
-      /** The profile's IDs the new roster entry took, worded for the audit log. */
-      ids: string[];
-    }
-  | { outcome: "ambiguous"; candidates: IdentityCandidate[] }
-  | { outcome: "registration-closed" }
-  | {
-      outcome: "claim-rejected";
-      reason: "not_found" | "already_claimed" | "already_registered";
-      compPilotId?: number;
-    };
-
-/**
- * Find, claim or create this pilot's registration in a competition — and
- * NEVER silently create a second one.
- *
- * The bug this exists to prevent: a pilot the organiser registered with a
- * mistyped email, whose own profile carries no national ids, matches nothing.
- * The old code inserted a fresh roster row, so the pilot was registered twice
- * — the organiser's entry sitting empty, a self-made one carrying the track —
- * and nobody was told. The pilot count feeds launch validity (S7F §10.1), so
- * the phantom is a scoring input too.
- *
- * The fix is step 4 below: if there is ANY unclaimed registration in this
- * comp, the answer is "ask the pilot", not "make a new one". That rule looks
- * at no names at all — see `nameAffinity` for why names order the question but
- * never answer it.
- */
-async function ensureCompPilot(
-  db: D1Database,
-  compId: number,
-  pilotId: number,
-  pilotName: string,
-  defaultPilotClass: string,
-  /** False when `comp.open_registration` is off — an unknown pilot is refused
-   *  rather than added. Claiming an existing pre-registration still works:
-   *  that pilot IS on the roster, the account just had not been linked yet. */
-  mayRegister: boolean,
-  claim: SelfClaim = { kind: "auto" }
-): Promise<EnsureResult> {
-  // 1. Already on the roster under this account.
-  const existing = await db
-    .prepare(
-      "SELECT comp_pilot_id FROM comp_pilot WHERE comp_id = ? AND pilot_id = ?"
-    )
-    .bind(compId, pilotId)
-    .first<{ comp_pilot_id: number }>();
-  if (existing) {
-    if (claim.kind === "row" && claim.compPilotId !== existing.comp_pilot_id) {
-      // They are already somebody here. Silently moving the track to another
-      // row would either hide a genuine roster duplicate (the organiser's job)
-      // or act on a mis-tap. Say so instead.
-      return {
-        outcome: "claim-rejected",
-        reason: "already_registered",
-        compPilotId: existing.comp_pilot_id,
-      };
-    }
-    return { outcome: "existing", compPilotId: existing.comp_pilot_id };
-  }
-
-  // 2. The pilot named a row. Claim it, but only if it is genuinely unclaimed.
-  //    Strict on purpose: a wrong track is recoverable (the superseded file is
-  //    retained, restore exists), but a wrong CLAIM is a persistent identity
-  //    link that redirects every future upload and shows a stranger's comp in
-  //    the pilot's own flights.
-  if (claim.kind === "row") {
-    const row = await db
-      .prepare(
-        `SELECT comp_pilot_id, registered_pilot_name, pilot_id
-         FROM comp_pilot WHERE comp_pilot_id = ? AND comp_id = ?`
-      )
-      .bind(claim.compPilotId, compId)
-      .first<{
-        comp_pilot_id: number;
-        registered_pilot_name: string;
-        pilot_id: number | null;
-      }>();
-    if (!row) return { outcome: "claim-rejected", reason: "not_found" };
-    if (row.pilot_id !== null) {
-      return { outcome: "claim-rejected", reason: "already_claimed" };
-    }
-    // The same guarded update the linker uses, so a concurrent claim behaves
-    // identically here: whoever writes first wins, the loser is told.
-    const res = await db
-      .prepare(
-        "UPDATE comp_pilot SET pilot_id = ? WHERE comp_pilot_id = ? AND pilot_id IS NULL"
-      )
-      .bind(pilotId, row.comp_pilot_id)
-      .run();
-    if (!res.meta.changes) {
-      return { outcome: "claim-rejected", reason: "already_claimed" };
-    }
-    return {
-      outcome: "claimed-by-choice",
-      compPilotId: row.comp_pilot_id,
-      preRegName: row.registered_pilot_name,
-    };
-  }
-
-  // 3. An exact id/email match claims the organiser's row by itself. Today's
-  //    happy path, untouched.
-  const claimed = await linkExistingRegistrations(db, pilotId, { comp_id: compId });
-  if (claimed.length > 0) {
-    // Take the first match — if admins pre-registered the same person
-    // twice in one comp, subsequent ones will stay unlinked and still
-    // show up in admin tools to resolve.
-    const first = claimed[0];
-    return {
-      outcome: "claimed",
-      compPilotId: first.comp_pilot_id,
-      preRegName: first.registered_pilot_name,
-    };
-  }
-
-  // 4. THE GUARANTEE. While there is anything on this roster the pilot could
-  //    be, and they have not said "none of these", the INSERT below is
-  //    unreachable.
-  const unclaimed = await findUnclaimedRegistrations(db, compId);
-  if (unclaimed.length > 0 && claim.kind !== "new") {
-    return {
-      outcome: "ambiguous",
-      candidates: orderByLikelihood(unclaimed, pilotName).map((r) => ({
-        comp_pilot_id: r.comp_pilot_id,
-        registered_pilot_name: r.registered_pilot_name,
-        pilot_class: r.pilot_class,
-        notify_email_masked: maskEmail(r.registered_pilot_email),
-      })),
-    };
-  }
-
-  // 5. Nothing to be, and the comp does not accept self-registration.
-  if (!mayRegister) return { outcome: "registration-closed" };
-
-  // 6. Genuinely new. The roster entry takes the IDs the pilot's own profile
-  //    holds: the roster is what an organiser reads and exports, and an entry
-  //    with a name and nothing else left them to ask each self-registered
-  //    pilot for a CIVL ID by hand. The IDs are the pilot's own claim, as
-  //    they are on the profile; the audit entry names the ones that came.
-  const profile = await db
-    .prepare(
-      `SELECT civl_id, safa_id, ushpa_id, bhpa_id, dhv_id, ffvl_id, fai_id
-       FROM pilot WHERE pilot_id = ?`
-    )
-    .bind(pilotId)
-    .first<Record<RosterIdKind, string | null>>();
-  const ids = ROSTER_ID_KINDS.map((kind) => profile?.[kind]?.trim() || null);
-  const res = await db
-    .prepare(
-      `INSERT INTO comp_pilot (comp_id, pilot_id, registered_pilot_name, pilot_class,
-         ${ROSTER_ID_KINDS.map((kind) => `registered_pilot_${kind}`).join(", ")})
-       VALUES (?, ?, ?, ?, ${ROSTER_ID_KINDS.map(() => "?").join(", ")})`
-    )
-    .bind(compId, pilotId, pilotName, defaultPilotClass, ...ids)
-    .run();
-  return {
-    outcome: "registered",
-    compPilotId: res.meta.last_row_id,
-    declined: unclaimed.length,
-    ids: ROSTER_ID_KINDS.flatMap((kind, i) =>
-      ids[i] ? [`${PILOT_IDENTIFIER_LABELS[kind]} ${ids[i]}`] : []
-    ),
-  };
-}
-
 export const igcRoutes = new Hono<AuthedEnv>()
   // ── POST /api/comp/:comp_id/task/:task_id/igc ── Upload IGC
   .post(
@@ -318,11 +128,12 @@ export const igcRoutes = new Hono<AuthedEnv>()
       if ("refusal" in opened) return c.json(opened.refusal.body, opened.refusal.status);
       const { task } = opened;
 
-      // WHO before WHAT. Identity is resolved ahead of the body read so an
+      // WHO before WHAT. Identity is worked out ahead of the body read so an
       // unanswerable one costs a header parse rather than a megabyte and a
       // decompression — the same cheapest-rejection-first order igc-anon.ts
       // states. It also means the 409 below can be answered without the pilot
-      // having uploaded anything yet.
+      // having uploaded anything yet. Nothing is written here: see
+      // `settleEntry` below.
       const parsedClaim = readSelfClaim(c.req.header(COMP_PILOT_HEADER), alphabet);
       if (parsedClaim === "invalid") {
         return c.json(
@@ -331,18 +142,20 @@ export const igcRoutes = new Hono<AuthedEnv>()
         );
       }
 
-      const pilotId = await ensurePilot(c.env.DB, user.id, user.name);
-      const ensured = await ensureCompPilot(
+      const pilot = {
+        pilotId: await ensurePilot(c.env.DB, user.id, user.name),
+        name: user.name,
+        email: user.email,
+      };
+      const entry = await findEntry(
         c.env.DB,
         compId,
-        pilotId,
-        user.name,
-        comp.default_pilot_class,
+        pilot,
         !!comp.open_registration,
         parsedClaim
       );
 
-      if (ensured.outcome === "registration-closed") {
+      if (entry.outcome === "registration-closed") {
         // Name who can fix it: the pilot cannot add themselves, so an answer
         // without a person in it is a dead end.
         return c.json(
@@ -356,7 +169,12 @@ export const igcRoutes = new Hono<AuthedEnv>()
         );
       }
 
-      if (ensured.outcome === "ambiguous") {
+      if (entry.outcome === "full") {
+        const refusal = await uploadRejection(c.env.DB, compId, compFullRejection(comp.name));
+        return c.json(refusal.body, refusal.status);
+      }
+
+      if (entry.outcome === "ambiguous") {
         // The server will not guess which registration this is. This is the
         // SAFETY NET rather than the flow — the form asks before the pilot
         // ever chooses a file — so it is reachable only from a stale bundle or
@@ -367,7 +185,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
             code: "identity_ambiguous",
             field: SUBMIT_FIELD.registration,
             comp: { comp_id: encodeId(alphabet, compId), name: comp.name },
-            candidates: ensured.candidates.map((cand) => ({
+            candidates: entry.candidates.map((cand) => ({
               ...cand,
               comp_pilot_id: encodeId(alphabet, cand.comp_pilot_id),
             })),
@@ -377,19 +195,21 @@ export const igcRoutes = new Hono<AuthedEnv>()
         );
       }
 
-      if (ensured.outcome === "claim-rejected") {
-        const message =
-          ensured.reason === "already_claimed"
-            ? "Somebody has already claimed that registration. Ask the organiser if it should be yours."
-            : ensured.reason === "already_registered"
-              ? `You are already registered in ${comp.name} under a different entry.`
-              : "That registration is not part of this competition.";
+      if (entry.outcome === "claim-rejected") {
+        const message = {
+          already_claimed:
+            "Somebody has already claimed that registration. Ask the organiser if it should be yours.",
+          already_registered: `You are already registered in ${comp.name} under a different entry.`,
+          not_found: "That registration is not part of this competition.",
+          unlinked:
+            "An organiser unlinked your account from that registration. Ask them if it should be yours.",
+        }[entry.reason];
         return c.json(
           {
             error: message,
             code: "claim_rejected",
             field: SUBMIT_FIELD.registration,
-            reason: ensured.reason,
+            reason: entry.reason,
             comp: { comp_id: encodeId(alphabet, compId), name: comp.name },
             organisers: await organisersOf(c.env.DB, compId),
           },
@@ -397,62 +217,69 @@ export const igcRoutes = new Hono<AuthedEnv>()
         );
       }
 
-      const compPilotId = ensured.compPilotId;
       // The name the track is FILED under, which is not always the account's:
-      // a pilot who just claimed "Jane Smith" is Jane Smith on this roster.
+      // a pilot whose entry is "Jane Smith" is Jane Smith on this roster.
       const filedForName =
-        ensured.outcome === "claimed" || ensured.outcome === "claimed-by-choice"
-          ? ensured.preRegName
-          : user.name;
-
-      const body = await c.req.arrayBuffer();
-
-      if (ensured.outcome === "claimed") {
-        await audit(c.env.DB, user, compId, {
-          subject_type: "pilot",
-          subject_id: compPilotId,
-          subject_name: ensured.preRegName,
-          description: `Linked pre-registered pilot "${ensured.preRegName}" to GlideComp account on first upload`,
-        });
-      } else if (ensured.outcome === "claimed-by-choice") {
-        // Says it was the PILOT'S assertion, not a match the server made. That
-        // distinction is the whole basis of the permissive model: nothing here
-        // was verified, so the record has to show who claimed what.
-        await audit(c.env.DB, user, compId, {
-          subject_type: "pilot",
-          subject_id: compPilotId,
-          subject_name: ensured.preRegName,
-          description: `${user.name} claimed the registration for "${ensured.preRegName}" when uploading a track`,
-        });
-      } else if (ensured.outcome === "registered") {
-        // Open registration just put someone on the roster. Without this the
-        // transparency record shows a track uploaded for a pilot it never saw
-        // join — and the pilot count feeds launch validity (S7F §10.1), so this
-        // is a scoring input arriving unannounced. Mirrors the wording the
-        // admin registration routes use, plus how it happened.
-        const declined = ensured.declined
-          ? `, declining ${ensured.declined} unclaimed registration${ensured.declined === 1 ? "" : "s"} already on the roster`
-          : "";
-        await audit(c.env.DB, user, compId, {
-          subject_type: "pilot",
-          subject_id: compPilotId,
-          subject_name: user.name,
-          description: `Registered pilot "${user.name}" (class: ${comp.default_pilot_class}${ensured.ids.length ? `, ${ensured.ids.join(", ")}` : ""}) on first upload${declined}`,
-        });
-      }
+        entry.outcome === "existing"
+          ? entry.name
+          : entry.outcome === "register"
+            ? user.name
+            : entry.link.registered_pilot_name;
 
       const ingested = await ingestTrackSubmission(c, {
         compId,
         taskId,
-        compPilotId,
+        compPilotId:
+          entry.outcome === "existing"
+            ? entry.compPilotId
+            : entry.outcome === "register"
+              ? null
+              : entry.link.comp_pilot_id,
+        // The roster changes only with a track that is taken: a file that is
+        // refused links nobody and registers nobody.
+        settleEntry:
+          entry.outcome === "existing"
+            ? undefined
+            : async () => {
+                const settled = await settleEntry(
+                  c.env.DB,
+                  compId,
+                  pilot,
+                  comp.default_pilot_class,
+                  entry
+                );
+                if (!settled.ok) {
+                  return settled.reason === "full"
+                    ? compFullRejection(comp.name)
+                    : {
+                        kind: "entry_taken",
+                        message:
+                          "Somebody has just claimed that registration. Ask the organiser if it should be yours.",
+                      };
+                }
+                if (settled.audit) {
+                  await audit(c.env.DB, user, compId, {
+                    subject_type: "pilot",
+                    subject_id: settled.compPilotId,
+                    subject_name: filedForName,
+                    description: settled.audit,
+                  });
+                }
+                return settled.compPilotId;
+              },
         comp,
         task,
-        body,
+        body: await c.req.arrayBuffer(),
         filedForName,
         actor: user,
+        // An organiser's own entry needs nobody else's word: they could file
+        // the same track by the route below.
+        replacer:
+          planConfirms(entry) || (await isCompAdmin(c.env.DB, compId, user))
+            ? "pilot"
+            : "unconfirmed",
         uploader: { userId: user.id, name: user.name },
         submitter: { kind: "person", name: user.name },
-        claimedRegistration: ensured.outcome === "claimed-by-choice",
         submitterEmail: user.email,
         describeUpload: ({ replaced, size, previously }) =>
           `${replaced ? "Replaced" : "Uploaded"} IGC for ${filedForName} (${size})${previously}`,
@@ -489,6 +316,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
 
       // Authorisation: admin OR registered pilot (when open_igc_upload enabled)
       const isAdmin = await isCompAdmin(c.env.DB, compId, user);
+      let replacer: Replacer = "organiser";
       if (!isAdmin) {
         if (!comp.open_igc_upload) {
           return c.json(
@@ -498,18 +326,24 @@ export const igcRoutes = new Hono<AuthedEnv>()
         }
         // Caller must be a registered pilot in this comp
         const callerPilot = await c.env.DB.prepare(
-          `SELECT cp.comp_pilot_id FROM comp_pilot cp
+          `SELECT cp.comp_pilot_id, cp.link_basis FROM comp_pilot cp
            JOIN pilot p ON cp.pilot_id = p.pilot_id
            WHERE cp.comp_id = ? AND p.user_id = ?`
         )
           .bind(compId, user.id)
-          .first();
+          .first<{ comp_pilot_id: number; link_basis: string | null }>();
         if (!callerPilot) {
           return c.json(
             { error: "Only registered pilots can upload on behalf of others in this competition" },
             403
           );
         }
+        replacer =
+          callerPilot.comp_pilot_id !== compPilotId
+            ? "other"
+            : callerPilot.link_basis !== null
+              ? "pilot"
+              : "unconfirmed";
       }
 
       // The task, and whether it is closed for the day. `isAdmin` is already
@@ -537,6 +371,12 @@ export const igcRoutes = new Hono<AuthedEnv>()
 
       const targetPilotName = cp.registered_pilot_name;
 
+      // Two days on, a track comes from its pilot or from an organiser.
+      if (replacer === "other" && othersTooLate(task.task_date, comp.timezone)) {
+        const late = await othersTooLateRefusal(c.env.DB, alphabet, comp, task, targetPilotName);
+        return c.json(late.body, late.status);
+      }
+
       const ingested = await ingestTrackSubmission(c, {
         compId,
         taskId,
@@ -546,6 +386,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
         body: await c.req.arrayBuffer(),
         filedForName: targetPilotName,
         actor: user,
+        replacer,
         uploader: { userId: user.id, name: user.name },
         // Tell the pilot somebody else filed for them. Until this route was
         // brought onto the shared pipeline it was the biggest silent gap in
@@ -621,6 +462,20 @@ export const igcRoutes = new Hono<AuthedEnv>()
           pilot_class: string;
         }>();
 
+      // The tracks each of these replaced, for the organisers, who can put one
+      // back (`…/restore`). Nobody else is told that they exist.
+      const earlier = (await isCompAdmin(c.env.DB, compId, c.var.user))
+        ? await Promise.all(
+            (
+              await keptVersions(
+                c.env.DB,
+                "v.task_track_id IN (SELECT task_track_id FROM task_track WHERE task_id = ?)",
+                [taskId]
+              )
+            ).map(async (v) => ({ v, version_id: await trackFileId(v) }))
+          )
+        : null;
+
       return c.json({
         tracks: tracks.results.map((t) => ({
           task_track_id: encodeId(alphabet, t.task_track_id),
@@ -650,6 +505,22 @@ export const igcRoutes = new Hono<AuthedEnv>()
           uploaded_on_behalf:
             t.uploaded_by_name !== null &&
             t.uploaded_by_name !== t.pilot_name,
+          /** Organisers only: the tracks this one replaced in the last 30
+           * days, most recently replaced first. */
+          ...(earlier
+            ? {
+                earlier_tracks: earlier
+                  .filter(({ v }) => v.task_track_id === t.task_track_id)
+                  .map(({ v, version_id }) => ({
+                    version_id,
+                    uploaded_at: v.uploaded_at,
+                    uploaded_by_name: v.uploaded_by_name,
+                    file_size: v.file_size,
+                    replaced_at: v.replaced_at,
+                    kept_until: keptUntil(v.replaced_at),
+                  })),
+              }
+            : {}),
         })),
       });
     }
@@ -690,8 +561,8 @@ export const igcRoutes = new Hono<AuthedEnv>()
         return c.json({ error: "File not found in storage" }, 404);
       }
 
-      // The tag is the stored object's, not its key's: a re-upload writes
-      // the same key with new bytes. Cache-Control follows the score
+      // The tag is the stored object's, so a replaced or restored track has a
+      // new one. Cache-Control follows the score
       // responses (storedBodyCacheControl): an anonymous reader may keep the
       // file and revalidate on every use, so a repeat visit is a 304; a
       // signed-in reader keeps nothing. A hidden comp's track is never
@@ -809,10 +680,11 @@ export const igcRoutes = new Hono<AuthedEnv>()
       const compId = c.var.ids.comp_id!;
       const taskId = c.var.ids.task_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
-      const { quality_override } = c.req.valid("json");
+      const { quality_override, uploaded_at } = c.req.valid("json");
 
       const track = await c.env.DB.prepare(
-        `SELECT tt.task_track_id, tt.quality_override AS old_override,
+        `SELECT tt.task_track_id, tt.igc_filename, tt.uploaded_at,
+                tt.quality_override AS old_override,
                 cp.registered_pilot_name
          FROM task_track tt
          JOIN task t ON tt.task_id = t.task_id
@@ -824,6 +696,8 @@ export const igcRoutes = new Hono<AuthedEnv>()
         .bind(taskId, compPilotId, compId)
         .first<{
           task_track_id: number;
+          igc_filename: string;
+          uploaded_at: string;
           old_override: number;
           registered_pilot_name: string;
         }>();
@@ -831,17 +705,28 @@ export const igcRoutes = new Hono<AuthedEnv>()
       if (!track) {
         return c.json({ error: "Track not found" }, 404);
       }
+      // A ruling is about one file, the one the organiser was looking at.
+      const changed = () =>
+        c.json(
+          {
+            error: `${track.registered_pilot_name}'s track has been replaced since you opened this page. Look at the new one, then decide.`,
+            code: "track_changed",
+          },
+          409
+        );
+      if (uploaded_at !== undefined && uploaded_at !== track.uploaded_at) return changed();
       // Already so (a second press, or a re-send on a weak connection): no
       // rescore and no second line in the public log.
       if (!!track.old_override === quality_override) {
         return c.json({ success: true, quality_override });
       }
 
-      await c.env.DB.prepare(
-        "UPDATE task_track SET quality_override = ? WHERE task_track_id = ?"
+      const ruled = await c.env.DB.prepare(
+        "UPDATE task_track SET quality_override = ? WHERE task_track_id = ? AND igc_filename = ?"
       )
-        .bind(quality_override ? 1 : 0, track.task_track_id)
+        .bind(quality_override ? 1 : 0, track.task_track_id, track.igc_filename)
         .run();
+      if (!ruled.meta.changes) return changed();
 
       await bumpAndRevalidateScores(c, [taskId]);
 
@@ -871,9 +756,9 @@ export const igcRoutes = new Hono<AuthedEnv>()
       const taskId = c.var.ids.task_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
 
-      // Verify track exists and get filename for R2 cleanup; capture pilot name
+      // Verify track exists; capture pilot name
       const track = await c.env.DB.prepare(
-        `SELECT tt.task_track_id, tt.igc_filename, cp.registered_pilot_name
+        `SELECT tt.task_track_id, cp.registered_pilot_name
          FROM task_track tt
          JOIN task t ON tt.task_id = t.task_id
          JOIN comp_pilot cp ON tt.comp_pilot_id = cp.comp_pilot_id
@@ -881,23 +766,23 @@ export const igcRoutes = new Hono<AuthedEnv>()
            AND cp.comp_id = t.comp_id`
       )
         .bind(taskId, compPilotId, compId)
-        .first<{
-          task_track_id: number;
-          igc_filename: string;
-          registered_pilot_name: string;
-        }>();
+        .first<{ task_track_id: number; registered_pilot_name: string }>();
 
       if (!track) {
         return c.json({ error: "Track not found" }, 404);
       }
 
-      // Delete from D1 and R2
-      await Promise.all([
-        c.env.DB.prepare("DELETE FROM task_track WHERE task_track_id = ?")
-          .bind(track.task_track_id)
-          .run(),
-        c.env.R2.delete(track.igc_filename),
-      ]);
+      // The row, its file, and the earlier tracks it replaced, which cascade.
+      await deleteWithTrackFiles(
+        c.env.DB,
+        c.env.R2,
+        [trackFilesOf(c.env.DB, "task_track_id = ?", track.task_track_id)],
+        [
+          c.env.DB.prepare("DELETE FROM task_track WHERE task_track_id = ?").bind(
+            track.task_track_id
+          ),
+        ]
+      );
 
       await bumpAndRevalidateScores(c, [taskId]);
       await audit(c.env.DB, c.var.user, compId, {
@@ -920,8 +805,10 @@ export const igcRoutes = new Hono<AuthedEnv>()
   // question an upload does — `trackPlacementRefusal()` against the TARGET —
   // and an organiser cannot move a track onto a day it was not flown.
   //
-  // The row moves whole (its upload record, its penalty), except the
-  // scorekeeper's quality override, which was a ruling about another task.
+  // The row moves whole (its upload record, its penalty, the earlier tracks
+  // it replaced), except the scorekeeper's quality overrides, which were
+  // rulings about another task. The file stays where it is: its key names it
+  // and nothing else.
   // Not gated by task.submissions_closed or by a task's day: like restore,
   // it corrects evidence the competition already holds.
   .post(
@@ -1003,10 +890,9 @@ export const igcRoutes = new Hono<AuthedEnv>()
       if (!object) {
         return c.json({ error: "The track's file is missing, so it cannot be moved." }, 404);
       }
-      const body = await object.arrayBuffer();
       let igcText: string;
       try {
-        igcText = await validateAndDecompressIgc(body);
+        igcText = await validateAndDecompressIgc(await object.arrayBuffer());
       } catch {
         return c.json({ error: "The track's file could not be read, so it cannot be moved." }, 400);
       }
@@ -1028,25 +914,34 @@ export const igcRoutes = new Hono<AuthedEnv>()
         return c.json({ ...refusal.body, field: "to_task_id" }, refusal.status);
       }
 
-      const r2Key = `c/${compId}/t/${target.task_id}/${compPilotId}.igc`;
-      await c.env.R2.put(r2Key, body, {
-        httpMetadata: {
-          contentType: "application/octet-stream",
-          contentEncoding: "gzip",
-        },
-      });
-      await db.batch([
+      const [moved] = await db.batch([
+        // The file whose day was just judged, or none.
         db
           .prepare(
             `UPDATE task_track
-             SET task_id = ?, igc_filename = ?, igc_sha256 = ?, active = 1, quality_override = 0
-             WHERE task_track_id = ?`
+             SET task_id = ?, igc_sha256 = ?, active = 1, quality_override = 0
+             WHERE task_track_id = ? AND igc_filename = ?`
           )
-          .bind(target.task_id, r2Key, igcSha256, track.task_track_id),
+          .bind(target.task_id, igcSha256, track.task_track_id, track.igc_filename),
+        db
+          .prepare(
+            `UPDATE task_track_version SET quality_override = 0
+             WHERE task_track_id = (SELECT task_track_id FROM task_track
+                                    WHERE task_track_id = ? AND task_id = ?)`
+          )
+          .bind(track.task_track_id, target.task_id),
         // Every stored analysis was made against the old task's route.
         db.prepare("DELETE FROM track_analysis WHERE task_track_id = ?").bind(track.task_track_id),
       ]);
-      if (track.igc_filename !== r2Key) await c.env.R2.delete(track.igc_filename);
+      if (!moved.meta.changes) {
+        return c.json(
+          {
+            error: `${pilotName}'s track changed while it was being moved. Try again.`,
+            code: "track_changed",
+          },
+          409
+        );
+      }
 
       await bumpAndRevalidateScores(c, [taskId, target.task_id]);
       const movedPenalty = describePenalty({
@@ -1073,10 +968,17 @@ export const igcRoutes = new Hono<AuthedEnv>()
   )
 
   // ── POST /api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore ──
-  // Reactivate a pilot's superseded track (e.g. after they were marked DNF,
-  // which deactivated it). Makes the track the active evidence again,
-  // supersedes any active manual flight, and resolves the outcome to Landed.
-  // Admin-only — this overrides a status an admin set.
+  // Put a pilot's track back. Two kinds, one route:
+  //
+  // - with `version_id`: an earlier track, in place of the one that replaced
+  //   it (track-restore.ts). The two change places, so this can be undone.
+  // - without: the track that is on file but no longer counts (e.g. after
+  //   they were marked DNF, which deactivated it). It is the active evidence
+  //   again, supersedes any active manual flight, and resolves the outcome to
+  //   Landed.
+  //
+  // Admin-only — this overrides a status an admin set. A pilot restores their
+  // own from the link in the email (routes/track-restore.ts).
   //
   // Deliberately NOT gated by task.submissions_closed: restoring a file the
   // task already holds is a correction, not a submission.
@@ -1090,6 +992,31 @@ export const igcRoutes = new Hono<AuthedEnv>()
       const taskId = c.var.ids.task_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
       const user = c.var.user;
+
+      const parsed = restoreTrackSchema.safeParse(await c.req.json().catch(() => ({})));
+      if (!parsed.success) return c.json({ error: "Choose which track to restore." }, 400);
+      if (parsed.data.version_id !== undefined) {
+        const current = await restorableTrack(
+          c.env.DB,
+          "tt.task_id = ? AND tt.comp_pilot_id = ? AND t.comp_id = ?",
+          taskId,
+          compPilotId,
+          compId
+        );
+        if (!current) return c.json({ error: "Track not found" }, 404);
+        const restored = await restoreTrackVersion(c, {
+          track: current,
+          versions: await keptVersions(c.env.DB, "v.task_track_id = ?", [current.task_track_id]),
+          versionId: parsed.data.version_id,
+          actor: user,
+          lock: false,
+        });
+        if (!restored.ok) {
+          const { kind, message } = restored.refusal;
+          return c.json({ error: message, code: kind }, kind === "version_gone" ? 404 : 409);
+        }
+        return c.json({ success: true });
+      }
 
       const track = await c.env.DB.prepare(
         `SELECT tt.task_track_id, tt.active, cp.registered_pilot_name
@@ -1118,11 +1045,13 @@ export const igcRoutes = new Hono<AuthedEnv>()
         taskId,
         compPilotId
       );
-      await c.env.DB.prepare(
-        `UPDATE task_track SET active = 1 WHERE task_track_id = ?`
-      )
-        .bind(track.task_track_id)
-        .run();
+      // An organiser's ruling, which no link sent before it undoes.
+      await c.env.DB.batch([
+        c.env.DB.prepare("UPDATE task_track SET active = 1 WHERE task_track_id = ?").bind(
+          track.task_track_id
+        ),
+        endRestoreLinks(c.env.DB, taskId, compPilotId),
+      ]);
       await markLandedFromEvidence(c.env.DB, user, compId, taskId, compPilotId);
 
       await bumpAndRevalidateScores(c, [taskId]);

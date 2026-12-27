@@ -31,6 +31,7 @@
 
 import { describe, expect, it } from 'bun:test';
 import {
+  approxRemainingFrom,
   buildRemainingPath,
   computeBestProgress,
 } from '../src/turnpoint-sequence-path';
@@ -39,8 +40,8 @@ import {
   getOptimizedSegmentDistances,
   optimizeRemainingRoute,
 } from '../src/task-optimizer';
-import { computeGoalLine } from '../src/goal-line';
-import { destinationPoint } from '../src/geo';
+import { computeGoalLine, distanceToGoalLine } from '../src/goal-line';
+import { destinationPoint, ellipsoidDistance } from '../src/geo';
 import { fixAltitude, type IGCFix } from '../src/igc-parser';
 import type { XCTask, Turnpoint } from '../src/xctsk-parser';
 import type { NextTPMeasure } from '../src/turnpoint-sequence-types';
@@ -164,7 +165,7 @@ function run(c: OracleCase) {
     nextMeasure: c.nextMeasure ?? defaultMeasure(c.task, c.lastReachedIndex),
     deadlineMs: c.deadlineFix === null ? null : c.fixes[c.deadlineFix].time,
     altitudeBonus: c.altitudeBonus ?? null,
-  }, 'exact');
+  });
 }
 
 /**
@@ -419,6 +420,60 @@ describe('best-progress search returns what it returned before SEC-45', () => {
       expect(result.searchCapped).toBeUndefined();
       expect(result.fixIndex).toBe(golden[0]);
       expect(Math.abs(result.distanceToGoal - golden[1])).toBeLessThan(1e-6);
+    });
+  }
+});
+
+/**
+ * The cheap measure the resolver ranks candidate starts by. The definition is
+ * a scan per start: the least value over the fixes from that start to the end
+ * of the scored flight. `approxRemainingFrom` answers every start from one
+ * pass, and must give the very same numbers.
+ */
+describe('approx remaining distance equals a scan from each start', () => {
+  for (const c of CASES) {
+    it(c.name, () => {
+      const { remainingTPs, remainingLegDistances } = buildRemainingPath(
+        c.task, c.lastReachedIndex, getOptimizedSegmentDistances(c.task),
+      );
+      const measure = c.nextMeasure ?? defaultMeasure(c.task, c.lastReachedIndex);
+      const last = c.deadlineFix ?? c.fixes.length - 1;
+      const next = remainingTPs[0];
+      const legs = remainingLegDistances.reduce((a, b) => a + b, 0);
+
+      const valueAt = (i: number): number => {
+        const f = c.fixes[i];
+        const to = (p: LatLon) => ellipsoidDistance(f.latitude, f.longitude, p.lat, p.lon);
+        const onward =
+          measure.kind === 'tag' ? to(measure.point)
+          : measure.kind === 'goal-line' ? distanceToGoalLine(measure.line, f.latitude, f.longitude)
+          : measure.kind === 'edge' ? Math.max(0, to(next) - next.radius)
+          : Math.max(0, next.radius - to(next));
+        const remaining = onward + legs;
+        const bonus = c.altitudeBonus && i === last
+          ? c.altitudeBonus.glideRatio * Math.max(0, fixAltitude(f) - c.altitudeBonus.goalAltitude)
+          : 0;
+        return remaining - Math.min(remaining, bonus);
+      };
+
+      const from = approxRemainingFrom({
+        fixes: c.fixes,
+        earliestMs: c.fixes[c.reachedAtFix].time,
+        remainingTPs,
+        remainingLegDistances,
+        nextMeasure: measure,
+        deadlineMs: c.deadlineFix === null ? null : c.fixes[last].time,
+        altitudeBonus: c.altitudeBonus ?? null,
+      });
+      for (let i = c.reachedAtFix; i <= last; i += 97) {
+        let least = Infinity;
+        for (let j = i; j <= last; j++) least = Math.min(least, valueAt(j));
+        expect(from(c.fixes[i].time)).toBe(least);
+        // A start between two fixes is measured from the later one.
+        if (i > c.reachedAtFix) expect(from(c.fixes[i].time - 1)).toBe(least);
+      }
+      expect(from(c.fixes[c.fixes.length - 1].time + 1000)).toBeNull();
+      if (last < c.fixes.length - 1) expect(from(c.fixes[last].time + 1)).toBeNull();
     });
   }
 });

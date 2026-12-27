@@ -27,10 +27,31 @@ From the index take:
 - The **findings register** — every `SEC-NN` and its current status (`Open` / `Fixed` / `Accepted` / `Closed`). This table, not any round file, is the source of truth for status.
 - The **standing scope gaps** (`G-NN`) — the "we said we'd check this next time" items. Prioritise them.
 - The **Where to start the next review** section.
+- The **area table**: when each area (section 2) was last read from scratch, and the date of the last full pass. If the index has no such table, add it.
 
-Do not re-derive what's already known. The point of the log is that each round builds on the last.
+Do not re-derive what's already known. The point of the log is that each round builds on the last. The one exception is the area of the round (section 2): read that as if nobody had read it before, and compare it with the register afterwards.
 
 ## 2. Plan the scope
+
+Every round has two halves: what changed since the last one (section 3), and **one whole area read from scratch**. A round that reads only the diff never finds what was already there, and gives each part of the code one look, on the day it was new.
+
+### The area of the round
+
+Take the area that has gone longest without a full read, from the table in the private index. Read all of its code, not only the files a finding has named.
+
+| Area | What it covers |
+|---|---|
+| Storage, quotas and email | Everything that stores a row or an object, charges a budget or sends a message, in every worker, with what it costs when repeated |
+| Sign-in and delegated access | Sessions, sign-in codes, API keys, the OAuth provider, mcp-api and the MCP fence |
+| Authorisation and visibility | Who may read or change each competition, task, pilot, track and file; hidden competitions; linking an account to a pilot |
+| Files and the browser | Every parser, the cost of the engine, the DOM sinks, the service worker, what the server renders |
+| Delivery and operations | CI, secrets and what each may do, headers and routes, logs, backups, the domain's DNS and email records |
+
+### The full pass
+
+Once a quarter, or when the user asks for one, read every area in one round. Give each area to a separate reviewer (the Agent tool) with a brief of its own: the area, the questions in section 5, and where the code is. Do not give them the register's open findings or tell them what you suspect, and do not let them see each other's results. Two that find the same thing without knowing is evidence; one that repeats what it was told is not. Then check every result yourself against the code (section 5, "Prove it") before you record it.
+
+### The checklist
 
 Before reading code, write down (in your head or as TaskCreate items) what you intend to cover:
 
@@ -61,13 +82,38 @@ Every new mutating endpoint added since the last round must be checked for: (a) 
 
 ## 4. Re-walk every prior finding
 
-For each prior `SEC-NN`, open the file/lines cited and verify the current state. Three outcomes:
+For each prior `SEC-NN`, open the file/lines cited and verify the current state. Reading that the fix is still there is half of it. The other half is to **try to get round it**: the same act by another route, another role, another encoding, a different order of requests, or with the state it relies on changed first. Do this for every High and Critical fix in the area of the round.
+
+Test the reasons too. A finding is left open, accepted or given a low rating for a reason: it needs an account, the numbers are small, another control catches it. Check that each reason is still true. A reason that has stopped being true changes the rating. (Findings the owner has accepted by design stay accepted. If the reason has changed, tell the owner; do not re-open them yourself.)
+
+Three outcomes:
 
 - **Fixed** — confirm the fix is still in place; if so, mark it Fixed in the new round's status table and stop re-checking it next round only if it's a structural fix (an allowlist, a deleted code path). One-line patches should keep being re-checked.
 - **Open** — restate it in the new round's status table, with a fresh line/file reference if the code moved.
 - **Regressed** — the fix was reverted or worked-around. Treat as a fresh High-or-above finding and call it out in the executive summary.
 
 ## 5. Look for new issues
+
+### Four questions
+
+Ask these of every route, table, object key and loop you read:
+
+1. Can this row, object or message be made without limit, by anybody, whichever way they are signed in? A limit on callers with no account says nothing about callers with a free one, an API key or a connected assistant.
+2. Is this keyed by something a person typed, or something public? Then whoever types it first, or types it again, holds it.
+3. What does this loop cost on a file made to be slow?
+4. Is the value a check returns still safe where it is used? A check on one form of a value says nothing about the form that is stored, joined or rendered.
+
+### Prove it
+
+A suspicion is not a finding until you have run it. Write a test in the worker's own test suite, or a script against a local copy, that shows the bad outcome, and record what it printed in the private round file. If it does not happen, say what stops it. Never try one on production.
+
+**Time the expensive paths.** For each parser and each engine entry point that takes a stranger's file, build the worst file the upload limits allow, and time it. Then double its size and time it again: twice the time is linear, four times is quadratic. Do the same for a request that reads many rows or files. Compare the result with the Worker's CPU and memory limits.
+
+### Check the promises
+
+List what the site says it does to keep people safe: in emails, the interface, the legal page, `docs/`, code comments and refusal messages. For each, find the code that does it, and run it. A promise with no code behind it is a finding, because people decide what to do by it.
+
+### The categories
 
 Run static analysis with the full set of categories in mind. The list below is non-exhaustive — use your judgement, but at minimum cover:
 
@@ -102,7 +148,7 @@ If you do fix a finding inline, mark it in the doc as `~~Open~~ **Fixed (<date>,
 
 In `pokle/glidecomp-security`, create `docs/security-review/rounds/<YYYY-MM-DD>.md` (never rewrite an earlier round file — they are history; a second round on the same day is `<YYYY-MM-DD>-ii.md`). Start it with the same two-line archived-round preamble the existing files carry, then:
 
-- **Methodology** — what you read, what you ran (`bun audit`, diffs), and what you explicitly did *not* do.
+- **Methodology** — which area you read from scratch, what else you read, what you ran (`bun audit`, diffs, timings), and what you explicitly did *not* do.
 - **Executive summary** — one paragraph. Lead with the worst new finding. If `bun audit` was clean, say so. If you fixed Critical issues inline, say so.
 - **New findings** — one section per `SEC-NN`, severity-tagged, with Files / Evidence / Impact / Remediation. Number continuing from the register's highest.
 - **Status changes** — only the prior findings whose status this round moved (with file:line if the finding's code moved). Do NOT restate the full register.
@@ -112,6 +158,7 @@ Then update that repo's `docs/security-review.md` (the index) in the same change
 
 - Add one **Review Log** line (short headline + link to the round file).
 - Update the **findings register** rows whose status moved; add rows for new findings.
+- Update the **area table**: this round's date beside the area it read from scratch, or beside every area after a full pass.
 - Update the **standing scope gaps**: strike closed gaps with the closing round (keep the `G-NN` id — never renumber or reuse), append new gaps at the next free id.
 - Replace the **Where to start the next review** section wholesale: the commit you reviewed up to, the prioritised open items, anything that needs verification on a live deploy.
 

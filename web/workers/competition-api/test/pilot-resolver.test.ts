@@ -54,7 +54,7 @@ describe("resolvePilotId", () => {
     expect(res.nameOnlyCandidates).toEqual([]);
   });
 
-  test("matches by CIVL ID (highest priority)", async () => {
+  test("matches by CIVL ID", async () => {
     const pilotId = await seedPilot("user-1", "Alice", { civl_id: "12345" });
     const res = await resolvePilotId(env.DB, { civl_id: "12345" });
     expect(res.pilot_id).toBe(pilotId);
@@ -78,14 +78,28 @@ describe("resolvePilotId", () => {
     expect((await resolvePilotId(env.DB, { dhv_id: "D-3" })).pilot_id).toBe(dhv);
   });
 
-  test("CIVL ID wins even when other IDs are also provided", async () => {
-    const civlPilot = await seedPilot("user-1", "Alice", { civl_id: "C-1" });
-    await seedPilot("user-2", "Bob", { safa_id: "S-2" });
-
-    // Admin-entered row claims CIVL "C-1" and SAFA "S-2" — CIVL wins.
-    const res = await resolvePilotId(env.DB, { civl_id: "C-1", safa_id: "S-2" });
-    expect(res.pilot_id).toBe(civlPilot);
+  test("several IDs of one account match it, by the first of them", async () => {
+    const pilot = await seedPilot("user-1", "Alice", { civl_id: "C-1", safa_id: "S-1" });
+    const res = await resolvePilotId(env.DB, { civl_id: "C-1", safa_id: "S-1" });
+    expect(res.pilot_id).toBe(pilot);
     expect(res.matched_by).toBe("civl_id");
+  });
+
+  test("IDs that name two accounts match neither", async () => {
+    await seedPilot("user-1", "Alice", { civl_id: "C-1" });
+    await seedPilot("user-2", "Bob", { safa_id: "S-2" });
+    const res = await resolvePilotId(env.DB, { civl_id: "C-1", safa_id: "S-2" });
+    expect(res.pilot_id).toBeNull();
+    expect(res.matched_by).toBeNull();
+  });
+
+  test("an ID two accounts hold matches neither, and the email still decides", async () => {
+    await seedPilot("user-1", "Alice", { civl_id: "C-1" });
+    const bob = await seedPilot("user-2", "Bob", { civl_id: "C-1" });
+    expect((await resolvePilotId(env.DB, { civl_id: "C-1" })).pilot_id).toBeNull();
+    const res = await resolvePilotId(env.DB, { civl_id: "C-1", email: "admin2@test.com" });
+    expect(res.pilot_id).toBe(bob);
+    expect(res.matched_by).toBe("email");
   });
 
   test("matches by email via user table join", async () => {
@@ -104,16 +118,15 @@ describe("resolvePilotId", () => {
     expect(res.matched_by).toBe("email");
   });
 
-  test("email match only when no ID match", async () => {
-    const civlPilot = await seedPilot("user-1", "Alice", { civl_id: "C-1" });
-    await seedPilot("user-2", "Bob");
+  test("the email comes before the IDs", async () => {
+    await seedPilot("user-1", "Alice", { civl_id: "C-1" });
+    const bob = await seedPilot("user-2", "Bob");
     const res = await resolvePilotId(env.DB, {
       civl_id: "C-1",
       email: "admin2@test.com", // matches user-2
     });
-    // Civl takes priority
-    expect(res.pilot_id).toBe(civlPilot);
-    expect(res.matched_by).toBe("civl_id");
+    expect(res.pilot_id).toBe(bob);
+    expect(res.matched_by).toBe("email");
   });
 
   test("name-only match returns candidates but pilot_id null", async () => {

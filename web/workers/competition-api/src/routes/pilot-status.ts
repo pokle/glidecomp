@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 import type { AuthUser, AuthedEnv } from "../env";
+import { authorizeStatusMutation } from "../entry-rights";
 import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth } from "../middleware/auth";
-import { isCompAdmin } from "../super-admin";
 import { hiddenFromCaller, visibleComp } from "../comp-visibility";
 import {
   upsertPilotStatusSchema,
@@ -49,63 +49,6 @@ function serializeStatus(
     set_by_name: row.set_by_name,
     set_at: row.set_at,
   };
-}
-
-/**
- * Authorisation: a caller may mutate pilot status if they are
- *   (a) a comp admin, or
- *   (b) themselves the pilot being marked (self-service), or
- *   (c) a registered pilot in the same comp AND `open_igc_upload` is
- *       enabled (buddy marking). We reuse the existing `open_igc_upload`
- *       flag because it expresses the same "pilots trust each other" mode
- *       that's already configured for on-behalf track uploads — no new
- *       setting to explain.
- *
- * Returns null on success, or an error tuple to return.
- */
-export async function authorizeStatusMutation(
-  db: D1Database,
-  compId: number,
-  targetCompPilotId: number,
-  user: AuthUser,
-  openIgcUpload: boolean
-): Promise<{ status: 403; error: string } | null> {
-  if (await isCompAdmin(db, compId, user)) return null;
-
-  // Is the caller the registered pilot themselves?
-  const self = await db
-    .prepare(
-      `SELECT cp.comp_pilot_id FROM comp_pilot cp
-       JOIN pilot p ON cp.pilot_id = p.pilot_id
-       WHERE cp.comp_pilot_id = ? AND p.user_id = ?`
-    )
-    .bind(targetCompPilotId, user.id)
-    .first();
-  if (self) return null;
-
-  if (!openIgcUpload) {
-    return {
-      status: 403,
-      error: "Only admins or the pilot themselves can set status in this competition",
-    };
-  }
-
-  // Buddy marking — caller must be registered in this comp
-  const buddy = await db
-    .prepare(
-      `SELECT cp.comp_pilot_id FROM comp_pilot cp
-       JOIN pilot p ON cp.pilot_id = p.pilot_id
-       WHERE cp.comp_id = ? AND p.user_id = ?`
-    )
-    .bind(compId, user.id)
-    .first();
-  if (!buddy) {
-    return {
-      status: 403,
-      error: "Only registered pilots can set status on behalf of others in this competition",
-    };
-  }
-  return null;
 }
 
 export const pilotStatusRoutes = new Hono<AuthedEnv>()
@@ -154,9 +97,9 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
   // Upsert a pilot's status for a task. Any valid status replaces the
   // previous one (mutually exclusive). To make a pilot Present again, DELETE.
   //
-  // Deliberately NOT gated by task.submissions_closed. Marking the day's
-  // absentees and DNFs is exactly what an organiser does AFTER closing the
-  // task for submissions; gating it here would make the flag unusable.
+  // Who may is entry-rights.ts: the organisers, closed task or not (marking
+  // the day's absentees and DNFs is exactly what they do AFTER closing it),
+  // and the pilot while it is open.
   .put(
     "/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id",
     requireAuth,
@@ -171,10 +114,10 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       const alphabet = c.env.SQIDS_ALPHABET;
 
       const comp = await c.env.DB.prepare(
-        "SELECT comp_id, open_igc_upload, test FROM comp WHERE comp_id = ?"
+        "SELECT comp_id, test FROM comp WHERE comp_id = ?"
       )
         .bind(compId)
-        .first<{ comp_id: number; open_igc_upload: number; test: number }>();
+        .first<{ comp_id: number; test: number }>();
       if (!comp) return c.json({ error: "Competition not found" }, 404);
 
       // A hidden test comp answers as a missing one, exactly as this file's
@@ -201,14 +144,14 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
         .first<{ comp_pilot_id: number; registered_pilot_name: string }>();
       if (!cp) return c.json({ error: "Pilot not found in this competition" }, 404);
 
-      const authErr = await authorizeStatusMutation(
+      const refused = await authorizeStatusMutation(
         c.env.DB,
         compId,
+        taskId,
         compPilotId,
-        user,
-        !!comp.open_igc_upload
+        user
       );
-      if (authErr) return c.json({ error: authErr.error }, authErr.status);
+      if (refused) return c.json(refused.body, refused.status);
 
       // Load previous row for audit diff
       const prev = await c.env.DB.prepare(
@@ -264,7 +207,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       // supersede any active track OR manual flight (kept, not scored). This is
       // the fix for the bug where marking DNF left a still-scoring track on
       // disk — scoring now reads only active records (issue #306).
-      const trackSuperseded = await supersedeActiveTrack(c.env.DB, taskId, compPilotId);
+      const trackSuperseded = await supersedeActiveTrack(c.env.DB, user, compId, taskId, compPilotId);
       const manualSuperseded = await supersedeActiveManualFlights(
         c.env.DB,
         taskId,
@@ -343,10 +286,10 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       const alphabet = c.env.SQIDS_ALPHABET;
 
       const comp = await c.env.DB.prepare(
-        "SELECT comp_id, open_igc_upload, test FROM comp WHERE comp_id = ?"
+        "SELECT comp_id, test FROM comp WHERE comp_id = ?"
       )
         .bind(compId)
-        .first<{ comp_id: number; open_igc_upload: number; test: number }>();
+        .first<{ comp_id: number; test: number }>();
       if (!comp) return c.json({ error: "Competition not found" }, 404);
 
       // Same gate as the upsert above: a hidden test comp is missing to
@@ -369,14 +312,14 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
         .first();
       if (!task) return c.json({ error: "Task not found" }, 404);
 
-      const authErr = await authorizeStatusMutation(
+      const refused = await authorizeStatusMutation(
         c.env.DB,
         compId,
+        taskId,
         compPilotId,
-        user,
-        !!comp.open_igc_upload
+        user
       );
-      if (authErr) return c.json({ error: authErr.error }, authErr.status);
+      if (refused) return c.json(refused.body, refused.status);
 
       const prev = await c.env.DB.prepare(
         `SELECT task_pilot_status_id, status_key, note
@@ -445,10 +388,10 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       const user = c.var.user;
 
       const comp = await c.env.DB.prepare(
-        "SELECT comp_id, open_igc_upload, test FROM comp WHERE comp_id = ?"
+        "SELECT comp_id, test FROM comp WHERE comp_id = ?"
       )
         .bind(compId)
-        .first<{ comp_id: number; open_igc_upload: number; test: number }>();
+        .first<{ comp_id: number; test: number }>();
       if (!comp) return c.json({ error: "Competition not found" }, 404);
 
       // Same gate as the upsert above: a hidden test comp is missing to
@@ -471,14 +414,14 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
         .first();
       if (!task) return c.json({ error: "Task not found" }, 404);
 
-      const authErr = await authorizeStatusMutation(
+      const refused = await authorizeStatusMutation(
         c.env.DB,
         compId,
+        taskId,
         compPilotId,
-        user,
-        !!comp.open_igc_upload
+        user
       );
-      if (authErr) return c.json({ error: authErr.error }, authErr.status);
+      if (refused) return c.json(refused.body, refused.status);
 
       const prev = await c.env.DB.prepare(
         `SELECT status_key FROM task_pilot_status
@@ -498,7 +441,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       // Explicitly returning a pilot to Present supersedes any active flight
       // record (a Landed pilot's track/manual): Present means "no scored
       // flight". Retained, not deleted, so it can be restored (issue #306).
-      const trackSuperseded = await supersedeActiveTrack(c.env.DB, taskId, compPilotId);
+      const trackSuperseded = await supersedeActiveTrack(c.env.DB, user, compId, taskId, compPilotId);
       const manualSuperseded = await supersedeActiveManualFlights(
         c.env.DB,
         taskId,
@@ -536,7 +479,8 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
  * commit before that bump's deferred revalidation runs, so the recompute sees
  * the reconciled state — no separate bump needed here.
  *
- * Exported so igc.ts can call it without re-implementing the logic.
+ * Never throws. The track is on file and scored by now, and the caller has
+ * still to tell the pilot about it.
  *
  * `user` is null for an anonymous submission; the status row and the audit
  * line then name the source rather than a person (see markLandedFromEvidence).
@@ -547,21 +491,26 @@ export async function applyStatusOnTrackUpload(
   compId: number,
   taskId: number,
   compPilotId: number,
-  pilotName: string
+  pilotName: string,
+  how: "uploaded" | "restored" = "uploaded"
 ): Promise<void> {
-  // A track is now the active evidence — supersede any active manual flight.
-  const manualSuperseded = await supersedeActiveManualFlights(db, taskId, compPilotId);
-  const prevKey = await markLandedFromEvidence(db, user, compId, taskId, compPilotId);
+  try {
+    // A track is now the active evidence — supersede any active manual flight.
+    const manualSuperseded = await supersedeActiveManualFlights(db, taskId, compPilotId);
+    const prevKey = await markLandedFromEvidence(db, user, compId, taskId, compPilotId);
 
-  // Nothing changed (already Landed via a track, no manual to supersede).
-  if (prevKey === "landed" && !manualSuperseded) return;
+    // Nothing changed (already Landed via a track, no manual to supersede).
+    if (prevKey === "landed" && !manualSuperseded) return;
 
-  await audit(db, user, compId, {
-    subject_type: "pilot",
-    subject_id: compPilotId,
-    subject_name: pilotName,
-    description: manualSuperseded
-      ? `Set status "Landed" for ${pilotName} because a track was uploaded (superseded their manual flight)`
-      : `Set status "Landed" for ${pilotName} because a track was uploaded`,
-  });
+    await audit(db, user, compId, {
+      subject_type: "pilot",
+      subject_id: compPilotId,
+      subject_name: pilotName,
+      description:
+        `Set status "Landed" for ${pilotName} because a track was ${how}` +
+        (manualSuperseded ? " (superseded their manual flight)" : ""),
+    });
+  } catch (err) {
+    console.error("status not set after a track arrived", err);
+  }
 }

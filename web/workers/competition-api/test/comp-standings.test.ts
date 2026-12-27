@@ -93,4 +93,17 @@ describe("buildCompStandings class order", () => {
       buildCompStandings(comp, tasks, new Map(), ["open"]).classScores.map((c) => c.pilot_class)
     ).toEqual(["open", "floater"]);
   });
+
+  it("keeps the tasks' order whatever the classes are called", () => {
+    const named = (name: string) => ({
+      ...tasks[0].classes[1],
+      pilot_class: name,
+    });
+    const order = ["open", "10", "2"];
+    const { classScores } = buildCompStandings(comp, [
+      { ...tasks[0], classes: order.map(named) },
+    ]);
+    expect(classScores.map((c) => c.pilot_class)).toEqual(order);
+    for (const c of classScores) expect(c.pilots.map((p) => p.comp_pilot_id)).toEqual(["a"]);
+  });
 });

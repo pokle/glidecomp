@@ -3,8 +3,8 @@
  * (track-day.ts) — and a NEW door fails this test rather than shipping.
  *
  * A track is on a task because a row of `task_track` says so. So the doors
- * are the places the source writes that: an INSERT, or an UPDATE that sets
- * `task_id`. Each file that does must be on the list below, and must call the
+ * are the places the source writes that: an INSERT, an UPDATE that sets
+ * `task_id`, or an UPDATE that puts another file in the row. Each file that does must be on the list below, and must call the
  * rule. A route that forgets is the bug this feature exists to make
  * impossible; a reviewer adding a file here is deciding, on purpose, that the
  * new door asks.
@@ -22,12 +22,14 @@ const sources = import.meta.glob("../src/**/*.ts", {
 }) as Record<string, string>;
 
 /** The files allowed to put a track on a task. */
-const DOORS = ["../src/track-upload.ts", "../src/routes/igc.ts"];
+const DOORS = ["../src/track-restore.ts", "../src/track-upload.ts", "../src/routes/igc.ts"];
 
 const WRITES_A_TRACKS_TASK = [
-  /INSERT\s+(OR\s+\w+\s+)?INTO\s+"?task_track"?/i,
+  /INSERT\s+(OR\s+\w+\s+)?INTO\s+"?task_track"?(?!\w)/i,
   // `task_id =` in the SET list, not in the WHERE that follows it.
   /UPDATE\s+"?task_track"?\s+SET(?:(?!\bWHERE\b)[^;`])*\btask_id\s*=/i,
+  // The file itself, by name or by a list of columns filled in from code.
+  /UPDATE\s+"?task_track"?\s+SET(?:(?!\bWHERE\b)[^;`])*(\bigc_filename\s*=|\$\{)/i,
 ];
 
 describe("the doors a tracklog can come through", () => {

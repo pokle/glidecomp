@@ -19,6 +19,8 @@
  * HTML parts (deliverability + screen readers).
  */
 
+import { KEPT_DAYS } from "./track-versions";
+
 /**
  * Message shape accepted by the Email Service Workers binding's send().
  *
@@ -70,11 +72,17 @@ export interface TrackNoticeInput {
   submitter: NoticeSubmitter;
   /** True when the track REPLACED one already on file. */
   replaced: boolean;
-  /** True when this submission also claimed the pilot's registration — a
-   *  bigger deal than one track, because it links an account permanently. */
+  /** True when an account whose link to the registration is not confirmed
+   *  files its first track for it — a bigger deal than one track, because the
+   *  link outlasts it. Sent to the address the organiser entered, and signing
+   *  in with that address moves the registration to it (worker-kit's
+   *  entry-links.ts). */
   claimedRegistration?: boolean;
   /** Where the pilot can look at what is now on file. */
   taskUrl: string;
+  /** The page where the pilot can put the replaced track back. Absent on a
+   *  first upload, and when an organiser made the replacement. */
+  restoreUrl?: string;
   organisers: { name: string; email: string }[];
 }
 
@@ -95,6 +103,7 @@ export function buildTrackNoticeEmail(input: TrackNoticeInput): EmailMessage {
     replaced,
     claimedRegistration,
     taskUrl,
+    restoreUrl,
     organisers,
   } = input;
 
@@ -116,12 +125,20 @@ export function buildTrackNoticeEmail(input: TrackNoticeInput): EmailMessage {
       : `${what} by ${who}.`;
 
   const claimLine = claimedRegistration
-    ? `They also linked their GlideComp account to your registration in this competition, which means their future uploads will go to it too.`
+    ? `They also linked their GlideComp account to your registration in this competition, which means their future uploads will go to it too. If it was not you, sign in to GlideComp with this email address, and the registration is linked to you instead.`
     : "";
 
   const consequence = replaced
     ? `If that was you, there is nothing to do — the new track is the one that will be scored.`
     : `If that was you, there is nothing to do.`;
+
+  // What the pilot can do about it. The link opens a page with a button, and
+  // never does the thing itself: mail scanners fetch every link in a message.
+  // `versionForKey()` in track-versions.ts says when it ends.
+  const organiserCan = replaced
+    ? `The organiser can restore your earlier track for ${KEPT_DAYS} days.`
+    : `The organiser can remove it.`;
+  const undo = `If it was not you, you can put your earlier track back. The link works for ${KEPT_DAYS} days. It ends sooner if the task or the competition closes, or an organiser changes your track or status. Do not forward it: anyone who has it can use it.`;
 
   // The address came from an organiser's roster, and organisers mistype. A
   // mailto rather than a one-click "not me" action: mail scanners fetch every
@@ -136,10 +153,10 @@ export function buildTrackNoticeEmail(input: TrackNoticeInput): EmailMessage {
     ``,
     consequence,
     ``,
-    `If it was not you, please ${organiserSentence(organisers)}.`,
-    replaced
-      ? `The organiser can restore your earlier track. Every submission is recorded`
-      : `The organiser can remove it. Every submission is recorded`,
+    ...(restoreUrl
+      ? [undo, ``, `See both tracks and choose:`, restoreUrl, ``, `Or ${organiserSentence(organisers)}.`]
+      : [`If it was not you, please ${organiserSentence(organisers)}.`]),
+    `${organiserCan} Every submission is recorded`,
     `in the competition's public activity log.`,
     ``,
     `See what is on file now:`,
@@ -166,12 +183,14 @@ export function buildTrackNoticeEmail(input: TrackNoticeInput): EmailMessage {
     `<p>${escapeHtml(lead)}</p>`,
     ...(claimLine ? [`<p>${escapeHtml(claimLine)}</p>`] : []),
     `<p>${escapeHtml(consequence)}</p>`,
-    `<p>If it was not you, please ${organiserHtml}.`,
-    ` ${escapeHtml(
-      replaced
-        ? "The organiser can restore your earlier track."
-        : "The organiser can remove it."
-    )}`,
+    ...(restoreUrl
+      ? [
+          `<p>${escapeHtml(undo)}</p>`,
+          `<p><a href="${escapeHtml(restoreUrl)}">See both tracks and choose</a></p>`,
+          `<p>Or ${organiserHtml}.`,
+        ]
+      : [`<p>If it was not you, please ${organiserHtml}.`]),
+    ` ${escapeHtml(organiserCan)}`,
     ` Every submission is recorded in the competition's public activity log.</p>`,
     `<p><a href="${escapeHtml(taskUrl)}">See what is on file now</a></p>`,
     `<p>Not ${escapeHtml(pilotName)}? An organiser may have entered your email address by mistake.`,
@@ -212,37 +231,74 @@ export async function sendTrackNotice(
   }
 }
 
+/** The two addresses a pilot may have, and what is known of the account's. */
+export interface PilotAddresses {
+  /** On the roster, from the organiser. */
+  registered_pilot_email: string | null;
+  /** Of the account that is linked to the registration. */
+  account_email: string | null;
+  /** The linked account, or null. */
+  account_user_id: string | null;
+  /** That link is confirmed (worker-kit's entry-links.ts). */
+  account_confirmed: number;
+  /** That account has filed a track for this registration before. */
+  account_has_filed: number;
+}
+
 /**
- * Where to write to a pilot about their own track.
+ * Where to write to a pilot about their own track, or null when no address is
+ * known to be theirs.
  *
- * Two different questions, and getting them the same way is a bug I wrote
- * once already:
+ * **The account's address**, once the link between the account and the
+ * registration is confirmed. The registered address may be a typo, and writing
+ * to it would tell a stranger each time that Jane Smith flew. The account's is
+ * one the pilot demonstrably reads.
  *
- * **An ordinary upload** goes to the ACCOUNT address when the registration has
- * been claimed. The registered address may be the very typo that made the
- * pilot unmatchable in the first place, and writing to it would tell a
- * stranger that Jane Smith flew task 3. The account address is one the pilot
- * demonstrably controls.
+ * **The address the organiser entered** until then. Linking takes only an
+ * identifier, and many of those are public, so a link says nothing by itself
+ * about whose account it is.
  *
- * **A CLAIM** goes to the REGISTERED address, and nowhere else. The claim has
- * just set `pilot_id` to the CLAIMER, so "prefer the account" would mail the
- * person who did it — a notice sent to its own subject is not a notice, and
- * this is the one event where being told matters most, because a wrong claim
- * links an account to somebody else's registration permanently. When the
- * organiser left no address there is genuinely nobody to tell, and the caller
- * audits that silence rather than papering over it.
+ * Only this address is sent the link that undoes a replacement.
  */
-export function noticeAddress(
-  row: {
-    pilot_id: number | null;
-    registered_pilot_email: string | null;
-    account_email: string | null;
-  },
-  opts: { forClaim?: boolean } = {}
-): string | null {
-  if (opts.forClaim) return row.registered_pilot_email;
-  if (row.pilot_id !== null && row.account_email) return row.account_email;
-  return row.registered_pilot_email ?? row.account_email ?? null;
+export function noticeAddress(row: PilotAddresses): string | null {
+  return (
+    (row.account_confirmed ? row.account_email || row.registered_pilot_email : row.registered_pilot_email) ||
+    null
+  );
+}
+
+/** The addresses of one roster entry. Asked before a track is stored:
+ * afterwards the account has always filed one. */
+export async function pilotAddresses(
+  db: D1Database,
+  compPilotId: number
+): Promise<PilotAddresses> {
+  const row = await db
+    .prepare(
+      `SELECT cp.registered_pilot_email, u.email AS account_email, u.id AS account_user_id,
+              (cp.pilot_id IS NOT NULL AND cp.link_basis IS NOT NULL) AS account_confirmed,
+              EXISTS (SELECT 1 FROM task_track tt
+                      WHERE tt.comp_pilot_id = cp.comp_pilot_id
+                        AND (tt.uploaded_by_user_id = u.id
+                             OR EXISTS (SELECT 1 FROM task_track_version v
+                                        WHERE v.task_track_id = tt.task_track_id
+                                          AND v.uploaded_by_user_id = u.id))) AS account_has_filed
+       FROM comp_pilot cp
+       LEFT JOIN pilot p ON p.pilot_id = cp.pilot_id
+       LEFT JOIN "user" u ON u.id = p.user_id
+       WHERE cp.comp_pilot_id = ?`
+    )
+    .bind(compPilotId)
+    .first<PilotAddresses>();
+  return (
+    row ?? {
+      registered_pilot_email: null,
+      account_email: null,
+      account_user_id: null,
+      account_confirmed: 0,
+      account_has_filed: 0,
+    }
+  );
 }
 
 /**
@@ -262,7 +318,6 @@ export function noticeAddress(
  */
 export async function noticeOnUpload(
   ctx: {
-    db: D1Database;
     email: EmailSendBinding | undefined;
     waitUntil: (p: Promise<unknown>) => void;
     origin: string;
@@ -271,6 +326,11 @@ export async function noticeOnUpload(
     compId: number;
     taskId: number;
     compPilotId: number;
+    /** Where to write, by `noticeAddress()`. Null when there is no address. */
+    to: string | null;
+    /** The address on the roster entry. The submitter is told where the notice
+     *  went only when it went there: an account's own address is the account's. */
+    registeredEmail: string | null;
     taskUrl: string;
     compName: string;
     taskName: string;
@@ -278,6 +338,12 @@ export async function noticeOnUpload(
     submitter: NoticeSubmitter;
     replaced: boolean;
     claimedRegistration?: boolean;
+    /** The submitter is the account linked to the registration. */
+    ownEntry?: boolean;
+    /** Makes the link that puts the replaced track back. Called only when
+     *  there is a message to put it in, so no key exists that nobody was
+     *  sent. Null when the track has changed again since. */
+    restoreLink?: (sentTo: string) => Promise<string | null>;
     organisers: { name: string; email: string }[];
     /** Suppresses the mail when the address is provably the submitter's own —
      *  they are looking at the confirmation screen as it would arrive. */
@@ -285,24 +351,7 @@ export async function noticeOnUpload(
     audit: (description: string) => Promise<void>;
   }
 ): Promise<{ emailed: boolean; reason?: string; masked_to?: string }> {
-  const row = await ctx.db
-    .prepare(
-      `SELECT cp.pilot_id, cp.registered_pilot_email, u.email AS account_email
-       FROM comp_pilot cp
-       LEFT JOIN pilot p ON p.pilot_id = cp.pilot_id
-       LEFT JOIN "user" u ON u.id = p.user_id
-       WHERE cp.comp_pilot_id = ?`
-    )
-    .bind(args.compPilotId)
-    .first<{
-      pilot_id: number | null;
-      registered_pilot_email: string | null;
-      account_email: string | null;
-    }>();
-
-  const to = row
-    ? noticeAddress(row, { forClaim: args.claimedRegistration })
-    : null;
+  const { to } = args;
   if (!to) {
     // Nobody to write to. The upload still stands — refusing it would punish
     // exactly the pilots whose organiser did the least data entry — but the
@@ -310,7 +359,11 @@ export async function noticeOnUpload(
     await args.audit(
       `Could not advise ${args.pilotName} about this submission — no email address is registered for them`
     );
-    return { emailed: false, reason: "no_registered_email" };
+    // The account itself is not told that its own pilot has no address.
+    return {
+      emailed: false,
+      reason: args.ownEntry ? "own_entry_no_email" : "no_registered_email",
+    };
   }
 
   if (
@@ -322,6 +375,11 @@ export async function noticeOnUpload(
     return { emailed: false, reason: "submitter_is_recipient" };
   }
 
+  const restoreUrl = await args.restoreLink?.(to).catch((err) => {
+    // The notice matters more than the link in it.
+    console.error("restore link not made", err);
+    return undefined;
+  });
   ctx.waitUntil(
     sendTrackNotice(
       ctx.email,
@@ -334,11 +392,14 @@ export async function noticeOnUpload(
         replaced: args.replaced,
         claimedRegistration: args.claimedRegistration,
         taskUrl: args.taskUrl,
+        restoreUrl: restoreUrl ?? undefined,
         organisers: args.organisers,
       })
     )
   );
-  return { emailed: true, masked_to: maskEmailForNotice(to) };
+  return to.toLowerCase() === args.registeredEmail?.toLowerCase()
+    ? { emailed: true, masked_to: maskEmailForNotice(to) }
+    : { emailed: true };
 }
 
 /** Local copy of the mask so this module has no route-layer imports. */

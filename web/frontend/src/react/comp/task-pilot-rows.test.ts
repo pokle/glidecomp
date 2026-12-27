@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { buildClassRows } from "./task-pilot-rows";
 import type {
+  EarlierTrack,
   ManualFlightEntry,
   PilotScoreEntry,
   PilotStatusEntry,
@@ -78,5 +79,29 @@ describe("buildClassRows", () => {
     expect(by.m).toMatchObject({ outcome: "landed", evidence: "manual", supersededTrack: true });
     expect(by.m.activeManual?.comp_pilot_id).toBe("m");
     expect(by.n).toMatchObject({ outcome: "present", evidence: null, activeTrack: null });
+  });
+
+  test("a pilot's replaced tracks are theirs, whether or not the one on file counts", () => {
+    const earlier: EarlierTrack = {
+      version_id: "v1",
+      uploaded_at: "2026-01-05T06:00:00.000Z",
+      uploaded_by_name: "Tia",
+      file_size: 1,
+      replaced_at: "2026-01-05T07:00:00.000Z",
+      kept_until: "2026-02-04T07:00:00.000Z",
+    };
+    const [open] = buildClassRows(score("open", []), {
+      ...none,
+      roster: [rostered("t", "Tia"), rostered("m", "Mo"), rostered("n", "Ned")],
+      tracks: [
+        { ...track("t", true), earlier_tracks: [earlier] },
+        { ...track("m", false), earlier_tracks: [earlier] },
+        track("n", true),
+      ],
+    });
+    const by = Object.fromEntries(open.rows.map((r) => [r.compPilotId, r]));
+    expect(by.t.earlierTracks).toEqual([earlier]);
+    expect(by.m.earlierTracks).toEqual([earlier]);
+    expect(by.n.earlierTracks).toEqual([]);
   });
 });

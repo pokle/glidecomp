@@ -37,6 +37,12 @@ describe('igcLoggerId', () => {
     expect(igcLoggerId(file('AXAB Tracker ID=77120'))).toBe('XAB:77120');
   });
 
+  it('leaves out the dashes around a serial, and keeps those inside it', () => {
+    expect(igcLoggerId(file('AXFM Tracker S/N --123456--'))).toBe('XFM:123456');
+    expect(igcLoggerId(file('AXAB Tracker SN -12-3456-'))).toBe('XAB:12-3456');
+    expect(igcLoggerId(file('AXAB Tracker SN ------'))).toBeNull();
+  });
+
   it('reads the serial that follows an approved manufacturer code', () => {
     expect(igcLoggerId(file('AFLY05094'))).toBe('FLY:05094');
     expect(igcLoggerId(file('AFLA6NG'))).toBe('FLA:6ng');
