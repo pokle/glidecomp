@@ -151,11 +151,11 @@ export function medianInterval(fixes: IGCFix[], start: number, end: number): num
 /**
  * Summarise a parsed tracklog.
  *
- * Takes the whole `IGCFile` so a caller that has already parsed hands over its
- * one parse result rather than paying for a second.
+ * Takes the parsed file, not its text, so a caller that has already parsed
+ * hands over its one parse result rather than paying for a second.
  */
 export function summariseFlight(
-  igc: IGCFile,
+  igc: Pick<IGCFile, 'header' | 'fixes'> & Partial<IGCFile>,
   thresholds: DetectionThresholds = DEFAULT_THRESHOLDS
 ): FlightSummary {
   const header = {
