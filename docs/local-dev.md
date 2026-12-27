@@ -1,4 +1,4 @@
-# Local development — dev servers, e2e, and the isolated preview
+# Local development — dev servers and e2e
 
 How the local stack is wired, and the failure modes that cost the most time.
 
@@ -550,59 +550,6 @@ DEV_FRONTEND_PORT=3100 DEV_API_PORT=8890 DEV_API_ORIGIN=http://localhost:8890 \
 
 **Quick check that a port is yours:** hit a route only your branch has. A 404
 means you are about to test somebody else's tree.
-
-## Isolated preview (`bun run preview:container`)
-
-`bun run preview` binds the host's :3000 (pages dev), :8790 (the dev-router
-fronting all three Workers) and a workerd inspector, coordinates them through
-wrangler's localhost-only dev registry, and keeps D1 + R2 in
-`web/.wrangler/state`, so a second copy collides on all three counts. The
-shared state, not the ports, is the reason for the container.
-
-`preview:container` runs the whole stack inside one Apple `container(1)` VM
-(`Containerfile` + `web/scripts/container-preview{,-entry}.sh`, macOS 26+ /
-Apple silicon). The stock ports stay inside the VM, only `PORT` (default
-**3200**) is published, and D1 + R2 live on a per-`PORT` named volume, so
-`PORT=3201` is a wholly independent instance.
-
-**One published port is enough because the browser talks to nothing else:**
-`/api/*` and the SSR `/comp` pages are same-origin Pages Functions that reach
-the Workers over service bindings, in-process. The one exception is AirScore
-import: `src/analysis/airscore-client.ts` calls same-origin `/api/airscore`,
-and there is no `functions/api/airscore/` proxy, so that path 404s in the
-container exactly as it does in prod. Adding the proxy fixes both.
-
-### Four load-bearing details, each learned the hard way
-
-- **Base image is `node:<version>-slim` + bun, not `oven/bun`.** wrangler is a
-  Node CLI and refuses the Bun runtime; on a bun-only image auth-api dies at
-  startup with `Unexpected server response: 101`. The tag is the exact version
-  in `.node-version`, which CI's `setup-node` steps read too: astro refuses to
-  start below its own Node floor, so the image and CI move together.
-- **Source is bind-mounted read-only at `/src` and rsync'd to `/app`**, never
-  `COPY`d, so an edit needs a container restart, not an image rebuild.
-  `node_modules` must come from the image: the host's is macOS-arm64. The
-  rsync excludes `node_modules/` (arch), `.wrangler/` (that path is the
-  mounted D1/R2 volume) and `dist*/`. The image is **rebuilt automatically**
-  when the dependency inputs drift: the script hashes exactly what the
-  Containerfile's deps layer COPYs (`bun.lock`, workspace manifests,
-  `patches/`) and compares it with a stamp at
-  `web/.wrangler/container-preview-<image>.deps`; `REBUILD=1` forces it. It
-  is a content hash, not mtime, so a branch switch or a touched source file
-  does not trigger one. This only saves time: the entrypoint's
-  `bun install --frozen-lockfile` reconciles `node_modules` to the staged
-  lockfile, so a missed rebuild costs a slower start, never wrong
-  dependencies.
-- **`.dockerignore` patterns must be `**/`-prefixed.** A bare `node_modules`
-  matches only the repo root, which left ~490 MB of nested
-  `dist`/`node_modules`/`.wrangler` in the context and stalled the build for
-  20 minutes.
-- **Default port is 3200, and the script refuses an occupied port.** A native
-  `bun run dev` binds Vite to `[::1]:3000` while a published container port
-  binds `127.0.0.1:3000`; macOS treats those as different sockets, so both
-  bind and `localhost` silently serves whichever the resolver picked, and you
-  debug the wrong process. `vite build` also needs `--memory` ≥ ~4G or it is
-  OOM-killed (exit 137).
 
 ## Testing on a phone (dev tunnel)
 
