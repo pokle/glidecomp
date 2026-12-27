@@ -645,11 +645,11 @@ export const toKmlColour = (colour: string, alpha: string) =>
   `${alpha}${colour.slice(5, 7)}${colour.slice(3, 5)}${colour.slice(1, 3)}`;
 
 /**
- * The set as a KML file: a folder for each layer, in the colours it was
- * drawn in, clamped to the ground. Google Earth, Google My Maps ("Import")
- * and most mapping apps open it.
+ * The set as KML to put inside a document: a folder for each layer, in the
+ * colours it was drawn in, clamped to the ground. It refers to nothing
+ * outside itself.
  */
-export function areaFeaturesToKML(collection: AreaFeatureCollection, documentName: string): string {
+export function areaFeatureFolders(collection: AreaFeatureCollection): string {
   const coords = (points: LonLat[]) => points.map((p) => `${p[0]},${p[1]},0`).join(' ');
   const placemark = (f: AreaFeature): string => {
     const g = f.geometry;
@@ -683,16 +683,23 @@ export function areaFeaturesToKML(collection: AreaFeatureCollection, documentNam
     const key = f.properties.layer ?? '';
     layers.set(key, [...(layers.get(key) ?? []), f]);
   }
-  const body = [...layers]
+  return [...layers]
     .map(([name, list]) =>
       name
         ? `<Folder><name>${escapeXml(name)}</name>\n${list.map(placemark).join('\n')}\n</Folder>`
         : list.map(placemark).join('\n')
     )
     .join('\n');
+}
+
+/**
+ * The set as a KML file. Google Earth, Google My Maps ("Import") and most
+ * mapping apps open it.
+ */
+export function areaFeaturesToKML(collection: AreaFeatureCollection, documentName: string): string {
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document>` +
-    `<name>${escapeXml(documentName)}</name>\n${body}\n</Document>\n</kml>\n`
+    `<name>${escapeXml(documentName)}</name>\n${areaFeatureFolders(collection)}\n</Document>\n</kml>\n`
   );
 }
 
