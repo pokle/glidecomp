@@ -68,6 +68,8 @@ test("every task's tracks are on one map, and one task alone has its route", asy
   const asked = await withPicture(page);
   await page.goto(`${FRONTEND_URL}/comp/${compId}`);
   await expect(card(page).getByRole("heading", { name: "Where the days went" })).toBeVisible();
+  // Under the list of tasks, which it is about.
+  await expect(page.locator("#tasks ~ #map")).toHaveCount(1);
   await card(page).scrollIntoViewIfNeeded();
   await expect(card(page).getByRole("status")).toHaveText(new RegExp(`^${tasks.length} tasks: \\d+ tracks$`), {
     timeout: 30_000,

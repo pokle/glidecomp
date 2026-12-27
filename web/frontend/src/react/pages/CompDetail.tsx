@@ -463,16 +463,15 @@ function CompDetailView({
         {finished ? (
           <>
             {scoresSection}
-            {mapSection}
             {tasksSection}
           </>
         ) : (
           <>
             {tasksSection}
             {scoresSection}
-            {mapSection}
           </>
         )}
+        {mapSection}
 
         <Card id="activity" className="scroll-mt-24 break-before-page">
           <ActivitySection compId={compId} collapsible />
