@@ -83,6 +83,7 @@ import {
   FullMapSlot,
 } from "../comp/FloatingMapFrame";
 import { cn } from "@/react/lib/utils";
+import { PreloadTerrain } from "../components/TerrainMap";
 import { TrackNote, TrackScrubber, nearestFixIndexByTime } from "../score-detail/TrackScrubber";
 import {
   TrackDataCleaningNote,
@@ -1043,6 +1044,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
 
   return (
     <>
+    {fit ? <PreloadTerrain fit={fit} compUrlId={urlId} /> : null}
     {floatingContent}
     <Page width="wide" bar={bar} foot={foot}>
       {/* The result comes first. The pilot's name is the bar's title, and the
