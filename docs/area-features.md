@@ -224,6 +224,11 @@ See [waypoints-map.md](waypoints-map.md#hazards-and-areas-of-interest).
 | `kml` | One `Folder` for each layer. Google Earth, Google My Maps and most map apps open it |
 | `geojson` | The set, with [simplestyle](https://github.com/mapbox/simplestyle-spec) colour properties |
 
+The Google Earth file of a pilot's track holds the set too, in a folder of its
+own (`web/engine/src/track-export.ts`). On the analysis page, a set that did not
+load is named in a message, for the reason above: the file has no hazards in it,
+and the reader must not take that for a competition with none.
+
 There is no download for a flight instrument yet. OpenAir is the format to
 add for the areas (XCTrack, Flyskyhy and XCSoar read it), and a waypoint
 file for the points. No instrument reads lines from a file.
