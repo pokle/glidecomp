@@ -215,7 +215,7 @@ function ScoresAndMap({ route, map, ...list }: ClassListProps & { route: XCTask;
           small={mode === "small" || mode === "tucked"}
           className={
             mode == null
-              ? "aspect-[4/3] w-full sm:aspect-[16/9] @5xl:aspect-auto @5xl:h-[min(36rem,calc(100vh-15rem))]"
+              ? "aspect-[4/3] w-full sm:aspect-[16/9] @5xl:aspect-auto @5xl:h-[min(36rem,calc(100dvh-15rem))]"
               : "flex-1"
           }
         />
@@ -239,7 +239,7 @@ function ScoresAndMap({ route, map, ...list }: ClassListProps & { route: XCTask;
         defaultMasterShare={0.5}
         paneWidthClassName="w-full"
         paneWrapClassName={PANE_WRAP}
-        paneClassName="max-h-none overflow-y-visible @5xl:max-h-[calc(100vh-9.5rem)] @5xl:overflow-y-auto"
+        paneClassName="max-h-none overflow-y-visible @5xl:max-h-[calc(100dvh-9.5rem)] @5xl:overflow-y-auto"
         master={
           <div ref={rows}>
             <ScoreClassList {...list} onMap={onMap} />
