@@ -4,6 +4,137 @@ This log is written by the weekly upgrade routine at `.claude/commands/upgrade-d
 
 **Entries are point-in-time snapshots, and a lesson in one can be obsolete by the time you read it.** The routine is the current instruction; where the two disagree, the routine wins. One case is already known: the cycles below record hand-running `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=0 bunx playwright install chromium chromium-headless-shell` when the environment's pre-baked Chromium didn't match Playwright's pin. `bun run test:e2e` does that itself now — see `web/scripts/ensure-playwright-browsers.sh`. Don't repeat the manual step, and if you retire another recurring workaround, note it here rather than only in that cycle's Lessons, where the next session will read it as still-current advice. A second is the **wrangler cap**: the 2026-08-02 entry's advice to keep wrangler at 4.116.0 until Miniflare 5 leaves beta is retired, and its diagnosis was wrong. See "2026-11-22 — wrangler cap lifted".
 
+## 2026-12-27
+
+**`bun audit` opens and closes at 0** (the security hardening PR #1027 had
+already cleared 7 findings on 2026-12-23, with overrides for `domutils` and
+`parse5`). The headline is **Bun 1.5.0**, held last
+cycle for being two days old and now nine: a minor with breaking changes and
+security fixes. No source or test needed a change for it. Checking the
+`Containerfile` against it found that **the preview image had not been
+buildable for some time**, on 1.4.5 as well; that is fixed here. Node 22.24.0
+is still the newest 22.x.
+
+### Security Vulnerabilities Fixed
+
+None in `bun audit`. Bumps that carry security fixes no advisory here names:
+
+- **Bun 1.5.0**: its release notes list security fixes in TLS, HTTP, WebSocket,
+  archive extraction, the package manager (`bun install`, `bunx`) and more, and
+  recommend that everyone upgrades. CI, the deploy job included, installs with
+  Bun.
+- **better-auth 1.7.32**: an adapter `delete` with an empty `where` now deletes
+  nothing (`@better-auth/core` dist diff). Email OTP `verifyEmail` no longer
+  signs in an account whose email is already verified.
+
+### Dependency Upgrades
+
+| Package | From | To | Workspaces | Notes |
+|---------|------|----|------------|-------|
+| **Bun**, **@types/bun** | 1.4.5 | 1.5.0 | `.bun-version`, `Containerfile`, root (dev) | Published 2026-12-18. Read "Upgrading to 1.5" for this repository. **Async assertions**: `.rejects`/`.resolves` in `bun test` now return a promise that must be awaited; all eight of ours (`web/engine/tests/weather.test.ts`) already are. **`vi.mock` hoisting, `"vitest"` as a built-in**: apply only under `bun test`, and our vitest suites run under vitest. **`Bun.serve()` and `bun build` default to production**: our one `Bun.serve()` (`web/scripts/e2e-serve-dist.ts`) has its own `error()` handler, and nothing uses `bun build`. **Compressed bytes and Intl output change** (CLDR 49): no `bun test` expectation moved. The lockfile was written by 1.5.0. |
+| **wrangler** | 4.176.0 | 4.177.0 | root, frontend, airscore-api, auth-api, browser-errors, competition-api, mcp-api, dev-router | Pinned exact. Bundles `miniflare 5.20261217.1`, `workerd 1.20261217.1`. Drops the `cloudflare` SDK and its dependencies. `wrangler init` no longer scaffolds (unused). `wrangler dev` passes HTML through untouched when live reload is off, and shows `console.log` colours again. |
+| **Miniflare** | 5.20261216.0 | 5.20261217.1 | (via wrangler and the plugin) | Compressed responses now stream chunk by chunk, as in production. `dispatchFetch()` keeps `Content-Encoding`/`Content-Length` consistent with the body. Subrequests ask only for encodings the Worker can decode. No constructor option changed; the seed runs from a fresh state. |
+| **@cloudflare/vitest-plugin** | 1.13.0 | 1.13.2 | auth-api, competition-api | Exact. Pairs with wrangler 4.177.0 on `miniflare 5.20261217.1`. Fixes "Worker exited unexpectedly" between test files for a large Worker. |
+| **better-auth**, **@better-auth/api-key**, **@better-auth/mcp** | 1.7.31 | 1.7.32 | frontend, auth-api | **The API key plugin claims quota and rate limit in one guarded write** instead of up to three, and re-reads the row when a guard fails; auth-api's 61st-request test (SEC-08) covers it on D1. The session made for an API key now expires in seconds, not milliseconds, when the key has no expiry of its own (ours always do). **No schema change:** `get-tables.mjs` is identical. |
+| **astro** | 7.5.2 | 7.5.3 | frontend (dev) | Fixes; the static build leaves out images that are imported but never used, and splits client CSS by page. Node floor unchanged. |
+| **vite** | 8.4.4 | 8.4.6 | frontend (dev) + root override | Fixes. **Moves to `rolldown ~1.6.0`**; see below. |
+| @vitejs/plugin-react | 6.3.1 | 6.4.0 | frontend (dev) | An experimental React compiler option (unused). |
+| **hono** | 4.13.27 | 4.13.28 | frontend, airscore-api, auth-api, competition-api + root override | Dist diff: a `HEAD` answered by a `GET` handler now cancels the unread body; the validators' comma check looks at the media type only, so a comma in a parameter is accepted again. |
+| dompurify | 3.5.1 | 3.5.2 | frontend | Held last cycle for being hours old. Mostly a refactor (`in-place.ts`). The policy name is still `dompurify`; `e2e/trusted-types.spec.ts` covers it under the enforced header. |
+| @cfworker/json-schema | 4.1.9 | 4.2.0 | mcp-api | Dist diff: `$dynamicRef`/`$dynamicAnchor` for draft 2020-12, and a stricter `uri-reference` format. |
+| lucide-react | 1.94.0 | 1.96.0 | frontend | Ten icons added, none removed. |
+
+The seven GitHub Actions are already at the newest release in their major line;
+none re-pinned.
+
+**rolldown: two copies, in the shape the 2026-11-22 entry describes.** vite
+8.4.6 asks for `~1.6.0`; astro 7.5.3 and `@astrojs/vite-plugin-astro` 0.1.7 ask
+for `~1.5.0`. Only that plugin's `client-directive/build.js` imports the older
+copy, to bundle custom client directives, and this site registers none. Last
+cycle's nested 1.4.0 is gone. The split should close when astro moves to 1.6.
+
+### Code Changes Required
+
+No source change. **`Containerfile`**, which failed at `bun install
+--frozen-lockfile` for two reasons, neither new in Bun 1.5.0:
+
+- Its list of workspace manifests lacked `browser-errors`, `dev-router`,
+  `mcp-api` and `shared`. Bun refuses a checkout whose `bun.lock` names a
+  workspace that a present one depends on and that is not on disk.
+- The root `postinstall` runs `web/scripts/generate-scoring-fingerprint.ts`,
+  which the image does not hold. The install now passes `--ignore-scripts`. The
+  entrypoint installs again with the source in place, which generates the file.
+
+`.claude/commands/upgrade-deps.md` gains the check that found this, a note on
+`kill-state`, and how to split the e2e.
+
+### Overrides Added / Updated / Removed
+
+| Override | Action | Reason |
+|----------|--------|--------|
+| `vite` `^8.4.4` → `^8.4.6`, `hono` `^4.13.27` → `^4.13.28` | Updated | Aligned with the workspaces. |
+
+The override script shows every locked version satisfying its dependents'
+ranges, except the known exact pins (`sharp` 0.35.5, `undici` 8.13.1) and the
+overrides that cross a major on purpose: `css-what` (2026-12-13), `domutils`
+and `parse5` (#1027, which compared `dist/` with and without them).
+
+### Packages Not Upgraded (intentional)
+
+| Package | Current | Latest | Reason |
+|---------|---------|--------|--------|
+| @hono/zod-validator | 0.9.1 | 0.9.3 | 0.9.3 was published 2026-12-27 06:41 UTC, hours before this run. Take next cycle. 0.9.2 only fixes header schemas on Zod 3. |
+| **hono** 5 | 4.13.28 | 5.0.6 | Major; focused PR. |
+| **@mapbox/vector-tile**, **pbf** | 2.0.4, 4.0.1 | 3.0.0, 5.2.1 | Majors; move together in a focused PR. |
+| **@astrojs/mdx** | 7.0.8 | 8.2.1 | Still vestigial; it wants its own PR to delete it. |
+| **three**, **@types/three** | 0.185.x | 0.188.0 | Pre-1.0 minor (three); focused PR. |
+| **katex** | 0.18.11 | 0.19.4 | Pre-1.0 minor; focused PR. |
+| @fontsource/atkinson-hyperlegible-next, @fontsource-variable/atkinson-hyperlegible-next | 5.3.1 | 6.0.0 | Majors, new to this table; move together in a focused PR. |
+| kysely 0.29 | 0.28.21 | 0.29.10 | Pre-1.0 minor; `kysely-d1@0.4.0` (patched) is written against 0.28. |
+| @cloudflare/workers-types | 4.20260702.1 | 5.20261223.1 | Major. |
+| jsdom, concurrently 10, @types/node 26 | — | 31.3.0, 10.1.0, 26.6.12 | Majors. Reasons unchanged from 2026-09-27. |
+| Node | 22.24.0 | 22.24.0 | Already the newest 22.x (`nodejs.org/dist/index.json`). |
+
+### Verification
+
+All on Node 22.24.0 and Bun 1.5.0, after deleting every `node_modules` and
+installing with `--frozen-lockfile`.
+
+- `bun run typecheck:all` and `bun run --filter '@glidecomp/frontend' typecheck`: clean.
+- `bun run test:all`: 2331 under `bun test`, 2517 frontend, 261 auth-api
+  (6 todo), 1302 competition-api. 0 fail.
+- `bun run build`: clean (only the known `configLoader: 'native'` and chunk-size warnings).
+- `bun run db:migrate` and `bun run seed` in a new checkout with no local state: clean (4 comps).
+- `bun run test:e2e:ssr`: **117/117 passed**.
+- `bun run test:e2e`, all seven shards, across two checkouts at once: **729
+  passed, 1 skipped, 1 failed**. The failure is `replay-bar.spec.ts:135`:
+  `#menuClose` not focused after ⋯ opens the drawer. **It is not from this
+  upgrade.** Repeated 12 times on each side at the same time, it passed 12 of
+  12 on this branch and failed 1 of 12, at the same line, on the commit before
+  it with the old dependencies. It is an intermittent failure under load, and
+  is still to be fixed.
+- `bun audit`: 0 before, 0 after.
+- `bun install` printed no `warn:` lines; both patches still apply. `bun.lock`
+  holds one each of `wrangler`, `miniflare`, `workerd`, `vitest`, `vite`,
+  `undici` and `ws`, and two `rolldown` (above).
+- The `Containerfile`'s install line was run on a copy of the files the image
+  holds: it failed before the fix on Bun 1.4.5 and 1.5.0, and passes after. The
+  image itself was not built (no Docker here).
+- `bun outdated` run in the root and every workspace; root `dependencies` read
+  first (the same three legitimate entries).
+
+### Lessons / Notes for Future Sessions
+
+- **Nothing in CI builds the `Containerfile`**, so a new workspace or a new root
+  `postinstall` breaks it unseen. The routine now has a check that needs no Docker.
+- **To clear a dependency bump of an e2e failure, repeat the one test on the
+  old commit too**, with `--repeat-each`, on both sides at once so the load is
+  equal. A pass on a rerun says only that the failure is intermittent.
+- **`kill-state` can kill the shell that runs it**, and what it leaves behind
+  can still be migrating. A second reset then races the first, and the seed
+  fails with `SQLITE_CANTOPEN` or `duplicate column name`. That looks like a
+  Miniflare regression and is not one: check `ps` for a live `wrangler` first.
+
 ## 2026-12-20
 
 **`bun audit` opens and closes at 0.** Node 22.24.0 is still the newest 22.x,

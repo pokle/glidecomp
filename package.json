@@ -81,11 +81,11 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260702.1",
     "@playwright/test": "^1.66.1",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "^25.9.13",
     "concurrently": "^9.2.5",
     "typescript": "^7.1.2",
-    "wrangler": "4.176.0"
+    "wrangler": "4.177.0"
   },
   "engines": {
     "node": ">=22.24.0"
@@ -102,7 +102,7 @@
     "domutils": "^4.1.2",
     "esbuild": "^0.28.1",
     "form-data": "^4.0.6",
-    "hono": "^4.13.27",
+    "hono": "^4.13.28",
     "http-cache-semantics": "^4.3.0",
     "js-yaml": "^4.3.2",
     "kysely": "^0.28.21",
@@ -115,7 +115,7 @@
     "smol-toml": "^1.9.0",
     "svgo": "^4.1.0",
     "undici": "^8.13.1",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "ws": "^8.23.1"
   },
   "patchedDependencies": {
