@@ -10,7 +10,7 @@
  * - Event detection and display
  */
 
-import { parseIGC, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type WaypointRecord, type PilotFlight, type TaskScoreResult, type GAPParameters, DEFAULT_GAP_PARAMETERS } from '@glidecomp/engine';
+import { parseIGC, trackToKML, trackKmlFilename, KML_MIME_TYPE, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type WaypointRecord, type PilotFlight, type TaskScoreResult, type GAPParameters, DEFAULT_GAP_PARAMETERS } from '@glidecomp/engine';
 import { getCurrentUserOnce, needsOnboarding } from '../auth/client';
 import { isPublicCompLink } from './public-deep-link';
 import { createMapProvider, type MapProvider, type LoadedTrack, type OpenDistanceLine } from './map-provider';
@@ -18,6 +18,7 @@ import { createAnalysisPanel, AnalysisPanel, FlightInfo, type FieldScoreView, ty
 import { bestPublishedDistance, fieldScoreMode, localStandings, pairPublishedField, publishedEntryFor, publishedStandings, tracksInStandingOrder, unrankedStandings, type FieldScoreMode, type FieldTrack, type PublishedField, type TrackStanding } from './field-scores';
 import { fetchScoreBody } from '../published-scores';
 import { pilotPath } from '../react/lib/slug';
+import { downloadFile } from '../react/lib/format';
 import { loadCorryongWaypoints } from './waypoint-loader';
 import { config } from './config';
 import { formatAltitude, formatDistance, onUnitsChanged } from './units-browser';
@@ -222,6 +223,7 @@ async function init(): Promise<void> {
   // Menu items
   const menuFeedback = byId('menu-feedback');
   const menuDownloadTask = byId('menu-download-task');
+  const menuDownloadKml = byId('menu-download-kml');
 
   // Settings dialog
   const menuConfigureSettings = byId('menu-configure-settings');
@@ -363,7 +365,7 @@ async function init(): Promise<void> {
     state.compTask = null;
     state.fieldSelection = null;
     sampleScoring = null;
-    updateDownloadTaskVisibility();
+    updateDownloadRows();
 
     // Clear map
     if (mapRenderer) {
@@ -437,7 +439,7 @@ async function init(): Promise<void> {
   const handleTaskEdited = (task: XCTask) => {
     // Apply without re-setting on the panel (it already has the task)
     state.task = task;
-    updateDownloadTaskVisibility();
+    updateDownloadRows();
     mapRenderer?.setTask(task);
     redetectEvents();
   };
@@ -551,8 +553,31 @@ async function init(): Promise<void> {
     if (state.task) downloadTask(state.task);
   });
 
-  function updateDownloadTaskVisibility(): void {
+  // The track as a file for Google Earth: Google documents no link to open one.
+  // Made here rather than fetched: a track the reader opened from their own
+  // files is not on the server.
+  menuDownloadKml?.addEventListener('click', () => {
+    const track = shownTrack();
+    if (!track) return;
+    const about = [track.pilotName, track.date?.toISOString().slice(0, 10)];
+    downloadFile(
+      trackKmlFilename(...about),
+      trackToKML(track.fixes, about.filter(Boolean).join(', ')),
+      KML_MIME_TYPE,
+    );
+  });
+
+  /** The one track on the page, or null for none or a whole field. */
+  function shownTrack(): LoadedTrack | null {
+    if (state.selectedTrack === 'all') return null;
+    const track = state.tracks[state.selectedTrack];
+    return track && track.fixes.length > 0 ? track : null;
+  }
+
+  /** The files on offer in ⋯: the task's and the track's, while each is loaded. */
+  function updateDownloadRows(): void {
     menuDownloadTask?.closest('li')?.classList.toggle('hidden', !state.task);
+    menuDownloadKml?.closest('li')?.classList.toggle('hidden', !shownTrack());
   }
 
   // --- State sync helpers ---
@@ -574,7 +599,7 @@ async function init(): Promise<void> {
     // its published scores are for.
     if (!loadingCompTask) state.compTask = null;
     state.task = task;
-    updateDownloadTaskVisibility();
+    updateDownloadRows();
     mapRenderer?.setTask(task);
     analysisPanel?.setTask(task);
     redetectEvents();
@@ -631,6 +656,7 @@ async function init(): Promise<void> {
     state.selectedTrack = 0;
     state.compScore = null;
     state.compTask = null;
+    updateDownloadRows();
 
     // Clear any multi-track rendering
     mapRenderer?.clearMultiTrack();
@@ -731,6 +757,7 @@ async function init(): Promise<void> {
     if (!track) return;
 
     state.selectedTrack = index;
+    updateDownloadRows();
 
     // Set up single-track state
     state.fixes = track.fixes;
@@ -782,6 +809,7 @@ async function init(): Promise<void> {
    */
   function selectAllTracks(): void {
     state.selectedTrack = 'all';
+    updateDownloadRows();
     // Entering the view ticks every pilot again (the panel does the same).
     state.fieldSelection = null;
 

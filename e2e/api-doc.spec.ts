@@ -18,10 +18,12 @@ const API_DOC = resolve(__dirname, "..", "docs/api.md");
 
 /** Stable account this spec drives the documented API as. */
 const API_DOC_BOT = { name: "API Doc Bot", email: "api-doc-bot@test.local" };
+// A short flight, but a flight: the KML example has nothing to draw from a
+// file that is only a header, and answers 404.
 const SAMPLE_IGC = resolve(
   __dirname,
   "..",
-  "web/samples/comps/corryong-cup-2026-open-t1/lamb_18239_050126.igc"
+  "web/samples/comps/corryong-cup-2026-open-t1/van_der_leeden_85053_050126.igc"
 );
 const SAMPLE_XCTSK = resolve(
   __dirname,
@@ -267,7 +269,8 @@ test("every curl example in docs/api.md works against the live API", async ({
     headers: authHeaders,
     data: {
       name: "API Doc Task",
-      task_date: "2026-01-15",
+      // The day SAMPLE_IGC was flown: a track of another day is refused.
+      task_date: "2026-01-05",
       pilot_classes: ["open"],
       xctsk: JSON.parse(readFileSync(SAMPLE_XCTSK, "utf8")),
     },

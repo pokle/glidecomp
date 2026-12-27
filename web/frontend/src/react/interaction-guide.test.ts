@@ -203,6 +203,7 @@ Object.assign(ICON_MEANINGS, {
     labels: ["Climbs and glides", "All tracks"],
   },
   Rotate3dIcon: { means: "The 3D replay", labels: ["3D replay"] },
+  EarthIcon: { means: "A track for Google Earth", labels: ["Google Earth"] },
   // The competition page's rows.
   UsersIcon: { means: "The competition's pilots", labels: ["Pilots"] },
   CalendarDaysIcon: { means: "The competition's tasks", labels: ["Tasks"] },
