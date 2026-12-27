@@ -23,7 +23,8 @@
  *
  * With a task, each turnpoint's cylinder is a line on the ground too, where the
  * ground track can be seen to cross it. With a competition's waypoints, each is
- * a point. Each has a folder of its own.
+ * a point, and with its hazards and areas of interest, each is as its author
+ * drew it (docs/area-features.md). Each of the three has a folder of its own.
  *
  * Every line is a plain `LineString`, and a box is a `description`. `gx:Track`, which
  * could carry the times and a speed for every point, is an extension that
@@ -33,7 +34,7 @@
  * the other exporters are: a file format never changes a score.
  */
 import { timeWithZone } from './analysis/format-time';
-import { escapeXml, toKmlColour } from './area-features';
+import { areaFeatureFolders, escapeXml, toKmlColour, type AreaFeatureCollection } from './area-features';
 import { cutFlight, type FlightPiece } from './flight-pieces';
 import { summariseFlight } from './flight-summary';
 import { getCirclePoints } from './geo';
@@ -95,6 +96,8 @@ export interface TrackKmlOptions {
   task?: XCTask | null;
   /** The competition's waypoints. */
   waypoints?: readonly WaypointFileRecord[];
+  /** The competition's hazards and areas of interest. */
+  areaFeatures?: AreaFeatureCollection;
 }
 
 /** What a box says: a label and its value, a line each. */
@@ -113,7 +116,7 @@ function lasted(seconds: number): string {
  * `fixAltitude()`, so a GPS dropout is not drawn as a spike down to sea level.
  */
 export function trackToKML(fixes: IGCFix[], name: string, options: TrackKmlOptions = {}): string {
-  const { timeZone, units: prefs, thresholds, task, waypoints = [] } = options;
+  const { timeZone, units: prefs, thresholds, task, waypoints = [], areaFeatures } = options;
   const clock = (ms: number) => timeWithZone(ms, timeZone);
   const altitude = (m: number) => formatAltitude(m, { prefs }).withUnit;
   const change = (m: number) => formatAltitudeChange(m, { prefs }).withUnit;
@@ -281,6 +284,10 @@ export function trackToKML(fixes: IGCFix[], name: string, options: TrackKmlOptio
           ]
         : []),
       ...folder('Waypoints', points),
+      // Not "Hazards": nobody has said which of them is one.
+      ...(areaFeatures?.features.length
+        ? folder('Hazards and areas of interest', [areaFeatureFolders(areaFeatures)])
+        : []),
       '</Document>',
       '</kml>',
     ].join('\n') + '\n'

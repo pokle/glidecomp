@@ -1,4 +1,12 @@
 import { describe, it, expect } from 'bun:test';
+import {
+  areaFeaturesToKML,
+  EMPTY_AREA_FEATURES,
+  type AreaFeature,
+  type AreaFeatureCollection,
+  type AreaFeatureGeometry,
+  type LonLat,
+} from '../src/area-features';
 import { ellipsoidDistance } from '../src/geo';
 import { computeGoalLine, goalSemicirclePoints } from '../src/goal-line';
 import { parseIGC, type IGCFix } from '../src/igc-parser';
@@ -166,6 +174,37 @@ describe('trackToKML', () => {
       { name: 'BEACH', box: '<b>Altitude:</b> 0 m' },
       { name: 'TOWN', box: '<b>Name:</b> Corryong' },
     ]);
+  });
+
+  it("puts the comp's hazards in one folder, in their own layers and colours", () => {
+    const feature = (n: number, name: string, layer: string | undefined, geometry: AreaFeatureGeometry): AreaFeature => ({
+      type: 'Feature',
+      id: `f${n}`,
+      geometry,
+      properties: { name, layer, colour: '#ff5252' },
+    });
+    const corners: LonLat[] = [[147.9, -36.1], [147.91, -36.1], [147.91, -36.11], [147.9, -36.1]];
+    const areaFeatures: AreaFeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        feature(1, 'Line down the hill', 'Power & phone', { type: 'LineString', coordinates: corners.slice(0, 2) }),
+        feature(2, 'DO NOT LAND HERE', 'Paddocks', { type: 'Polygon', coordinates: [corners] }),
+        feature(3, 'Pub', undefined, { type: 'Point', coordinates: corners[0]! }),
+      ],
+    };
+    const kml = trackToKML(fixes, 'Track', { areaFeatures });
+    // The folder is the last thing in the file, and holds the set's own export whole.
+    const [, set] = /<Folder><name>Hazards and areas of interest<\/name>\n(.*)\n<\/Folder>\n<\/Document>/s.exec(kml)!;
+    expect(areaFeaturesToKML(areaFeatures, 'Set')).toContain(set!);
+    expect([...set!.matchAll(/<name>(.*?)<\/name>/g)].map((m) => m[1])).toEqual([
+      'Power &amp; phone',
+      'Line down the hill',
+      'Paddocks',
+      'DO NOT LAND HERE',
+      'Pub',
+    ]);
+    // Nothing for a comp that has none.
+    expect(trackToKML(fixes, 'Track', { areaFeatures: EMPTY_AREA_FEATURES })).not.toContain('Hazards');
   });
 
   it('writes any name as valid XML', () => {

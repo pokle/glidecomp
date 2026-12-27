@@ -10,7 +10,7 @@
  * - Event detection and display
  */
 
-import { parseIGC, trackToKML, trackKmlFilename, KML_MIME_TYPE, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type TrackKmlOptions, type WaypointFileRecord, type WaypointRecord, type PilotFlight, type TaskScoreResult, type GAPParameters, DEFAULT_GAP_PARAMETERS } from '@glidecomp/engine';
+import { parseIGC, trackToKML, trackKmlFilename, KML_MIME_TYPE, detectFlight, calculateOptimizedTaskDistance, calculateTrackDistance, igcTaskToXCTask, resolveTurnpointSequence, scoreTask, scoreOpenDistance, openDistanceGeometryForFlight, isOpenDistanceTask, maxBy, type IGCFile, type IGCFix, type XCTask, type FlightEvent, type FlightSegments, type AreaFeatureCollection, type TrackKmlOptions, type WaypointFileRecord, type WaypointRecord, type PilotFlight, type TaskScoreResult, type GAPParameters, DEFAULT_GAP_PARAMETERS } from '@glidecomp/engine';
 import { getCurrentUserOnce, needsOnboarding } from '../auth/client';
 import { isPublicCompLink } from './public-deep-link';
 import { createMapProvider, type MapProvider, type LoadedTrack, type OpenDistanceLine } from './map-provider';
@@ -567,27 +567,39 @@ async function init(): Promise<void> {
       thresholds: config.getPartialThresholds(),
       task: state.task,
     };
-    const waypoints = await compWaypointsOf(track);
-    if (!waypoints) {
-      showStatus("The competition's waypoints did not load. The file was saved without them.", 'warning');
+    const [waypoints, hazards] = await Promise.all([
+      fromCompOf<{ waypoints: WaypointFileRecord[] }>(track, 'waypoints'),
+      fromCompOf<{ features: AreaFeatureCollection }>(track, 'area-features'),
+    ]);
+    const missing = [...(waypoints === null ? ['waypoints'] : []), ...(hazards === null ? ['hazards'] : [])];
+    if (missing.length > 0) {
+      showStatus(
+        `The competition's ${missing.join(' and ')} did not load. The file was saved without them.`,
+        'warning',
+      );
     }
     downloadFile(
       trackKmlFilename(...about),
-      trackToKML(track.fixes, about.filter(Boolean).join(', '), { ...options, waypoints: waypoints ?? [] }),
+      trackToKML(track.fixes, about.filter(Boolean).join(', '), {
+        ...options,
+        waypoints: waypoints?.waypoints,
+        areaFeatures: hazards?.features,
+      }),
       KML_MIME_TYPE,
     );
   });
 
   /**
-   * The waypoints of the competition a track was loaded from: none for a track
-   * from anywhere else, and null when the server did not say.
+   * A public part of the competition a track was loaded from: undefined for a
+   * track from anywhere else, and null when the server did not say, which is
+   * not the same as the competition having none.
    */
-  async function compWaypointsOf(track: LoadedTrack): Promise<WaypointFileRecord[] | null> {
+  async function fromCompOf<T>(track: LoadedTrack, part: string): Promise<T | null | undefined> {
     const compId = track.compPilotId && new URLSearchParams(location.search).get('compId');
-    if (!compId) return [];
+    if (!compId) return undefined;
     try {
-      const res = await fetchWithRetry(() => fetch(`/api/comp/${encodeURIComponent(compId)}/waypoints`));
-      return res.ok ? ((await res.json()) as { waypoints: WaypointFileRecord[] }).waypoints : null;
+      const res = await fetchWithRetry(() => fetch(`/api/comp/${encodeURIComponent(compId)}/${part}`));
+      return res.ok ? ((await res.json()) as T) : null;
     } catch {
       return null;
     }

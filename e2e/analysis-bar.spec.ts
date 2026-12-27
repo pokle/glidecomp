@@ -193,6 +193,13 @@ test.describe("the analysis page's bar", () => {
 
     await test.step("⋯ saves the track as a file for Google Earth", async () => {
       const row = page.locator("#menu-download-kml");
+      // The sample comp has no hazards: give it one, as the server would.
+      const hazards = "**/api/comp/*/area-features";
+      const line = { type: "LineString", coordinates: [[147.9, -36.19], [147.91, -36.2]] };
+      const feature = { type: "Feature", id: "f1", geometry: line, properties: { name: "66 kV line" } };
+      await page.route(hazards, (route) =>
+        route.fulfill({ json: { features: { type: "FeatureCollection", features: [feature] } } })
+      );
       await dots(page).click();
       // The row waits for the track, which arrives after the names do.
       await expect(row).toBeVisible({ timeout: 60_000 });
@@ -201,21 +208,26 @@ test.describe("the analysis page's bar", () => {
       const text = readFileSync(await kml.path(), "utf8");
       expect(text).toContain(`<name>${pilotName}, `);
       expect(text).toContain("<name>Ground track</name>");
-      // The flight's pieces, the task's cylinders and the comp's waypoints.
-      for (const folder of ["Glides", "Turnpoints", "Waypoints"]) {
+      // The flight's pieces, the task's cylinders, and the comp's waypoints and hazards.
+      for (const folder of ["Glides", "Turnpoints", "Waypoints", "Hazards and areas of interest"]) {
         expect(text).toContain(`<Folder><name>${folder}</name>`);
       }
+      expect(text).toContain("<name>66 kV line</name>");
       await expect(more(page)).not.toHaveAttribute("open", "");
 
-      // The waypoints are asked for on the press. Without them the reader
-      // still gets their track, and is told what is missing.
+      // Both are asked for on the press. Without them the reader still gets
+      // their track, and is told what is missing: a file with no hazards in it
+      // must not read as a comp with none.
       const waypoints = "**/api/comp/*/waypoints";
-      await page.route(waypoints, (route) => route.fulfill({ status: 503 }));
+      await page.unroute(hazards);
+      for (const url of [waypoints, hazards]) await page.route(url, (route) => route.fulfill({ status: 503 }));
       await dots(page).click();
       const [without] = await Promise.all([page.waitForEvent("download"), row.click()]);
-      expect(readFileSync(await without.path(), "utf8")).not.toContain("<name>Waypoints</name>");
-      await expect(page.locator("#status")).toContainText("saved without them");
-      await page.unroute(waypoints);
+      expect(readFileSync(await without.path(), "utf8")).toContain("<name>Glides</name>");
+      await expect(page.locator("#status")).toContainText(
+        "The competition's waypoints and hazards did not load. The file was saved without them."
+      );
+      for (const url of [waypoints, hazards]) await page.unroute(url);
       await page.locator("#status").getByRole("button").click();
     });
 

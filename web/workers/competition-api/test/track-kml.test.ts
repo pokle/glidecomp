@@ -59,7 +59,7 @@ describe("a track for Google Earth", () => {
     expect(kml).toMatch(/<coordinates>0\.\d{6},0\.000000,1000( \S+,1000){3}<\/coordinates>/);
   });
 
-  test("holds the climbs and glides in the comp's time, the task's cylinders and the comp's waypoints", async () => {
+  test("holds the climbs and glides in the comp's time, the task's cylinders, and the comp's waypoints and hazards", async () => {
     const files = JSON.parse(env.SAMPLE_IGC_FILES) as Record<string, string>;
     const { compId, path } = await compWithPilot(
       await gzipIgc(files["durand_45515_050126.igc"]!),
@@ -70,16 +70,35 @@ describe("a track for Google Earth", () => {
     expect(before).toMatch(/<Folder><name>Glides<\/name>\s*<Placemark><name>Glide 1: /);
     expect(before).toContain("14:29 AEDT");
     expect(before).toMatch(/<Folder><name>Turnpoints<\/name>\s*<Placemark><name>Takeoff: ELLIOT, /);
-    // This comp has no waypoints yet, so the file has no folder for them.
+    // This comp has neither yet, so the file has no folder for them.
     expect(before).not.toContain("<name>Waypoints</name>");
+    expect(before).not.toContain("<name>Hazards and areas of interest</name>");
 
     const put = await authRequest("PUT", `/api/comp/${compId}/waypoints`, {
       waypoints: [{ code: "CORRYO", name: "Corryong", latitude: -36.19, longitude: 147.9, radius: 400 }],
     });
     expect(put.status).toBe(200);
     await put.body?.cancel();
-    expect(await (await get(path)).text()).toMatch(
-      /<Folder><name>Waypoints<\/name>\s*<Placemark><name>CORRYO<\/name>/
+    const hazards = await authRequest("PUT", `/api/comp/${compId}/area-features`, {
+      features: {
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            id: "f1",
+            geometry: { type: "LineString", coordinates: [[147.9, -36.19], [147.91, -36.2]] },
+            properties: { name: "66 kV line", layer: "Power lines", colour: "#ff5252" },
+          },
+        ],
+      },
+      source: null,
+    });
+    expect(hazards.status).toBe(200);
+    await hazards.body?.cancel();
+    const after = await (await get(path)).text();
+    expect(after).toMatch(/<Folder><name>Waypoints<\/name>\s*<Placemark><name>CORRYO<\/name>/);
+    expect(after).toMatch(
+      /<name>Hazards and areas of interest<\/name>\s*<Folder><name>Power lines<\/name>\s*<Placemark><name>66 kV line<\/name>/
     );
   });
 

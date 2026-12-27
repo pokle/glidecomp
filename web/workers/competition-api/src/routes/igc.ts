@@ -3,6 +3,7 @@ import {
   KML_MIME_TYPE,
   trackKmlFilename,
   trackToKML,
+  type AreaFeatureCollection,
   type WaypointFileRecord,
   type XCTask,
 } from "@glidecomp/engine";
@@ -613,7 +614,8 @@ export const igcRoutes = new Hono<AuthedEnv>()
            WHERE tt.task_id = ? AND tt.comp_pilot_id = ? AND t.comp_id = ?
              AND cp.comp_id = t.comp_id`
         ).bind(taskId, compPilotId, compId),
-        c.env.DB.prepare("SELECT waypoints FROM comp_waypoints WHERE comp_id = ?").bind(compId)
+        c.env.DB.prepare("SELECT waypoints FROM comp_waypoints WHERE comp_id = ?").bind(compId),
+        c.env.DB.prepare("SELECT features FROM comp_area_features WHERE comp_id = ?").bind(compId)
       );
       if (!read) return c.json({ error: "Not found" }, 404);
       const track = firstRow<{
@@ -630,10 +632,12 @@ export const igcRoutes = new Hono<AuthedEnv>()
 
       const about = [track.registered_pilot_name, track.task_name, track.task_date];
       const waypoints = firstRow<{ waypoints: string }>(read.rows[1])?.waypoints;
+      const features = firstRow<{ features: string }>(read.rows[2])?.features;
       const kml = trackToKML(igc.fixes, about.join(", "), {
         timeZone: read.comp.timezone ?? undefined,
         task: track.xctsk ? (JSON.parse(track.xctsk) as XCTask) : null,
         waypoints: waypoints ? (JSON.parse(waypoints) as WaypointFileRecord[]) : [],
+        areaFeatures: features ? (JSON.parse(features) as AreaFeatureCollection) : undefined,
       });
       return c.body(kml, 200, {
         "Content-Type": KML_MIME_TYPE,
