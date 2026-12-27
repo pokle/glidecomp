@@ -217,30 +217,29 @@ describe("who the notice goes to", () => {
   const JANE = {
     registered_pilot_email: "jane@gmial.com",
     account_email: "jane@gmail.com",
+    account_confirmed: 1,
     account_has_filed: 1,
   };
 
-  test("prefers the account once it has filed a track for this registration", () => {
+  test("prefers the account once its link is confirmed", () => {
     // The registered address may be a typo. Writing to it each time would tell
     // a stranger that Jane flew task 3.
     expect(noticeAddress(JANE)).toBe("jane@gmail.com");
     expect(noticeAddress({ ...JANE, account_email: null })).toBe("jane@gmial.com");
   });
 
-  test("tells the registered address until then, however the account was linked", () => {
+  test("tells the registered address until then, however many tracks it filed", () => {
     // A link takes only an identifier, so the account may be the subject of
     // the notice. A notice sent to its own subject is not a notice.
-    expect(noticeAddress({ ...JANE, account_has_filed: 0 })).toBe("jane@gmial.com");
-    expect(noticeAddress({ ...JANE, account_email: null, account_has_filed: 0 })).toBe(
+    expect(noticeAddress({ ...JANE, account_confirmed: 0 })).toBe("jane@gmial.com");
+    expect(noticeAddress({ ...JANE, account_confirmed: 0, account_has_filed: 0 })).toBe(
       "jane@gmial.com"
     );
   });
 
-  test("with no registered address there is nobody to tell until then", () => {
-    // Deliberately does NOT fall back to the account. The caller audits the
-    // silence instead.
+  test("with no registered address, no address is known to be the pilot's until then", () => {
     expect(
-      noticeAddress({ ...JANE, registered_pilot_email: null, account_has_filed: 0 })
+      noticeAddress({ ...JANE, registered_pilot_email: null, account_confirmed: 0 })
     ).toBeNull();
     expect(noticeAddress({ ...JANE, registered_pilot_email: null })).toBe("jane@gmail.com");
   });

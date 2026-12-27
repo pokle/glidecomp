@@ -1,6 +1,7 @@
 ---
 /** About page. Ported from react/pages/About.tsx. */
 import Base from "../layouts/Base.astro";
+import PageFoot from "../components/PageFoot.astro";
 
 // Simple "name — description (licence)" acknowledgement sections, in display
 // order. The licence label is the one the project itself publishes; keep it in
@@ -359,6 +360,14 @@ const build = [
         </ul>
       </section>
 
+      <PageFoot
+        class="pb-6"
+        actions={[
+          { label: "Browse competitions", href: "/comp" },
+          { label: "How scoring works", href: "/scoring" },
+          { label: "Submit your track", href: "/submit" },
+        ]}
+      />
     </div>
   </div>
 </Base>

@@ -29,10 +29,12 @@ import { NotFound } from "../components/NotFound";
 import { ConsistencyChip } from "../analysis/ConsistencyChip";
 import { taskInformative, taskReadings, taskReadingsWords } from "../analysis/comp-behaviour";
 import { formatShownRho, verdictWords } from "../analysis/units";
+import { compAnalysisRows } from "../analysis/types";
 import { useCompAnalysis } from "../analysis/use-comp-analysis";
 import { COMP_ANALYSIS_LABEL, underCompAnalysis } from "../lib/crumbs";
 import {
   compAnalysisBehaviourPath,
+  compAnalysisPath,
   compUrlId,
   metricSegment,
   taskAnalysisMetricPath,
@@ -104,8 +106,28 @@ export function CompAnalysisBehaviour() {
   const byId = new Map((data?.tasks ?? []).map((t) => [t.task_id, t]));
   const tasks = (active.tasks ?? []).map((t) => byId.get(t.task_id));
 
+  // The next row of the ranking this page is opened from, in its order: the
+  // behaviours, then the outcome checks under them.
+  const { ranked, outcomes } = compAnalysisRows(aggregate);
+  const order = [...ranked, ...outcomes];
+  const at = order.findIndex((m) => m.id === metric.id);
+  const next = at >= 0 ? order[at + 1] : undefined;
+  // The class being read goes with the reader.
+  const query = classes.length > 1 ? `?class=${encodeURIComponent(active.pilot_class)}` : "";
+
   return (
-    <Page width="wide" bar={bar} className="font-hyperlegible">
+    <Page
+      width="wide"
+      bar={bar}
+      foot={[
+        next && {
+          label: `Next: ${next.label}`,
+          to: compAnalysisBehaviourPath(urlCompId, canonicalName, next.id, query),
+        },
+        { label: COMP_ANALYSIS_LABEL, to: compAnalysisPath(urlCompId, canonicalName) + query },
+      ]}
+      className="font-hyperlegible"
+    >
       <p className="text-sm text-muted-foreground">
         {canonicalName ?? "This competition"}
         {classes.length > 1 ? `, ${active.pilot_class}` : ""} — this behaviour on each task.

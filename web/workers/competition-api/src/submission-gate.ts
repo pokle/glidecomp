@@ -28,6 +28,7 @@ import { hiddenFromCaller } from "./comp-visibility";
 import { encodeId } from "./sqids";
 import type { TrackSubmissionRejection } from "./track-upload";
 import { formatCalendarDay } from "./track-day";
+import { MAX_PILOTS_PER_COMP } from "./validators";
 
 /** A bare calendar day, the form the settings page stores a close date in. */
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -202,7 +203,19 @@ export async function organisersOf(
   return rows.results.filter((r) => !isSuperAdmin({ email: r.email }));
 }
 
-/** True when the organiser has closed this task for submissions. */
+/**
+ * True when the organiser has closed this task for submissions.
+ *
+ * **Comp admins are not stopped by it.** The stop exists to tell pilots to
+ * stop sending files, not to lock the scorekeeper out of their own task — and
+ * the very next thing that happens after closing is "Dave's card was corrupt,
+ * here is his file". A flag that forces the organiser to reopen, upload and
+ * re-close would simply stop being used. Their upload is audit-logged like
+ * every other, so a post-close upload is visible rather than secret.
+ *
+ * The callers that know an organiser let them pass before they ask:
+ * `submissionTask` below, and entry-rights.ts. The anonymous route has none.
+ */
 export async function taskSubmissionsClosed(
   db: D1Database,
   taskId: number
@@ -212,29 +225,6 @@ export async function taskSubmissionsClosed(
     .bind(taskId)
     .first<{ submissions_closed: number }>();
   return !!row?.submissions_closed;
-}
-
-/**
- * Whether this caller is stopped by a closed task.
- *
- * **Comp admins are not.** The stop exists to tell pilots to stop sending
- * files, not to lock the scorekeeper out of their own task — and the very next
- * thing that happens after closing is "Dave's card was corrupt, here is his
- * file". A flag that forces the organiser to reopen, upload and re-close would
- * simply stop being used. Their upload is audit-logged like every other, so a
- * post-close upload is visible rather than secret.
- *
- * The anonymous route has no admin concept and calls `taskSubmissionsClosed`
- * directly: it is a hard stop there.
- */
-export async function submissionsBlockedFor(
-  db: D1Database,
-  compId: number,
-  taskId: number,
-  user: Pick<AuthUser, "id" | "email"> | null | undefined
-): Promise<boolean> {
-  if (!(await taskSubmissionsClosed(db, taskId))) return false;
-  return !(await isCompAdmin(db, compId, user));
 }
 
 /**
@@ -467,6 +457,30 @@ export async function uploadRejection(
       },
     };
   }
+  if (rejection.kind === "link_not_confirmed" || rejection.kind === "comp_full") {
+    // An organiser's to fix, so no field.
+    return {
+      status: rejection.kind === "comp_full" ? 409 : 403,
+      body: {
+        error: rejection.message,
+        code: rejection.kind,
+        organisers: await organisersOf(db, compId),
+      },
+    };
+  }
+  if (rejection.kind === "entry_taken") {
+    // The self route's answer to an entry that was taken before the file came.
+    return {
+      status: 409,
+      body: {
+        error: rejection.message,
+        code: "claim_rejected",
+        field: SUBMIT_FIELD.registration,
+        reason: "already_claimed",
+        organisers: await organisersOf(db, compId),
+      },
+    };
+  }
   if (rejection.kind === "wrong_day") {
     // The task is the repair: the flight belongs on the task of its own day.
     return {
@@ -501,6 +515,18 @@ export async function uploadRejection(
             code: "task_pilot_limit",
             organisers: await organisersOf(db, compId),
           },
+  };
+}
+
+/** Nobody can register themselves in a competition with no room for them. */
+export function compFullRejection(
+  compName: string
+): Extract<TrackSubmissionRejection, { kind: "comp_full" }> {
+  return {
+    kind: "comp_full",
+    message:
+      `You are not registered for ${compName}, and it already has ${MAX_PILOTS_PER_COMP} pilots, ` +
+      `the most a competition can hold. The organiser has to remove one before you can be added.`,
   };
 }
 
@@ -622,7 +648,7 @@ export async function submissionComp(
  * the comp, its day must have come, and it must not be closed for the day.
  *
  * `isOrganiser` is asked only when the task is closed or still to come,
- * because organisers pass both (see `submissionsBlockedFor` for why a closed
+ * because organisers pass both (see `taskSubmissionsClosed` for why a closed
  * one; a task still to come they pass so that they can rehearse a comp with
  * test tracks before it starts). The self route
  * looks it up then; the on-behalf route has already resolved it; the

@@ -18,8 +18,8 @@ The writing rules (Australian English, never respelling code) are in
 - **A pilot's registration is never guessed**
   ([docs/track-submission.md](track-submission.md) has the flow and the
   reasons). If a competition holds any UNCLAIMED `comp_pilot` row, a
-  signed-in upload asks which one the pilot is (`ensureCompPilot` in
-  `routes/igc.ts` → `409 identity_ambiguous`; the form settles it beforehand
+  signed-in upload asks which one the pilot is (`findEntry()` in
+  `roster-entry.ts` → `409 identity_ambiguous`; the form settles it beforehand
   via `POST /api/comp/:comp_id/registration/resolve`). Guessing used to make a
   silent second roster row whenever the organiser mistyped an email, and the
   phantom counted in launch validity (S7F §10.1).
@@ -27,6 +27,25 @@ The writing rules (Australian English, never respelling code) are in
     the pilot's own entry is first. Nothing branches on it, and the decision to
     ask involves no names at all. `pilot-linker.ts` and `pilot-resolver.ts`
     still refuse to auto-link on a name, and must keep refusing.
+  - **A link to an account is confirmed, or it is not**
+    ([docs/track-submission.md](track-submission.md#whose-account-is-it)).
+    `comp_pilot.link_basis` says which: the email the organiser entered, an
+    organiser's Confirm, or the pilot registering themselves. An ID or a choice
+    from the list links and does not confirm. Whatever sets `pilot_id` sets
+    `link_basis` in the same statement; `linkEntry()` in
+    `web/workers/shared/src/entry-links.ts` is the way to, outside the roster
+    routes. An unlink by an organiser stands (`comp_pilot_unlinked`): every
+    query that proposes entries to an account carries `notUnlinkedSql()`.
+    A save from the roster routes changes the link only when what the
+    organiser entered does, through `linkStatements()` (`routes/pilot.ts`): the
+    link may have changed since the page was loaded.
+  - **What a pilot may change is `entry-rights.ts`**
+    (`authorizeStatusMutation()`, `enteredByOthers()`). Another pilot may file
+    a track for them and nothing else, because a track is the one thing they
+    are emailed about and can undo.
+  - **An account's email address is the account's.** The roster shows it to an
+    organiser only where they entered the same address on the entry
+    (`knownEmail()` in `routes/pilot.ts`, and the comp export).
   - **A logger may propose, never dispose** either. The form names "the pilot
     this logger last flew for" (`igcLoggerId()`, `task_track.logger_id`,
     `findLoggerPilots()`) and waits: nothing is filed under anyone until a
@@ -334,7 +353,8 @@ The writing rules (Australian English, never respelling code) are in
   - Thin wrappers over non-RAC third-party widgets live in `src/react/vendor/` —
     today the `input-otp` sign-in field and the `sonner` toaster.
   - **A pattern the guide names has ONE component, and a page uses it rather
-    than writing it again**: the page bar (`rac/page-bar.tsx`), leaving a
+    than writing it again**: the page bar (`rac/page-bar.tsx`), the
+    buttons a page ends in (`foot` on `Page`, `rac/page-foot.tsx`), leaving a
     page (`useLeave()` in `lib/leave.ts`), a list row's body (`RowContent` in
     `rac/grid-list.tsx`), a list of readings (`rac/reading-list.tsx`), a wait
     (`rac/progress.tsx`), a draft (`lib/draft-store.ts`,
@@ -348,8 +368,9 @@ The writing rules (Australian English, never respelling code) are in
     fails if the sheets come back, and
     `src/react/interaction-guide.test.ts` fails on a grid library. That
     second test also holds the words on a commit button, what each ⋯ icon
-    means, the trail, a row's body and the buttons a page draws for itself:
-    when it fails, the list it carries is the record to change on purpose.
+    means, the trail, a row's body, the buttons a page draws for itself and
+    the pages with no buttons at the foot: when it fails, the list it
+    carries is the record to change on purpose.
   - **Every form submits through the kit form, `rac/form.tsx`** (`Form`, on
     a page). What the reader sees when a save is refused is the guide's
     (5.6); how to build on it is here. The server's half is

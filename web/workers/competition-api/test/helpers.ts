@@ -133,7 +133,7 @@ export function anonUploadRequest(
  *
  * Needed whenever a test uploads as somebody who is NOT on the roster while
  * the comp HAS unclaimed registrations: the route refuses to guess in that
- * case (see ensureCompPilot) and answers 409 identity_ambiguous instead of
+ * case (see `findEntry` in roster-entry.ts) and answers 409 identity_ambiguous instead of
  * silently creating a second entry for the same person. A fixture that means
  * "a genuinely different pilot" has to say so.
  */

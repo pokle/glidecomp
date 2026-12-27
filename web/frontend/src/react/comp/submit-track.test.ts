@@ -243,6 +243,8 @@ describe("repairStepFor", () => {
       "anonymous_not_permitted",
       "anonymous_too_late",
       "others_too_late",
+      "link_not_confirmed",
+      "comp_full",
       "replace_needs_sign_in",
       "replaced_too_often",
     ] as const) {
@@ -260,6 +262,7 @@ describe("repairStepFor", () => {
     expect(needsSignIn("replace_needs_sign_in")).toBe(true);
     // They are signed in already: the other pilot has to, or an organiser.
     expect(needsSignIn("others_too_late")).toBe(false);
+    expect(needsSignIn("link_not_confirmed")).toBe(false);
     expect(needsSignIn("no_pilot_match")).toBe(false);
   });
 });

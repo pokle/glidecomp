@@ -23,6 +23,7 @@
  */
 import {
   ClipboardPenIcon,
+  EarthIcon,
   FocusIcon,
   MapIcon,
   Rotate3dIcon,
@@ -836,7 +837,9 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   );
 
   // The other views of this flight. Plain links out of the SPA, to the
-  // vanilla analysis and replay entries. A manual flight has no track to show.
+  // vanilla analysis and replay entries, and to the track as a file: Google
+  // documents no link that opens one in Google Earth. A manual flight has no
+  // track to show.
   const places: Place[] = data.hasTrack
     ? [
         {
@@ -850,6 +853,13 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
           description: "Watch the whole task over the terrain",
           icon: Rotate3dIcon,
           to: `/replay?comp=${encodeURIComponent(urlId)}&task=${encodeURIComponent(taskId)}`,
+        },
+        {
+          label: "Google Earth",
+          description: "Download this track as a KML file",
+          icon: EarthIcon,
+          to: `/api/comp/${encodeURIComponent(urlId)}/task/${encodeURIComponent(taskId)}/igc/${encodeURIComponent(pilotId)}/kml`,
+          download: true,
         },
       ]
     : [];

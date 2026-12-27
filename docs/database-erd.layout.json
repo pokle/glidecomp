@@ -40,6 +40,7 @@
 
     "comp":                 { "group": "comp",   "x": 790,  "y": 470, "hub": true },
     "comp_pilot":           { "group": "comp",   "x": 830,  "y": 255, "hub": true },
+    "comp_pilot_unlinked":  { "group": "comp",   "x": 630,  "y": 325 },
     "comp_admin":           { "group": "comp",   "x": 600,  "y": 390 },
     "audit_log":            { "group": "comp",   "x": 615,  "y": 530 },
     "comp_waypoints":       { "group": "comp",   "x": 610,  "y": 625 },

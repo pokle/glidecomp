@@ -590,6 +590,7 @@ describe("stopsTheBatch", () => {
     expect(stopsTheBatch({ code: "no_pilot_match" })).toBe(true);
     expect(stopsTheBatch({ code: "rate_limited" })).toBe(true);
     expect(stopsTheBatch({ code: "anonymous_not_permitted" })).toBe(true);
+    expect(stopsTheBatch({ code: "comp_full" })).toBe(true);
     // Whatever the code, the server said which field: the identifier's.
     expect(stopsTheBatch({ field: "identifier" })).toBe(true);
   });
@@ -601,6 +602,7 @@ describe("stopsTheBatch", () => {
     // Monday's task is closed to a pilot with no sign-in; Thursday's is not.
     expect(stopsTheBatch({ code: "anonymous_too_late" })).toBe(false);
     expect(stopsTheBatch({ code: "replace_needs_sign_in" })).toBe(false);
+    expect(stopsTheBatch({ code: "link_not_confirmed" })).toBe(false);
     expect(stopsTheBatch({})).toBe(false);
   });
 });

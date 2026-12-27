@@ -113,6 +113,7 @@ import {
 } from "../comp/FloatingMapFrame";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { Page, PageBar, commitClass, type BarAction, type BarAdd } from "@/react/rac/page-bar";
+import type { FootActions } from "@/react/rac/page-foot";
 import { SearchField } from "@/react/rac/field";
 import { Form, FormErrorBanner, SubmitButton, refusal } from "@/react/rac/form";
 import { api } from "../../comp/api";
@@ -123,7 +124,9 @@ import {
   compAltitudeReviewPath,
   compHazardPath,
   compHazardsImportPath,
+  compNewTaskPath,
   compPath,
+  compScoresPath,
   compWaypointPath,
   compWaypointsMapPath,
   compWaypointsNewPath,
@@ -454,6 +457,25 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
       : []),
   ];
 
+  // The foot of the list. A pilot wants the waypoints in their instrument or
+  // on paper. An organiser has the set ready and goes on to a task, but not
+  // while there are changes to save: Save, in the bar, is what comes next.
+  const areaMap = editor.saved.length > 0 && {
+    label: "Area map (PDF)",
+    to: compWaypointsPdfPath(urlId, compName) + hideQuery,
+    download: "",
+  };
+  const foot: FootActions | undefined =
+    editor.loading || editor.loadError || (isAdmin && dirty)
+      ? undefined
+      : isAdmin
+        ? [{ label: "New task", to: compNewTaskPath(urlId, compName) }, areaMap]
+        : [
+            device.openQR && { label: "QR code", onAction: device.openQR },
+            areaMap,
+            { label: "Scores", to: compScoresPath(urlId, compName) },
+          ];
+
   // The map and what goes with it: ONE subtree for the column, the floating
   // window and the full-size page, so the map (its view, whether it is armed
   // to place a point) is the same map in all three. `mode` says which it is
@@ -697,6 +719,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
           <FormErrorBanner className="mx-auto w-full max-w-6xl px-gutter-safe pt-3" />
         </Form>
       }
+      foot={foot}
     >
       {editing ? (
         <input

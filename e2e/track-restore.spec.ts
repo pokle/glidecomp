@@ -109,7 +109,8 @@ test.describe("the link in the email", () => {
     expect(await page.evaluate(() => document.activeElement?.textContent)).toContain(
       "Track restored for Jane Smith"
     );
-    await expect(main.getByRole("link", { name: "See the score card" })).toHaveAttribute(
+    const foot = page.getByRole("navigation", { name: "Next steps" });
+    await expect(foot.getByRole("link", { name: "See the score card" })).toHaveAttribute(
       "href",
       /\/comp\/.*comp\/task\/.*task\/pilot\/.*jane$/
     );
@@ -154,6 +155,10 @@ test.describe("the link in the email", () => {
     await expect(main.getByRole("heading", { name: "Earlier track" })).toBeVisible();
     await expect(main.getByText("restore the right one")).toHaveCount(0);
     await expect(main.getByRole("button", { name: /^Restore/ })).toHaveCount(0);
+    // Nothing to choose, so the page ends in the way on.
+    await expect(
+      page.getByRole("navigation", { name: "Next steps" }).getByRole("link", { name: "See the score card" })
+    ).toBeVisible();
   });
 
   test("a link that is cut short, or no longer works, says so", async ({ page }) => {
