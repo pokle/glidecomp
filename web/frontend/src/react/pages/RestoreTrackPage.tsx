@@ -14,6 +14,7 @@
  * Outside /comp and never server-rendered: `public/_redirects` serves the app
  * shell, as for /submit.
  */
+import { ReceiptTextIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import type { RestorePageWire, RestoreTrackWire } from "../../../../workers/competition-api/src/routes/track-restore";
@@ -127,6 +128,7 @@ export function RestoreTrackPage() {
   // is, its Restore buttons are the choice it asks for, and it has no foot.
   const scoreCard = {
     label: "See the score card",
+    icon: ReceiptTextIcon,
     to: pilotPath(
       comp.comp_id,
       comp.name,

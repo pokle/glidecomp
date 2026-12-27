@@ -1113,13 +1113,13 @@ test("anonymous visitors get the same list, read-only, and no editor pages", asy
 
   await expectNoSidewaysScroll(page);
 
-  // No admin chrome, no Tabulator: ⋯ holds the device rows and the map to
-  // print, which are for everyone, and nothing else; and there is no Save.
+  // No admin chrome, no Tabulator: ⋯ holds what is at the foot of the page,
+  // then the device rows, all for everyone, and nothing else; and there is no
+  // Save.
   const labels = await barActionLabels(page);
-  expect(labels).toHaveLength(3);
-  expect(labels[0]).toMatch(DEVICE_FILES);
-  expect(labels[1]).toBe("QR code");
-  expect(labels[2]).toBe("Area map (PDF)");
+  expect(labels).toHaveLength(4);
+  expect(labels.slice(0, 3)).toEqual(["QR code", "Area map (PDF)", "Scores"]);
+  expect(labels[3]).toMatch(DEVICE_FILES);
   // The map to print is public like the waypoints (results-record/waypoints-map.ts).
   const pdf = await page.request.get(`/comp/${compId}/waypoints.pdf`);
   expect(pdf.status()).toBe(200);

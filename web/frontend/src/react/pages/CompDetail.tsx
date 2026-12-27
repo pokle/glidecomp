@@ -128,6 +128,18 @@ export function CompDetail() {
     return <NotFound title="Competition not found" />;
   }
 
+  // Submitting is the one thing a pilot comes to a live comp to DO, so it is
+  // the bar's labelled button and not a row of ⋯. It goes to /submit with the
+  // comp prefilled: from the comp page the task is still an open question, and
+  // that page is where it is answered. Mount-gated because the close date is
+  // read against the visitor's clock and this page is server-rendered. Not for
+  // a hidden comp's link visitors: the link is for reading a draft, and every
+  // write route refuses anyone but its admins.
+  const submit =
+    comp && mounted && !isPastCloseDate(comp.close_date) && (!comp.test || isAdmin)
+      ? submitTrackAction(submitTrackPath(urlId))
+      : undefined;
+
   // The SSR seed ("today" + scores), when the server rendered this URL.
   const seeded = initial;
 
@@ -151,20 +163,30 @@ export function CompDetail() {
               ? { label: "New task", to: compNewTaskPath(urlId, comp.name) }
               : undefined
           }
-          // Submitting is the one thing a pilot comes to a live comp to DO,
-          // so it is the bar's labelled button and not a row of ⋯. It goes
-          // to /submit with the comp prefilled: from the comp page the task
-          // is still an open question, and that page is where it is
-          // answered. Mount-gated because the close date is read against the
-          // visitor's clock and this page is server-rendered. Not for a
-          // hidden comp's link visitors: the link is for reading a draft,
-          // and every write route refuses anyone but its admins.
-          primary={
-            comp && mounted && !isPastCloseDate(comp.close_date) && (!comp.test || isAdmin)
-              ? submitTrackAction(submitTrackPath(urlId))
-              : undefined
-          }
+          primary={submit}
         />
+      }
+      foot={
+        comp
+          ? [
+              submit,
+              {
+                label: "Waypoints",
+                icon: MapPinIcon,
+                to: compWaypointsPath(urlId, comp.name),
+              },
+              ...(comp.tasks.length > 0
+                ? [
+                    {
+                      label: COMP_ANALYSIS_LABEL,
+                      icon: ChartColumnIcon,
+                      to: compAnalysisPath(urlId, comp.name),
+                    },
+                    resultsRecord(urlId, comp),
+                  ]
+                : []),
+            ]
+          : undefined
       }
     >
       {comp ? (
@@ -184,6 +206,14 @@ export function CompDetail() {
   );
 }
 
+/** The results record: a row of ⋯, and a button at the foot. */
+const resultsRecord = (urlId: string, comp: CompDetailData) => ({
+  label: "Download the results record (PDF)",
+  icon: FileTextIcon,
+  to: compScoresPdfPath(urlId, comp.name),
+  download: true,
+});
+
 /**
  * The competition page's actions, under ⋯ (issue #863): the page is for
  * information, and every action goes in the bar. "Submit your track" is the
@@ -198,14 +228,7 @@ function compActions(
   // The results record is every task's scores: with no task there is nothing
   // to keep.
   if (comp.tasks.length > 0) {
-    actions.push({
-      id: "record",
-      icon: FileTextIcon,
-      label: "Download the results record (PDF)",
-      to: compScoresPdfPath(urlId, comp.name),
-      download: true,
-      group: true,
-    });
+    actions.push({ id: "record", ...resultsRecord(urlId, comp), group: true });
   }
   if (isAdmin) {
     actions.push(

@@ -82,12 +82,15 @@ import { cn } from "@/react/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import {
+  CalendarPlusIcon,
   DownloadIcon,
   EyeOffIcon,
   ImportIcon,
   MapPinPlusIcon,
   MapPinXIcon,
   MountainIcon,
+  QrCodeIcon,
+  TrophyIcon,
   Undo2Icon,
 } from "lucide-react";
 import {
@@ -462,6 +465,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   // while there are changes to save: Save, in the bar, is what comes next.
   const areaMap = editor.saved.length > 0 && {
     label: "Area map (PDF)",
+    icon: DownloadIcon,
     to: compWaypointsPdfPath(urlId, compName) + hideQuery,
     download: "",
   };
@@ -469,11 +473,14 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
     editor.loading || editor.loadError || (isAdmin && dirty)
       ? undefined
       : isAdmin
-        ? [{ label: "New task", to: compNewTaskPath(urlId, compName) }, areaMap]
-        : [
-            device.openQR && { label: "QR code", onAction: device.openQR },
+        ? [
+            { label: "New task", icon: CalendarPlusIcon, to: compNewTaskPath(urlId, compName) },
             areaMap,
-            { label: "Scores", to: compScoresPath(urlId, compName) },
+          ]
+        : [
+            device.openQR && { label: "QR code", icon: QrCodeIcon, onAction: device.openQR },
+            areaMap,
+            { label: "Scores", icon: TrophyIcon, to: compScoresPath(urlId, compName) },
           ];
 
   // The map and what goes with it: ONE subtree for the column, the floating

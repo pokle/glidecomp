@@ -9,6 +9,7 @@
  * that uses them and ran to 1,180 lines. The flow's decisions still live in
  * submit-track.ts, DOM-free and directly tested; this is only the rendering.
  */
+import { CloudUploadIcon, ReceiptTextIcon, UserIcon } from "lucide-react";
 import { useState } from "react";
 import { Button, LinkButton } from "@/react/rac/button";
 import { Card } from "@/react/rac/card";
@@ -404,9 +405,13 @@ export function tracksAcceptedFoot({
   signedIn: boolean;
 }): FootActions {
   return [
-    results.length === 1 && { label: SCORE_CARD_LABEL, to: scoreCardPath(results[0]!) },
-    { label: "Submit another track", onAction: onAnother },
-    signedIn && { label: "My Flights", to: "/u/me" },
+    results.length === 1 && {
+      label: SCORE_CARD_LABEL,
+      icon: ReceiptTextIcon,
+      to: scoreCardPath(results[0]!),
+    },
+    { label: "Submit another track", icon: CloudUploadIcon, onAction: onAnother },
+    signedIn && { label: "My Flights", icon: UserIcon, to: "/u/me" },
   ];
 }
 

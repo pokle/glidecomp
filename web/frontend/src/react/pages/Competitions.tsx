@@ -23,7 +23,13 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ChevronRightIcon, GlobeIcon } from "lucide-react";
+import {
+  BookOpenIcon,
+  ChevronRightIcon,
+  CloudUploadIcon,
+  GlobeIcon,
+  PlusIcon,
+} from "lucide-react";
 import { Link as AriaLink, useFilter } from "react-aria-components";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
@@ -166,9 +172,9 @@ export function Competitions() {
       foot={
         searching || loadError || filteredComps !== null
           ? [
-              { label: "Submit your track", to: "/submit" },
-              { label: "Start a new competition", to: newCompPath() },
-              { label: "How scoring works", to: "/scoring" },
+              { label: "Submit your track", icon: CloudUploadIcon, to: "/submit" },
+              { label: "Start a new competition", icon: PlusIcon, to: newCompPath() },
+              { label: "How scoring works", icon: BookOpenIcon, to: "/scoring" },
             ]
           : undefined
       }

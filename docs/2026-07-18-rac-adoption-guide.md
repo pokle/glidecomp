@@ -180,8 +180,9 @@ styled with the app's Tailwind tokens:
   `priority-nav`. Its vanilla twin, for the prerendered pages, is
   `static/src/components/SiteHeader.astro`.
 - `page-foot` — PageFoot: the one to four buttons a page ends in, the first
-  one filled. A page passes `foot` to `Page` and never draws it. Interaction
-  guide 5.4 says what goes in it. Its plain-HTML twin is
+  one filled. A page passes `foot` to `Page` and never draws it. `PageBar`
+  reads the same list from `Page` and puts it in ⋯, so do not repeat it in
+  `actions`. Each one has an `icon`, for its row there. Interaction guide 5.4 says what goes in it. Its plain-HTML twin is
   `static/src/components/PageFoot.astro`.
 - `nav-list` — NavList/NavRow/NavActionRow: grouped tappable rows for
   hierarchical settings screens. Each row is a RAC Link (or a Button, for an
@@ -307,7 +308,9 @@ What goes in the bar, and why, is in the [interaction guide](interaction-guide.m
 - **Loading**: render the bar before the data, with the fallback labels the
   crumb builders have ("Competition", "Task"), so the page does not jump.
 - **With the menus closed**, the trail and every ⋯ row that opens a page are
-  still links in the markup, in two visually hidden `<nav>`s. Do not rely on
+  still links in the markup, in two visually hidden `<nav>`s. A row the page
+  has as a link of its own (at its foot, or marked `onPage`) is not in there
+  twice. Do not rely on
   the menus for anything a crawler or a reader without JavaScript needs.
 - **Widths.** The bar is as wide as the column under it.
 - **Sticky offsets.** The bar is 60px and the safe-area inset; with a `below`
