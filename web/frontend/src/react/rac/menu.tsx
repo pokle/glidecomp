@@ -8,6 +8,7 @@
  * `SubmenuTrigger`, re-exported here; open it BELOW its row
  * (`placement="bottom end"`), because a phone has no room beside one.
  */
+import { useEffect } from "react";
 import {
   MenuTrigger,
   SubmenuTrigger,
@@ -39,11 +40,26 @@ export function Menu<T extends object>({
   /**
    * For a menu with no `MenuTrigger`: the caller holds whether it is open and
    * names the element it hangs from. Only for a trigger that cannot be a kit
-   * button because a press on it means something else as well — the
-   * floating window's grabber, which is dragged. Close it in `onAction`.
+   * button because a press on it means something else as well: the
+   * floating window's grabber, which is dragged, and a pin on a map. Close
+   * it in `onAction`.
    */
   popover?: Pick<PopoverProps, "triggerRef" | "isOpen" | "onOpenChange">;
 }) {
+  // Without a MenuTrigger the menu opens with focus on its box: a screen
+  // reader does not say the first row, and Enter does nothing until an arrow
+  // key has been pressed. Put it on the first row, as a triggered menu does.
+  const heldOpen = popover?.isOpen ?? false;
+  useEffect(() => {
+    if (!heldOpen) return;
+    const id = window.setTimeout(() => {
+      const menu = document.activeElement;
+      if (menu?.getAttribute("role") !== "menu") return;
+      menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    }, 50);
+    return () => window.clearTimeout(id);
+  }, [heldOpen]);
+
   return (
     <Popover className={cn(popoverClass, "min-w-44")} placement={placement} {...popover}>
       <AriaMenu className={cn("outline-none", className)} {...props} />

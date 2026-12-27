@@ -34,6 +34,8 @@ export const MOBILE_SPEC_FILES = [
   // The pre-rendered map on them: a phone gets the small picture, and the
   // map must not take the finger that is scrolling past it.
   "comp-map.spec.ts",
+  // Where each pilot landed: pins a finger can hit, on a map that floats.
+  "scores-map.spec.ts",
   // Submitting a track — the flow whose whole premise is a pilot who has just
   // landed, standing on a hill, holding a phone.
   "track-submission.spec.ts",

@@ -162,8 +162,12 @@ function trackMutations(page: Page): () => boolean {
  * (Apple's HIG; WCAG 2.5.8). The scores views were tables whose cells were the
  * links — 18 px strips of text, six to a row, in a table that scrolled
  * sideways with the total off the edge of a phone.
+ *
+ * `besideThePlace`: the width of the button at the row's left, where there is
+ * one (one task's scores, whose places show the pilot on the map). It is as
+ * tall as the row, and the link is all the rest.
  */
-async function expectFullRows(list: Locator, count = 3): Promise<void> {
+async function expectFullRows(list: Locator, count = 3, besideThePlace = 0): Promise<void> {
   const box = (await list.boundingBox())!;
   const links = list.getByRole("link");
   const n = Math.min(count, await links.count());
@@ -172,7 +176,7 @@ async function expectFullRows(list: Locator, count = 3): Promise<void> {
     const row = (await links.nth(i).boundingBox())!;
     expect(row.height, "a row is at least 44 px tall").toBeGreaterThanOrEqual(44);
     // The whole row is the target (2 px of border).
-    expect(row.width, "a row is as wide as its list").toBeGreaterThanOrEqual(box.width - 2);
+    expect(row.width, "a row is as wide as its list").toBeGreaterThanOrEqual(box.width - 2 - besideThePlace);
   }
 }
 
@@ -214,7 +218,12 @@ test("scores page: the views and the class are lists, and the URL keeps them", a
   const defaultClass = scorable[0].pilot_classes[0];
   const byTask = panel.getByRole("list", { name: `Scores — ${defaultClass}` });
   await expect(byTask).toBeVisible({ timeout: 15_000 });
-  await expectFullRows(byTask);
+  await expectFullRows(byTask, 3, 56);
+  const place = byTask.getByRole("button").first();
+  await expect(place).toBeVisible({ timeout: 15_000 });
+  const placeBox = (await place.boundingBox())!;
+  expect(placeBox.width).toBeGreaterThanOrEqual(44);
+  expect(placeBox.height).toBeGreaterThanOrEqual(44);
   // No class picker here: the task decides the class.
   await expect(classPicker).toHaveCount(0);
 

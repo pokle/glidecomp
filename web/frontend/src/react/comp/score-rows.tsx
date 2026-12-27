@@ -16,7 +16,7 @@
  * server-rendered and must work with JavaScript off (docs/ssr.md).
  */
 import type { ReactNode } from "react";
-import { Link as AriaLink } from "react-aria-components";
+import { Button as AriaButton, Link as AriaLink } from "react-aria-components";
 import { cn } from "@/react/lib/utils";
 import { cardSurface } from "@/react/rac/card";
 import { navRowClass } from "@/react/rac/nav-list";
@@ -94,6 +94,70 @@ export function ScoreLinkRow({ href, ...row }: RowProps & { href: string }) {
       <AriaLink href={href} className={cn(navRowClass, "min-h-14")}>
         <RowContent
           leading={<Rank>{row.rank}</Rank>}
+          title={row.title}
+          detail={row.detail}
+          detailClassName={row.detailClassName}
+          action={row.figure}
+          chevron
+        />
+      </AriaLink>
+    </li>
+  );
+}
+
+/**
+ * A row beside a map of where the pilots landed. The place at its left is a
+ * button of its own, as tall as the row, that shows the pilot on the map; the
+ * rest is the link it always was. It is drawn as the pilot's pin is, so the
+ * two are seen to be the same thing. With no `map` (a pilot with no landing,
+ * or none yet) the place is only a figure, and nothing moves when it changes.
+ */
+export function ScoreMapRow({
+  id,
+  name,
+  href,
+  map,
+  ...row
+}: RowProps & {
+  id: string;
+  name: string;
+  href: string;
+  map: { selected: boolean; onToggle: (pressed: Element) => void } | null;
+}) {
+  return (
+    <li
+      data-pilot={id}
+      className={cn(
+        "flex scroll-mt-36 scroll-mb-4",
+        // A bar as well as a tint: the choice must not rest on a tint.
+        map?.selected && "bg-muted shadow-[inset_3px_0_0_var(--map-1)]"
+      )}
+    >
+      {map ? (
+        <AriaButton
+          aria-label={`${row.rank}, show ${name} on the map`}
+          aria-pressed={map.selected}
+          onPress={(e) => map.onToggle(e.target)}
+          className="group/place flex w-14 shrink-0 cursor-default items-center justify-end outline-none data-focus-visible:focus-ring data-focus-visible:ring-inset"
+        >
+          <span
+            className={cn(
+              "flex h-7 min-w-7 items-center justify-center rounded-full border px-1.5 text-sm font-medium tabular-nums",
+              map.selected
+                ? "border-transparent bg-(--map-1) text-(--map-ground)"
+                : "border-input text-muted-foreground group-data-hovered/place:border-foreground group-data-hovered/place:text-foreground"
+            )}
+          >
+            {row.rank}
+          </span>
+        </AriaButton>
+      ) : (
+        <span className="flex w-14 shrink-0 items-center justify-end">
+          <span className="min-w-7 text-center text-sm font-medium text-muted-foreground tabular-nums">{row.rank}</span>
+        </span>
+      )}
+      <AriaLink href={href} className={cn(navRowClass, "min-h-14 min-w-0 flex-1 pl-3")}>
+        <RowContent
           title={row.title}
           detail={row.detail}
           detailClassName={row.detailClassName}

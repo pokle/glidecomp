@@ -126,13 +126,17 @@ const SIDES = {
 /**
  * Names for the places given, in their order: each at the first side with
  * room, and left out when there is none. Never made smaller (interaction
- * guide 3.13). `avoid` holds places no name may cover; `taken` the boxes of
- * names already placed, which this adds to.
+ * guide 3.13). `avoid` holds places no name may cover, `clear` pixels round
+ * each (`clearX` to its sides); `taken` the boxes of names already placed, which this adds to.
  */
 export function placeNames(
   { view }: MapFit,
   places: ReadonlyArray<{ name: string; x: number; y: number }>,
-  { avoid = [], taken = [], max = Infinity }: { avoid?: ReadonlyArray<{ x: number; y: number }>; taken?: Box[]; max?: number } = {}
+  {
+    avoid = [],
+    taken = [],
+    max = Infinity,
+  }: { avoid?: ReadonlyArray<{ x: number; y: number; clear?: number; clearX?: number }>; taken?: Box[]; max?: number } = {}
 ): MapName[] {
   const scale = Math.min(PHONE.width / view.width, PHONE.height / view.height);
   const cx = view.x + view.width / 2;
@@ -143,7 +147,9 @@ export function placeNames(
   });
   const spots = avoid.map((p) => {
     const at = px(p);
-    return { x0: at.x - 4, x1: at.x + 4, y0: at.y - 4, y1: at.y + 4 };
+    const clear = p.clear ?? 4;
+    const clearX = p.clearX ?? clear;
+    return { x0: at.x - clearX, x1: at.x + clearX, y0: at.y - clear, y1: at.y + clear };
   });
   const out: MapName[] = [];
   for (const place of places) {
