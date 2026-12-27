@@ -30,6 +30,7 @@
  * real tracklogs with both altitude channels, which (d) needs, and a field of
  * three, which (c) needs to have anyone to be muted against.
  */
+import { readFileSync } from "node:fs";
 import { test, expect, type APIRequestContext, type Page } from "./fixtures/test";
 import { FRONTEND_URL, SUPER_ADMIN, e2eCompName } from "./fixtures/stack";
 import { installMapbox, stubTerrainElevations } from "./fixtures/mapbox";
@@ -690,6 +691,15 @@ test.describe("the pilot report card", () => {
         "href",
         `/replay?comp=${fixture.compId}&task=${fixture.taskId}`
       );
+      // This row saves a file for Google Earth, and the page stays where it
+      // is.
+      const [kml] = await Promise.all([
+        page.waitForEvent("download"),
+        places.getByRole("link", { name: "Google Earth" }).click(),
+      ]);
+      expect(kml.suggestedFilename()).toMatch(/\.kml$/);
+      expect(readFileSync(await kml.path(), "utf8")).toContain("<name>Ground track</name>");
+      await expect(page).toHaveURL(new RegExp(`${cardPilot.comp_pilot_id}$`));
       // Everything a pilot can do from here is on the page: no empty ⋯.
       await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
       // `pilotId` is what narrows the viewer to this one track, which is what

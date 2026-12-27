@@ -12,6 +12,8 @@
  *   for the whole field ("Scores"); the trail is in the markup as links;
  * - ⋯ is a plain menu: a Show row ticks and unticks, writes the URL, and
  *   closes the menu; ⌘K opens it; Escape closes it and gives focus back;
+ * - ⋯ saves the one track on the page as a file for Google Earth, and does
+ *   not offer it for a whole field;
  * - the panel button opens the side panel and says so, and on a wide screen the
  *   bar keeps clear of the open panel;
  * - an anonymous reader is not offered the rows that would send them to sign
@@ -28,6 +30,7 @@
  * here if the store is cold), as trusted-types.spec.ts does.
  */
 import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { test, expect, PHONE_ONLY, type Locator, type Page } from "./fixtures/test";
 import { FRONTEND_URL } from "./fixtures/stack";
 import { installMapbox } from "./fixtures/mapbox";
@@ -188,6 +191,19 @@ test.describe("the analysis page's bar", () => {
       await page.keyboard.press("Escape");
     });
 
+    await test.step("⋯ saves the track as a file for Google Earth", async () => {
+      const row = page.locator("#menu-download-kml");
+      await dots(page).click();
+      // The row waits for the track, which arrives after the names do.
+      await expect(row).toBeVisible({ timeout: 60_000 });
+      const [kml] = await Promise.all([page.waitForEvent("download"), row.click()]);
+      expect(kml.suggestedFilename()).toMatch(/^[a-z0-9-]+-\d{4}-\d{2}-\d{2}\.kml$/);
+      const text = readFileSync(await kml.path(), "utf8");
+      expect(text).toContain(`<name>${pilotName}, `);
+      expect(text).toContain("<name>Ground track</name>");
+      await expect(more(page)).not.toHaveAttribute("open", "");
+    });
+
     await test.step("the panel button opens the panel, and the bar keeps clear of it", async () => {
       const toggle = page.getByRole("button", { name: "Lists", exact: true });
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -224,6 +240,10 @@ test.describe("the analysis page's bar", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("All tracks");
     await expect(page).toHaveTitle("GlideComp - All tracks");
     await expect(page.getByRole("button", { name: "Scores", exact: true })).toBeVisible();
+    // The file for Google Earth is one track's.
+    await dots(page).click();
+    await expect(page.locator("#menu-download-task")).toBeVisible();
+    await expect(page.locator("#menu-download-kml")).toBeHidden();
   });
 
   // On a coarse pointer, the map's controls and the panel's are 44 px too
