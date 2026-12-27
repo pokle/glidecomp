@@ -38,7 +38,7 @@
  *      engine's TypeScript, which Vite's config bundle cannot).
  *   3. Old *.html URLs → 301.
  *   4. The prerendered content pages (the home page with its list of
- *      competitions put in, as functions/index.ts does), the SPA routes (→ app.html) and /replay.
+ *      competitions and its map put in, as functions/index.ts does), the SPA routes (→ app.html) and /replay.
  *   5. Any file in dist/, then `<path>.html` and `<path>/index.html`.
  *   6. A SOURCE module by its path under web/frontend/src — `/analysis/
  *      elevation.ts` — bundled on request. The dev server lets a page import
@@ -68,6 +68,8 @@ import {
   SCORES_CSV_PATTERN,
   STATIC_PAGE_ROUTES,
   fillHomePage,
+  HOME_TRACKS_PATH,
+  localHomeMapComp,
   isSpaRoute,
   scoresCsvResponse,
 } from "../frontend/src/dev-routing";
@@ -77,6 +79,7 @@ import {
   serveResultsRecord,
   type ResultsRecordFormat,
 } from "../frontend/src/results-record/serve";
+import { homeTracksResponse, loadHomeMap } from "../frontend/src/home-map";
 import { serveWaypointsMap, WAYPOINTS_MAP_PATTERN } from "../frontend/src/results-record/waypoints-map";
 
 const DIST = resolve(import.meta.dir, "..", "frontend", "dist");
@@ -282,6 +285,14 @@ async function handle(req: Request): Promise<Response> {
   const waypointsMap = path.match(WAYPOINTS_MAP_PATTERN);
   if (waypointsMap) return serveWaypointsMap({ ...pdfInputs(req, url.origin), segment: waypointsMap[1] });
 
+  if (path === HOME_TRACKS_PATH) {
+    return homeTracksResponse(
+      (p) => fetch(API_ORIGIN + p),
+      url.searchParams,
+      await localHomeMapComp(API_ORIGIN)
+    );
+  }
+
   const movedTo = MOVED_PAGES[path];
   if (movedTo) return new Response(null, { status: 301, headers: { Location: movedTo } });
 
@@ -289,7 +300,7 @@ async function handle(req: Request): Promise<Response> {
     const page = distFile(path === "/" ? "/index.html" : `${path}/index.html`);
     if (page && path === "/") {
       // The competitions list goes in as the page is sent (functions/index.ts).
-      return new Response(await fillHomePage(await page.text(), API_ORIGIN), {
+      return new Response(await fillHomePage(await page.text(), API_ORIGIN, loadHomeMap), {
         headers: { "Content-Type": "text/html; charset=utf-8" },
       });
     }

@@ -23,12 +23,12 @@ import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { groundOf } from "@glidecomp/base-map/ground";
 import { boundsOf, unionBounds } from "@glidecomp/base-map/frame";
-import type { XCTask } from "@glidecomp/engine";
 import { Button } from "@/react/rac/button";
 import { Card } from "@/react/rac/card";
 import { ChipChoice } from "@/react/rac/chip-choice";
 import { SectionHeader } from "../components/SectionHeader";
 import { TerrainMap } from "../components/TerrainMap";
+import { flownTasks } from "../../comp-map/flown-tasks";
 import { fitMap, linePath, placeNames } from "../../comp-map/layout";
 import { countOf, formatTaskDate } from "../lib/format";
 import { taskPath } from "../lib/slug";
@@ -36,22 +36,9 @@ import { useInView } from "../lib/use-in-view";
 import { useSetSearchParam } from "../lib/use-set-search-param";
 import { RouteLines, routeNames } from "./RouteLines";
 import { useTaskTracks } from "./use-task-tracks";
-import type { CompDetailData, TaskSummary } from "./types";
+import type { CompDetailData } from "./types";
 
 const TOWNS_SHOWN = 7;
-const TONES = 10;
-/** A task's colour: by its place among the competition's tasks, so it stays
- * the same whatever else is shown. */
-const toneOf = (i: number) => `var(--map-${(i % TONES) + 1})`;
-
-type FlownTask = TaskSummary & { route: XCTask; tone: string };
-
-/** The tasks with a route, and with tracks as far as we know. */
-export function flownTasks(tasks: TaskSummary[]): FlownTask[] {
-  return tasks
-    .map((t, i) => ({ ...t, tone: toneOf(i) }))
-    .filter((t): t is FlownTask => !!t.route && t.route.turnpoints.length > 0 && t.has_tracks !== false);
-}
 
 export function WhereTheDaysWent({ comp, urlId }: { comp: CompDetailData; urlId: string }) {
   const [params] = useSearchParams();

@@ -11,6 +11,8 @@ On it now:
   (`src/react/comp/WhereTheDaysWent.tsx`).
 - **Where each pilot landed**, beside one task's scores: the By task view of
   the scores page (`src/react/comp/ScoresSection.tsx`, `LandingMap.tsx`).
+- **Where everybody flew**, on the home page: every track of Corryong Cup 2026
+  (`src/home-map.ts`). See [On the home page](#on-the-home-page).
 
 ## The parts
 
@@ -160,3 +162,28 @@ COMP_MAP_PMTILES=https://build.protomaps.com/<YYYYMMDD>.pmtiles
 ```
 
 Then open a competition, and reload it some seconds later.
+
+## On the home page
+
+The band shows one competition, `HOME_MAP_COMP_ID` in `src/home-map.ts`. It is
+fixed by id and never found by name, because anybody can give a competition
+the same name. To show another, change the id.
+
+- **It is in the HTML.** `functions/index.ts` puts it in as it sends the page
+  ([ssr.md](ssr.md#the-home-pages-map)). It works with JavaScript off and
+  loads no map library.
+- **The tracks are an image**, `/home-tracks.svg` (`functions/home-tracks.svg.ts`),
+  laid over the picture. In the HTML they would be five times the rest of the
+  page. An image is fetched when the reader comes near, like the picture. There
+  is one for each theme, because an image cannot read the page's colours:
+  `TASK_COLOURS` repeats `--map-1` to `--map-10`, and a test holds the two
+  together. It is kept for ten minutes.
+- **The address of the image names the picture** it lies on (`?map=`). When a
+  new picture is painted the old address answers 404, so tracks are never laid
+  on ground they were not drawn for.
+- **The band is left out** when the picture is not painted, the competition is
+  hidden or gone, or the answer takes more than three seconds.
+- Local ids are different, so the local servers find the seeded competition by
+  name (`localHomeMapComp()`), and `wrangler pages dev` takes
+  `--binding HOME_MAP_COMP_ID=<id>`. The local stack paints no pictures, so
+  there is no band until one is painted.

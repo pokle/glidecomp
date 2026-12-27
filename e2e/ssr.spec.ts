@@ -1086,6 +1086,16 @@ test.describe("SSR — comp & task analysis (public)", () => {
   });
 });
 
+// The image of the tracks on the home page's map (functions/home-tracks.svg.ts).
+// The local stack paints no picture for it to lie on, so what can be checked
+// here is that the address reaches its Function and that a miss is never kept.
+test("the home page's tracks are answered by their Function", async ({ request }) => {
+  const res = await request.get("/home-tracks.svg?map=00&scheme=light");
+  expect(res.status()).toBe(404);
+  expect(res.headers()["cache-control"]).toBe("no-store");
+  expect(await res.text()).toBe("No such map\n");
+});
+
 test.describe("sitemap", () => {
   test("lists the static pages and each public comp's top-level surfaces", async ({
     request,

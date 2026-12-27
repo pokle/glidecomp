@@ -96,7 +96,7 @@ and a shell with no `__SSR_DATA__` means the client creates a fresh root instead
 of hydrating markup the search is about to replace. The bare `/comp` is
 unaffected.
 
-`public/_routes.json` hands `/comp*`, `/sitemap.xml` and `/` to Functions.
+`public/_routes.json` hands `/comp*`, `/sitemap.xml`, `/home-tracks.svg` and `/` to Functions.
 
 **Non-goals** — auth-gated pages, the analysis page and the 3D replay stay pure
 SPA.
@@ -232,9 +232,19 @@ their words and their markup. The page's own stylesheet styles them.
 - The page has no `ETag`: the built file's would answer 304 for a list that
   has changed.
 
-`vite dev` and the e2e server put the list in too (`fillHomePage()` in
+### The home page's map
+
+Under the list is a map of every track of one competition
+([comp-map.md](comp-map.md#on-the-home-page)). It is put in the same way,
+between `<!--home-map-->` comments, by `src/home-map.ts`. It is asked for at
+the same time as the list, with no cookie, and has the same deadline and the
+same 60 seconds in the edge cache. The list does not wait for it. The built
+page has nothing there, so a page without the map has no gap.
+
+`vite dev` and the e2e server put both in too (`fillHomePage()` in
 `src/dev-routing.ts`), without the cache or the streaming.
-`src/home-page-function.test.ts` and `e2e/ssr.spec.ts` check the Function.
+`src/home-page-function.test.ts` and `e2e/ssr.spec.ts` check the Function,
+`e2e/home-map.spec.ts` the map.
 
 ## Verifying
 

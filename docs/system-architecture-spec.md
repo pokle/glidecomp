@@ -93,7 +93,7 @@ Four Workers under `web/workers/`. Three are deployed on routes of the `glidecom
 
 There is **no** `functions/api/airscore/` proxy and no `AIRSCORE_API` binding on Pages, so `/api/airscore/*` is only served where the zone route applies — it is unavailable from `*.glidecomp.pages.dev` branch previews and from `bun run preview:container`. Known gap; one proxy file fixes both.
 
-Beyond the API proxies, `functions/` also holds `comp/[[path]].ts` (the SSR renderer for the public comp pages), `civl-rankings.csv.ts` and `sitemap.xml.ts` (both non-HTML public URLs), and `_middleware.ts` (the 301 that dedupes the `glidecomp.pages.dev` production alias onto `glidecomp.com`).
+Beyond the API proxies, `functions/` also holds `comp/[[path]].ts` (the SSR renderer for the public comp pages), `civl-rankings.csv.ts`, `sitemap.xml.ts` and `home-tracks.svg.ts` (non-HTML public URLs), and `_middleware.ts` (the 301 that dedupes the `glidecomp.pages.dev` production alias onto `glidecomp.com`).
 
 In local dev there are no Pages Functions: the Vite server proxies `/api/*` to the dev-router on :8790 instead, and mirrors the handful of Function-only URLs (e.g. `scores.csv`) with its own middleware.
 

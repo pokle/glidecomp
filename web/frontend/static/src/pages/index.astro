@@ -5,11 +5,12 @@
  * now, framed screenshot with a blue glow, trust strip, FAQ, CTA band, full
  * footer (Base/SiteFooter).
  *
- * One part of this page is not in the built file: the list of competitions,
- * which changes by the day. The server that sends the page puts it between the
- * two home-comps comments, so it is in the HTML with JavaScript off
- * (src/home-comps.ts, functions/index.ts). What stands between them here is
- * what a visitor reads when the list could not be read.
+ * Two parts of this page are not in the built file: the list of competitions,
+ * which changes by the day, and the map of one of them. The server that sends
+ * the page puts each between its two comments, so they are in the HTML with
+ * JavaScript off (src/home-comps.ts, src/home-map.ts, functions/index.ts).
+ * What stands between the comments here is what a visitor gets when that part
+ * could not be read.
  *
  * Screenshots live in static/src/assets/screenshots/ (captured from the real
  * app) — in src/, NOT public/, so Astro's image pipeline transcodes them. They
@@ -100,6 +101,12 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
       </a>
     </div></div>
   </section>
+
+  <!-- ===================== The map of one competition ===================== -->
+  <!-- The whole band is put in as the page is sent (src/home-map.ts), or left
+       out while the picture of its ground is not painted. The two comments are
+       a string because Astro drops a comment that no element is around. -->
+  <Fragment set:html="<!--home-map--><!--/home-map-->" />
 
   <!-- ===================== Report card ===================== -->
   <section class="stage">
@@ -837,6 +844,107 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     width: 18px;
     height: 18px;
     color: var(--muted-foreground);
+  }
+
+  /* ---- The map of one competition (src/home-map.ts) ---- */
+  .home-map {
+    padding: 64px 0 0;
+  }
+  .home-map h2 {
+    font-size: clamp(26px, 3.4vw, 34px);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+  }
+  .home-map-words {
+    margin-top: 12px;
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+  /* The whole figure opens the competition. */
+  .home-map-figure {
+    position: relative;
+    margin-top: 20px;
+  }
+  .home-map-figure .stage-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .home-map .map-box {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+  .home-map .map-name {
+    font-size: 12px;
+    line-height: 1;
+    color: var(--muted-foreground);
+  }
+  .home-map-tracks {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+  }
+  /* One image for each theme: an image cannot read the page's colours. The one
+     not shown is not fetched, except where JavaScript is off and lazy images
+     are not lazy. */
+  .home-map-dark,
+  .dark .home-map-light {
+    display: none;
+  }
+  .dark .home-map-dark {
+    display: block;
+  }
+  .home-map-credit {
+    z-index: 1;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 6px;
+    border-top-left-radius: 6px;
+    background: color-mix(in srgb, var(--card) 80%, transparent);
+    font-size: 11px;
+    line-height: 1;
+    color: var(--muted-foreground);
+    text-decoration: none;
+  }
+  .home-map-tasks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .home-map-tasks li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .home-map-tasks i {
+    flex-shrink: 0;
+    width: 14px;
+    height: 4px;
+    border-radius: 2px;
+  }
+  @media (max-width: 640px) {
+    .home-map {
+      padding-top: 48px;
+    }
+    .home-map .map-box {
+      aspect-ratio: 5 / 4;
+    }
   }
 
   /* ---- Report card ---- */
