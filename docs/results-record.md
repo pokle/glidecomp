@@ -138,7 +138,8 @@ find their way round it. It is drawn when the Pages Function has the
 `BASE_MAP` bucket bound, as production does; unbound (as in local dev, unless
 the URL below is set), the maps are white.
 
-**What it draws** (`src/results-record/base-map.ts`):
+**What it draws** (`web/base-map`, and `src/results-record/base-map.ts` for
+the PDF):
 
 - **Relief**: a hillshade, lit from the north-west, at 2 px a point. Flat
   ground prints as paper.
@@ -189,6 +190,9 @@ Function never holds a binding to the tracks.
   on a miss and written back, and a 30-day lifecycle rule deletes it. Tasks
   flown from the same site share tiles, and a record reads each tile from the
   bucket once.
+- `comp-maps/`: the pictures behind the pre-rendered map
+  ([comp-map.md](comp-map.md)). No lifecycle rule: competition-api deletes
+  the ones no competition uses.
 - `maps/`: finished base maps, one object per map (`r2MapStore`). A
   page-wide map is about 130 tile reads, and a Worker reads six at a time, so
   the first time a map is made it takes seconds. It is then kept, and the
@@ -199,7 +203,7 @@ Function never holds a binding to the tracks.
     extract, a moved waypoint or longer notes on the waypoints map make a new
     key. The key names no comp, task or share key.
   - **A change to what a map is made of bumps `BASE_MAP_REV`** in
-    `base-map.ts`, or old maps are served until they expire. A test in
+    `web/base-map/src/tiles.ts`, or old maps are served until they expire. A test in
     `base-map.test.ts` holds a fingerprint of a map made from fixed tiles and
     fails when the output moves.
   - Only a whole map is kept: a tile that fails fails the map. A
@@ -245,7 +249,8 @@ src/results-record/build.ts           what goes on which page
 src/results-record/pdf-writer.ts      pages, wrapped text, tables, links, bookmarks, QR (pdf-lib)
 src/results-record/task-diagram-pdf.ts  the task page's route diagram, drawn with pdf-lib
 src/results-record/open-distance-diagram-pdf.ts  an open-distance task's map, drawn with pdf-lib
-src/results-record/base-map.ts        the base map under both: relief, water, roads, towns
+web/base-map                          the base map: tiles, relief, water, roads, towns
+src/results-record/base-map.ts        the base map drawn into a PDF, under both
 engine src/track-traces.ts            every pilot's tracklog for that map, from the 3D replay bundle
 src/results-record/flight-labels.ts   where each pilot's name goes on that map
 src/results-record/attachments.ts     the CSV / JSON / .xctsk files

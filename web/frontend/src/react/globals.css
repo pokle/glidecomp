@@ -21,6 +21,7 @@
    family, and unicode-range keeps latin-ext off pages that don't need it. */
 @import "../fonts.css";
 @import "../base-utilities.css";
+@import "../comp-map/comp-map.css";
 
 @custom-variant dark (&:is(.dark *));
 

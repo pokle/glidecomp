@@ -33,6 +33,7 @@
     "wrangler": "4.176.0"
   },
   "dependencies": {
+    "@glidecomp/base-map": "workspace:*",
     "@glidecomp/engine": "workspace:*",
     "@glidecomp/samples": "workspace:*",
     "@internationalized/date": "^3.12.4",

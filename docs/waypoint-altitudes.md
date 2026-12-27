@@ -251,8 +251,8 @@ the map" for blanks.
 ## Reading the terrain: why there is a PNG decoder
 
 `web/frontend/src/analysis/terrain-elevation.ts` fetches Mapbox Terrain-RGB
-tiles at a fixed z13 and **decodes the PNG itself**: inflate plus unfilter, no
-canvas. A canvas gives the wrong answer here.
+tiles at a fixed z13 and **decodes the PNG itself**
+(`web/base-map/src/terrain-png.ts`): inflate plus unfilter, no canvas. A canvas gives the wrong answer here.
 
 One reader asks for coarser tiles: the report card's cross-section draws the
 ground under a whole flight, and passes `FLIGHT_GRID` (z10, about 120 m a

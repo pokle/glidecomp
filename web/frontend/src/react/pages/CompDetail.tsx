@@ -66,6 +66,7 @@ import { useCompPage } from "../lib/use-comp-page";
 import { readJson } from "../lib/read-json";
 import { ClassWarnings } from "../comp/ClassWarnings";
 import { TasksList } from "../comp/TasksList";
+import { WhereTheDaysWent } from "../comp/WhereTheDaysWent";
 
 export function CompDetail() {
   const { compId: compParam } = useParams<{ compId: string }>();
@@ -375,6 +376,9 @@ function CompDetailView({
     />
   );
 
+  // Not there until a task has been flown.
+  const mapSection = <WhereTheDaysWent comp={comp} urlId={urlId} />;
+
   return (
     <div>
       {/* The name is the bar's <h1>; what kind of competition it is leads
@@ -467,6 +471,7 @@ function CompDetailView({
             {scoresSection}
           </>
         )}
+        {mapSection}
 
         <Card id="activity" className="scroll-mt-24 break-before-page">
           <ActivitySection compId={compId} collapsible />
