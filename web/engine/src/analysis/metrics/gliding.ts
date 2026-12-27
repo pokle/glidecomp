@@ -159,13 +159,13 @@ function smoothedAltitudes(
   let sum = 0;
   let count = 0;
   for (let i = start; i <= end; i++) {
-    const t = fixes[i].time.getTime();
-    while (hi + 1 <= end && fixes[hi + 1].time.getTime() <= t + halfWindowMs) {
+    const t = fixes[i].time;
+    while (hi + 1 <= end && fixes[hi + 1].time <= t + halfWindowMs) {
       hi++;
       sum += fixAlt(fixes[hi]);
       count++;
     }
-    while (lo <= hi && fixes[lo].time.getTime() < t - halfWindowMs) {
+    while (lo <= hi && fixes[lo].time < t - halfWindowMs) {
       sum -= fixAlt(fixes[lo]);
       lo++;
       count--;

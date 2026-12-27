@@ -13,11 +13,16 @@
  *
  * SSR-safe: `document` is touched only inside an effect.
  */
-import { ChartColumnIcon, RefreshCwIcon } from "lucide-react";
-import { useEffect } from "react";
+import {
+  ArrowRightIcon,
+  ChartColumnIcon,
+  RefreshCwIcon,
+  RouteIcon,
+} from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
+import type { FootActions } from "@/react/rac/page-foot";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { ClassPicker } from "./ClassPicker";
 import { cn } from "@/react/lib/utils";
@@ -26,6 +31,8 @@ import { ScoreFreshness } from "../comp/ScoreFreshness";
 import {
   COMP_ANALYSIS_LABEL,
   TASK_ANALYSIS_LABEL,
+  TASK_PAGE_LABEL,
+  pageAfter,
   underTask,
   underTaskAnalysis,
   type Crumb,
@@ -35,6 +42,7 @@ import {
   compAnalysisPath,
   compUrlId,
   taskAnalysisSectionPath,
+  taskPath,
   taskSimilarityPath,
 } from "../lib/slug";
 import { PilotHighlightProvider } from "./PilotHighlightContext";
@@ -46,6 +54,7 @@ import {
 } from "./sections";
 import { CLASS_PARAM, type TaskReportBundle } from "./use-task-report";
 import type { displayReport } from "./units";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 /** The similarity tool's name in a list of the report's pages. */
 export const SIMILAR_PILOTS_LABEL = "Similar pilots";
@@ -77,6 +86,12 @@ export interface TaskAnalysisFrameProps {
    * scroll. It has no second layer: the class rides in the URL.
    */
   fill?: boolean;
+  /**
+   * What a leaf page goes on to: the next behaviour, the next pilot. The foot
+   * of the page leads with it. A section works its own out, from the sections
+   * beside it.
+   */
+  next?: Crumb | null;
   children: (ctx: {
     active: NonNullable<TaskReportBundle["active"]>;
     report: NonNullable<ReturnType<typeof displayReport>>;
@@ -148,6 +163,7 @@ export function TaskAnalysisFrame({
   parent,
   pilotPicker = false,
   fill = false,
+  next,
   children,
 }: TaskAnalysisFrameProps) {
   const {
@@ -178,12 +194,9 @@ export function TaskAnalysisFrame({
     section?.lede ??
     `${task?.name ?? "This task"} — how the field flew it, and which behaviours went with better ranks.`;
 
-  useEffect(() => {
-    if (!task) return;
-    document.title = section
-      ? `GlideComp - ${section.label}: ${task.name}`
-      : `GlideComp - Task analysis: ${task.name}`;
-  }, [task, section]);
+  useDocumentTitle(
+    task ? `${section ? section.label : "Task analysis"}: ${task.name}` : null
+  );
 
   // A sub-page hangs off the chapter; the chapter hangs off the task. Both
   // trails come from lib/crumbs so they agree crumb for crumb.
@@ -239,26 +252,15 @@ export function TaskAnalysisFrame({
           (slug) => isEmptySection(bundle, slug)
         );
 
-  // The trail goes up to the task, so the whole-comp report — the other half
-  // of this page's kinship, and where the other tasks' chapters are listed —
-  // is the first row of ⋯. Recompute is the organiser's.
+  // Recompute is the organiser's.
   const actions: BarAction[] = [];
-  if (compId) {
-    actions.push({
-      id: "comp-analysis",
-      label: COMP_ANALYSIS_LABEL,
-      icon: ChartColumnIcon,
-      to: compAnalysisPath(compUrlId(comp, compId), comp?.name),
-    });
-  }
   if (isAdmin) {
     actions.push({
       id: "recompute",
       icon: RefreshCwIcon,
       label: "Recompute",
-      group: true,
       onAction: refresh,
-      disabled: refreshing,
+      isDisabled: refreshing,
     });
   }
 
@@ -303,6 +305,17 @@ export function TaskAnalysisFrame({
       <Page
         width="wide"
         fill={fill}
+        foot={
+          ready && compId
+            ? taskAnalysisFoot({
+                next: section?.slug ? pageAfter(related) : next,
+                compUrlId: compUrlId(comp, compId),
+                compName: comp?.name,
+                taskId,
+                taskName: task?.name,
+              })
+            : undefined
+        }
         // A filled page has no gutter of its own; this one keeps the app's.
         className={cn("min-w-0 font-hyperlegible", fill && "px-gutter-safe")}
         bar={
@@ -362,6 +375,39 @@ export function TaskAnalysisFrame({
       </Page>
     </PilotHighlightProvider>
   );
+}
+
+/**
+ * The foot of every page of a task's analysis: on to the next one, out to the
+ * task, and up to the whole competition. The trail goes up to the task, so
+ * the comp analysis (where the other tasks' analyses are listed) is not in it.
+ */
+export function taskAnalysisFoot({
+  next,
+  compUrlId,
+  compName,
+  taskId,
+  taskName,
+}: {
+  next?: Crumb | null;
+  compUrlId: string;
+  compName: string | null | undefined;
+  taskId: string | undefined;
+  taskName: string | null | undefined;
+}): FootActions {
+  return [
+    next && { label: `Next: ${next.label}`, icon: ArrowRightIcon, to: next.to },
+    !!taskId && {
+      label: TASK_PAGE_LABEL,
+      icon: RouteIcon,
+      to: taskPath(compUrlId, compName, taskId, taskName),
+    },
+    {
+      label: COMP_ANALYSIS_LABEL,
+      icon: ChartColumnIcon,
+      to: compAnalysisPath(compUrlId, compName),
+    },
+  ];
 }
 
 /** The report's view state alone — the class and the pinned pilot — as a query. */

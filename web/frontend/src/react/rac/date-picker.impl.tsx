@@ -83,7 +83,7 @@ const LOCALE = "en-GB";
 // The field box mirrors rac/field.tsx's input so pickers sit flush with text inputs.
 const fieldBox = cn(
   "flex h-8 w-full min-w-0 items-center rounded-lg border border-input bg-card px-2.5 py-1 text-base pointer-coarse:h-11 transition-colors md:text-sm dark:bg-input/30",
-  "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-[invalid]:border-destructive",
+  "focus-within:border-ring focus-within:focus-ring data-[invalid]:border-destructive",
   "data-[disabled]:pointer-events-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
 );
 
@@ -98,10 +98,10 @@ const segmentClass = ({ isPlaceholder }: { isPlaceholder: boolean }) =>
   );
 
 const trailingButton =
-  "touch-target ml-1 inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50";
+  "touch-target ml-1 inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:focus-ring";
 
 const navButton =
-  "inline-flex size-7 pointer-coarse:size-11 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[disabled]:opacity-40";
+  "inline-flex size-7 pointer-coarse:size-11 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:focus-ring data-[disabled]:opacity-40";
 
 /**
  * Two cell scales. `touch` (44px) is the inline calendar's — the whole point
@@ -143,7 +143,7 @@ const makeCellClass =
       isSelected && "bg-primary text-primary-foreground",
       (isDisabled || isUnavailable) && "text-muted-foreground opacity-50",
       isOutsideMonth && "text-muted-foreground/40",
-      isFocusVisible && "ring-2 ring-ring/50"
+      isFocusVisible && "focus-ring"
     );
 
 function parseSafe<T>(raw: string, parse: (s: string) => T): T | null {
@@ -247,7 +247,7 @@ interface PickerBaseProps {
   /** True to render a trailing clear (×) button when a value is set. */
   clearable?: boolean;
   required?: boolean;
-  disabled?: boolean;
+  isDisabled?: boolean;
   className?: string;
   "aria-label"?: string;
   "aria-labelledby"?: string;

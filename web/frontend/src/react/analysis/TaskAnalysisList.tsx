@@ -18,7 +18,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { cn } from "@/react/lib/utils";
 import { CardTitle, cardSurface } from "@/react/rac/card";
 import { navRowClass } from "@/react/rac/nav-list";
-import { formatTaskDate } from "../lib/format";
+import { countOf, formatTaskDate } from "../lib/format";
 
 export interface TaskAnalysisLink {
   taskId: string;
@@ -77,7 +77,7 @@ export function TaskAnalysisList({
                     month: "short",
                   })}
                   {t.pilotCount !== undefined
-                    ? ` · ${t.pilotCount} pilot${t.pilotCount === 1 ? "" : "s"}`
+                    ? ` · ${countOf(t.pilotCount, "pilot")}`
                     : null}
                 </span>
               </span>

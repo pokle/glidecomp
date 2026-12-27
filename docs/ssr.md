@@ -26,8 +26,8 @@ answered the way it is:
 The Function builds its regexes from those tables. `comp-routes.test.ts` reads
 `routes.tsx` and fails unless every `/comp` route in it is answered exactly once,
 and every table entry answers a real route; `e2e/ssr.spec.ts` builds its shell
-URLs from the shell table. This page used to copy the lists out by hand, and the
-copy drifted — read the module for the current set.
+URLs from the shell table. Read the module for the current set: a hand-made
+copy of the lists here drifted.
 
 **Server-rendered**: the competitions list; a competition's hub, its scores
 (`?view=`, `?class=` and `?task=` pick the view, the class and the task, and
@@ -69,11 +69,10 @@ as an id.
   route and weather-notes editors and the route editor's pages; Create a test
   IGC; and recording a manual flight.
 
-Nearly every one of them was a dialog or a sheet over a public page until it
-became a page of its own (#636/#637 onwards) — which is why the list grew:
-converting a dialog to a routed page creates a URL the SSR Function has to have
-an answer for, and without an entry the answer is a genuine 404. The route
-editor has a second reason never to be server-rendered: it pulls Mapbox.
+Most of these were dialogs or sheets over a public page until they became
+pages (#636/#637 onwards), and each new page is a URL the Function must answer
+(below). The route editor has a second reason never to be server-rendered: it
+pulls Mapbox.
 
 Superseded public URLs are the other case the Function answers itself, ahead
 of both tables: `/comp/:id/analysis/task/:id` (and `/similar` below it) is where
@@ -97,8 +96,7 @@ and a shell with no `__SSR_DATA__` means the client creates a fresh root instead
 of hydrating markup the search is about to replace. The bare `/comp` is
 unaffected.
 
-`public/_routes.json` hands `/comp*` and `/sitemap.xml` to Functions. The old
-`/comp* → /app` `_redirects` lines are gone.
+`public/_routes.json` hands `/comp*`, `/sitemap.xml` and `/` to Functions.
 
 **Non-goals** — auth-gated pages, the analysis page and the 3D replay stay pure
 SPA.
@@ -116,9 +114,11 @@ SPA.
    `src/react/routes.tsx`, rendered server-side by `entry-server.tsx`.
 3. Splice the markup into the `/app` shell with per-route `<title>`, description
    and JSON-LD.
-4. Embed a `<script type="application/json" id="__SSR_DATA__">` block for the client to hydrate from (read by `src/ssr-data.ts`; a data block, so the CSP runs no inline script)
-   (`entry-client.tsx` → `hydrateRoot`; `src/react/lib/initial-data.tsx` seeds
-   each page's state so the first render matches).
+4. Embed a `<script type="application/json" id="__SSR_DATA__">` block, read
+   by `src/ssr-data.ts` (a data block, so the CSP runs no inline script). The
+   client hydrates from it (`entry-client.tsx` → `hydrateRoot`), and
+   `src/react/lib/initial-data.tsx` seeds each page's state so the first
+   render matches.
 
 ### The page bar on the server
 
@@ -133,7 +133,7 @@ Every page renders its own bar (`rac/page-bar.tsx`, issue #863) inside
   menus, so the bar also renders them as real links in two visually hidden
   navs: `<nav aria-label="Breadcrumb">` (the ancestors, then the page as
   `aria-current`) and `<nav aria-label="Page actions">` (every ⋯ row that
-  opens a page). The
+  opens a page, unless the page has that link itself, as at its foot). The
   `BreadcrumbList` JSON-LD from `functions/comp/[[path]].ts` publishes the
   same trail; keep the two in step. `e2e/ssr.spec.ts` reads both.
 - **The back control is a link** to the page above, so it works before
@@ -208,6 +208,34 @@ dev by the same `resultsRecordDev`. One handler,
 `serveWaypointsMap()` in `src/results-record/waypoints-map.ts`. Full
 account: [waypoints-map.md](waypoints-map.md).
 
+## The home page's competitions
+
+`/` is prerendered, except the list of six competitions near the top, which
+changes by the day. The built page carries a sentence between two comments
+(`<!--home-comps-->` in `static/src/pages/index.astro`), and
+`functions/index.ts` puts the list there as it sends the page. So the list is
+in the HTML and needs no script. `src/home-comps.ts` holds the choice of six,
+their words and their markup. The page's own stylesheet styles them.
+
+- **Which six**: those being flown today (in the competition's own zone), then
+  the order of `/comp`.
+- **Hidden competitions are never in it**, for anyone. The list is asked for
+  with no cookie, so an admin gets the public list too, and `pickHomeComps()`
+  drops a `test` comp as well.
+- **The page does not wait for the list.** The Function sends everything above
+  the list at once, then the rest when the list is known. The list is kept for
+  60 seconds in the edge cache (`caches.default`), so a competition that is
+  hidden or deleted leaves the page within a minute.
+- **No list, whole page.** After three seconds, or on an error, the sentence
+  stays, with the link to every competition under it. A failure is never
+  cached.
+- The page has no `ETag`: the built file's would answer 304 for a list that
+  has changed.
+
+`vite dev` and the e2e server put the list in too (`fillHomePage()` in
+`src/dev-routing.ts`), without the cache or the streaming.
+`src/home-page-function.test.ts` and `e2e/ssr.spec.ts` check the Function.
+
 ## Verifying
 
 Dev serves the SPA shell, with no SSR. To actually exercise it:
@@ -245,18 +273,19 @@ a year). Only the words and the punctuation differed. So the rules are:
    the string.
 3. **Text that depends on the runtime waits for mount.** That is the viewer's
    zone, the viewer's locale (`undefined` as the locale) and a zone's
-   abbreviation ("AEDT"). Pass `mounted` as `formatInstant` and `zoneLabel`
-   do: the server and the first render print the numeric offset, and the
-   abbreviation replaces it after mount.
+   abbreviation ("AEDT"). Pass `mounted` (`useMounted()`) as the `enriched`
+   argument of `formatInstant`, `zoneLabel`, `zoneAbbrev`, `formatTimeOfDay`
+   and `formatTimeRange`: the server and the first render print the numeric
+   offset, and the abbreviation replaces it after mount.
+
+`formatTimeInZone` (HH:MM:SS, the report card and the scores' ESS times)
+reads a competition with no `timezone` in UTC, never the viewer's zone.
 
 Known exceptions, not yet fixed:
 
-- `zoneAbbrev`, `formatTimeOfDay` and `formatTimeRange` print a zone
-  abbreviation on the server. Of 400 zones only Europe/London, Jersey,
-  Guernsey and Isle of Man differ, and only in winter.
-- `formatTimeInZone` uses the viewer's locale, and the viewer's zone when the
-  competition has none. A competition with no `timezone` and scored ESS times
-  will not hydrate for a viewer outside UTC.
+- `hhmmInZone`, `formatTimeOfDay` and `formatTimeRange` read a competition
+  with no `timezone` in the viewer's zone. Such a task analysis will not
+  hydrate for a viewer outside UTC.
 
 ### Checking hydration in Safari
 
@@ -311,16 +340,14 @@ Start `safaridriver` as a background task outside the sandbox.
 
 ### A stored page keeps its bug
 
-Until 2026-12 a public comp page was sent with a browser `max-age` of up to 25
-hours. Cloudflare did not cache these pages (`cf-cache-status: DYNAMIC`), so
-the lifetime was in browsers only, and a deploy cannot purge a browser. A fix
-then took up to a day to reach a visitor who had the page stored.
-
-HTML is now `max-age=0, must-revalidate`. Hashed assets under `/assets/` stay
+HTML is `max-age=0, must-revalidate`. Hashed assets under `/assets/` stay
 `immutable` for a year, because a new build gives them new names. Do not give
-HTML a browser lifetime again. If a page needs caching for load, cache it at
-Cloudflare only (`s-maxage` or `Cloudflare-CDN-Cache-Control`) and purge on
-deploy.
+HTML a browser lifetime again: a deploy cannot purge a browser. Until 2026-12
+a public comp page carried a browser `max-age` of up to 25 hours (Cloudflare
+did not cache it, `cf-cache-status: DYNAMIC`), so a fix took up to a day to
+reach a visitor who had the page stored. If a page needs caching for load,
+cache it at Cloudflare only (`s-maxage` or `Cloudflare-CDN-Cache-Control`) and
+purge on deploy.
 
 When a production page shows a bug that a deploy fixed, read the build in the
 page footer first. It names the commit that rendered the page.

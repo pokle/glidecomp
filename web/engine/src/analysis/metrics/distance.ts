@@ -299,7 +299,7 @@ const launchTime: MetricComputer = {
     const takeoffMs = new Map<string, number>();
     for (const p of field.pilots) {
       const fix = p.fixes[p.takeoffIndex];
-      if (fix) takeoffMs.set(p.trackFile, fix.time.getTime());
+      if (fix) takeoffMs.set(p.trackFile, fix.time);
     }
     if (takeoffMs.size === 0) return { perPilot: allNullPerPilot(field) };
     // A track from another day (a pilot who sent in the wrong file) would

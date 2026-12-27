@@ -48,9 +48,9 @@
  * uses `DecompressionStream` (and imports this dynamically, out of the SSR
  * bundle), and a test can pass a recorded tile.
  */
+import { decodeTerrainPng, type Inflate, type TerrainPixels } from '@glidecomp/base-map/terrain-png';
 
-/** zlib-wrapped deflate in, raw bytes out — a PNG's IDAT stream. */
-export type Inflate = (data: Uint8Array) => Promise<Uint8Array> | Uint8Array;
+export { decodeTerrainPng, type Inflate, type TerrainPixels } from '@glidecomp/base-map/terrain-png';
 
 /** What reading a tile needs from the platform. */
 export interface ElevationIO {
@@ -61,6 +61,23 @@ export interface ElevationIO {
 
 const TERRAIN_TILESET = 'mapbox.terrain-rgb';
 const TILE_ZOOM = 13;
+
+/** Which tiles to read: the zoom, and 512 px (`2`) or 256 px (`1`) tiles. */
+export interface TerrainGrid {
+  zoom: number;
+  scale: 1 | 2;
+}
+
+/** About 10 m a pixel: the height of one waypoint. */
+const POINT_GRID: TerrainGrid = { zoom: TILE_ZOOM, scale: 2 };
+
+/**
+ * About 120 m a pixel at 36° latitude, for the ground under a whole flight.
+ * At {@link POINT_GRID} an 80 km task is some thirty tiles and 7 MB; here it
+ * is a handful, each about 150 kB. A ridge top reads tens of metres low, so
+ * this is for a drawing. Never write a height read from it into a file.
+ */
+export const FLIGHT_GRID: TerrainGrid = { zoom: 10, scale: 1 };
 const FETCH_CONCURRENCY = 8;
 
 /**
@@ -129,130 +146,18 @@ export function decodeTerrainRgb(r: number, g: number, b: number): number {
   return -10000 + (r * 65536 + g * 256 + b) * 0.1;
 }
 
-/** A decoded tile: raw 8-bit samples, `channels` per pixel, row-major. */
-export interface TerrainPixels {
-  width: number;
-  height: number;
-  /** 3 for RGB, 4 for RGBA. Mapbox ships RGBA. */
-  channels: number;
-  data: Uint8Array;
-}
-
-/**
- * Inflate a zlib stream with the platform's own decompressor.
- *
- * Fed from a ReadableStream rather than a Blob: Blob is the one part of this
- * that a non-browser environment is likely to implement only partly, and
- * nothing here needs it.
- */
-
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-
-/**
- * Decode an 8-bit, non-interlaced truecolour PNG (colour type 2 or 6) to its
- * raw samples.
- *
- * That is the only shape Mapbox's `.pngraw` terrain tiles come in, and the
- * only one worth supporting: anything else throws, which the caller turns into
- * "no elevation here" rather than a wrong one. Deliberately not a general PNG
- * decoder — palettes, 16-bit samples, interlacing and greyscale are all absent
- * because reading a DEM never needs them.
- */
-export async function decodeTerrainPng(bytes: Uint8Array, inflate: Inflate): Promise<TerrainPixels> {
-  if (bytes.length < 8 || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) {
-    throw new Error('Not a PNG');
-  }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let offset = 8;
-  let width = 0;
-  let height = 0;
-  let channels = 0;
-  const idat: Uint8Array[] = [];
-
-  while (offset + 8 <= bytes.length) {
-    const length = view.getUint32(offset);
-    const type = String.fromCharCode(
-      bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]
-    );
-    const body = bytes.subarray(offset + 8, offset + 8 + length);
-    if (type === 'IHDR') {
-      width = view.getUint32(offset + 8);
-      height = view.getUint32(offset + 12);
-      const depth = body[8];
-      const colourType = body[9];
-      const interlace = body[12];
-      if (depth !== 8 || interlace !== 0 || (colourType !== 2 && colourType !== 6)) {
-        throw new Error(`Unsupported PNG: depth ${depth}, colour ${colourType}, interlace ${interlace}`);
-      }
-      channels = colourType === 2 ? 3 : 4;
-    } else if (type === 'IDAT') {
-      idat.push(body);
-    } else if (type === 'IEND') {
-      break;
-    }
-    // 4 length + 4 type + body + 4 CRC. The CRC is not checked: a corrupt
-    // tile decodes to implausible elevations, which are rejected downstream.
-    offset += 12 + length;
-  }
-  if (!width || !height || !channels || idat.length === 0) throw new Error('PNG has no image data');
-
-  const joined = new Uint8Array(idat.reduce((n, part) => n + part.length, 0));
-  let at = 0;
-  for (const part of idat) {
-    joined.set(part, at);
-    at += part.length;
-  }
-  const raw = await inflate(joined);
-
-  // Undo the per-row filters (PNG spec §9.2). Each row is prefixed with its
-  // filter type and predicted from the bytes to its left (a) and above (b).
-  //
-  // The filter is chosen once per ROW rather than per byte: a `switch` inside
-  // the inner loop would re-decide it a million times a tile, and reads as
-  // though it could change mid-row.
-  const stride = width * channels;
-  if (raw.length < height * (stride + 1)) throw new Error('PNG data is short');
-  const out = new Uint8Array(height * stride);
-  let src = 0;
-  for (let y = 0; y < height; y++) {
-    const filter = raw[src++];
-    if (filter > 4) throw new Error(`Unknown PNG row filter ${filter}`);
-    const rowStart = y * stride;
-    const prevStart = rowStart - stride;
-    for (let x = 0; x < stride; x++) {
-      const value = raw[src + x];
-      if (filter === 0) {
-        out[rowStart + x] = value & 0xff;
-        continue;
-      }
-      const a = x >= channels ? out[rowStart + x - channels] : 0;
-      const b = y > 0 ? out[prevStart + x] : 0;
-      let predicted: number;
-      if (filter === 1) predicted = a;
-      else if (filter === 2) predicted = b;
-      else if (filter === 3) predicted = (a + b) >> 1;
-      else {
-        // Paeth: whichever of the three neighbours the linear prediction
-        // a + b - c lands nearest to.
-        const c = x >= channels && y > 0 ? out[prevStart + x - channels] : 0;
-        const p = a + b - c;
-        const pa = Math.abs(p - a);
-        const pb = Math.abs(p - b);
-        const pc = Math.abs(p - c);
-        predicted = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
-      }
-      out[rowStart + x] = (value + predicted) & 0xff;
-    }
-    src += stride;
-  }
-  return { width, height, channels, data: out };
-}
-
 /** Fetch one terrain tile and decode it for pixel reads. */
-async function loadTile(x: number, y: number, token: string, io: ElevationIO): Promise<TerrainPixels> {
-  const url = `https://api.mapbox.com/v4/${TERRAIN_TILESET}/${TILE_ZOOM}/${x}/${y}@2x.pngraw?access_token=${token}`;
+async function loadTile(
+  x: number,
+  y: number,
+  token: string,
+  io: ElevationIO,
+  { zoom, scale }: TerrainGrid
+): Promise<TerrainPixels> {
+  const size = scale === 2 ? '@2x' : '';
+  const url = `https://api.mapbox.com/v4/${TERRAIN_TILESET}/${zoom}/${x}/${y}${size}.pngraw?access_token=${token}`;
   const res = await (io.fetch ?? fetch)(url);
-  if (!res.ok) throw new Error(`Terrain tile ${TILE_ZOOM}/${x}/${y}: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Terrain tile ${zoom}/${x}/${y}: HTTP ${res.status}`);
   return decodeTerrainPng(new Uint8Array(await res.arrayBuffer()), io.inflate);
 }
 
@@ -301,12 +206,13 @@ export function sampleElevation(image: TerrainPixels, fx: number, fy: number): n
  * Ground elevation (metres AMSL) for each point, in input order. A point
  * whose tile can't be fetched or decoded yields `null` rather than failing
  * the whole batch; so does one whose pixels cannot be an elevation. Only a
- * missing access token rejects outright.
+ * missing access token rejects outright. `grid` defaults to the fine one.
  */
 export async function fetchElevations(
   points: LatLon[],
   token: string,
-  io: ElevationIO
+  io: ElevationIO,
+  grid: TerrainGrid = POINT_GRID
 ): Promise<(number | null)[]> {
   if (!token) throw new Error('Mapbox access token is not configured');
   const results: (number | null)[] = new Array(points.length).fill(null);
@@ -314,7 +220,7 @@ export async function fetchElevations(
   // Group the points by tile so clustered waypoints share one fetch.
   const tiles = new Map<string, { x: number; y: number; points: { index: number; fx: number; fy: number }[] }>();
   points.forEach((p, index) => {
-    const t = tileForPoint(p.lat, p.lon);
+    const t = tileForPoint(p.lat, p.lon, grid.zoom);
     const key = `${t.x}/${t.y}`;
     let entry = tiles.get(key);
     if (!entry) {
@@ -329,7 +235,7 @@ export async function fetchElevations(
     for (let job = queue.shift(); job; job = queue.shift()) {
       let image: TerrainPixels;
       try {
-        image = await loadTile(job.x, job.y, token, io);
+        image = await loadTile(job.x, job.y, token, io, grid);
       } catch {
         continue; // this tile's points stay null
       }

@@ -2,7 +2,9 @@
  * "Share task" (issue #312, stage 2 UX), for the task page, so pilots can grab
  * the route: a dialog with a format menu (native .xctsk plus every waypoint
  * file format) and the "swap code / name" option. On a phone each format opens
- * straight into a flight app; on desktop it downloads.
+ * straight into a flight app; on desktop it downloads. The menu says
+ * "Download" on both: it said "Open in app" on a phone until 2026-12, and a
+ * pilot skimming for "Download" passed over it.
  *
  * It is opened from the task page's ⋯ menu (#863: every action is in the
  * bar), which also holds "QR code" — a LINK to the task's QR page
@@ -61,9 +63,7 @@ export function ShareTaskDialog({
           <DialogTitle className="truncate">Share “{taskName}”</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          {openInApp
-            ? "Open the task straight into your flight app (XCTrack, Flyskyhy, SeeYou Navigator…), or scan the QR."
-            : "Download the task in a format your instrument reads."}
+          Download the task in a format your flight app or instrument reads.
         </p>
 
         <Checkbox
@@ -76,7 +76,7 @@ export function ShareTaskDialog({
 
         <MenuTrigger>
           <Button variant="outline" size="sm" className="w-fit">
-            {openInApp ? "Open in app" : "Download"}
+            Download
             <ChevronDownIcon className="size-4 opacity-60" aria-hidden />
           </Button>
           <Menu>

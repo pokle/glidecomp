@@ -77,7 +77,7 @@ function straightTrack(opts: {
     const p = destinationPoint(lat, lon, s * speedMs, bearing);
     const alt = altAt(s);
     fixes.push({
-      time: new Date(t0 + s * 1000),
+      time: t0 + s * 1000,
       latitude: p.lat,
       longitude: p.lon,
       pressureAltitude: alt,
@@ -117,7 +117,7 @@ function switchbackDrive(opts: {
     curLon = step.lon;
     const alt = fromAlt + rate * s;
     fixes.push({
-      time: new Date(t0 + s * 1000),
+      time: t0 + s * 1000,
       latitude: curLat,
       longitude: curLon,
       pressureAltitude: alt,
@@ -263,7 +263,7 @@ describe('track quality: wrong-day', () => {
     const still: IGCFix[] = [];
     for (let s = 0; s < 13 * 3600; s += 10) {
       still.push({
-        time: new Date(t0 + s * 1000),
+        time: t0 + s * 1000,
         latitude: lat,
         longitude: lon,
         pressureAltitude: 300,
@@ -544,7 +544,7 @@ describe('track quality: never-airborne', () => {
       const p = destinationPoint(-36.185833, 147.976667, 60, angle);
       const alt = 900 + s * 2;
       fixes.push({
-        time: new Date(t0 + s * 1000),
+        time: t0 + s * 1000,
         latitude: p.lat,
         longitude: p.lon,
         pressureAltitude: alt,
@@ -648,7 +648,7 @@ describe('track quality: implausible-speed', () => {
     for (let i = 0; i < 20; i++) {
       const p = destinationPoint(-36.185833, 147.976667, i * 3000, 0);
       fixes.push({
-        time: new Date(t0 + i * 300_000), // one fix every 5 minutes
+        time: t0 + i * 300_000, // one fix every 5 minutes
         latitude: p.lat,
         longitude: p.lon,
         pressureAltitude: 1000,

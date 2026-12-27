@@ -1,16 +1,13 @@
 # Interaction guide
 
 Status: adopted 21 November 2026. This is the one document that says how
-GlideComp's interface behaves, and why.
+GlideComp's interface behaves, and why. It replaced three sets of rules that
+had drifted apart: those in `CLAUDE.md`, the accessibility standard (now
+Part 3) and the information architecture document's "design language".
 
 Read it before you design or change anything a person sees or touches. If a
 change conflicts with it, change the code or amend this guide in the same pull
 request, with the reason. Do not diverge silently.
-
-It replaced the interaction rules in `CLAUDE.md`, the accessibility standard
-(now Part 3) and the "design language" of the information architecture
-document. Those were written one incident at a time, in three places, and
-they drifted apart.
 
 ## Rules at a glance
 
@@ -32,7 +29,8 @@ Each line is a rule. The number is the section that explains it.
 **The bar and its actions**
 
 - One bar on every page: the way out on the left, the title in the centre, the action on the right. ([5.3](#53-one-bar-no-tab-bar))
-- A page's actions go in ⋯, each with its icon from the table. ([5.4](#54-actions-go-in-), [5.5](#55-every--row-has-an-icon))
+- A page's actions go in ⋯, each with its icon from the table. The pages to look at from here are large rows on the page. ([5.4](#54-actions-go-in-), [5.5](#55-every--row-has-an-icon))
+- A page people read ends in one to four buttons for what they most likely want next. They are in the page's flow, and ⋯ has them too. ([5.4](#54-actions-go-in-))
 - "Submit your track" is a labelled button of the bar on an open competition and its tasks. ([5.4](#54-actions-go-in-))
 - A form's commit button is in the bar, and again at the foot of the form. It is live only when there is something to commit, and says Save, Create, Add or Done. A commit that sends, imports or fetches is named for that act. ([5.6](#56-forms))
 
@@ -126,9 +124,9 @@ Part 5 can override the HIG. It cannot override the platform or WCAG.
   will be forgotten. Each pattern is owned by one component or hook that
   every page uses, or held by a test that fails when a page departs from it.
   Part 6 lists them and marks the ones that have neither.
-- **State the principle before the mechanism.** Until #901 the rule for the
-  back control was a mechanism: the link that opened a page marked its
-  history entry. About half the links did not, and the principle (the two
+- **State the principle before the mechanism.** Until #901 the back
+  control's rule was a mechanism (the link that opened a page marked its
+  history entry). About half the links did not, and the principle (the two
   back buttons never disagree) was written nowhere.
 - **An owner's decision carries its date**, and only the owner changes it.
 - **How the words are written** is in the
@@ -317,7 +315,7 @@ broke on an iPhone.
   owner's decisions, 28 November and 2 December 2026). A map pinned under the
   bar held half of a phone's screen, and the only way out was to hide it.
   Stacked, the map is a window over the page, as a video is in
-  picture-in-picture. Side by side it is a column of the page, as before.
+  picture-in-picture. Side by side it is a column of the page.
   - It starts IN ITS PLACE in the page, the width of the page, like any
     figure. While more than half of that place is off the screen, scrolled
     under the bar or still below the foot, the map is in the window instead;
@@ -342,18 +340,17 @@ broke on an iPhone.
     size. Two glyphs walk it, in the top right corner of the map at every
     size: arrows inward for one step smaller, arrows outward for one step
     larger, in that order. The top rung has no "larger" and the bottom no
-    "smaller". The column, side by side, has the same "larger".
+    "smaller". The column, side by side, has the same "larger". The scores
+    page's map has no page of its own, so its ladder is small and large.
   - Small, it is a picture of the map alone: a finger anywhere on it
     carries the window, and a tap, or two fingers spread on it, makes it
     large. (A live map that small was too hard to work, and a thumb that
     meant to scroll the page moved it.) Large, the map is live. It keeps
     the map's style and drawing controls, and its last row holds the window
     too, anywhere but a control.
-  - The large window links to the map's own page, at full size
-    ([2.1](#21-a-screen-is-a-page)). That page shows the SAME map: its
-    view, and what the reader drew on it, go there and come back. The map
-    is edge to edge under the bar, and its "smaller" leaves the page as the
-    bar's back does.
+  - The large window links to the map's own page, which shows the same map
+    at full size ([2.1](#21-a-screen-is-a-page)), edge to edge under the
+    bar. Its "smaller" leaves that page as the bar's back does.
   - It puts itself away while the reader types, and comes back afterwards.
     It does not follow the keyboard. A field inside the window (the
     waypoints map's place search) does not put it away: the field would go
@@ -378,19 +375,27 @@ broke on an iPhone.
   - When a live map is off the flight it was showing, a button on it puts
     the whole flight back in view. It is there only then.
   - The report card's map and the waypoints map use it (`floating` on
-    `MasterDetail`), and so does the route editor's map (owner's decision, 28
-    November 2026), which has no `MasterDetail`: it floats on the screens
-    where those two do (`useFloatOnNarrowScreen`), and is a block under the
-    list on the others. On a phone its place is under the list, so the
-    window is at the foot while the reader works the list, and the map drops
-    into its place when they scroll down to it. Nothing else floats without
-    the owner's decision.
+    `MasterDetail`), and so does the route editor's map, which has no
+    `MasterDetail`: it floats on the screens where those two do
+    (`useFloatOnNarrowScreen`), and is a block under the list on the others.
+    On a phone its place is under the list, so the window is at the foot
+    while the reader works the list, and the map drops into its place when
+    they scroll down to it. The map of where each pilot landed, beside one
+    task's scores, floats too (owner's decision, December 2026). Nothing else
+    floats without the owner's decision.
+  - That map is the pre-rendered one, which has nothing to pan. So in its
+    place in the page a tap on it chooses a pilot, and a finger that moves
+    still scrolls the page. Small, it is a picture like the others.
   - The waypoints map's full-size page is for everyone, read-only for a
     visitor (owner's decision, 28 November 2026). The route map's is the
     organisers', as the route editor is.
 - The app runs edge to edge. A surface that touches an edge keeps its content
   clear of the notch with the `pt-safe`, `pb-safe` and `px-gutter-safe`
   utilities in `react/globals.css`.
+- What is sized to the screen uses `dvh`, never `h-screen` or `100vh`: a page
+  that fills it, and a pane beside a list. On an iPhone `100vh` is the height
+  without Safari's toolbar, so the foot of the page is behind it
+  (`src/screen-height.test.ts`).
 
 ### 2.9 The pointer
 
@@ -401,7 +406,7 @@ broke on an iPhone.
 - **A drag is never the only way to do a thing.** HTML drag does not fire on
   touch without a long press. Reordering a route is a mode with Move up and
   Move down on each row (`comp/TurnpointList.tsx`). The floating map's
-  grabber is a button as well as a handle: a tap opens its moves as a menu
+  drags each have a control too
   ([2.8](#28-the-keyboard-and-the-screens-edges)).
 
 ### 2.10 A page the reader may not use
@@ -411,15 +416,14 @@ to, with a line that says why and, signed out, offers sign-in
 (`components/OrganisersOnly.tsx`, owner's decision 3 November 2026).
 
 A dead link under `/comp` offers the pages that carry its words now. That
-rule is in `CLAUDE.md` ("A dead link is a searchable one").
+rule is in [rules.md](rules.md) ("A dead link is a searchable one").
 
 ---
 
 ## 3. Accessibility: WCAG 2.2 AA and the WAI-ARIA Authoring Practices
 
-This part was `docs/accessibility-standard.md` (adopted 8 July 2026). It
-names the components and tokens we ship, because "follow WCAG" is not
-something a person can act on.
+This part names the components and tokens we ship, because "follow WCAG" is
+not something a person can act on.
 
 ### 3.1 Conformance target
 
@@ -460,12 +464,12 @@ WCAG 1.4.1, 1.4.3, 1.4.11.
   `color-mix(in srgb, var(--success) 20%, var(--card))`.
 - **Never carry meaning in colour alone.** A status also has a shape, an
   icon or a label. Gain and loss need a `+` or `−` sign too.
-- **More contrast when the reader asks for it.** A competition is run from
-  a hill, on a phone, often in direct sun. Glare adds the same light to
-  every pixel, so what fades first is what was faint: a field's outline, a
-  switch that is off, a hairline, a chart line. Text, at 4.66:1 or more,
-  outlasts all of them. When the system reports `prefers-contrast: more`
-  (iOS and macOS "Increase Contrast", Windows' contrast themes), the tokens
+- **More contrast when the reader asks for it.** In direct sun, glare adds
+  the same light to every pixel, so what was faint fades first: a field's
+  outline, a switch that is off, a hairline, a chart line. Text, at 4.66:1
+  or more, outlasts all of them. When the system reports
+  `prefers-contrast: more` (iOS and macOS "Increase Contrast", Windows'
+  contrast themes), the tokens
   in the `@media (prefers-contrast: more)` block of `react/globals.css`
   apply, in both themes: grey text is 7:1 on every surface, `--input` is a
   3:1 mark on every surface, and the hairlines, the focus ring and the chart
@@ -492,7 +496,7 @@ WCAG 1.4.4, 1.4.10, 1.4.12.
 - Use relative units for text and spacing. Never disable pinch-zoom.
 - The comp page's print sections stay legible on paper: `#tasks` and
   `#activity` each start a fresh page. Scores are not a print target; the
-  paper copy is the results record (`CLAUDE.md`).
+  paper copy is the results record ([results-record.md](results-record.md)).
 
 ### 3.4 Images, icons and media
 
@@ -524,8 +528,8 @@ WCAG 2.1.1, 2.1.2.
   is zoomed by its gestures and, focused, by the keyboard. The buttons are
   one press away, on the map's full-size page.
 - In its place in the page on a phone, the floating map is a picture and
-  takes no keys (2.8). Its "larger", in its corner, is a link to the map's
-  full-size page, where the map is live and takes them.
+  takes no keys (2.8). Its "larger" is a link to the map's full-size page,
+  where the map takes them.
 
 ### 3.6 Focus
 
@@ -542,9 +546,9 @@ WCAG 2.4.3, 2.4.7, 2.4.11.
 - The floating map covers a corner of the page, and can cover a focused
   control there. The reader moves it or puts it away, and it follows the
   page bar in the focus order, so it is never far to reach. Its empty place
-  in the page, while it is away, is not a stop for Tab. Resting at the
-  bottom, it makes the page longer, so the last control can always be
-  scrolled clear of it.
+  in the page, while it is away, is not a stop for Tab. The page's scroll
+  padding keeps a focused control clear of it
+  ([2.8](#28-the-keyboard-and-the-screens-edges)).
 - **Focus order follows reading order.** A dialog takes focus when it opens
   and returns it to its trigger when it closes. A page gives focus to its
   `<h1>` ([2.7](#27-scroll-and-focus-follow-the-navigation)).
@@ -565,7 +569,7 @@ WCAG 1.3.1, 2.4.1, 2.4.2, 3.2.3.
   assistive technology, crawlers and structured data. Its links are out of
   the Tab order, because a hidden link must not take focus.
 - **Every ⋯ row that opens a page is also a link** in a hidden
-  `<nav aria-label="Page actions">`.
+  `<nav aria-label="Page actions">`, unless the page itself has that link.
 - Each route sets a unique `<title>`. The active tab carries
   `aria-current="page"`.
 
@@ -664,11 +668,36 @@ WCAG 4.1.2, 4.1.3.
   far. A mouse chooses within 32px. Choosing moves focus to the mark. The
   chosen mark is named in the line **above** the plot, because a hand covers
   what is below a finger.
+- **Charts that share a choice share one control.** Picking a leg on the
+  report card marks it on every flight chart. The list of legs is a
+  single-choice group with each leg's figures in it, so it is the keyboard's
+  way in and the text alternative at once. Tapping a bar picks the same leg.
 - Chart colours meet 3:1 and can be told apart without colour.
+- **A map the reader only looks at is the pre-rendered one**
+  (`components/TerrainMap.tsx`, [comp-map.md](comp-map.md)). It is there with
+  the page, loads no map library, and takes no touch, so a finger on it
+  scrolls the page. Mapbox is for a map the reader pans, zooms or places a
+  point on.
+- **Several tasks on one map show tracks and no routes.** One task shows its
+  route (owner's decision, December 2026: route lines that cross are
+  confusing). The names of the tasks beside their colours are the picker.
+- **Choosing what is drawn on a pre-rendered map does not move the map.** It
+  shows the same ground for one task as for all of them, and the map and its
+  picker stay where they are on the page (owner's decision, December 2026: a
+  map that pans and zooms by itself is confusing).
+- **A list and a map of the same things are one choice.** Choosing in either
+  marks both, and the choice is in the URL. A row that already opens a page
+  keeps doing so: what shows it on the map is a button at its left, drawn as
+  the mark on the map is. Choosing on the map brings the row into view, except
+  on a phone with the map in its place in the page: there the line above the
+  map says what the row says, and the page stays still under the finger.
+- **Marks that would touch are one mark**, which says how many it holds and
+  lists them when pressed. The marks on a map are one stop for Tab, and the
+  arrow keys go between them.
 - Map interactions follow
   [mapbox-interactions-spec.md](mapbox-interactions-spec.md).
-- What a report-card chart may claim is in `CLAUDE.md`, under "The report
-  card".
+- What a report-card chart may claim is in [rules.md](rules.md), under "The
+  report card".
 
 ---
 
@@ -747,14 +776,15 @@ is the only modal.
 the current view.
 
 **Here**: one bar at the top of every page, `PageBar` in
-`src/react/rac/page-bar.tsx`, and nothing at the bottom. The owner's
-principle: **the page is for information, and every action goes in the
-bar.** People learn to look in one place for what they can do. (Owner's
-decision, 15 November 2026, #863.)
+`src/react/rac/page-bar.tsx`, and nothing stuck to the bottom of the
+screen. The owner's principle: **the page is for information, and every
+action goes in the bar.** People learn to look in one place for what they
+can do. (Owner's decision, 15 November 2026, #863.) A place to look is not
+an action: it is on the page ([5.4](#54-actions-go-in-)).
 
-One action is drawn twice: a form's commit, in the bar and at the foot of
-the form ([5.6](#56-forms)). A pilot did not look in the bar. (Owner's
-decision, 8 December 2026.)
+Two things are drawn twice. A form's commit is in the bar and at the foot of
+the form ([5.6](#56-forms)). The buttons at the foot of a page are in ⋯ as
+well ([5.4](#54-actions-go-in-)).
 
 | Slot | Holds |
 |---|---|
@@ -785,7 +815,7 @@ decision, 8 December 2026.)
 - **The content pages, the analysis page and the 3D replay have the same
   bar** in plain markup. Sign in, Onboarding and the OAuth consent page have
   none.
-- On the analysis page the title and the ⋯ rows that open it name what it
+- On the analysis page the title and the rows that open it name what it
   shows: "Climbs and glides" for one pilot's track, "All tracks" for a
   task's field. "Analysis" stays the task's and the comp's word.
 
@@ -794,30 +824,87 @@ decision, 8 December 2026.)
 **HIG**: "Try to include all actions in the toolbar if possible, and only add
 this [More] menu if you really need it."
 
-**Here**: a page's actions go in ⋯, so there is one place to look.
+**Here**: a page's actions go in ⋯, so there is one place to look. What is at
+the foot of the page is there too.
 
+- **A page the reader opens to see something is a row on the page, and never
+  in ⋯ alone** (owner's decision, 22 December 2026). The test is what they go there
+  for, not whether a page opens: the 3D replay is to see, and "Edit route" is
+  to do, so it stays in ⋯. In ⋯ alone the replay went unfound. The rows are
+  `PlaceList` (`rac/nav-list.tsx`): a large icon, the name, and one line that
+  says what is there. The task page, the report card and the competition page
+  have them.
+  - A row near the top of its page is not in ⋯ as well, unless it is a button
+    at the foot (the next rule). A row a long way down is: "See this flight"
+    on the report card is under the whole score.
+  - A `PlaceList` is never the last thing on a page. There it is the foot's
+    buttons. The task analysis pages' row to the comp analysis became one.
+  - On the task page they are above the route, once the task has a track. A
+    task still to be flown opens on its route.
+  - On the report card they are near the foot, where the reader has been
+    through the score and is ready for the next page. Only reference follows
+    them: "This task in the competition", with the facts of record, and the
+    terms (owner's decision, 25 December 2026).
+  - One row is a file, because the place is another app: "Google Earth" on
+    the report card saves the track as KML. Google documents no link that
+    opens a track held on another site. Such a row (`download` on a `Place`)
+    says in its line that it is a file, and ends in the download glyph, not
+    the chevron. A file to keep, such as a CSV, stays in ⋯.
+- **A page people read ends in buttons for what its reader most likely wants
+  next** (owner's decision, 25 December 2026). A reader at the end of a page
+  has finished with it, and the bar is a long way up. It is `foot` on `Page`
+  (`rac/page-foot.tsx`), and `PageFoot.astro` on the content pages.
+  - One main button, then up to three outlined ones. On a phone each is the
+    full width of the page; on a wider screen they are a row.
+  - **What is at the foot is in ⋯ as well** (owner's decision, 27 December
+    2026). A long page takes a lot of scrolling to end, and the bar is always
+    there. The foot is for the reader who has read the page; ⋯ is for the one
+    who already knows what they want. `Page` gives the bar its `foot`, so a
+    page states the list once and the two cannot disagree.
+    - In ⋯ they are the first group, in the foot's order, with a rule under
+      them.
+    - An action of the page's own that is at the foot comes up into that
+      group. One that is a button of the bar ("Submit your track", +) is not a
+      row of ⋯.
+    - A foot button may repeat a row of the page. Wherever an action is drawn
+      twice it has the same words and the same destination.
+    - A top-level page (Competitions, My Flights, the result of a submission)
+      does not do this. Its ☰ has the places the app starts from, and a
+      phone's bar has no room for ⋯ beside + and Sign in. The content pages
+      have no ⋯: the title's menu is the way on from the middle of one.
+  - Say what it does: "Next: Thermals", not "Next".
+  - Pass only the buttons this reader may use. The first one left is the main
+    one.
+  - It is in the page's flow, after everything else, and never stuck to the
+    screen ([2.8](#28-the-keyboard-and-the-screens-edges)). It is not drawn
+    while the page loads.
+  - **These have none:** a form, which ends in its commit button
+    ([5.6](#56-forms)), and a page with changes to save; a page whose rows
+    are the choice it asks for (a settings index, "Another pilot"); a map or
+    a page with the screen to itself; sign-in, onboarding, consent and the
+    site admin's pages.
+  - "Submit your track" stays the bar's button. A foot may have it too.
 - Rows are grouped by rules. Rare rows go behind one row.
 - **"Submit your track" is a labelled button of the bar, after ⋯**, on the
   competition and task pages while the reader may submit (the bar's
-  `primary`; owner's decision, 28 November 2026). It was the first row of ⋯.
-  A pilot is at a competition a few times a year and does not know the app,
-  and nothing on the page said the row was there. The button says "Submit",
-  and its name for a screen reader is the action in full. Under 360px it is
-  its glyph alone. A bar has one such button, and never beside a form's
-  commit.
+  `primary`; owner's decision, 28 November 2026). As the first row of ⋯ it
+  went unfound: a pilot is at a competition a few times a year and does not
+  know the app. The button says "Submit", and its name for a screen reader
+  is the action in full. Under 360px it is its glyph alone. A bar has one
+  such button, and never beside a form's commit.
 - Where the task page says that a pilot's track is missing, the sentence
   carries a link to the same form.
 - Pass the bar only the actions this reader may use.
 - **A page that lists things has + beside ⋯ for a new one**: a competition
-  on Competitions, a pilot on Pilots, a task on the competition page (it was
-  a row of ⋯ until 28 November 2026, owner's decision), a key, a flight. The
-  plus is never a ⋯ row.
+  on Competitions, a pilot on Pilots, a task on the competition page
+  (owner's decision, 28 November 2026), a key, a flight. The plus is never a
+  ⋯ row.
 - **A page whose work is adding shows its ways to add beside ⋯**, as
   buttons of the bar: the waypoints editor's Add waypoint and Add from map,
   and the route editor's New waypoint from the map (owner's decisions, 28
-  November 2026). A menu hid both, and adding is what
-  an organiser comes to that page to do. The bar's `add` takes more than
-  one, each with its own glyph; the plus is the first.
+  November 2026). Adding is what an organiser comes to those pages to do,
+  and a menu hid it. The bar's `add` takes more than one, each with its own
+  glyph; the plus is the first.
 - **An action stays on the page only when its place says something**: "Add
   turnpoint" under the list, and the one destructive action at the foot of a
   form. `SectionHeader` carries an action on the same condition. So does the
@@ -825,7 +912,7 @@ this [More] menu if you really need it."
   tasks" is under the task warnings that name those tasks
   (`comp/RemoveDroppedClasses.tsx`; owner's decision, 5 December 2026).
 - **A page whose content is its actions keeps them on the page**, as rows
-  with a line each (`rac/nav-list.tsx`), and its bar has no ⋯. One pilot on
+  with a line each (`rac/nav-list.tsx`), and not in ⋯. One pilot on
   one task, for the organiser, is the example (`pages/TaskPilotPage.tsx`).
   (Owner's decision, 20 November 2026.)
 - Every Submit-track entry point links to the one form on `/submit`, with
@@ -836,22 +923,29 @@ this [More] menu if you really need it."
 **HIG**: "Use menu item icons sparingly and with purpose", and within a group
 give every item an icon or none.
 
-**Here**: every ⋯ row carries a line icon from Lucide, and one icon means one
-thing everywhere.
+**Here**: every ⋯ row, and every row of a `PlaceList`, carries a line icon
+from Lucide, and one icon means one thing everywhere.
 
 | Icon | Means |
 |---|---|
-| `MapIcon` | Opens tracks on a map, the 3D replay included |
+| `MapIcon` | Opens tracks on a map |
+| `Rotate3dIcon` | The 3D replay |
+| `EarthIcon` | A track for Google Earth |
 | `ChartColumnIcon` | Task analysis and comp analysis, and nothing else |
+| `UsersIcon`, `CalendarDaysIcon`, `TrophyIcon`, `MapPinIcon` | A competition's pilots, tasks, scores and waypoints: the rows of its page |
 | `ShareIcon`, `QrCodeIcon` | Sharing |
-| `CloudUploadIcon` | Submit your track: the bar's button, not a ⋯ row |
+| `CloudUploadIcon` | Submit your track: the bar's button, or a ⋯ row where the bar has no such button |
+| `ArrowRightIcon` | The next one of these: a pilot, a section, a chart |
+| `ReceiptTextIcon` | A pilot's score card |
+| `RouteIcon` | The task's route, and the page that shows it |
+| `BookOpenIcon` | How something works |
 | `CopyIcon` | Copy between competitions |
 | `CopyPlusIcon` | A copy inside this competition (Clone task) |
 | `SettingsIcon` | Settings |
 | `ImportIcon` | Bring a file in |
 | `DownloadIcon` | Take a file out. Or the file's own kind where that is the point: `FileSpreadsheetIcon` for any CSV, `FileTextIcon` for the results record, `FileArchiveIcon`, `SheetIcon` |
 | `MountainIcon` | Anything about altitudes |
-| `MapPinPlusIcon`, `MapPinXIcon` | Start and stop placing on the map |
+| `MapPinPlusIcon`, `MapPinXIcon` | Start and stop placing on the map: the glyph of the bar's add button (5.4), not a ⋯ row |
 | `FlaskConicalIcon` | Test data |
 | `RefreshCwIcon` | Recompute or rebuild |
 | `Trash2Icon` | Clear |
@@ -859,11 +953,12 @@ thing everywhere.
 | `RotateCcwIcon` | Reset to defaults |
 | `EyeOffIcon` | Hide part of the page from this reader's view, or show it again (the waypoints page's hazards) |
 
-- The table above is the part a reader needs. Every icon, with each row that
-  carries it, is in `src/react/interaction-guide.test.ts`, which fails when an
-  icon is put on a row it does not list. Ten more icons have one row each
-  there (the route, weather notes, a manual flight, Quick entry, Reorder and
-  others).
+- Every icon, with each row that carries it, is in
+  `src/react/interaction-guide.test.ts`, which fails when an icon is put on a
+  row it does not list. The icons with one row each are listed only
+  there (weather notes, a manual flight, Quick entry, Reorder and
+  others). An add button's `glyph` (5.4) is not a row, and the test does not
+  read it.
 - A destructive row's icon is red with its label.
 - A row with no icon keeps an empty slot, so the labels line up. A list of
   formats behind one row keeps empty slots, not one icon repeated.
@@ -880,28 +975,26 @@ failed save is never a toast and never an alert.
 
 - **It is live only when there is something to commit**: a change, on a form
   that edits; the required fields, on a form that makes something new.
-- **Cancel does nothing while the commit is in flight.** A commit that
-  lands usually leaves the page, so leaving during it would leave twice,
-  and the reader would not know whether it had saved. The roster tools held
-  Cancel this way; every form page built on `FormPage` does now. (Owner's
-  decision, 8 December 2026.)
+- **Cancel does nothing while the commit is in flight**, on every page built
+  on `FormPage`. A commit that lands usually leaves the page, so leaving
+  during it would leave twice, and the reader would not know whether it had
+  saved. (Owner's decision, 8 December 2026.)
 - Cancel asks before it throws a change away. A top-level form (Submit
   track) keeps the main menu on the left.
 - **The one destructive action for the thing being edited is last on the
   page, in a card of its own with a red outline** (`DangerCard` in
   `rac/form.tsx`; `danger` on `FormPage`). It is under the foot's commit
-  and apart from it, so a thumb aiming at Save does not land on Remove. It
-  was a button under a rule. The HIG says a destructive button is never the
-  prominent one, is red, and is confirmed when it cannot be undone. It says
-  where one goes in an alert and in an action sheet, and nothing about where
-  one goes in a form. (Owner's decision, 8 December 2026.)
+  and apart from it, so a thumb aiming at Save does not land on Remove. The
+  HIG says a destructive button is never the prominent one, is red, and is
+  confirmed when it cannot be undone, but says nothing about where one goes
+  in a form. (Owner's decision, 8 December 2026.)
 - Where the commit produces a result (Submit track, a new API key), the
   result appears on the page.
 - **A form shows every value its save writes.** A task's settings list a
   class the task still carries after the competition dropped it, ticked,
-  with a line that says so (`comp/settings/TaskSettings.tsx`). The class
-  was hidden, so a task that scores two classes looked like a task that
-  scores one, and the next save took the class off without a word.
+  with a line that says so (`comp/settings/TaskSettings.tsx`). Hidden, it
+  made a task that scores two classes look like one that scores one, and the
+  next save took the class off without a word.
 - **A save that changes something the form does not show asks first.**
   Removing a class in Pilot classes also takes it off the tasks that carry
   it, so that save asks, and says how many tasks
@@ -918,16 +1011,14 @@ failed save is never a toast and never an alert.
   never on the page together. (5 December 2026.)
 - **A form page has its commit twice: in the bar, and at the foot of the
   form, under its last field**, where the reader's eye is after working down
-  it. The foot's appears when there is something to commit, and eases in, so
-  the reader sees that there is a next step. A pilot on Submit track read
-  the page, with their file's card on it, as done, and never pressed the
-  bar's Submit. (Owner's decisions, 7 and 8 December 2026.)
+  it. A pilot on Submit track read the page, with their file's card on it,
+  as done, and never pressed the bar's Submit. (Owner's decisions, 7 and 8
+  December 2026.)
   - Every page built on `FormPage` (`rac/form-page.tsx`) has it: the
     settings pages and the other forms that edit or make one thing, the
     roster's Import, Fill and Copy pilots, Add waypoint, and the route's Load
     from XContest and Quick entry. The roster tools are the strongest case:
-    a long review, read top to bottom, then an action that was only in the
-    bar. (Owner's decision, 8 December 2026.)
+    a long review, read top to bottom, then an action.
   - Submit track has it once a file is chosen, under the last file's card.
     Both say what they send (**Submit 1 track**), each file's card says
     **Not sent**, the line above the foot's button opens with "Not sent
@@ -950,7 +1041,8 @@ failed save is never a toast and never an alert.
   and `FootCommit` the foot's, so no page decides any of the following.
   - The two have the same words, are live together and are busy together.
   - The foot's is drawn only while there is something to commit. It eases
-    in when there is (reduced motion: it appears).
+    in when there is, so the reader sees that there is a next step (reduced
+    motion: it appears).
   - **A filled commit is always in view.** The foot's is always filled. The
     bar's is filled until the foot's is on the screen, and outline while it
     is. With several files the foot is a long scroll away, and the bar's is
@@ -1031,22 +1123,21 @@ is still there to try again. (Owner's decision, 5 December 2026.)
   the pilot read, and sometimes answered, only to see them change.
 - Each file is then **a card of its own**, titled with the file's name: its
   flight, its task and its pilot. **Everything about a file is on its card,
-  and nowhere else on the page.** Who the pilot is was a card of its own
-  under the files, so a reader checking one file looked in two places. Only
-  the competition, which every file goes to, is said outside the cards.
+  and nowhere else on the page.** A separate card for who the pilot is made
+  a reader checking one file look in two places. Only the competition, which
+  every file goes to, is said outside the cards.
 - **The card draws what the file says apart from what the reader is to
   check.** What the file says (the day flown, the times, the track length)
   is small, under the file's name. What the form chose from it, the task and
   the pilot, is under one rule, and the two are the same control: a label
   over a row that holds the choice and opens. A card whose parts all had the
   same weight did not say which of them was the reader's to check.
-- **The task is not a choice once the file's day is known.** (Owner's
-  decision, 5 December 2026.) The server takes a track only on the task of
-  the day it was flown, so the card shows that task as a line of text, with
-  its date. A control that offered the other tasks offered only refusals.
-  The pilot chooses when two tasks were flown that day, and then between
-  those two only. When no task is open for the day, the card says so and
-  there is nothing to choose.
+- **The task is not a choice once the file's day is known.** The server
+  takes a track only on the task of the day it was flown, so the card shows
+  that task as a line of text, with its date. A control that offered the
+  other tasks offered only refusals. The pilot chooses when two tasks were
+  flown that day, and then between those two only. When no task is open for
+  the day, the card says so and there is nothing to choose.
 - **What is asked once for several files is asked on the first card it is
   about**, and every other such card points at that one: who a signed-out
   pilot is, which roster entry a signed-in one is. The same question on
@@ -1088,9 +1179,8 @@ editable grid.
   chevron. A row that opens nothing has no chevron.
 - **A row is one thing, and no two rows of a list open the same page.** The
   competition's task list has one row for each task, with the task's classes
-  on its second line (`comp/task-list.ts`). It had a row for each class of
-  each task, and two rows that opened one task read as two tasks. (Owner's
-  decision, 5 December 2026.)
+  on its second line (`comp/task-list.ts`): two rows that opened one task
+  read as two tasks. (Owner's decision, 5 December 2026.)
 - **There is no editable grid.** An editable collection is a list of rows
   that each open a page: pilots, waypoints, a task's pilots. Work shaped
   like a spreadsheet goes to a real spreadsheet through CSV export and
@@ -1174,9 +1264,15 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | 44px in the kit on a coarse pointer ([3.9](#39-targets)) | The kit components | Partly: the specs that measure a target. No test finds a new control that is too small |
 | Chart labels at 11px ([3.13](#313-charts-maps-and-the-3d-scene)) | `charts/use-chart-box.ts`, `charts/use-chart-label-size.ts` | `e2e/analysis-charts.spec.ts`, `e2e/task-weather-charts.spec.ts`, `e2e/data-cleaning-charts.spec.ts` |
 | A mark is chosen by pointing near it ([3.13](#313-charts-maps-and-the-3d-scene)) | `charts/use-nearest-pointer.ts` | `e2e/analysis-charts.spec.ts` |
+| A map to look at, with no map library ([3.13](#313-charts-maps-and-the-3d-scene)) | `components/TerrainMap.tsx`, `comp-map/layout.ts` | `comp-map/layout.test.ts`, `e2e/comp-map.spec.ts` on a phone and a desktop |
+| Marks on a map that is looked at, and the list beside it ([3.13](#313-charts-maps-and-the-3d-scene)) | `comp/LandingMap.tsx`, `comp-map/pins.ts`, `ScoreMapRow` in `comp/score-rows.tsx` | `comp-map/pins.test.ts`, `e2e/scores-map.spec.ts` on a phone and a desktop |
+| One choice of more than five, that wraps ([3.12](#312-name-role-value-and-status)) | `rac/chip-choice.tsx` | `e2e/comp-map.spec.ts` |
+| One choice across several charts: the list that states it is the control, tapping a chart is a shortcut to it, and it is in the URL ([3.13](#313-charts-maps-and-the-3d-scene)) | `score-detail/use-selected-leg.ts`, `score-detail/LegComparison.tsx` | `e2e/flight-charts.spec.ts` |
 | One bar, three slots ([5.3](#53-one-bar-no-tab-bar)) | `rac/page-bar.tsx`, `SiteHeader.astro` | `e2e/page-bar.spec.ts` |
 | The trail ([5.3](#53-one-bar-no-tab-bar)) | `lib/crumbs.ts` | `src/react/interaction-guide.test.ts`: no page starts a trail by hand |
 | Actions in ⋯ ([5.4](#54-actions-go-in-)) | `rac/page-bar.tsx` | `src/react/interaction-guide.test.ts`, for the files in `pages/`: it records every button a page draws for itself. A component under `comp/` is found only in review |
+| Places to look are rows on the page ([5.4](#54-actions-go-in-)) | `PlaceList` in `rac/nav-list.tsx` | `e2e/report-card.spec.ts`, `e2e/comp-detail.spec.ts`, `e2e/ssr.spec.ts` |
+| Buttons at the foot of a page ([5.4](#54-actions-go-in-)) | `foot` on `Page`, drawn by `rac/page-foot.tsx`, and as rows of ⋯ by `rac/page-bar.tsx`; `static/src/components/PageFoot.astro` on the content pages | `rac/page-foot.test.ts`, `e2e/page-foot.spec.ts` on a phone and a desktop. `src/react/interaction-guide.test.ts`: every page has a foot, or a recorded reason for none |
 | One icon, one meaning ([5.5](#55-every--row-has-an-icon)) | The table of icons, labels and meanings in `src/react/interaction-guide.test.ts` | `src/react/interaction-guide.test.ts` |
 | The commit button and its words ([5.6](#56-forms)) | `FormPage` in `rac/form-page.tsx` | `e2e/comp-settings-pages.spec.ts` for "live only when changed". `src/react/interaction-guide.test.ts` for the words, and for the pages whose commit is in the bar only |
 | The destructive action, last on the page in its own card ([5.6](#56-forms)) | `DangerCard` in `rac/form.tsx`, `danger` on `rac/form-page.tsx` | `e2e/forms.spec.ts`: it is under the foot's commit and apart from it. No test finds a Remove drawn outside the card |
@@ -1186,6 +1282,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | Submit track: nothing has gone until Submit is pressed: the commit at the foot too, Not sent on each card, leaving asks ([5.6](#56-forms)) | `comp/SubmitTrackForm.tsx`, `FootCommit` in `rac/form.tsx` for the second Submit, `useUnsavedChangesGuard` in `lib/use-unsaved-changes-guard.ts` for leaving | `e2e/submit-file-first.spec.ts` ("until Submit is pressed") |
 | A choice too long to leave open: a row that holds the value and opens in flow ([5.6](#56-forms)) | `ChoiceRow` and `SearchableChoiceList` in `rac/choice-list.tsx` | `e2e/track-submission.spec.ts` for the row's name and for focus when it opens. `e2e/comp-detail.spec.ts` for the timezone |
 | A track kept to send later ([5.6](#56-forms)) | `src/outbox.ts` for what is kept and when, `comp/SubmitOutbox.tsx` for the list, `lib/outbox-sender.ts` for the sending | `src/outbox.test.ts`, `e2e/submit-outbox.spec.ts` on a phone and a desktop |
+| A page opened from an emailed link: opening it changes nothing, and the act is a button on it. The key is in the fragment, so a reload works and no server is sent it ([2.5](#25-reload-a-shared-link-and-drafts)) | `pages/RestoreTrackPage.tsx` | `e2e/track-restore.spec.ts` on a phone and a desktop |
 | One kit ([3.12](#312-name-role-value-and-status)) | `src/react/rac/` | `src/react/one-kit.test.ts` |
 | A row's body ([5.7](#57-lists)) | `RowContent` in `rac/grid-list.tsx` | `src/react/interaction-guide.test.ts` |
 | One row for each task ([5.7](#57-lists)) | `comp/task-list.ts` | `comp/task-list.test.ts`, `e2e/comp-settings-pages.spec.ts` |
@@ -1207,7 +1304,8 @@ Interaction (docs/interaction-guide.md)
 - [ ] Platform: a new screen is a page with a URL; a reload and a shared link show it
 - [ ] Back: nothing catches it; the page leaves through useLeave(); a save leaves, a delete and a create replace
 - [ ] URL: what the reader chose to look at is in it
-- [ ] Bar: the page's actions are in ⋯ with an icon from the table; the commit button is in the right slot and says Save, Create, Add or Done (or Submit, Import, Fill, Load for those acts)
+- [ ] Bar: the page's actions are in ⋯ with an icon from the table; a page to look at is a row on the page; the commit button is in the right slot and says Save, Create, Add or Done (or Submit, Import, Fill, Load for those acts)
+- [ ] Foot: a page people read ends in one to four buttons for what comes next, main one first, each one this reader may use, each with an icon for its row of ⋯
 - [ ] Forms: built on rac/form.tsx; a refusal lands under its field or in the banner, never in a toast; the commit is at the foot too; a destructive action is in the danger card
 - [ ] Phone: designed at phone width first; no sideways scroll; one layout at every width
 - [ ] Keyboard: every new control is reachable and operable; no focus trap; focus returns when a dialog closes

@@ -31,9 +31,9 @@ B1230004728234N01152432EA0123401567
       const result = parseIGC(igcContent);
       const fix = result.fixes[0];
 
-      expect(fix.time.getUTCHours()).toBe(12);
-      expect(fix.time.getUTCMinutes()).toBe(30);
-      expect(fix.time.getUTCSeconds()).toBe(0);
+      expect(new Date(fix.time).getUTCHours()).toBe(12);
+      expect(new Date(fix.time).getUTCMinutes()).toBe(30);
+      expect(new Date(fix.time).getUTCSeconds()).toBe(0);
 
       // Latitude: 47 degrees, 28.234 minutes = 47 + 28.234/60 = 47.47056...
       expect(fix.latitude).toBeCloseTo(47.4706, 3);
@@ -82,7 +82,7 @@ B1230064728300N01152500EA0125001600
         expect(Number.isFinite(fix.longitude)).toBe(true);
         expect(Number.isFinite(fix.pressureAltitude)).toBe(true);
         expect(Number.isFinite(fix.gnssAltitude)).toBe(true);
-        expect(Number.isNaN(fix.time.getTime())).toBe(false);
+        expect(Number.isNaN(fix.time)).toBe(false);
       }
     });
 
@@ -131,9 +131,9 @@ B1230014728300N01152500EA0125001600
       expect(result.header.date?.getUTCMonth()).toBe(0); // January (0-indexed)
       expect(result.header.date?.getUTCFullYear()).toBe(2024);
       // Fixes must be stamped with the header date, not "today"
-      expect(result.fixes[0].time.getUTCDate()).toBe(15);
-      expect(result.fixes[0].time.getUTCMonth()).toBe(0);
-      expect(result.fixes[0].time.getUTCFullYear()).toBe(2024);
+      expect(new Date(result.fixes[0].time).getUTCDate()).toBe(15);
+      expect(new Date(result.fixes[0].time).getUTCMonth()).toBe(0);
+      expect(new Date(result.fixes[0].time).getUTCFullYear()).toBe(2024);
     });
 
     it('should parse E records (events)', () => {
@@ -209,7 +209,7 @@ B1230004728234N01152432EA0123401567
       expect(result.header.date?.getUTCFullYear()).toBe(2024);
       expect(result.header.date?.getUTCMonth()).toBe(0);
       expect(result.header.date?.getUTCDate()).toBe(15);
-      expect(result.fixes[0].time.getUTCDate()).toBe(15);
+      expect(new Date(result.fixes[0].time).getUTCDate()).toBe(15);
     });
 
     // Header and task text is kept as the file wrote it — NOT HTML-encoded.
@@ -253,18 +253,18 @@ B0002004728500N01152700EA0127001700
 
       // Timestamps must be monotonically increasing
       for (let i = 1; i < result.fixes.length; i++) {
-        expect(result.fixes[i].time.getTime()).toBeGreaterThan(
-          result.fixes[i - 1].time.getTime()
+        expect(result.fixes[i].time).toBeGreaterThan(
+          result.fixes[i - 1].time
         );
       }
 
       // Pre-midnight fixes should be on Jan 15
-      expect(result.fixes[0].time.getUTCDate()).toBe(15);
-      expect(result.fixes[1].time.getUTCDate()).toBe(15);
+      expect(new Date(result.fixes[0].time).getUTCDate()).toBe(15);
+      expect(new Date(result.fixes[1].time).getUTCDate()).toBe(15);
 
       // Post-midnight fixes should be on Jan 16
-      expect(result.fixes[2].time.getUTCDate()).toBe(16);
-      expect(result.fixes[3].time.getUTCDate()).toBe(16);
+      expect(new Date(result.fixes[2].time).getUTCDate()).toBe(16);
+      expect(new Date(result.fixes[3].time).getUTCDate()).toBe(16);
     });
 
     it('should handle E records interleaved across midnight', () => {
@@ -300,7 +300,7 @@ B1200004728400N01152600EA0126001650
 
       // All fixes should be on the same day
       for (const fix of result.fixes) {
-        expect(fix.time.getUTCDate()).toBe(15);
+        expect(new Date(fix.time).getUTCDate()).toBe(15);
       }
     });
 

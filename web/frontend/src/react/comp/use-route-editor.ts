@@ -42,6 +42,7 @@ import {
   type RouteDraft,
   type RouteDraftContext,
 } from "./route-draft";
+import { readJson } from "../lib/read-json";
 
 /** The question asked before the route editor is left with unsaved edits. */
 export const ROUTE_DISCARD = {
@@ -180,7 +181,7 @@ export function useRouteEditor(): RouteEditorState {
           setWpError(true);
           return;
         }
-        const data = (await res.json()) as unknown as { waypoints: WaypointFileRecord[] };
+        const data = await readJson<{ waypoints: WaypointFileRecord[] }>(res);
         if (!cancelled) setSavedWaypoints(data.waypoints);
       } catch {
         if (!cancelled) setWpError(true);

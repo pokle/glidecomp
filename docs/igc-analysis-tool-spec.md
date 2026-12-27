@@ -202,7 +202,7 @@ When an event is selected from the panel, the map highlights the event location 
 │                                # (see docs/2026-07-18-field-analysis-plan.md)
 ├── segment-extractors.ts        # Data extraction for glides, climbs, sinks
 ├── event-styles.ts              # Event type colors and visual styles
-├── geo.ts                       # Geographic calculations (WGS84: Vincenty inverse distance, Vincenty destination, Turf.js bearing/bbox)
+├── geo.ts                       # Geographic calculations (WGS84: Vincenty inverse distance, Vincenty destination, spherical bearing, bounding box)
 ├── glide-speed.ts               # Glide segment speed calculations
 ├── units.ts                     # Unit conversion
 ├── text.ts                      # toText(): coerce parsed fields to plain text (no encoding)
@@ -308,7 +308,7 @@ ext     - Optional extensions
 - **mapbox-gl**: Map rendering with 3D terrain and sky atmosphere
 - **threebox-plugin**: 3D track rendering on MapBox
 - **tailwindcss**: Utility-first CSS framework
-- **@turf/***: Geographic utilities (bearing, bounding box). Distance and destination use custom WGS84 implementations (Vincenty inverse, Vincenty direct)
+- No geo library: distance and destination use custom WGS84 implementations (Vincenty inverse, Vincenty direct); bearing and bounding box are plain formulas in `geo.ts`
 - **vite**: TypeScript bundling and dev server with HMR
 
 ## URL

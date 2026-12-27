@@ -21,12 +21,13 @@
 import { useMemo, useState } from "react";
 import { SimpleSelect } from "@/react/rac/select";
 import type { CategoricalReportSeries, TaskAnalysisReport } from "../types";
-import { linearScale, staggerRows } from "./chart-utils";
+import { staggerRows } from "./chart-utils";
 import { XAxisTitle, YAxisTitle } from "@/react/charts/AxisTitle";
 import { useChartBox } from "@/react/charts/use-chart-box";
 import { approxTextWidth } from "@/react/charts/text-width";
 import { useUnits } from "@/react/lib/units";
 import { seriesDistanceLabels } from "../units";
+import { linearScale } from "@/react/charts/scale";
 
 const Y_TITLE = "time against the winner (m:ss)";
 
@@ -177,7 +178,7 @@ export function LegWaterfall({
   return (
     <figure className="space-y-2" data-chart="waterfall">
       <SimpleSelect
-        ariaLabel={`Pilot for the ${part} waterfall`}
+        aria-label={`Pilot for the ${part} waterfall`}
         value={selected.trackFile}
         onChange={setSelectedTrack}
         options={pilots.map((p) => ({

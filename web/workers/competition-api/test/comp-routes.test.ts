@@ -357,6 +357,40 @@ describe("GET /api/comp", () => {
   });
 });
 
+describe("GET /api/comp?admin=1", () => {
+  // The point popup on every map asks this to offer "Add waypoint to …"
+  // (frontend analysis/map-add-waypoint.ts): only what the caller manages.
+  test("lists only the caller's own comps, hidden ones included", async () => {
+    await createComp({ name: "Mine" });
+    await createComp({ name: "My Draft", test: true });
+    await request("POST", "/api/comp", {
+      user: "user-2",
+      body: { name: "Someone Else's", category: "hg", test: false },
+    });
+
+    const all = (await (await authRequest("GET", "/api/comp")).json()) as {
+      comps: Array<{ name: string }>;
+    };
+    expect(all.comps.map((c) => c.name)).toContain("Someone Else's");
+
+    const res = await authRequest("GET", "/api/comp?admin=1");
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      comps: Array<{ name: string; is_admin: boolean }>;
+    };
+    expect(data.comps.map((c) => c.name).sort()).toEqual(["Mine", "My Draft"]);
+    expect(data.comps.every((c) => c.is_admin)).toBe(true);
+  });
+
+  test("lists nothing for a visitor who is signed out", async () => {
+    await createComp({ name: "Public Comp" });
+    const res = await request("GET", "/api/comp?admin=1");
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { comps: unknown[] };
+    expect(data.comps).toEqual([]);
+  });
+});
+
 // ── GET /api/comp/:comp_id ──────────────────────────────────────────────────
 
 describe("GET /api/comp/:comp_id", () => {

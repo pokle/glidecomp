@@ -4,7 +4,7 @@
  * of which of them actually separate the leaderboard.
  *
  * PUBLIC, same visibility rule as scores: readable by anyone for a normal
- * comp, admin-only for a hidden `test` comp. See canViewAnalysis() below.
+ * comp, hidden with the comp for a `test` one. See the visibility note below.
  * (The pages are still served a noindex client shell rather than SSR'd — SSR
  * is deferred because the cold path can't produce a report synchronously; see
  * the compute note below and functions/comp/[[path]].ts.)
@@ -22,7 +22,7 @@ import { aggregateComp, type CompTaskResult } from "@glidecomp/engine";
 import type { AuthedEnv } from "../env";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { optionalAuth, requireAuth, requireCompAdmin } from "../middleware/auth";
-import { hiddenFromViewer, visibleComp } from "../comp-visibility";
+import { allRows, firstRow, readVisibleComp } from "../comp-visibility";
 import { audit } from "../audit";
 import { decodeId, encodeId } from "../sqids";
 import { buildCompStandings } from "../comp-standings";
@@ -31,8 +31,9 @@ import {
   bodyIdentity,
   ifNoneMatchMatches,
   storedBodyCacheControl,
-  readTaskScoreRowsForComp,
   rowHasResult,
+  taskScoreRowsByTask,
+  taskScoreRowsForCompStatement,
   toEtag,
   type StoredTaskScore,
 } from "../score-store";
@@ -41,21 +42,24 @@ import {
   decodeTaskAnalysisRow,
   fieldRowHasResult,
   isFieldRowStale,
-  readTaskAnalysisRow,
-  readTaskAnalysisRowsForComp,
   scheduleTaskAnalysisRevalidation,
+  taskAnalysisRowStatement,
+  taskAnalysisRowsByTask,
+  taskAnalysisRowsForCompStatement,
   type StoredTaskAnalysis,
   type TaskAnalysisRow,
 } from "../task-analysis-store";
+import { climbsReport, mainReport, thermalsReport } from "../task-analysis-slices";
 
-/**
- * Who may read task analysis. Public for a normal comp; a hidden `test` comp
+/*
+ * Who may read task analysis: anyone, for a normal comp; a hidden `test` comp
  * opens for its admins (competition admins + super-admins) and for whoever
- * holds its share link — `hiddenFromViewer()`, the rule every read route
- * shares, so this cannot drift from the score route.
+ * holds its share link. That is `hiddenFromViewer()`, applied by
+ * `readVisibleComp()` as on every read route, so this cannot drift from the
+ * score route.
  *
  * The GET routes use `optionalAuth` (not `requireAuth`) so an anonymous
- * request to a test comp 404s here rather than 401ing in middleware — the
+ * request to a test comp 404s rather than 401ing in middleware — the
  * endpoint's existence shouldn't be a signal.
  *
  * Still deferred (not "done" by making this public): SSR + a ROUTES entry in
@@ -64,19 +68,6 @@ import {
  * file header) — SSR would render an empty shell for any un-warmed report, so
  * it needs a pre-warming strategy first.
  */
-async function canViewAnalysis(
-  c: Context<AuthedEnv>,
-  compId: number,
-  comp: { test: number; share_key: string | null }
-): Promise<boolean> {
-  return !(await hiddenFromViewer(
-    c.env.DB,
-    compId,
-    comp,
-    c.var.user,
-    c.var.ids.comp_key
-  ));
-}
 
 /** Cache-Control for this route's stale-first bodies (see score-store). */
 function cacheControl(c: Context<AuthedEnv>): string {
@@ -111,6 +102,129 @@ function redirectSupersededPath(c: Context): Response {
   return c.redirect(url.pathname + url.search, 308);
 }
 
+/**
+ * Serve one part of a task's stored analysis: the main report, its thermal
+ * shapes or its pilots' climbs (task-analysis-slices.ts). Every part reads
+ * the same row through the same gate and carries the same headers, so they
+ * can never disagree about which report is current, who may read it, or
+ * whether it is pending.
+ *
+ * The ETag is the row's, plus `:thermals` or `:climbs` for those parts. A
+ * browser keys its cache by URL, so the suffix is not needed for that; it
+ * keeps the bodies' validators apart for anything that compares them by value.
+ */
+async function serveTaskAnalysis(
+  c: Context<AuthedEnv>,
+  part: "main" | "thermals" | "climbs"
+): Promise<Response> {
+  const compId = c.var.ids.comp_id!;
+  const taskId = c.var.ids.task_id!;
+
+  // One D1 round trip: the comp's visibility gate, the task, and its
+  // stored analysis row go in one batch.
+  const read = await readVisibleComp(
+    c,
+    compId,
+    "name",
+    c.env.DB.prepare(
+      `SELECT task_id, (xctsk IS NOT NULL) AS has_xctsk
+       FROM task WHERE task_id = ? AND comp_id = ?`
+    ).bind(taskId, compId),
+    taskAnalysisRowStatement(c.env.DB, taskId)
+  );
+  if (!read) return c.json({ error: "Not found" }, 404);
+  const [taskRows, analysisRows] = read.rows;
+
+  const task = firstRow<{ task_id: number; has_xctsk: number }>(taskRows);
+  if (!task) return c.json({ error: "Task not found" }, 404);
+  if (!task.has_xctsk) {
+    return c.json(
+      { error: "Task has no route defined — nothing to analyse" },
+      422
+    );
+  }
+
+  const row = firstRow<TaskAnalysisRow>(analysisRows);
+  const stale = row ? isFieldRowStale(row) : true;
+
+  if (row && fieldRowHasResult(row)) {
+    if (stale) scheduleTaskAnalysisRevalidation(c, [taskId]);
+    // `fa:` prefix because scores and task analysis share the same
+    // state_key (identical inputs) — without it a browser could match a
+    // score ETag against this body. analysis_version folded in because a
+    // metrics bump recomputes the body from UNCHANGED scoring inputs —
+    // state_key alone would 304-revalidate the outdated report. The
+    // staleness label rides on the ETag so a stale body can never
+    // revalidate a fresh one.
+    // bodyIdentity adds the write's computed_at: state_key misses inputs
+    // the report depends on (gap_params among them).
+    const etagKey = `fa:${row.analysis_version}:${bodyIdentity(row.state_key, row.computed_at)}${part === "main" ? "" : `:${part}`}${stale ? ":stale" : ""}`;
+    const headers = {
+      ETag: toEtag(etagKey),
+      "X-Cache": stale ? "HIT-STALE" : "HIT",
+      "Cache-Control": cacheControl(c),
+    };
+    if (ifNoneMatchMatches(c.req.header("If-None-Match"), etagKey)) {
+      return c.body(null, 304, headers);
+    }
+    const body = await decodeTaskAnalysisRow(row);
+    if (body) {
+      const sliced =
+        part === "main"
+          ? mainReport(body)
+          : part === "thermals"
+            ? thermalsReport(body)
+            : climbsReport(body, c.env.SQIDS_ALPHABET);
+      return c.json(
+        { ...sliced, stale, pending: false, error: null },
+        200,
+        headers
+      );
+    }
+    // Corrupt blob on a row that claims a result. Self-heal by marking
+    // it stale — without the bump, the cold branch below would schedule
+    // a revalidation that bails as already-fresh, and the task would
+    // read "pending" forever.
+    await bumpTaskAnalysisInputs(c.env.DB, [taskId]);
+  }
+
+  // A row that computed successfully but produced nothing analysable
+  // (no tracks, too many tracks) carries the reason. It is
+  // not pending — recomputing would reach the same refusal.
+  if (row && row.error && !stale) {
+    return c.json(
+      {
+        task_id: encodeId(c.env.SQIDS_ALPHABET, taskId),
+        comp_id: encodeId(c.env.SQIDS_ALPHABET, compId),
+        classes: [],
+        computed_at: row.computed_at,
+        stale: false,
+        pending: false,
+        error: row.error,
+      },
+      200,
+      { "Cache-Control": cacheControl(c) }
+    );
+  }
+
+  // Cold. Unlike scores, do NOT compute on the request path — schedule it
+  // and let the client poll.
+  scheduleTaskAnalysisRevalidation(c, [taskId]);
+  return c.json(
+    {
+      task_id: encodeId(c.env.SQIDS_ALPHABET, taskId),
+      comp_id: encodeId(c.env.SQIDS_ALPHABET, compId),
+      classes: [],
+      computed_at: null,
+      stale: true,
+      pending: true,
+      error: null,
+    },
+    200,
+    { "X-Cache": "MISS", "Cache-Control": cacheControl(c) }
+  );
+}
+
 export const analysisRoutes = new Hono<AuthedEnv>()
 
   // ── Superseded `/field-analysis` paths → `/analysis` ──
@@ -119,104 +233,32 @@ export const analysisRoutes = new Hono<AuthedEnv>()
   .all("/api/comp/:comp_id/task/:task_id/field-analysis/refresh", redirectSupersededPath)
 
   // ── GET /api/comp/:comp_id/task/:task_id/analysis ── (public)
+  // The report without its thermal shapes (task-analysis-slices.ts).
   .get(
     "/api/comp/:comp_id/task/:task_id/analysis",
     optionalAuth,
     sqidsMiddleware,
-    async (c) => {
-      const compId = c.var.ids.comp_id!;
-      const taskId = c.var.ids.task_id!;
+    (c) => serveTaskAnalysis(c, "main")
+  )
 
-      const comp = await visibleComp(c, compId);
-      if (!comp) return c.json({ error: "Not found" }, 404);
+  // ── GET /api/comp/:comp_id/task/:task_id/analysis/thermals ── (public)
+  // The thermal shapes alone: the Thermals section, the thermal map and the
+  // 3D replay. Same row, same gate, same headers as the main report.
+  .get(
+    "/api/comp/:comp_id/task/:task_id/analysis/thermals",
+    optionalAuth,
+    sqidsMiddleware,
+    (c) => serveTaskAnalysis(c, "thermals")
+  )
 
-      const task = await c.env.DB.prepare(
-        "SELECT task_id, xctsk FROM task WHERE task_id = ? AND comp_id = ?"
-      )
-        .bind(taskId, compId)
-        .first<{ task_id: number; xctsk: string | null }>();
-      if (!task) return c.json({ error: "Task not found" }, 404);
-      if (!task.xctsk) {
-        return c.json(
-          { error: "Task has no route defined — nothing to analyse" },
-          422
-        );
-      }
-
-      const row = await readTaskAnalysisRow(c.env.DB, taskId);
-      const stale = row ? isFieldRowStale(row) : true;
-
-      if (row && fieldRowHasResult(row)) {
-        if (stale) scheduleTaskAnalysisRevalidation(c, [taskId]);
-        // `fa:` prefix because scores and task analysis share the same
-        // state_key (identical inputs) — without it a browser could match a
-        // score ETag against this body. analysis_version folded in because a
-        // metrics bump recomputes the body from UNCHANGED scoring inputs —
-        // state_key alone would 304-revalidate the outdated report. The
-        // staleness label rides on the ETag so a stale body can never
-        // revalidate a fresh one.
-        // bodyIdentity adds the write's computed_at: state_key misses inputs
-        // the report depends on (gap_params among them).
-        const etagKey = `fa:${row.analysis_version}:${bodyIdentity(row.state_key, row.computed_at)}${stale ? ":stale" : ""}`;
-        const headers = {
-          ETag: toEtag(etagKey),
-          "X-Cache": stale ? "HIT-STALE" : "HIT",
-          "Cache-Control": cacheControl(c),
-        };
-        if (ifNoneMatchMatches(c.req.header("If-None-Match"), etagKey)) {
-          return c.body(null, 304, headers);
-        }
-        const body = await decodeTaskAnalysisRow(row);
-        if (body) {
-          return c.json(
-            { ...body, stale, pending: false, error: null },
-            200,
-            headers
-          );
-        }
-        // Corrupt blob on a row that claims a result. Self-heal by marking
-        // it stale — without the bump, the cold branch below would schedule
-        // a revalidation that bails as already-fresh, and the task would
-        // read "pending" forever.
-        await bumpTaskAnalysisInputs(c.env.DB, [taskId]);
-      }
-
-      // A row that computed successfully but produced nothing analysable
-      // (no tracks, too many tracks) carries the reason. It is
-      // not pending — recomputing would reach the same refusal.
-      if (row && row.error && !stale) {
-        return c.json(
-          {
-            task_id: encodeId(c.env.SQIDS_ALPHABET, taskId),
-            comp_id: encodeId(c.env.SQIDS_ALPHABET, compId),
-            classes: [],
-            computed_at: row.computed_at,
-            stale: false,
-            pending: false,
-            error: row.error,
-          },
-          200,
-          { "Cache-Control": cacheControl(c) }
-        );
-      }
-
-      // Cold. Unlike scores, do NOT compute on the request path — schedule it
-      // and let the client poll.
-      scheduleTaskAnalysisRevalidation(c, [taskId]);
-      return c.json(
-        {
-          task_id: encodeId(c.env.SQIDS_ALPHABET, taskId),
-          comp_id: encodeId(c.env.SQIDS_ALPHABET, compId),
-          classes: [],
-          computed_at: null,
-          stale: true,
-          pending: true,
-          error: null,
-        },
-        200,
-        { "X-Cache": "MISS", "Cache-Control": cacheControl(c) }
-      );
-    }
+  // ── GET /api/comp/:comp_id/task/:task_id/analysis/climbs ── (public)
+  // Every pilot's climbs after the start, for the report card's comparison
+  // with the leader. Same row, same gate, same headers as the main report.
+  .get(
+    "/api/comp/:comp_id/task/:task_id/analysis/climbs",
+    optionalAuth,
+    sqidsMiddleware,
+    (c) => serveTaskAnalysis(c, "climbs")
   )
 
   // ── GET /api/comp/:comp_id/analysis ── Comp aggregate (public)
@@ -233,34 +275,37 @@ export const analysisRoutes = new Hono<AuthedEnv>()
       const compId = c.var.ids.comp_id!;
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      const comp = await c.env.DB.prepare(
-        `SELECT comp_id, name, test, share_key, category, scoring_format, series_scoring, ftv_factor
-         FROM comp WHERE comp_id = ?`
-      )
-        .bind(compId)
-        .first<{
-          comp_id: number;
-          name: string;
-          test: number;
-          share_key: string | null;
-          category: string | null;
-          scoring_format: string;
-          series_scoring: string;
-          ftv_factor: number | null;
-        }>();
-      if (!comp) return c.json({ error: "Not found" }, 404);
-      if (!(await canViewAnalysis(c, compId, comp)))
-        return c.json({ error: "Not found" }, 404);
+      // One D1 round trip: the comp's visibility gate and every read below go
+      // in one batch.
+      const db = c.env.DB;
+      const read = await readVisibleComp<{
+        comp_id: number;
+        name: string;
+        category: string | null;
+        scoring_format: string;
+        series_scoring: string;
+        ftv_factor: number | null;
+      }>(
+        c,
+        compId,
+        "comp_id, name, category, scoring_format, series_scoring, ftv_factor",
+        db.prepare(
+          `SELECT task_id, name, task_date FROM task
+           WHERE comp_id = ? AND xctsk IS NOT NULL
+           ORDER BY task_date, task_id`
+        ).bind(compId),
+        taskAnalysisRowsForCompStatement(db, compId),
+        // For the official comp ranking, below
+        taskScoreRowsForCompStatement(db, compId)
+      );
+      if (!read) return c.json({ error: "Not found" }, 404);
+      const { comp } = read;
+      const [taskRows, analysisResult, scoreResult] = read.rows;
 
-      const tasks = await c.env.DB.prepare(
-        `SELECT task_id, name, task_date FROM task
-         WHERE comp_id = ? AND xctsk IS NOT NULL
-         ORDER BY task_date, task_id`
-      )
-        .bind(compId)
-        .all<{ task_id: number; name: string; task_date: string }>();
-
-      const rows = await readTaskAnalysisRowsForComp(c.env.DB, compId);
+      const tasks = {
+        results: allRows<{ task_id: number; name: string; task_date: string }>(taskRows),
+      };
+      const rows = taskAnalysisRowsByTask(analysisResult);
 
       // Pass 1 — classify WITHOUT decoding. Everything the ETag and the
       // scheduling decisions need (state_key, analysis_version, staleness)
@@ -317,7 +362,7 @@ export const analysisRoutes = new Hono<AuthedEnv>()
       // task scores only — never computed here; if any task has no stored
       // score yet, the aggregate falls back to its own analysed totals and
       // says so through `rankBasis`.
-      const scoreRows = await readTaskScoreRowsForComp(c.env.DB, compId);
+      const scoreRows = taskScoreRowsByTask(scoreResult);
       const scoredTasks = tasks.results.flatMap((t) => {
         const r = scoreRows.get(t.task_id);
         return r && rowHasResult(r) ? [{ task: t, row: r }] : [];

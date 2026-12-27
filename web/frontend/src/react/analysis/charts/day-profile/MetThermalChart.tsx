@@ -26,10 +26,10 @@
  */
 import type { WeatherHour, WeatherSource } from "@/react/weather/types";
 import { formatTimeRange } from "@/react/lib/time";
+import { useMounted } from "@/react/lib/use-mounted";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
-import { linearScale, niceTicks } from "../chart-utils";
 import type { TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
 import { TimeGridColumns, TimeTickLabels } from "./TimeAxisParts";
@@ -38,6 +38,7 @@ import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
 import { heightReading } from "./met-readout";
 import { usableCeilingM } from "./met-shared";
+import { linearScale, niceTicks } from "@/react/charts/scale";
 
 const HOUR_MS = 3_600_000;
 
@@ -73,12 +74,14 @@ export function MetThermalChart({
   selectedMs: number | null;
   onSelect: (tMs: number | null) => void;
 }) {
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   // Heights follow the altitude preference; providers report metres.
   const alt = unitDisplay("m", useUnits());
 
   const columns: HourColumn[] = hours.map((h) => {
     const tMs = new Date(h.t).getTime();
-    const when = formatTimeRange(h.t, new Date(tMs + HOUR_MS).toISOString(), timeZone);
+    const when = formatTimeRange(h.t, new Date(tMs + HOUR_MS).toISOString(), timeZone, mounted);
     const reading = heightReading(h, alt);
     return { tMs, label: reading ? `${when} — ${reading}` : `${when} — no height figures` };
   });

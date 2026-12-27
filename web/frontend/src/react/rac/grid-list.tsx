@@ -43,14 +43,14 @@ import { navRowClass } from "./nav-list";
 export type GridListVariant = "cards" | "rows";
 
 const listClass: Record<GridListVariant, string> = {
-  cards: "flex flex-col gap-2 outline-none data-focus-visible:ring-2 data-focus-visible:ring-ring/50",
+  cards: "flex flex-col gap-2 outline-none data-focus-visible:focus-ring",
   rows: cn(cardSurface, "divide-y divide-border overflow-hidden outline-none"),
 };
 
 const itemClass: Record<GridListVariant, string> = {
   cards:
     "group/item rounded-lg border border-border bg-card p-2 outline-none transition-colors " +
-    "data-hovered:border-input data-focus-visible-within:border-ring data-focus-visible-within:ring-2 data-focus-visible-within:ring-ring/50 " +
+    "data-hovered:border-input data-focus-visible-within:border-ring data-focus-visible-within:focus-ring " +
     // Drag-and-drop states (mirror rac/table.tsx Row). Nothing uses the hooks
     // today — see gotcha #4 — but the look belongs with the component.
     "data-dragging:opacity-50 data-drop-target:border-primary data-drop-target:outline-2 data-drop-target:outline-primary",
@@ -58,7 +58,7 @@ const itemClass: Record<GridListVariant, string> = {
   // variant uses, since a row here can hold buttons of its own.
   rows: cn(
     navRowClass,
-    "group/item transition-colors data-focus-visible-within:ring-2 data-focus-visible-within:ring-ring/50 data-focus-visible-within:ring-inset"
+    "group/item transition-colors data-focus-visible-within:focus-ring data-focus-visible-within:ring-inset"
   ),
 };
 

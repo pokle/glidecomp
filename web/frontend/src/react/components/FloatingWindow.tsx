@@ -64,7 +64,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -77,7 +76,6 @@ import {
   Minimize2Icon,
   type LucideIcon,
 } from "lucide-react";
-import { Menu, MenuItem } from "@/react/rac/menu";
 import { cn } from "@/react/lib/utils";
 import { readStoredCollapsed } from "./master-detail-split";
 import {
@@ -85,14 +83,15 @@ import {
   DRAG_SLOP_PX,
   opensKeyboard,
   readStoredFloat,
-  releaseVelocity,
-  settle,
   tuckSide,
   writeStoredFloat,
   type FloatEdge,
   type FloatSide,
   type FloatState,
 } from "./floating-window";
+import { FloatMenu } from "./FloatMenu";
+import { useFloatDrag } from "./use-float-drag";
+import { useHostPlacement, useScrollClearance } from "./use-float-placement";
 
 /**
  * Where the detail is and how the reader sees it: the window, small or
@@ -400,49 +399,9 @@ const EDGE_TALL_BAR: Record<FloatEdge, string> = {
   top: "top-[calc(7.75rem+env(safe-area-inset-top,0px))]",
   bottom: "bottom-safe-3",
 };
-const SIDE: Record<FloatSide, string> = {
-  left: "left-[calc(0.75rem+env(safe-area-inset-left,0px))]",
-  // By `left` and the `translate` property, so it shares nothing with the
-  // `transform` a drag and an animation use.
-  centre: "left-1/2 -translate-x-1/2",
-  right: "right-safe-3",
-};
-const SIZE = {
-  small: "size-[min(11.5rem,48vw)]",
-  large: cn(
-    "w-[calc(100vw-1.5rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] max-w-[32rem]",
-    "h-[min(24rem,55svh)] [@media(max-height:500px)]:h-[calc(100svh-5.5rem)] [@media(max-height:500px)]:max-w-[24rem]"
-  ),
-} as const;
-/** Large under a tall bar, on a short screen: at the top it starts 3.5rem
- * lower, so it is 3.5rem shorter, or its foot would be off the screen. */
-const LARGE_TALL_BAR = "[@media(max-height:500px)]:h-[calc(100svh-9rem)]";
-/** Past its own side, and out of the accessibility tree with it. */
-const TUCKED: Record<"left" | "right", string> = {
-  left: "invisible -translate-x-[calc(100%+2rem)]",
-  right: "invisible translate-x-[calc(100%+2rem)]",
-};
-/** z-30: over the page, under the page bar (z-40) and every popover (z-50). */
-const WINDOW =
-  "fixed z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl print:visible print:static print:mt-4 print:h-80 print:w-full print:max-w-none print:translate-x-0 print:shadow-none";
 
 const STEP_LEFT: Record<FloatSide, FloatSide> = { left: "left", centre: "left", right: "centre" };
 const STEP_RIGHT: Record<FloatSide, FloatSide> = { left: "centre", centre: "right", right: "right" };
-
-const MOVE_MS = 320;
-const MOVE_EASING = "cubic-bezier(0.22, 0.9, 0.3, 1)";
-
-function reducedMotion(): boolean {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-interface Drag {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  moved: boolean;
-  samples: { x: number; y: number; t: number }[];
-}
 
 /**
  * Mark a row of the detail as a place to hold the large window by, as its
@@ -518,24 +477,6 @@ export function FloatingContent({
   const tabRef = useRef<HTMLButtonElement>(null);
   const elRef = useRef<HTMLDivElement | null>(null);
   elRef.current = el;
-  /** Where the host is now, so it is moved only when that changes. */
-  const placed = useRef<"flow" | "window" | "full" | null>(null);
-
-  // Gone with the content: a host left dressed as a window is an empty box
-  // over whatever the page shows next (its loading or its error state).
-  useLayoutEffect(() => {
-    if (!el) return;
-    return () => {
-      el.remove();
-      el.className = "";
-      el.removeAttribute("role");
-      el.removeAttribute("aria-label");
-      delete el.dataset.floating;
-      delete el.dataset.corner;
-      el.inert = false;
-      placed.current = null;
-    };
-  }, [el]);
 
   // Back from the full-size page, the reader was just looking at the map:
   // it does not return as a tab, whatever state it was left in before.
@@ -567,6 +508,13 @@ export function FloatingContent({
     };
   }, [beforeDock, el]);
 
+  /**
+   * A change of size draws the new face under the finger that asked for it,
+   * and a second tap of a double tap would land on it and undo the change.
+   * A new press does NOT clear this one: the second tap is a new press.
+   */
+  const resizeGuardUntil = useRef(0);
+
   /** A change the reader made by a control: animate it, and follow it. */
   const act = useCallback(
     (next: FloatState, focus: "window" | "tab" | null = "window") => {
@@ -578,338 +526,38 @@ export function FloatingContent({
     [captureFlip, update, state.size]
   );
 
-  // Place, dress and animate the host. One effect, because the order is the
-  // point: it must be in its new place before that place is measured.
-  useLayoutEffect(() => {
-    if (!el) return;
-    const want = full ? "full" : floating ? "window" : "flow";
-    const flowOrFull = want === "full" ? slots.full : slots.flow;
-    if (want === "window") {
-      if (placed.current !== "window" || !el.isConnected) {
-        // Straight after the page bar: where the pinned pane was read, and
-        // the first stop after the bar for a keyboard. At the end of the
-        // body it was read after the footer, forty Tab presses away.
-        // A page whose bar is its form (the waypoints page: Save is the
-        // bar's) wraps the bar in that form: the window goes after what
-        // holds the bar in `main`, never into the form, where a field in
-        // the window would submit the page.
-        let bar: Element | null = document.querySelector("main header");
-        while (bar?.parentElement && bar.parentElement.tagName !== "MAIN") bar = bar.parentElement;
-        if (bar) bar.insertAdjacentElement("afterend", el);
-        else document.body.appendChild(el);
-      }
-    } else if (flowOrFull) {
-      if (el.parentElement !== flowOrFull) flowOrFull.appendChild(el);
-    } else {
-      // Nowhere to show it yet (the page is still loading its slot).
-      el.remove();
-    }
-    const animate =
-      (want === "window" && placed.current === "window") ||
-      // Into the window from its place in the page, or back.
-      (want !== placed.current &&
-        (want === "window" || want === "flow") &&
-        (placed.current === "window" || placed.current === "flow"));
-    const moved = want !== placed.current;
-    placed.current = want;
-
-    el.className =
-      want === "window"
-        ? cn(
-            WINDOW,
-            edgeClass[state.edge],
-            // Put away, a window from the middle leaves by the right.
-            SIDE[hidden ? tuckSide(state.side) : state.side],
-            SIZE[state.size],
-            tallBar && state.size === "large" && LARGE_TALL_BAR,
-            hidden && TUCKED[tuckSide(state.side)]
-          )
-        : want === "full"
-          ? "relative flex min-h-0 flex-1 flex-col"
-          : // In the column. Positioned, for the size button in its corner.
-            "relative";
-    el.inert = want === "window" && hidden;
-    if (want === "window") {
-      el.setAttribute("role", "region");
-      el.setAttribute("aria-label", ariaLabel);
-      el.dataset.floating = mode ?? "";
-      el.dataset.corner = `${state.edge}-${state.side}`;
-    } else {
-      el.removeAttribute("role");
-      el.removeAttribute("aria-label");
-      delete el.dataset.floating;
-      delete el.dataset.corner;
-    }
-    el.style.transform = "";
-    el.style.transition = "";
-
-    const first = flipFrom.current;
-    flipFrom.current = null;
-    // A move still running when the next one starts must end first, or its
-    // transform goes on applying to the host in its new place. Called back
-    // into the page part-way out to the window, the host was drawn about
-    // twice the column's width, so a phone zoomed the whole page out to fit
-    // it and stayed zoomed out; and that inflated box was read as `last`
-    // below. `first` was read while the move ran, which is where the reader
-    // last saw the window, so the next move starts from there.
-    if (moved || (animate && first)) for (const a of el.getAnimations?.() ?? []) a.cancel();
-    if (animate && first && !reducedMotion() && typeof el.animate === "function") {
-      const last = el.getBoundingClientRect();
-      if (last.width > 0 && last.height > 0) {
-        const dx = first.left - last.left;
-        const dy = first.top - last.top;
-        const sx = first.width / last.width;
-        const sy = first.height / last.height;
-        // `visibility` rides along so a window on its way out is seen going.
-        el.animate(
-          [
-            {
-              transformOrigin: "0 0",
-              transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
-              visibility: "visible",
-            },
-            { transformOrigin: "0 0", transform: "none", visibility: "visible" },
-          ],
-          { duration: MOVE_MS, easing: MOVE_EASING }
-        );
-      }
-    }
-
-    const focus = focusNext.current;
-    focusNext.current = null;
-    if (focus === "tab") tabRef.current?.focus({ preventScroll: true });
-    else if (focus === "window") {
-      el.querySelector<HTMLElement>("[data-float-focus]")?.focus({ preventScroll: true });
-    }
-  }, [
+  useHostPlacement({
     el,
+    slots,
     full,
     floating,
     hidden,
     mode,
-    slots.flow,
-    slots.full,
-    state.edge,
-    state.side,
-    state.size,
+    state,
     ariaLabel,
-    settleTick,
     edgeClass,
     tallBar,
-  ]);
+    settleTick,
+    flipFrom,
+    focusNext,
+    tabRef,
+  });
+  useScrollClearance(el, floating, state);
+  const { handle, face, endDrag, clickIsDragEnd } = useFloatDrag({
+    el,
+    state,
+    mode,
+    floating,
+    update,
+    act,
+    flipFrom,
+    focusNext,
+    resizeGuardUntil,
+    onSettled: () => setSettleTick((t) => t + 1),
+  });
 
-  // Resting at the bottom, the window would cover the page's last lines for
-  // good: the page cannot scroll further to bring them out. So the page is
-  // made that much longer while it rests there. And wherever it rests, a
-  // control that takes focus is scrolled to a stop clear of it, not under it
-  // (WCAG 2.4.11): the page's scroll padding on that edge is the window.
-  useEffect(() => {
-    // Kept while it steps aside for the keyboard: the page must not jump
-    // under a reader who has just begun to type.
-    if (!el || !floating || state.tucked) return;
-    const body = document.body;
-    const root = document.documentElement;
-    const bottom = state.edge === "bottom";
-    const before = {
-      pad: body.style.paddingBottom,
-      top: root.style.scrollPaddingTop,
-      bottom: root.style.scrollPaddingBottom,
-    };
-    const apply = () => {
-      const h = el.offsetHeight;
-      if (bottom) {
-        body.style.paddingBottom = `${h + 24}px`;
-        root.style.scrollPaddingBottom = `${h + 24}px`;
-      } else {
-        // From the top of the screen: the page bar, then the window.
-        root.style.scrollPaddingTop = `${el.offsetTop + h + 12}px`;
-      }
-    };
-    apply();
-    // Its height follows the screen (a turn, a toolbar), not only its size.
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(apply);
-    ro?.observe(el);
-    return () => {
-      ro?.disconnect();
-      body.style.paddingBottom = before.pad;
-      root.style.scrollPaddingTop = before.top;
-      root.style.scrollPaddingBottom = before.bottom;
-    };
-  }, [el, floating, state.tucked, state.edge]);
-
-  // -- Dragging ------------------------------------------------------------
-
-  const drag = useRef<Drag | null>(null);
-  /**
-   * A drag ends in a click on the element that held the pointer, in most
-   * browsers. Not in all (Safari sends none after a touch drag), so this is
-   * a time and not a flag: a flag nothing clears would swallow the reader's
-   * next real press.
-   */
-  const suppressClickUntil = useRef(0);
-  /**
-   * A change of size draws the new face under the finger that asked for it,
-   * and a second tap of a double tap would land on it and undo the change.
-   * A new press does NOT clear this one: the second tap is a new press.
-   */
-  const resizeGuardUntil = useRef(0);
-  const clickIsDragEnd = (e: { timeStamp: number }) =>
-    e.timeStamp < suppressClickUntil.current || performance.now() < resizeGuardUntil.current;
-
-  // A drag whose handle went away (the window changed under the finger: the
-  // keyboard came up, a step brought it back) is over.
-  useEffect(() => {
-    drag.current = null;
-    if (el) {
-      delete el.dataset.dragging;
-      el.style.transform = "";
-    }
-  }, [el, mode, floating]);
   const [menuOpen, setMenuOpen] = useState(false);
   const grabberRef = useRef<HTMLButtonElement>(null);
-  // Without a MenuTrigger the menu opens with focus on its box, where Enter
-  // does nothing until an arrow key has been pressed. Put it on the first
-  // row, as the kit's triggered menus do.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const id = window.setTimeout(() => {
-      const menu = document.activeElement;
-      if (menu?.getAttribute("role") !== "menu") return;
-      menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    }, 50);
-    return () => window.clearTimeout(id);
-  }, [menuOpen]);
-
-  const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
-    // A new press: any click from here on is its own, not an old drag's.
-    suppressClickUntil.current = 0;
-    if (!el || e.button !== 0) return;
-    // A second finger does not take over a drag that is under way.
-    if (drag.current?.moved) return;
-    // Inside the detail, only what the page marked as a place to hold the
-    // window by, and never a control that has a use for the touch itself.
-    if (e.currentTarget.hasAttribute("data-float-detail")) {
-      const t = e.target instanceof Element ? e.target : null;
-      if (!t?.closest("[data-float-drag]") || t.closest("input, button, a, select")) return;
-    }
-    drag.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      moved: false,
-      samples: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }],
-    };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  const onPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
-    const d = drag.current;
-    if (!el || !d || d.pointerId !== e.pointerId) return;
-    const dx = e.clientX - d.startX;
-    const dy = e.clientY - d.startY;
-    if (!d.moved) {
-      if (Math.hypot(dx, dy) < DRAG_SLOP_PX) return;
-      d.moved = true;
-      // An animation still running would fight the finger.
-      for (const a of el.getAnimations()) a.cancel();
-      el.dataset.dragging = "";
-    }
-    d.samples.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
-    if (d.samples.length > 12) d.samples.shift();
-    el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-  };
-
-  const endDrag = (e: ReactPointerEvent<HTMLElement>, cancelled: boolean) => {
-    const d = drag.current;
-    if (!el || !d || d.pointerId !== e.pointerId) return null;
-    drag.current = null;
-    delete el.dataset.dragging;
-    if (!d.moved) return "tap" as const;
-    suppressClickUntil.current = e.timeStamp + 400;
-    const rect = el.getBoundingClientRect();
-    flipFrom.current = rect;
-    const next = cancelled
-      ? state
-      : settle(state, {
-          cx: rect.left + rect.width / 2,
-          cy: rect.top + rect.height / 2,
-          width: rect.width,
-          ...releaseVelocity(d.samples, e.timeStamp),
-          vw: document.documentElement.clientWidth,
-          vh: window.innerHeight,
-        });
-    if (next.tucked) focusNext.current = "tab";
-    update(next);
-    setSettleTick((t) => t + 1);
-    return "drag" as const;
-  };
-
-  const handle = {
-    onPointerDown,
-    onPointerMove,
-    onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => void endDrag(e, true),
-    // Capture can be taken away without a cancel. Whatever is left is over.
-    onLostPointerCapture: (e: ReactPointerEvent<HTMLElement>) => void endDrag(e, true),
-  };
-
-  // The small window's face. Small, the map is a picture (owner's decision,
-  // 28 November 2026: at that size it is too small to work): one finger
-  // anywhere carries the window, a tap makes it large, and so does spreading
-  // two fingers, which is what a reader does to a map they want bigger.
-  const fingers = useRef(new Map<number, { x: number; y: number }>());
-  const spreadFrom = useRef<number | null>(null);
-  const spread = () => {
-    const [a, b] = [...fingers.current.values()];
-    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
-  };
-  const face = {
-    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
-      fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (fingers.current.size === 1) {
-        onPointerDown(e);
-        return;
-      }
-      // A second finger: this is not a carry any more.
-      e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = null;
-      if (el) {
-        delete el.dataset.dragging;
-        el.style.transform = "";
-      }
-      spreadFrom.current = spread();
-    },
-    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
-      if (fingers.current.has(e.pointerId)) {
-        fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      }
-      const from = spreadFrom.current;
-      if (from == null) {
-        onPointerMove(e);
-        return;
-      }
-      const now = spread();
-      if (now - from > 24 && now > from * 1.2) {
-        fingers.current.clear();
-        spreadFrom.current = null;
-        act({ ...state, size: "large" });
-      }
-    },
-    onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
-      fingers.current.delete(e.pointerId);
-      if (fingers.current.size < 2) spreadFrom.current = null;
-      void endDrag(e, false);
-    },
-    onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => {
-      fingers.current.delete(e.pointerId);
-      if (fingers.current.size < 2) spreadFrom.current = null;
-      void endDrag(e, true);
-    },
-    onLostPointerCapture: (e: ReactPointerEvent<HTMLElement>) => {
-      fingers.current.delete(e.pointerId);
-      void endDrag(e, true);
-    },
-  };
-
   // The tab: a tap brings the window back, and so does pulling it inward.
   const tabDrag = useRef<{ id: number; x: number } | null>(null);
   const show = () => act({ ...state, tucked: false });
@@ -965,49 +613,24 @@ export function FloatingContent({
             )}
           />
         </button>
-        <Menu
-          placement="bottom"
-          popover={{ triggerRef: grabberRef, isOpen: menuOpen, onOpenChange: setMenuOpen }}
-          autoFocus="first"
-          aria-label={`Move or hide ${label}`}
-          onAction={(id) => {
-            setMenuOpen(false);
-            // The closing menu hands focus back to the grabber, which the
-            // action may have just removed. Once it has finished, put focus
-            // on whatever stands in the grabber's place.
-            window.setTimeout(() => {
-              const a = document.activeElement;
-              if (a && a !== document.body && a.isConnected) return;
-              (
-                tabRef.current ??
-                elRef.current?.querySelector<HTMLElement>("[data-float-focus]")
-              )?.focus({ preventScroll: true });
-            }, 250);
+        <FloatMenu
+          label={label}
+          state={state}
+          small={small}
+          isOpen={menuOpen}
+          onOpenChange={setMenuOpen}
+          triggerRef={grabberRef}
+          focusAfter={() =>
+            tabRef.current ?? elRef.current?.querySelector<HTMLElement>("[data-float-focus]")
+          }
+          onChoose={(id) => {
             if (id === "size") toggleSize();
             else if (id === "hide") act({ ...state, tucked: true }, "tab");
             else if (id === "edge") {
               act({ ...state, edge: state.edge === "top" ? "bottom" : "top" });
-            } else if (id === "left" || id === "centre" || id === "right") {
-              act({ ...state, side: id });
-            }
+            } else act({ ...state, side: id });
           }}
-        >
-          <MenuItem id="size">{small ? "Make larger" : "Make smaller"}</MenuItem>
-          <MenuItem id="hide">Hide</MenuItem>
-          <MenuItem id="edge">
-            {state.edge === "top" ? "Move to the bottom" : "Move to the top"}
-          </MenuItem>
-          {/* Large, the window is as wide as the screen: it has no side. */}
-          {small && state.side !== "left" ? (
-            <MenuItem id="left">Move to the left</MenuItem>
-          ) : null}
-          {small && state.side !== "centre" ? (
-            <MenuItem id="centre">Move to the middle</MenuItem>
-          ) : null}
-          {small && state.side !== "right" ? (
-            <MenuItem id="right">Move to the right</MenuItem>
-          ) : null}
-        </Menu>
+        />
         {/* The sizes are a ladder: small, large, the full page. Two glyphs
             walk it, in the top right corner at every size: arrows inward
             for one step smaller, arrows outward for one step larger, in

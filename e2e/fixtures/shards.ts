@@ -136,6 +136,7 @@ export const E2E_SHARDS = {
     "analysis-bar.spec.ts", // 140.1s (chromium + mobile) before four tests became one; expect ~100s
     "trusted-types.spec.ts", // 42.7s
     "report-card.spec.ts", // 36.3s
+    "flight-charts.spec.ts", // new — measure (chromium + mobile)
     "task-thermal-map.spec.ts", // 15.9s (chromium + mobile)
     "task-analysis-open-distance.spec.ts", // 11.6s
     "open-distance-diagram.spec.ts", // 10.5s (chromium + mobile)
@@ -152,10 +153,12 @@ export const E2E_SHARDS = {
     "analysis-charts.spec.ts", // 37.1s (chromium + mobile)
     "task-analysis-metric-chart.spec.ts", // 11.5s (chromium + mobile)
     "replay-ranks.spec.ts", // 11.1s
+    "replay-point-popup.spec.ts", // new: one desktop test, about one replay load
     "task-analysis-furthest.spec.ts", // 9.0s (chromium + mobile)
     "task-weather-charts.spec.ts", // 8.9s (chromium + mobile)
     "task-analysis-contents.spec.ts", // 6.9s (chromium + mobile)
     "comp-analysis.spec.ts", // 6.5s (chromium + mobile)
+    "page-foot.spec.ts", // new — measure: the buttons every page ends in (chromium + mobile)
     "kit-touch-targets.spec.ts", // 4.8s (mobile only)
   ],
 
@@ -173,6 +176,8 @@ export const E2E_SHARDS = {
   "organiser-comp": [
     "comp-detail.spec.ts", // 28.4s (chromium + mobile)
     "comp-settings-pages.spec.ts", // 29.6s (chromium + mobile)
+    "comp-map.spec.ts", // measure on its first CI run (chromium + mobile)
+    "scores-map.spec.ts", // measure on its first CI run (chromium + mobile)
     "comp-new.spec.ts", // 4.7s (chromium + mobile)
     "comp-copy.spec.ts", // 15.2s (chromium + mobile)
     "task-new-page.spec.ts", // 9.8s (chromium + mobile)
@@ -199,6 +204,7 @@ export const E2E_SHARDS = {
     "scoring-mutations.spec.ts", // 6.2s
     "task-scores-admin.spec.ts", // 5.8s (chromium + mobile)
     "task-pilot-rulings.spec.ts", // 13.1s (chromium + mobile)
+    "track-restore.spec.ts", // new — measure (chromium + mobile)
   ],
 
   /**

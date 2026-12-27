@@ -19,6 +19,7 @@ import {
   type FlightEventType,
   type GAPParameters,
   type ScoreExplanation,
+  type TurnpointSequenceResult,
   type XCTask,
 } from "@glidecomp/engine";
 import { formatTimeInZone } from "../lib/time";
@@ -83,6 +84,12 @@ export interface ReportCard {
   /** What the data-quality checks made of this tracklog — soft findings show
    * on an otherwise normal page, so this is set on every path. */
   trackQuality: TrackQualityData | null;
+  /** False for a manual flight: there is no tracklog to open on a map. */
+  hasTrack: boolean;
+  /** The race as the scorer resolved it, for the flight charts. Null where
+   * there is none to draw: a withheld track, a manual flight, or an
+   * open-distance task. Its task indexes are `mapTask`'s. */
+  flight: TurnpointSequenceResult | null;
 }
 
 /**
@@ -155,7 +162,7 @@ const ANCHOR_EVENT_TYPE: Record<ExplanationAnchor["kind"], FlightEventType> = {
 
 /**
  * Wall-clock time for narrative items (tracklogs are UTC): comp-local when
- * the comp has a timezone set, else the viewer's zone as before.
+ * the comp has a timezone set, else UTC, labelled "UTC" (formatTimeInZone).
  */
 function narrativeTimeFormatter(timezone: string | null): (d: Date) => string {
   return (d) => formatTimeInZone(d, timezone ?? undefined);
@@ -277,6 +284,8 @@ export function buildReportCard(
       scoreStale: score.stale,
       altitudeCleaning: null,
       trackQuality,
+      hasTrack: !analysis.manual_flight,
+      flight: null,
     };
   }
 
@@ -341,6 +350,8 @@ export function buildReportCard(
       scoreStale: score.stale,
       altitudeCleaning: analysis.altitude_cleaning ?? null,
       trackQuality,
+      hasTrack: !analysis.manual_flight,
+      flight: null,
     };
   }
 
@@ -415,6 +426,8 @@ export function buildReportCard(
       scoreStale: score.stale,
       altitudeCleaning: analysis.altitude_cleaning ?? null,
       trackQuality,
+      hasTrack: !analysis.manual_flight,
+      flight: null,
     };
   }
 
@@ -472,5 +485,7 @@ export function buildReportCard(
     scoreStale: score.stale,
     altitudeCleaning: analysis.altitude_cleaning ?? null,
     trackQuality,
+    hasTrack: !analysis.manual_flight,
+    flight: result,
   };
 }

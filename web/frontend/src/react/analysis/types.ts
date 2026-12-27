@@ -68,6 +68,7 @@ export type {
 import type {
   CompAnalysisReport,
   CompMetricAggregate,
+  FieldThermalsSummary,
   MetricCorrelation,
   MetricFamily,
   MetricReport,
@@ -77,12 +78,29 @@ import type {
 } from "@glidecomp/engine";
 import { formatTimeOfDay, formatTimeRange } from "../lib/time";
 
+/**
+ * `report.thermals` as the task analysis route serves it. The shapes are on
+ * their own route, `…/analysis/thermals` (use-task-thermals.ts), so `shapes`
+ * here is empty and `shapeCount` says how many that route holds.
+ *
+ * A body without `shapeCount` carries its shapes inline: one stored before
+ * the routes were split, or served by a Worker deployed before them. Read
+ * the shapes through useTaskThermals(), which copes with both.
+ */
+export type ServedThermalsSummary = FieldThermalsSummary & {
+  shapeCount?: number;
+};
+
+/** How many thermal shapes a class has, wherever they are served. */
+export function thermalShapeCount(thermals: ServedThermalsSummary | undefined): number {
+  if (!thermals) return 0;
+  return thermals.shapeCount ?? thermals.shapes?.length ?? 0;
+}
+
 /** One pilot class's analysis, as the task endpoint serves it. */
 export interface TaskAnalysisClassData {
   pilot_class: string;
-  report: TaskAnalysisReport;
-  pilot_key_by_track_file: Record<string, string>;
-  totals: { trackFile: string; pilotName: string; totalScore: number }[];
+  report: TaskAnalysisReport & { thermals?: ServedThermalsSummary };
   /** Pilots the analysis could not include (manual flights, unreadable
    * tracks). Surfaced so nobody reads the correlations as covering the
    * whole field. */
@@ -101,6 +119,28 @@ export interface TaskAnalysisData {
   pending: boolean;
   /** Why there is no report and never will be for this task as it stands
    * (no tracks, too many tracks). */
+  error: string | null;
+}
+
+/** One class's thermal shapes, as `…/analysis/thermals` serves them. */
+export interface TaskThermalsClassData {
+  pilot_class: string;
+  /** Pilots the class's report ranks. */
+  pilot_count: number;
+  /** Null on a report stored before analysis v20, which has none. */
+  thermals: FieldThermalsSummary | null;
+}
+
+/** GET /api/comp/:comp_id/task/:task_id/analysis/thermals — the same stored
+ *  report as TaskAnalysisData, cut down to its thermal shapes, with the same
+ *  `pending`, `stale` and `error` branches. */
+export interface TaskThermalsData {
+  task_id: string;
+  comp_id: string;
+  classes: TaskThermalsClassData[];
+  computed_at: string | null;
+  stale: boolean;
+  pending: boolean;
   error: string | null;
 }
 

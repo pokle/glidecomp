@@ -27,13 +27,13 @@ export function SegmentedControl({
   value,
   onChange,
   options,
-  ariaLabel,
+  "aria-label": ariaLabel,
   className,
 }: {
   value: string;
   onChange: (value: string) => void;
   options: Array<{ value: string; label: string }>;
-  ariaLabel: string;
+  "aria-label": string;
   className?: string;
 }) {
   return (
@@ -62,7 +62,7 @@ export function SegmentedControl({
             // 4.5:1 that opacity could not reach on --muted (rac/tabs.tsx).
             "inline-flex min-w-0 flex-1 cursor-default items-center justify-center rounded-md border border-transparent px-3 text-sm font-medium outline-none select-none pointer-coarse:text-base",
             "data-hovered:text-foreground",
-            "data-focus-visible:border-ring data-focus-visible:ring-3 data-focus-visible:ring-ring/50",
+            "data-focus-visible:border-ring data-focus-visible:focus-ring",
             "data-selected:bg-background data-selected:text-foreground data-selected:shadow-sm dark:data-selected:border-input dark:data-selected:bg-input/30",
             // A tint and a shadow tell the selected segment apart at 1.08:1;
             // asked for more contrast, it gets an outline too (globals.css).

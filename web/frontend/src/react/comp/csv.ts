@@ -20,6 +20,18 @@
 export interface CompPilot {
   comp_pilot_id: string;
   linked: boolean;
+  /**
+   * How sure it is that the linked account is this pilot's: they registered
+   * themselves ("self"), or it was matched by an ID or chosen by whoever
+   * uploaded, and nothing has confirmed it yet. "unlinked": linked to nobody,
+   * and an organiser unlinked the account that has the address on the entry.
+   * Null otherwise with no link, and for a reader who is not an organiser.
+   */
+  link_state: "confirmed" | "self" | "unconfirmed" | "unlinked" | null;
+  /** Names the account to Confirm and Unlink. */
+  linked_account: string | null;
+  linked_name: string | null;
+  /** Only where the organiser entered this address on the entry themselves. */
   linked_email: string | null;
   linked_username: string | null;
   name: string;
@@ -716,18 +728,6 @@ export function importedRows(classified: ImportClassifiedRow[]): ParsedRow[] {
 }
 
 // ── Misc ─────────────────────────────────────────────────────────────────────
-
-/** Pull a readable message out of a JSON error body, or fall back to raw text. */
-export function serverErrorMessage(body: string): string {
-  try {
-    const parsed = JSON.parse(body) as { error?: unknown; message?: unknown };
-    if (typeof parsed.error === "string") return parsed.error;
-    if (typeof parsed.message === "string") return parsed.message;
-  } catch {
-    // not JSON — fall through to raw text
-  }
-  return body.slice(0, 300) || "unknown error";
-}
 
 export function slugify(name: string): string {
   return (

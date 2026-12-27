@@ -12,6 +12,7 @@ import type { WaypointFileRecord, XCTask } from "@glidecomp/engine";
 import {
   addNewWaypoint,
   appendBlank,
+  applyElevations,
   applyQuickEntry,
   editTurnpoint,
   freshDraft,
@@ -210,5 +211,15 @@ describe("isRouteDraft", () => {
     const d = freshDraft(saved, ctx);
     const back = JSON.parse(JSON.stringify(d));
     expect(isDirty(back, savedKey(saved, ctx))).toBe(false);
+  });
+});
+
+describe("applyElevations", () => {
+  it("fills only the altitudes still missing, and counts them", () => {
+    const d = freshDraft(saved, ctx);
+    const blank = { ...d, rows: d.rows.map((r) => (r.id === 2 ? { ...r, altitude: "" } : r)) };
+    const { draft, filled } = applyElevations(blank, new Map([[1, 500], [2, 612], [9, 1]]));
+    expect(filled).toBe(1);
+    expect(draft.rows.map((r) => r.altitude)).toEqual([800, 612, 800]);
   });
 });

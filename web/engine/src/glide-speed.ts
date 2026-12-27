@@ -85,8 +85,8 @@ export function calculateGlidePositions(
       continue;
     }
 
-    const prevTime = prevFix.time.getTime();
-    const currTime = currFix.time.getTime();
+    const prevTime = prevFix.time;
+    const currTime = currFix.time;
 
     const prevCumulativeDistance = cumulativeDistance;
     cumulativeDistance += segmentDistance;
@@ -165,7 +165,7 @@ export function calculateGlideMarkers(fixes: IGCFix[], contextResolver?: GlideCo
   }
 
   const markers: GlideMarker[] = [];
-  const startTime = fixes[0].time.getTime();
+  const startTime = fixes[0].time;
   const startAltitude = fixAltitude(fixes[0]);
 
   for (let i = 0; i < positions.length; i++) {
@@ -286,7 +286,7 @@ export function calculatePointMetrics(
   const totalDistance = calculateTrackDistance(fixes, startIndex, endIndex);
 
   const timeDiffSeconds =
-    (fixes[endIndex].time.getTime() - fixes[startIndex].time.getTime()) / 1000;
+    (fixes[endIndex].time - fixes[startIndex].time) / 1000;
   if (timeDiffSeconds <= 0) return null;
 
   const speedMps = totalDistance / timeDiffSeconds;

@@ -113,30 +113,37 @@ function blobLength(blob: D1Blob): number {
   return blob.byteLength;
 }
 
+/** The statement {@link readTaskAnalysisRow} runs, for a caller batching it
+ * with other reads; the row is the result's first, or none. */
+export function taskAnalysisRowStatement(db: D1Database, taskId: number): D1PreparedStatement {
+  return db.prepare(`SELECT * FROM task_analysis WHERE task_id = ?`).bind(taskId);
+}
+
 export async function readTaskAnalysisRow(
   db: D1Database,
   taskId: number
 ): Promise<TaskAnalysisRow | null> {
-  return db
-    .prepare(`SELECT * FROM task_analysis WHERE task_id = ?`)
-    .bind(taskId)
-    .first<TaskAnalysisRow>();
+  return taskAnalysisRowStatement(db, taskId).first<TaskAnalysisRow>();
 }
 
-/** All rows for a comp's scoreable (route-bearing) tasks, keyed by task_id. */
-export async function readTaskAnalysisRowsForComp(
+/** All rows for a comp's scoreable (route-bearing) tasks, as a statement
+ * to batch with other reads; {@link taskAnalysisRowsByTask} reads its result. */
+export function taskAnalysisRowsForCompStatement(
   db: D1Database,
   compId: number
-): Promise<Map<number, TaskAnalysisRow>> {
-  const rows = await db
+): D1PreparedStatement {
+  return db
     .prepare(
       `SELECT fa.* FROM task_analysis fa
        JOIN task t ON t.task_id = fa.task_id
        WHERE t.comp_id = ? AND t.xctsk IS NOT NULL`
     )
-    .bind(compId)
-    .all<TaskAnalysisRow>();
-  return new Map(rows.results.map((r) => [r.task_id, r]));
+    .bind(compId);
+}
+
+/** A comp's task_analysis rows, keyed by task_id. */
+export function taskAnalysisRowsByTask(result: D1Result): Map<number, TaskAnalysisRow> {
+  return new Map((result.results as TaskAnalysisRow[]).map((r) => [r.task_id, r]));
 }
 
 // ---------------------------------------------------------------------------

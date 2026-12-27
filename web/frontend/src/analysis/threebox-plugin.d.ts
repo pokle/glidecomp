@@ -4,6 +4,7 @@
 
 declare module 'threebox-plugin' {
   import type * as mapboxgl from 'mapbox-gl';
+  import type { Material, Object3D } from 'three';
 
   export interface ThreeboxOptions {
     defaultLights?: boolean;
@@ -28,6 +29,11 @@ declare module 'threebox-plugin' {
     color?: string;
   }
 
+  /** What line() returns: a THREE.Line2, with its one shader material. */
+  export interface ThreeboxLine extends Object3D {
+    material: Material;
+  }
+
   export class Threebox {
     constructor(
       map: mapboxgl.Map,
@@ -36,10 +42,10 @@ declare module 'threebox-plugin' {
     );
 
     update(): void;
-    add(object: unknown): void;
-    remove(object: unknown): void;
-    line(options: LineOptions): unknown;
-    tube(options: TubeOptions): unknown;
+    add(object: Object3D): void;
+    remove(object: Object3D): void;
+    line(options: LineOptions): ThreeboxLine;
+    tube(options: TubeOptions): Object3D;
     dispose(): void;
   }
 }

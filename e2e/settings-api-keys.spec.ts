@@ -15,6 +15,7 @@
  * revokes whatever it made, because the local D1 persists between runs.
  */
 import { test, expect, type Page } from "./fixtures/test";
+import { formatDate } from "../web/frontend/src/react/lib/format";
 
 const TEST_USER = { name: "API Keys Fixture", email: "settings-api-keys@test.local" };
 
@@ -58,7 +59,7 @@ const keyRow = (page: Page, text: string) => main(page).getByRole("row").filter(
 
 /** From the list: + in the bar opens the page that makes a key. */
 async function openNewKey(page: Page): Promise<void> {
-  await main(page).getByRole("link", { name: "Create API key" }).click();
+  await main(page).locator("header").getByRole("link", { name: "Create API key" }).click();
   await expect(page).toHaveURL(/\/settings\/api-keys\/new$/);
   await expect(page.getByRole("heading", { name: "New API key", level: 1 })).toBeVisible();
 }
@@ -114,9 +115,9 @@ test("a key is created on its page, shown in place, and gone after a reload", as
   // Back: the list has it, with its expiry.
   await backToList(page);
   const row = keyRow(page, name);
-  const expected = await page.evaluate(() =>
-    new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toLocaleDateString()
-  );
+  // The day in the browser's own zone, as the page prints it.
+  const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const expected = formatDate(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), zone);
   // The label is the row header; the grid cells are Created, Last used, Expires.
   await expect(row.getByRole("gridcell").nth(2)).toHaveText(expected);
   await expect(row.getByRole("gridcell").nth(1)).toHaveText("Never");

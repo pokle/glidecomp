@@ -13,7 +13,7 @@
  * seed; the your-submission line mounts after hydration (`mounted` gate),
  * exactly like the old scores table did.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link as AriaLink } from "react-aria-components";
 import { LinkButton } from "@/react/rac/button";
 import { Loading } from "@/react/rac/progress";
@@ -22,22 +22,19 @@ import { useUser } from "../lib/user";
 import { formatInstant } from "../lib/time";
 import { useMounted } from "../lib/use-mounted";
 import { formatDistance, useUnits } from "../lib/units";
-import { ordinal } from "../lib/format";
+import { countOf, ordinal } from "../lib/format";
 import { ChevronRightIcon } from "lucide-react";
 import { navRowClass } from "@/react/rac/nav-list";
 import { Points, ScoreLinkRow, ScoreList } from "./score-rows";
-import { pilotPath } from "../lib/slug";
+import { compScoresPath, pilotPath } from "../lib/slug";
 import { useCompName } from "./comp-name-context";
 import { HistoricalRulesNotice, RulesEditionBadge } from "./RulesEdition";
 import { SectionHeader } from "../components/SectionHeader";
 import { ScoreFreshness } from "./ScoreFreshness";
+import type { PublishedScore } from "./use-task-score";
 import { Card } from "@/react/rac/card";
-import type {
-  ClassScore,
-  PilotListEntry,
-  TaskScoreData,
-  TrackInfo,
-} from "./types";
+import type { ClassScore, TaskScoreData } from "./types";
+import { fetchWithRetry } from "./types";
 
 /**
  * Task-level stopped notice (FAI S7F §13.4): shown above the scores when the
@@ -86,9 +83,7 @@ export function TaskScoresPublic({
   isAuthenticated,
   submitHref,
   refresh,
-  onReplayAvailable,
-  onScore,
-  initialScore,
+  published,
   taskDate = null,
 }: {
   compId: string;
@@ -100,100 +95,49 @@ export function TaskScoresPublic({
   isAuthenticated: boolean;
   /** The /submit form for this task, while this reader may submit to it. */
   submitHref?: string;
-  /** Parent bump to refetch scores (route edits, admin mutations). */
+  /** Parent bump to ask again for the reader's own submission. */
   refresh: number;
-  onReplayAvailable: (available: boolean) => void;
-  /** Fires with each score this fetches, for a page that draws from it too. */
-  onScore?: (score: TaskScoreData) => void;
-  /** SSR-seeded score so the podium is in the first paint. */
-  initialScore?: TaskScoreData;
+  /**
+   * The task's score, fetched once by the page (`useTaskScore`) and read by
+   * the organisers' list beneath this too (TaskScoresAdmin).
+   */
+  published: PublishedScore;
   /** The task's ISO date — drives the pre-2026-rules indicative notice. */
   taskDate?: string | null;
 }) {
   const { user } = useUser();
   const mounted = useMounted();
 
-  const [score, setScore] = useState<TaskScoreData | null>(initialScore ?? null);
-  const [scoreState, setScoreState] = useState<
-    "loading" | "no-route" | "unavailable" | "ok"
-  >(initialScore ? "ok" : "loading");
-  const [etag, setEtag] = useState<string | null>(null);
+  const { state: scoreState, score, etag } = published;
   const [mySubmission, setMySubmission] = useState<MySubmission | null>(null);
 
-  const seededRef = useRef(initialScore != null);
-
-  const fetchScore = useCallback(async () => {
-    try {
-      const res = await api.api.comp[":comp_id"].task[":task_id"].score.$get({
-        param: { comp_id: compId, task_id: taskId },
-      });
-      if (res.status === 422) {
-        setScoreState("no-route");
-        return;
-      }
-      if (!res.ok) {
-        setScoreState("unavailable");
-        return;
-      }
-      const data = (await res.json()) as unknown as TaskScoreData;
-      setScore(data);
-      onScore?.(data);
-      setEtag(res.headers.get("ETag"));
-      setScoreState("ok");
-      onReplayAvailable(data.class_scores.some((c) => c.pilots.length > 0));
-    } catch {
-      setScoreState("unavailable");
-    }
-    // onReplayAvailable is a stable parent setter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compId, taskId]);
-
-  // Scores: seeded from SSR on first paint; otherwise fetch. Refetch on parent
-  // `refresh` (route edits / admin mutations in the manage section).
+  // "Your submission" line: the server says whether the signed-in user is on
+  // this comp's roster and whether their track for this task is in. It answers
+  // only about the caller (routes/my-track.ts). Client-only. A failure after
+  // retries shows nothing: it is not "no track" (#481).
+  const userId = user?.id ?? null;
   useEffect(() => {
-    if (seededRef.current && refresh === 0) {
-      seededRef.current = false;
-      onReplayAvailable(initialScore!.class_scores.some((c) => c.pilots.length > 0));
-      return;
-    }
-    void fetchScore();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchScore, refresh]);
-
-  // "Your submission" line: match the signed-in user to a registered pilot by
-  // linked_email, then look for their active track. Client-only, non-critical.
-  useEffect(() => {
-    if (!mounted || !user) return;
+    if (!mounted || !userId) return;
     let cancelled = false;
     (async () => {
       try {
-        const [rosterRes, trackRes] = await Promise.all([
-          api.api.comp[":comp_id"].pilot.$get({ param: { comp_id: compId } }),
-          api.api.comp[":comp_id"].task[":task_id"].igc.$get({
+        const res = await fetchWithRetry(() =>
+          api.api.comp[":comp_id"].task[":task_id"]["my-track"].$get({
             param: { comp_id: compId, task_id: taskId },
-          }),
-        ]);
-        if (cancelled || !rosterRes.ok) return;
-        const roster = ((await rosterRes.json()) as { pilots: PilotListEntry[] })
-          .pilots;
-        const me = roster.find((p) => p.linked_email === user.email);
-        if (!me) {
-          if (!cancelled) setMySubmission({ registered: false });
-          return;
-        }
-        let myTrack: TrackInfo | undefined;
-        if (trackRes.ok) {
-          const tracks = ((await trackRes.json()) as { tracks: TrackInfo[] })
-            .tracks;
-          myTrack = tracks.find((t) => t.comp_pilot_id === me.comp_pilot_id && t.active);
-        }
-        if (!cancelled) {
-          setMySubmission({
-            registered: true,
-            hasTrack: myTrack != null,
-            uploadedAt: myTrack?.uploaded_at ?? null,
-          });
-        }
+          })
+        );
+        if (cancelled || !res.ok) return;
+        const body = await res.json();
+        if (cancelled) return;
+        setMySubmission(
+          body.registered
+            ? {
+                registered: true,
+                hasTrack: body.track != null,
+                uploadedAt: body.track?.uploaded_at ?? null,
+              }
+            : { registered: false }
+        );
       } catch {
         // Non-critical — the line just doesn't render.
       }
@@ -201,9 +145,10 @@ export function TaskScoresPublic({
     return () => {
       cancelled = true;
     };
-  }, [mounted, user, compId, taskId, refresh]);
+  }, [mounted, userId, compId, taskId, refresh]);
 
-  const scoresHref = `/comp/${encodeURIComponent(compId)}/scores?task=${encodeURIComponent(taskId)}`;
+  const compName = useCompName();
+  const scoresHref = `${compScoresPath(compId, compName)}?task=${encodeURIComponent(taskId)}`;
 
   return (
     <Card id="scores" className="scroll-mt-20">
@@ -216,15 +161,14 @@ export function TaskScoresPublic({
         <p className="mt-2 text-sm text-muted-foreground" role="status">
           {mySubmission.hasTrack ? (
             <>
-              Your track for this task is in
+              Your track is in.
               {mySubmission.uploadedAt
-                ? ` — uploaded ${formatInstant(new Date(mySubmission.uploadedAt), timezone ?? "UTC")}`
+                ? ` Uploaded ${formatInstant(new Date(mySubmission.uploadedAt), timezone ?? "UTC")}.`
                 : null}
-              .
             </>
           ) : (
             <>
-              You haven't submitted a track for this task yet.
+              No track from you yet.
               {submitHref ? (
                 <>
                   {" "}
@@ -383,7 +327,7 @@ function ClassPodium({
           <li>
             <AriaLink href={moreHref} className={navRowClass}>
               <span className="min-w-0 flex-1 pl-13 text-muted-foreground">
-                + {more} more pilot{more === 1 ? "" : "s"}
+                + {countOf(more, "more pilot")}
               </span>
               <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             </AriaLink>

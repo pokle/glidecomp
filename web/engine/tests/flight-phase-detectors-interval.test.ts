@@ -29,7 +29,7 @@ function loadFixes(file: string): IGCFix[] {
 function thinTo(fixes: IGCFix[], seconds: number): IGCFix[] {
   const out = [fixes[0]];
   for (const f of fixes) {
-    if (f.time.getTime() - out[out.length - 1].time.getTime() >= seconds * 1000) out.push(f);
+    if (f.time - out[out.length - 1].time >= seconds * 1000) out.push(f);
   }
   return out;
 }
@@ -42,7 +42,7 @@ function legacyThermalBounds(fixes: IGCFix[]): [number, number][] {
   let start = 0;
   let exitCounter = 0;
   let lastEnd = -1;
-  const sec = (i: number) => fixes[i].time.getTime() / 1000;
+  const sec = (i: number) => fixes[i].time / 1000;
   for (let i = 10; i < fixes.length; i++) {
     const dt = sec(i) - sec(i - 10);
     const climb = dt > 0 ? (fixAltitude(fixes[i]) - fixAltitude(fixes[i - 10])) / dt : 0;
@@ -85,7 +85,7 @@ describe('detectThermals and the logger fix interval', () => {
     it(`matches the old fix-count rules exactly on an even 1 Hz track (${file})`, () => {
       const fixes = loadFixes(file);
       for (let i = 1; i < fixes.length; i++) {
-        expect(fixes[i].time.getTime() - fixes[i - 1].time.getTime()).toBe(1000);
+        expect(fixes[i].time - fixes[i - 1].time).toBe(1000);
       }
       const bounds = detectThermals(fixes, DEFAULT_THRESHOLDS).map((t) => [t.startIndex, t.endIndex]);
       expect(bounds.length).toBeGreaterThan(10);
@@ -109,7 +109,7 @@ describe('detectThermals and the logger fix interval', () => {
     for (let s = 0; s <= 600; s += 10) {
       const alt = s < 200 ? 1000 : s <= 320 ? 1000 + (s - 200) * 2 : 1240;
       fixes.push({
-        time: new Date(t0 + s * 1000),
+        time: t0 + s * 1000,
         latitude: -36.2,
         longitude: 147.9 + s * 1e-4,
         pressureAltitude: alt,
@@ -120,7 +120,7 @@ describe('detectThermals and the logger fix interval', () => {
     const [thermal, ...rest] = detectThermals(fixes, DEFAULT_THRESHOLDS);
     expect(rest).toHaveLength(0);
     // Ten fixes would have been a 100 s window, starting the thermal 90 s early.
-    expect((fixes[thermal.startIndex].time.getTime() - t0) / 1000).toBe(200);
-    expect((fixes[thermal.endIndex].time.getTime() - t0) / 1000).toBe(320);
+    expect((fixes[thermal.startIndex].time - t0) / 1000).toBe(200);
+    expect((fixes[thermal.endIndex].time - t0) / 1000).toBe(320);
   });
 });

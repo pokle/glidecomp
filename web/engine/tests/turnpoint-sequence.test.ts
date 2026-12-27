@@ -360,8 +360,8 @@ describe('cylinder tolerance band (§9.1.1)', () => {
     // Anchored to the 402 → 398 pair at the nominal radius, not the band edge
     expect(enter.fixIndex).toBe(2);
     expect(enter.distanceToCenter).toBeCloseTo(400, 0);
-    expect(enter.time.getTime()).toBeGreaterThan(fixes[1].time.getTime());
-    expect(enter.time.getTime()).toBeLessThan(fixes[2].time.getTime());
+    expect(enter.time.getTime()).toBeGreaterThan(fixes[1].time);
+    expect(enter.time.getTime()).toBeLessThan(fixes[2].time);
   });
 
   it('a two-step exit through the band is not flagged tolerance-credited', () => {
@@ -394,8 +394,8 @@ describe('cylinder tolerance band (§9.1.1)', () => {
     // Anchored to the 398 → 402 pair at the nominal radius
     expect(exit.fixIndex).toBe(2);
     expect(exit.distanceToCenter).toBeCloseTo(400, 0);
-    expect(exit.time.getTime()).toBeGreaterThan(fixes[1].time.getTime());
-    expect(exit.time.getTime()).toBeLessThan(fixes[2].time.getTime());
+    expect(exit.time.getTime()).toBeGreaterThan(fixes[1].time);
+    expect(exit.time.getTime()).toBeLessThan(fixes[2].time);
   });
 
   it('a two-step EXIT-start departure is not flagged tolerance-credited', () => {
@@ -684,7 +684,7 @@ describe('resolveTurnpointSequence', () => {
       ]);
       // Add fixes partway to TP2 (at lon 11.26)
       const lastFix = throughTwo[throughTwo.length - 1];
-      const lastTime = (lastFix.time.getTime() - BASE_TIME.getTime()) / 60_000;
+      const lastTime = (lastFix.time - BASE_TIME.getTime()) / 60_000;
       const extraFixes = [
         createFix(lastTime + 2, 47.0, 11.18),
         createFix(lastTime + 4, 47.0, 11.20),
@@ -919,7 +919,7 @@ describe('resolveTurnpointSequence', () => {
           { lat: 47.0, lon: 11.13, radius: 400 },
         ],
       );
-      let t = fixes[fixes.length - 1].time.getTime() / 60000 + 1;
+      let t = fixes[fixes.length - 1].time / 60000 + 1;
       // Approach KHANCO from the west and settle at its centre without leaving.
       fixes.push(createFix(t, 47.0, 11.24)); t += 1;   // outside KHANCO
       fixes.push(createFix(t, 47.0, 11.255)); t += 1;  // inside (enter)
@@ -1016,7 +1016,7 @@ describe('resolveTurnpointSequence', () => {
         ],
       );
       const lastFix = throughTP1[throughTP1.length - 1];
-      let t = (lastFix.time.getTime() - BASE_TIME.getTime()) / 60_000;
+      let t = (lastFix.time - BASE_TIME.getTime()) / 60_000;
 
       const fixes = [...throughTP1];
 
@@ -1086,7 +1086,7 @@ describe('resolveTurnpointSequence', () => {
         { lat: 47.0, lon: 11.13, radius: 400 },
       ]);
       const lastFix = throughTP1[throughTP1.length - 1];
-      const lastTime = (lastFix.time.getTime() - BASE_TIME.getTime()) / 60_000;
+      const lastTime = (lastFix.time - BASE_TIME.getTime()) / 60_000;
       const track = [
         ...throughTP1,
         createFix(lastTime + 2, 47.0, 11.18),
@@ -1241,7 +1241,7 @@ describe('resolveTurnpointSequence', () => {
         { lat: 47.0, lon: 11.1, radius: 400 },    // TP1
       ]);
       const lastFix = throughTP1[throughTP1.length - 1];
-      const lastTime = (lastFix.time.getTime() - BASE_TIME.getTime()) / 60_000;
+      const lastTime = (lastFix.time - BASE_TIME.getTime()) / 60_000;
 
       // Fly east past TP1 toward goal (but NOT through TP2 which is north)
       const track = [
@@ -1280,7 +1280,7 @@ describe('resolveTurnpointSequence', () => {
         { lat: 47.1, lon: 11.2, radius: 400 },    // TP2
       ]);
       const lastFix = throughTP2[throughTP2.length - 1];
-      const lastTime = (lastFix.time.getTime() - BASE_TIME.getTime()) / 60_000;
+      const lastTime = (lastFix.time - BASE_TIME.getTime()) / 60_000;
 
       // Fly toward goal but don't reach it
       const track = [
@@ -1319,7 +1319,7 @@ describe('resolveTurnpointSequence', () => {
         { lat: 47.0, lon: 11.1, radius: 400 },
       ]);
       const lastFix = throughTP1[throughTP1.length - 1];
-      const lastTime = (lastFix.time.getTime() - BASE_TIME.getTime()) / 60_000;
+      const lastTime = (lastFix.time - BASE_TIME.getTime()) / 60_000;
 
       const track = [
         ...throughTP1,
@@ -1676,7 +1676,7 @@ describe('resolveTurnpointSequence', () => {
         'last_before_next', 'first_after_previous', 'first_crossing', 'first_after_previous',
       ]);
 
-      const base = outAndReturn[0].time.getTime();
+      const base = outAndReturn[0].time;
       const ring = result.sequence[1];
       // Outbound crossing of the 10 km ring happens at ~minute 10 — NOT at
       // the start moment (the pre-fix bug credited it 'already_inside').

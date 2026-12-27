@@ -35,13 +35,13 @@ function file(...lines: string[]): string {
 /** Fix times as HH:MM:SS strings on their (offset) day. */
 function times(content: string): string[] {
   return parseIGC(content).fixes.map((f) =>
-    f.time.toISOString().substring(11, 19)
+    new Date(f.time).toISOString().substring(11, 19)
   );
 }
 
 /** The invariant the whole policy exists to provide. */
 function expectNonDecreasing(content: string): void {
-  const ms = parseIGC(content).fixes.map((f) => f.time.getTime());
+  const ms = parseIGC(content).fixes.map((f) => f.time);
   for (let i = 1; i < ms.length; i++) {
     expect(Number.isFinite(ms[i])).toBe(true);
     expect(ms[i]).toBeGreaterThanOrEqual(ms[i - 1]);
@@ -168,7 +168,7 @@ describe('malformed B records and the rollover heuristic', () => {
       b('050002', 3)
     );
     const parsed = parseIGC(content);
-    expect(parsed.fixes.map((f) => f.time.getUTCDate())).toEqual([15, 15, 15]);
+    expect(parsed.fixes.map((f) => new Date(f.time).getUTCDate())).toEqual([15, 15, 15]);
     expect(parsed.timeOrder.malformedRecordCount).toBe(1);
     expect(parsed.timeOrder.totalRecordCount).toBe(3);
     expect(parsed.timeOrder.dayRollovers).toBe(0);
@@ -182,7 +182,7 @@ describe('malformed B records and the rollover heuristic', () => {
     // crossing and leave the whole post-midnight leg on the wrong day.
     const content = file(b('235800', 1), 'BXXXXXXnonsense', b('000100', 2));
     const parsed = parseIGC(content);
-    expect(parsed.fixes.map((f) => f.time.getUTCDate())).toEqual([15, 16]);
+    expect(parsed.fixes.map((f) => new Date(f.time).getUTCDate())).toEqual([15, 16]);
     expect(parsed.timeOrder.dayRollovers).toBe(1);
     expect(parsed.timeOrder.malformedRecordCount).toBe(1);
     expectNonDecreasing(content);
@@ -196,7 +196,7 @@ describe('malformed B records and the rollover heuristic', () => {
       b('044739', 4)
     );
     const parsed = parseIGC(content);
-    expect(parsed.fixes.map((f) => f.time.getUTCDate())).toEqual([15, 15, 16, 16]);
+    expect(parsed.fixes.map((f) => new Date(f.time).getUTCDate())).toEqual([15, 15, 16, 16]);
     expect(parsed.timeOrder.dayRollovers).toBe(1);
     expect(parsed.timeOrder.droppedFixCount).toBe(0);
     expectNonDecreasing(content);
@@ -215,7 +215,7 @@ describe('malformed B records and the rollover heuristic', () => {
       b('000100', 6)
     );
     const parsed = parseIGC(content);
-    const days = parsed.fixes.map((f) => f.time.getUTCDate());
+    const days = parsed.fixes.map((f) => new Date(f.time).getUTCDate());
     expect(Math.max(...days) - Math.min(...days)).toBeLessThanOrEqual(1);
     expect(parsed.timeOrder.dayRollovers).toBe(1);
     expect(parsed.timeOrder.suppressedDayRollovers).toBe(1);
@@ -227,7 +227,7 @@ describe('malformed B records and the rollover heuristic', () => {
     const content = file(b('230000', 1), b('050000', 2), b('230000', 3), b('050000', 4));
     const parsed = parseIGC(content);
     expect(parsed.timeOrder.dayRollovers).toBe(0);
-    expect(new Set(parsed.fixes.map((f) => f.time.getUTCDate()))).toEqual(new Set([15]));
+    expect(new Set(parsed.fixes.map((f) => new Date(f.time).getUTCDate()))).toEqual(new Set([15]));
     expectNonDecreasing(content);
   });
 });
@@ -241,7 +241,7 @@ describe('one corrupt hour digit (engine review 2026-10-20, 3.1)', () => {
     expect(parsed.timeOrder.malformedRecordCount).toBe(1);
     expect(parsed.timeOrder.dayRollovers).toBe(0);
     expect(times(content)).toEqual(['05:17:58', '05:17:59', '05:18:01']);
-    expect(parsed.fixes.map((f) => f.time.getUTCDate())).toEqual([15, 15, 15]);
+    expect(parsed.fixes.map((f) => new Date(f.time).getUTCDate())).toEqual([15, 15, 15]);
   });
 
   it('pops a valid-looking evening hour instead of moving the rest of the flight', () => {
@@ -259,7 +259,7 @@ describe('one corrupt hour digit (engine review 2026-10-20, 3.1)', () => {
     expect(parsed.timeOrder.dayRollovers).toBe(0);
     expect(parsed.timeOrder.droppedFixCount).toBe(1);
     expect(times(content)).toEqual(['05:17:58', '05:17:59', '05:18:01', '05:18:02']);
-    expect(parsed.fixes.map((f) => f.time.getUTCDate())).toEqual([15, 15, 15, 15]);
+    expect(parsed.fixes.map((f) => new Date(f.time).getUTCDate())).toEqual([15, 15, 15, 15]);
     expectNonDecreasing(content);
   });
 
@@ -268,14 +268,14 @@ describe('one corrupt hour digit (engine review 2026-10-20, 3.1)', () => {
     const parsed = parseIGC(content);
     expect(parsed.timeOrder.dayRollovers).toBe(0);
     expect(times(content)).toEqual(['00:11:00', '00:12:00', '00:13:00']);
-    expect(parsed.fixes.map((f) => f.time.getUTCDate())).toEqual([15, 15, 15]);
+    expect(parsed.fixes.map((f) => new Date(f.time).getUTCDate())).toEqual([15, 15, 15]);
   });
 
   it('still crosses midnight after a logging gap of under an hour', () => {
     const content = file(b('233000', 1), b('002000', 2), b('002100', 3));
     const parsed = parseIGC(content);
     expect(parsed.timeOrder.dayRollovers).toBe(1);
-    expect(parsed.fixes.map((f) => f.time.getUTCDate())).toEqual([15, 16, 16]);
+    expect(parsed.fixes.map((f) => new Date(f.time).getUTCDate())).toEqual([15, 16, 16]);
   });
 
   it('rejects an event whose hour is out of range', () => {
@@ -291,7 +291,7 @@ describe('E records', () => {
     const content = file(b('100000', 1), 'EXXXXXXPEVbroken', b('100010', 2));
     const parsed = parseIGC(content);
     expect(parsed.events).toHaveLength(0);
-    expect(parsed.fixes.map((f) => f.time.getUTCDate())).toEqual([15, 15]);
+    expect(parsed.fixes.map((f) => new Date(f.time).getUTCDate())).toEqual([15, 15]);
   });
 
   it('keeps a well-formed event and its midnight offset', () => {

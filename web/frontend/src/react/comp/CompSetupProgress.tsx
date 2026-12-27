@@ -14,7 +14,14 @@ import { Check, Circle } from "lucide-react";
 import { Button } from "@/react/rac/button";
 import { ProgressBar } from "@/react/rac/progress";
 import type { CompDetailData } from "./types";
-import { bareCompId } from "../lib/slug";
+import {
+  bareCompId,
+  compNewTaskPath,
+  compPilotsPath,
+  compSettingsPath,
+  compWaypointsPath,
+  taskRoutePath,
+} from "../lib/slug";
 
 export interface SetupStep {
   key: "create" | "settings" | "waypoints" | "pilots" | "task" | "public";
@@ -70,6 +77,43 @@ export function deriveSetupSteps(comp: CompDetailData): SetupStep[] {
   ];
 }
 
+/**
+ * Where a step is done, built from the comp's URL id (`compUrlId`, so a hidden
+ * comp's share key goes with it), or null for the step that has nowhere to go.
+ */
+export function setupStepHref(
+  step: SetupStep,
+  urlId: string,
+  comp: Pick<CompDetailData, "name" | "tasks">
+): string | null {
+  switch (step.key) {
+    case "create":
+      return null;
+    case "settings":
+      return compSettingsPath(urlId, comp.name);
+    case "waypoints":
+      return compWaypointsPath(urlId, comp.name);
+    case "pilots":
+      // The pilots page IS the roster editor — a list with a + — so there
+      // is no dialog to open on arrival any more. This was
+      // `/pilots#edit-pilots`, a hash the page watched for while the editor
+      // was a grid behind an Edit button.
+      return compPilotsPath(urlId, comp.name);
+    case "task": {
+      // Straight to the route editor's own URL (#637). This used to be
+      // `/task/:id#edit-route`, a hash the task page watched for; the task
+      // page still redirects that hash for anyone holding an old link, but
+      // there is no reason to send someone through it from here.
+      if (!step.routeTaskId) return compNewTaskPath(urlId, comp.name); // No task yet (#819).
+      const task = comp.tasks.find((t) => t.task_id === step.routeTaskId);
+      return taskRoutePath(urlId, comp.name, step.routeTaskId, task?.name);
+    }
+    case "public":
+      // The "Hidden?" switch lives on the Access settings page.
+      return compSettingsPath(urlId, comp.name, "access");
+  }
+}
+
 function hideKey(compId: string): string {
   // The bare id: a hidden comp's URL id carries its share key, which a reset
   // changes, and the reader's choice must outlive that.
@@ -86,17 +130,15 @@ function readHidden(compId: string): boolean {
 }
 
 export function CompSetupProgress({
-  compId,
+  urlId,
   comp,
-  newTaskHref,
 }: {
-  compId: string;
+  /** The comp's URL id (`compUrlId`): a hidden comp's share key goes with it. */
+  urlId: string;
   comp: CompDetailData;
-  /** The page that creates a task, share key and all for a hidden comp. */
-  newTaskHref: string;
 }) {
   const headingId = useId();
-  const [hidden, setHidden] = useState(() => readHidden(compId));
+  const [hidden, setHidden] = useState(() => readHidden(urlId));
 
   const steps = deriveSetupSteps(comp);
   // Progress and auto-hide track the *required* steps only; optional steps
@@ -110,7 +152,7 @@ export function CompSetupProgress({
 
   function hide() {
     try {
-      window.localStorage.setItem(hideKey(compId), "1");
+      window.localStorage.setItem(hideKey(urlId), "1");
     } catch {
       // Private mode etc. — the guide still hides for this visit.
     }
@@ -127,57 +169,13 @@ export function CompSetupProgress({
     const linkClass = isNext
       ? "font-medium underline underline-offset-4 hover:text-foreground"
       : "underline-offset-4 hover:underline";
-    switch (step.key) {
-      case "create":
-        return <span>{step.label}</span>;
-      case "settings":
-        return (
-          <Link className={linkClass} to={`/comp/${compId}/settings`}>
-            {step.label}
-          </Link>
-        );
-      case "waypoints":
-        return (
-          <Link className={linkClass} to={`/comp/${compId}/waypoints`}>
-            {step.label}
-          </Link>
-        );
-      case "pilots":
-        // The pilots page IS the roster editor — a list with a + — so there
-        // is no dialog to open on arrival any more. This was
-        // `/pilots#edit-pilots`, a hash the page watched for while the editor
-        // was a grid behind an Edit button.
-        return (
-          <Link className={linkClass} to={`/comp/${compId}/pilots`}>
-            {step.label}
-          </Link>
-        );
-      case "task":
-        // Straight to the route editor's own URL (#637). This used to be
-        // `/task/:id#edit-route`, a hash the task page watched for; the task
-        // page still redirects that hash for anyone holding an old link, but
-        // there is no reason to send someone through it from here.
-        return step.routeTaskId ? (
-          <Link
-            className={linkClass}
-            to={`/comp/${compId}/task/${step.routeTaskId}/route`}
-          >
-            {step.label}
-          </Link>
-        ) : (
-          // No task yet: to the page that creates one (#819).
-          <Link className={linkClass} to={newTaskHref}>
-            {step.label}
-          </Link>
-        );
-      case "public":
-        // The "Hidden?" switch lives on the Access settings page.
-        return (
-          <Link className={linkClass} to={`/comp/${compId}/settings/access`}>
-            {step.label}
-          </Link>
-        );
-    }
+    const href = setupStepHref(step, urlId, comp);
+    if (!href) return <span>{step.label}</span>;
+    return (
+      <Link className={linkClass} to={href}>
+        {step.label}
+      </Link>
+    );
   }
 
   return (

@@ -16,6 +16,7 @@
  * bundle cannot load those (see resultsRecordDev in vite.config.ts).
  */
 import { buildScoresCsv, scoresCsvFilename, type ScoresCsvInput } from "./scores-csv";
+import { homeCompsOr, loadHomeComps, splitHomePage } from "./home-comps";
 import { compUrlId, idFromSegment } from "./react/lib/slug";
 
 /**
@@ -135,4 +136,16 @@ export async function scoresCsvResponse(opts: {
   } catch {
     return new Response(`API Workers not reachable at ${opts.apiOrigin}\n`, { status: 502 });
   }
+}
+
+/**
+ * Local stand-in for functions/index.ts: the built (or Astro-served) home page
+ * with its list of competitions put in. No cache and no streaming, but the
+ * same list from the same code, and the same page when the API is down.
+ */
+export async function fillHomePage(html: string, apiOrigin: string): Promise<string> {
+  const page = splitHomePage(html);
+  if (!page) return html;
+  const comps = await loadHomeComps((path) => fetch(apiOrigin + path)).catch(() => null);
+  return page.before + homeCompsOr(page.placeholder, comps) + page.after;
 }

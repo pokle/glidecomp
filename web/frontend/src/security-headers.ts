@@ -18,7 +18,7 @@
  * - data for the client is a `<script type="application/json">` block, which
  *   never executes (the SSR payload: src/ssr-data.ts);
  * - no `on*=` attributes — wire a listener (analysis page: data-close-dialog).
- * Violations are reported to functions/api/csp-report.ts. The SSR e2e suite
+ * Violations are reported to /api/reports (REPORTING_ENDPOINTS below). The SSR e2e suite
  * (e2e/ssr.spec.ts, "Content-Security-Policy") fails on any it sees, and
  * security-headers.test.ts fails on an inline script in the page sources.
  */
@@ -46,8 +46,9 @@ const CSP_DIRECTIVES: ReadonlyArray<readonly [string, string]> = [
   ["style-src", "'self' 'unsafe-inline' https://fonts.googleapis.com"],
   // data: is the KaTeX fonts Vite inlines into the /scoring/gap CSS.
   ["font-src", "'self' data: https://fonts.gstatic.com"],
-  ["report-to", "csp"],
-  ["report-uri", "/api/csp-report"],
+  ["report-to", "reports"],
+  // For Firefox, which sends CSP reports only this older way.
+  ["report-uri", "/api/reports"],
 ];
 
 export const CONTENT_SECURITY_POLICY = CSP_DIRECTIVES.map(([k, v]) => `${k} ${v}`).join("; ");
@@ -59,8 +60,8 @@ export const CONTENT_SECURITY_POLICY = CSP_DIRECTIVES.map(([k, v]) => `${k} ${v}
  * every DOM XSS sink unless a named policy minted it; `trusted-types` lists the
  * policies a page may create (src/trusted-types.ts explains each).
  *
- * REPORT-ONLY first, as A4 proposes: the browser reports to
- * functions/api/csp-report.ts what it would have refused and blocks nothing.
+ * REPORT-ONLY first, as A4 proposes: the browser reports to /api/reports
+ * what it would have refused and blocks nothing.
  * It is a separate header from the enforced CSP above (a page may carry both),
  * and `public/_headers` applies it to those two paths only — the SPA, with
  * React's own internals, is not yet covered.
@@ -75,7 +76,7 @@ export const TRUSTED_TYPES_POLICY = [
   `trusted-types ${TRUSTED_TYPES_POLICY_NAMES.join(" ")}`,
 ].join("; ");
 
-export const TRUSTED_TYPES_REPORT_ONLY_POLICY = `${TRUSTED_TYPES_POLICY}; report-to csp; report-uri /api/csp-report`;
+export const TRUSTED_TYPES_REPORT_ONLY_POLICY = `${TRUSTED_TYPES_POLICY}; report-to reports; report-uri /api/reports`;
 
 /** The `_headers` paths that carry `TRUSTED_TYPES_HEADERS`. */
 export const TRUSTED_TYPES_PATHS = ["/analysis*", "/replay*"] as const;
@@ -105,8 +106,22 @@ export const TRUSTED_TYPES_HEADERS: Readonly<Record<string, string>> = {
  * Microphone and camera have no use on this site and stay denied to everyone.
  * e2e/ssr.spec.ts ("Permissions-Policy") asks a browser the button's own
  * question against the served pages.
+ *
+ * Each feature reports a refusal to the `reports` endpoint: something on our
+ * pages asked for what the policy denies.
  */
-const PERMISSIONS_POLICY = "geolocation=(self), microphone=(), camera=()";
+const PERMISSIONS_POLICY = "geolocation=(self);report-to=reports, microphone=();report-to=reports, camera=();report-to=reports";
+
+/**
+ * Where the browser sends the reports it writes itself: CSP violations,
+ * Permissions-Policy violations and crashes (an out-of-memory or unresponsive
+ * tab). The browser-errors worker logs them (docs/observability.md).
+ *
+ * `crash-reporting` is the name Chrome sends crash reports to. There is
+ * deliberately no `default` endpoint: it would also receive every deprecation
+ * and intervention notice, from every visitor, on every page.
+ */
+const REPORTING_ENDPOINTS = 'reports="/api/reports", crash-reporting="/api/reports"';
 
 /** Header name → value, in the order `_headers` lists them. */
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -114,6 +129,6 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": PERMISSIONS_POLICY,
-  "Reporting-Endpoints": 'csp="/api/csp-report"',
+  "Reporting-Endpoints": REPORTING_ENDPOINTS,
   "Content-Security-Policy": CONTENT_SECURITY_POLICY,
 };

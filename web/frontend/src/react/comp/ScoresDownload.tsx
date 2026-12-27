@@ -28,6 +28,7 @@ import { Dialog, DialogFooter, DialogHeader, DialogTitle, Modal } from "@/react/
 import type { BarAction } from "@/react/rac/page-bar";
 import { compScoresCsvPath, compScoresPdfPath, compScoresZipPath } from "../lib/slug";
 import { toast } from "../lib/toast";
+import { useCopyFeedback } from "@/react/lib/use-copy-feedback";
 import { FileArchiveIcon, FileSpreadsheetIcon, FileTextIcon, SheetIcon } from "lucide-react";
 
 /**
@@ -46,7 +47,7 @@ export function useScoresDownload({
   isTestComp?: boolean;
 }): { actions: BarAction[]; dialog: ReactNode } {
   const [sheetsOpen, setSheetsOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyFeedback(2000);
 
   const csvPath = compScoresCsvPath(compId, compName);
   // Only read in the dialog, which never renders on the server.
@@ -54,11 +55,7 @@ export function useScoresDownload({
     `=IMPORTDATA("${typeof window === "undefined" ? "" : window.location.origin}${csvPath}")`;
 
   async function copyFormula() {
-    try {
-      await navigator.clipboard.writeText(formula());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
+    if (!(await copy(formula()))) {
       toast.error("Couldn't copy — select the formula and copy it by hand.");
     }
   }

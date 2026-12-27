@@ -21,7 +21,7 @@
  * competition, REPLACING this page in the history, so Back from the new comp
  * returns to the list rather than to a form that has already been used.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FormPage } from "@/react/rac/form-page";
 import { SettingsPage } from "@/react/components/SettingsPage";
@@ -29,22 +29,15 @@ import { Button } from "@/react/rac/button";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
 import { CategoryField, NameField, PilotClassesField } from "../comp/fields";
+import { parsePilotClasses } from "../comp/comp-fields";
 import { compCrumbs } from "../lib/crumbs";
 import { compPath, compUrlId, newCompPath } from "../lib/slug";
 import { useGoToSignIn, useUser } from "../lib/user";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 /** The bar has one line: the short name there, the sentence in its menu. */
 const TITLE = "New competition";
 const FULL_TITLE = "Start a new competition";
-
-/** What was typed into Pilot classes, as the list the server takes. */
-function parseClasses(text: string): string[] {
-  const classes = text
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  return classes.length > 0 ? classes : ["open"];
-}
 
 export function NewCompPage() {
   const { user, loading } = useUser();
@@ -54,9 +47,7 @@ export function NewCompPage() {
   const [category, setCategory] = useState<"hg" | "pg">("hg");
   const [pilotClasses, setPilotClasses] = useState("open");
 
-  useEffect(() => {
-    document.title = `GlideComp - ${FULL_TITLE}`;
-  }, []);
+  useDocumentTitle(FULL_TITLE);
 
   if (loading || !user) {
     // The bar is there before the session is known, so the page does not
@@ -93,19 +84,14 @@ export function NewCompPage() {
           json: {
             name: name.trim(),
             category,
-            pilot_classes: parseClasses(pilotClasses),
+            pilot_classes: parsePilotClasses(pilotClasses),
             // No `test`: a new comp starts hidden, and the setup guide's
             // last step, "Make public", is where it goes public.
           },
         })
       }
       onSuccess={async (res) => {
-        const created = (await res!.json()) as {
-          comp_id: string;
-          name: string;
-          test: boolean;
-          share_key?: string | null;
-        };
+        const created = await res.json();
         // A new comp starts hidden: open it on the URL that carries its
         // share key, so the organiser's address bar is the link to share
         // from the first page they see.

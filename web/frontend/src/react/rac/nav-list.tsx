@@ -10,12 +10,16 @@
  * Rows are a minimum 44px tall (WCAG 2.5.8 / mobile touch guideline) — the
  * whole row is the target, not just its label.
  *
+ * `PlaceList` is the same list for the pages a reader goes to in order to SEE
+ * something (the 3D replay, an analysis): a large icon, the name, and one line
+ * that says what is there (docs/interaction-guide.md 5.4).
+ *
  * `NavRow` navigates; `NavActionRow` is the same row shape for an action
  * (e.g. a destructive "Delete…" at the foot of an index). Focus rings are
  * inset because the list surface clips at its rounded corners.
  */
 import { Link as AriaLink, Button as AriaButton, FileTrigger } from "react-aria-components";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, DownloadIcon, type LucideIcon } from "lucide-react";
 import { cn } from "@/react/lib/utils";
 import { cardSurface, CardTitle } from "./card";
 import { Spinner } from "./progress";
@@ -32,7 +36,7 @@ import { Spinner } from "./progress";
 export const navRowClass =
   "flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left text-base outline-none " +
   "data-hovered:bg-muted/50 data-pressed:bg-muted " +
-  "data-focus-visible:ring-2 data-focus-visible:ring-ring/50 data-focus-visible:ring-inset";
+  "data-focus-visible:focus-ring data-focus-visible:ring-inset";
 
 const rowClass = navRowClass;
 
@@ -71,14 +75,16 @@ function RowBody({
   value,
   description,
   icon,
-  chevron = true,
+  end = "chevron",
 }: {
   label: string;
   value?: React.ReactNode;
   description?: React.ReactNode;
   icon?: React.ReactNode;
-  chevron?: boolean;
+  /** The glyph at the right: a page opens, a file is saved, or neither. */
+  end?: "chevron" | "download" | null;
 }) {
+  const EndIcon = end === "download" ? DownloadIcon : ChevronRightIcon;
   return (
     <>
       {icon ? (
@@ -101,8 +107,8 @@ function RowBody({
           {value}
         </span>
       ) : null}
-      {chevron ? (
-        <ChevronRightIcon
+      {end ? (
+        <EndIcon
           aria-hidden
           className="size-4 shrink-0 text-muted-foreground"
         />
@@ -117,6 +123,7 @@ export function NavRow({
   value,
   description,
   icon,
+  download,
   className,
 }: {
   to: string;
@@ -130,19 +137,73 @@ export function NavRow({
   description?: React.ReactNode;
   /** Left of the label: an icon, or a small figure that identifies the row. */
   icon?: React.ReactNode;
+  /** `to` is a file to save, under the name the server gives it. */
+  download?: boolean;
   className?: string;
 }) {
   return (
     <li>
-      <AriaLink href={to} className={cn(rowClass, className)}>
+      <AriaLink href={to} download={download} className={cn(rowClass, className)}>
         <RowBody
           label={label}
           value={value}
           description={description}
           icon={icon}
+          end={download ? "download" : "chevron"}
         />
       </AriaLink>
     </li>
+  );
+}
+
+/** One row of a {@link PlaceList}: a page, and what the reader finds there. */
+export interface Place {
+  label: string;
+  /** What is there, in one short line. */
+  description: string;
+  /** Its icon, from the table in docs/interaction-guide.md 5.5. */
+  icon: LucideIcon;
+  to: string;
+  /** Right-aligned summary, as on a NavRow: how many there are. */
+  value?: React.ReactNode;
+  /**
+   * `to` is a file that another app shows (a track for Google Earth). The
+   * row's description says that it is a file.
+   */
+  download?: boolean;
+}
+
+/**
+ * The pages to look at from this one, as large rows on the page. They were in
+ * ⋯ alone, where a reader who did not open it never learned they existed.
+ * A navigation landmark named by its heading. Renders nothing with no places.
+ */
+export function PlaceList({
+  label,
+  places,
+  className,
+}: {
+  label: string;
+  places: Place[];
+  className?: string;
+}) {
+  if (places.length === 0) return null;
+  return (
+    <nav aria-label={label} className={className}>
+      <NavList label={label}>
+        {places.map(({ icon: Icon, ...place }) => (
+          <NavRow
+            key={place.to}
+            {...place}
+            icon={
+              <span className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-link">
+                <Icon className="size-6" />
+              </span>
+            }
+          />
+        ))}
+      </NavList>
+    </nav>
   );
 }
 
@@ -194,7 +255,7 @@ export function NavActionRow({
           description={description}
           icon={icon}
           value={isPending ? <Spinner label={pendingLabel} /> : value}
-          chevron={false}
+          end={null}
         />
       </AriaButton>
     </li>
@@ -239,7 +300,7 @@ export function NavFileRow({
             label={label}
             description={description}
             value={isPending ? <Spinner label={pendingLabel} /> : undefined}
-            chevron={false}
+            end={null}
           />
         </AriaButton>
       </FileTrigger>

@@ -15,6 +15,7 @@
  * PUBLIC and SSR'd through the comp analysis loader, and always noindexed:
  * it is a closer look at one row of a page the index already holds.
  */
+import { ArrowRightIcon, ChartColumnIcon } from "lucide-react";
 import { Link as AriaLink } from "react-aria-components";
 import { useParams, useSearchParams } from "react-router-dom";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
@@ -29,10 +30,12 @@ import { NotFound } from "../components/NotFound";
 import { ConsistencyChip } from "../analysis/ConsistencyChip";
 import { taskInformative, taskReadings, taskReadingsWords } from "../analysis/comp-behaviour";
 import { formatShownRho, verdictWords } from "../analysis/units";
+import { compAnalysisRows } from "../analysis/types";
 import { useCompAnalysis } from "../analysis/use-comp-analysis";
 import { COMP_ANALYSIS_LABEL, underCompAnalysis } from "../lib/crumbs";
 import {
   compAnalysisBehaviourPath,
+  compAnalysisPath,
   compUrlId,
   metricSegment,
   taskAnalysisMetricPath,
@@ -101,11 +104,36 @@ export function CompAnalysisBehaviour() {
   const fieldSize = aggregate.pilots.length;
   // The class's own tasks, parallel to its labels; an older body has none,
   // and its rows then name the task by label alone and link nowhere.
-  const byId = new Map(data!.tasks.map((t) => [t.task_id, t]));
+  const byId = new Map((data?.tasks ?? []).map((t) => [t.task_id, t]));
   const tasks = (active.tasks ?? []).map((t) => byId.get(t.task_id));
 
+  // The next row of the ranking this page is opened from, in its order: the
+  // behaviours, then the outcome checks under them.
+  const { ranked, outcomes } = compAnalysisRows(aggregate);
+  const order = [...ranked, ...outcomes];
+  const at = order.findIndex((m) => m.id === metric.id);
+  const next = at >= 0 ? order[at + 1] : undefined;
+  // The class being read goes with the reader.
+  const query = classes.length > 1 ? `?class=${encodeURIComponent(active.pilot_class)}` : "";
+
   return (
-    <Page width="wide" bar={bar} className="font-hyperlegible">
+    <Page
+      width="wide"
+      bar={bar}
+      foot={[
+        next && {
+          label: `Next: ${next.label}`,
+          icon: ArrowRightIcon,
+          to: compAnalysisBehaviourPath(urlCompId, canonicalName, next.id, query),
+        },
+        {
+          label: COMP_ANALYSIS_LABEL,
+          icon: ChartColumnIcon,
+          to: compAnalysisPath(urlCompId, canonicalName) + query,
+        },
+      ]}
+      className="font-hyperlegible"
+    >
       <p className="text-sm text-muted-foreground">
         {canonicalName ?? "This competition"}
         {classes.length > 1 ? `, ${active.pilot_class}` : ""} — this behaviour on each task.

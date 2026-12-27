@@ -28,6 +28,7 @@ import type { AuthedEnv } from "../env";
 import { decodeId, encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, requireCompAdmin } from "../middleware/auth";
+import { discardFailedCopy } from "../comp-deletion";
 import { isCompAdmin } from "../super-admin";
 import { newShareKey, splitCompRef } from "../share-key";
 import {
@@ -263,7 +264,7 @@ export const compCopyRoutes = new Hono<AuthedEnv>()
         await db.batch(statements);
       } catch (err) {
         console.error("clone failed", err, { fromId, toId });
-        await db.prepare("DELETE FROM comp WHERE comp_id = ?").bind(toId).run();
+        await discardFailedCopy(db, toId);
         return c.json({ error: "Could not copy the competition. Please try again." }, 500);
       }
 

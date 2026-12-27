@@ -11,19 +11,21 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@glidecomp/base-map": "workspace:*",
     "@glidecomp/engine": "workspace:*",
     "@glidecomp/worker-kit": "workspace:*",
     "@hono/zod-validator": "^0.9.1",
-    "hono": "^4.13.23",
+    "@jsquash/webp": "1.5.0",
+    "hono": "^4.13.27",
     "sqids": "^0.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.3",
+    "@cloudflare/vitest-plugin": "1.13.0",
     "@cloudflare/workers-types": "^4.20260702.1",
-    "jose": "^6.3.0",
-    "typescript": "^7.0.2",
+    "jose": "^6.3.1",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2",
-    "wrangler": "4.171.0"
+    "wrangler": "4.176.0"
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assembleRouteTask, type RouteRow } from "./route-editor";
-import { parsePilotClasses } from "./comp-fields";
+import { parsePilotClasses, splitPilotClasses } from "./comp-fields";
 import { importedRows, type ImportClassifiedRow, type ParsedRow } from "./csv";
 
 const row = (id: number, name: string, coords: string, type: RouteRow["type"] = ""): RouteRow => ({
@@ -52,6 +52,13 @@ describe("small shared rules", () => {
   it("reads pilot classes, defaulting to open", () => {
     expect(parsePilotClasses(" Open, SPORT ,open")).toEqual(["open", "sport"]);
     expect(parsePilotClasses("")).toEqual(["open"]);
+  });
+
+  it("lists each class once, and nothing for nothing", () => {
+    // The server refuses "Open, open", and a select keyed by class name
+    // cannot hold the same key twice.
+    expect(splitPilotClasses("Open, open , Sport,")).toEqual(["open", "sport"]);
+    expect(splitPilotClasses(" , ")).toEqual([]);
   });
 
   it("an import keeps matched pilots' ids and nothing else", () => {

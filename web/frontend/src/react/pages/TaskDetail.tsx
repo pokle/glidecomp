@@ -14,40 +14,26 @@
  *
  * The page is for information, and every action is in the bar (issue #863):
  * the task's name is the bar's title, the competition's other tasks are in
- * the title's menu (where "← Task 2" links were), and ⋯ holds "Submit your
- * track" first, then sharing and the other views of the task, then the
- * organisers' tools. Nothing on the page itself is a manage button.
+ * the title's menu (where "← Task 2" links were), and ⋯ holds sharing, then
+ * the organisers' tools. Nothing on the page itself is a manage button. The
+ * other views of the flown task (the 3D replay, every track on one map, the
+ * task analysis) are rows at the top of the page.
  */
-import { useEffect, useId, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
-import { Form } from "react-aria-components";
-import { isOpenDistanceTask, type WaypointFileRecord, type XCTask } from "@glidecomp/engine";
+import { isOpenDistanceTask, type XCTask } from "@glidecomp/engine";
 import { Badge } from "@/react/rac/badge";
 import { Loading } from "@/react/rac/progress";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
+import type { FootActions } from "@/react/rac/page-foot";
 import { ActionErrorBanner, useAction } from "@/react/rac/form";
-import {
-  Dialog,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Modal,
-} from "@/react/rac/dialog";
-import { TextField, Label, Description } from "@/react/rac/field";
-import { Checkbox, CheckboxGroup } from "@/react/rac/checkbox";
 import { Tag, TagGroup } from "@/react/rac/tag-group";
-import { DatePicker, TimePicker } from "@/react/rac/date-picker";
-import { CheckboxField } from "../comp/fields";
 import { api } from "../../comp/api";
 import {
   formatInstant,
-  utcISOToZonedDateTimeLocal,
-  zonedDateTimeLocalToUtcISO,
-  zoneLabel,
 } from "../lib/time";
 import { toast } from "../lib/toast";
-import { useConfirm } from "../lib/confirm";
 import { useAdminView, useUser } from "../lib/user";
 import { formatTaskDate, todayInZone } from "../lib/format";
 import { SectionHeader } from "../components/SectionHeader";
@@ -57,27 +43,22 @@ import { useTaskWeather } from "../weather/use-task-weather";
 import { taskWindFromWeather, type TaskWind } from "../comp/task-wind";
 import { ShareTaskDialog } from "../comp/TaskExportButtons";
 import { TaskScoresPublic } from "../comp/TaskScoresPublic";
+import { useTaskScore } from "../comp/use-task-score";
 import { CompNameProvider } from "../comp/comp-name-context";
 import { TaskScoresAdmin } from "../comp/TaskScoresAdmin";
 import { TurnpointsTable } from "../comp/TurnpointsTable";
 import { TaskDiagram } from "../comp/TaskDiagram";
 import { OpenDistanceDiagram } from "../comp/OpenDistanceDiagram";
 import { useOpenDistanceTracks } from "../comp/use-open-distance-tracks";
+import { useOpenDistanceLandmarks } from "../comp/use-open-distance-landmarks";
 import {
   openDistanceFlights as toOpenDistanceFlights,
-  openDistanceWaypoints as toOpenDistanceWaypoints,
   type OpenDistanceFlight,
   type OpenDistanceTrack,
   type OpenDistanceWaypoint,
 } from "../comp/open-distance-diagram-layout";
 import { goalSummary, startConfigSummary } from "../comp/route";
-import {
-  fetchWithRetry,
-  isPastCloseDate,
-  type CompDetailData,
-  type TaskDetailData,
-  type TaskScoreData,
-} from "../comp/types";
+import { isPastCloseDate } from "../comp/types";
 import { useInitialData } from "../lib/initial-data";
 import { useMounted } from "../lib/use-mounted";
 import type { TaskDetailLoaderData } from "../loaders";
@@ -88,17 +69,19 @@ import {
   MapIcon,
   NotebookPenIcon,
   QrCodeIcon,
+  Rotate3dIcon,
   RouteIcon,
   SettingsIcon,
   ShareIcon,
+  TrophyIcon,
 } from "lucide-react";
 import { submitTrackAction } from "../comp/submit-track";
+import { useTaskFileAction } from "../comp/use-task-file-action";
 import { underComp, taskSiblings, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
-import { compUrlId, idFromSegment, compPath, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
-import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
-import { cn } from "../lib/utils";
+import { compScoresPath, idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
+import { useTaskPage } from "../lib/use-task-page";
 import { Card } from "@/react/rac/card";
+import { PlaceList, type Place } from "@/react/rac/nav-list";
 
 export function TaskDetail() {
   const { compId: compParam, taskId: taskParam } = useParams<{ compId: string; taskId: string }>();
@@ -111,74 +94,38 @@ export function TaskDetail() {
   // below) until mounted, so the server markup and first client render agree.
   const mounted = useMounted();
   // SSR seed for the public half of the page (header, route, scores). Null on
-  // client boot / SPA navigations, where the effect below fetches instead.
+  // client boot / SPA navigations, where useTaskPage fetches instead.
   const initial = useInitialData<TaskDetailLoaderData>();
-  const [comp, setComp] = useState<CompDetailData | null>(initial?.comp ?? null);
-  // The comp id `comp` was loaded for — see the canonical path below.
-  const [compLoadedFor, setCompLoadedFor] = useState<string | null>(
-    initial?.comp ? compId : null
-  );
 
   const [refresh, setRefresh] = useState(0);
-  // The task is the page. A dead task id is a dead URL; the comp above is
-  // supporting detail the page degrades without.
-  const { data: task, notFound, current: taskCurrent } = useSeededResource<TaskDetailData>({
-    ids: [compId, taskId],
-    seed: initial?.task ?? null,
-    load: ([comp_id, task_id]) =>
-      api.api.comp[":comp_id"].task[":task_id"].$get({
-        param: { comp_id, task_id },
-      }),
+  // The task and its competition, each through `useSeededResource`: a
+  // dropped request is retried, not left as a page without its comp — which
+  // cost the organisers' tools in ⋯, the analysis link and the canonical
+  // address for good. The address is settled once both are this URL's own.
+  // The task is the page: a dead task id is a dead URL, and a competition
+  // that never came costs the organisers' tools, not the page.
+  const { comp, task, urlId, taskNotFound: notFound } = useTaskPage({
+    compId,
+    taskId,
+    seed: initial ? { comp: initial.comp, task: initial.task } : null,
     title: (t) => `GlideComp - ${t.name}`,
+    path: taskPath,
     refresh,
   });
 
-  // Canonicalise once both names are known (comp is a non-critical fetch, so
-  // wait for it rather than 301-ing to a bare comp segment), and only from
-  // what was loaded for THIS URL: while the ids in the path change, both still
-  // hold the previous URL's, and a path built from them would undo the
-  // navigation.
-  useCanonicalPath(
-    comp && task && taskCurrent && compLoadedFor === compId
-      ? taskPath(compUrlId(comp, compId), comp.name, taskId, task.name)
-      : null
-  );
-
   const [scoresRefresh, setScoresRefresh] = useState(0);
-  // Bumped when the admin manage grid mutates, so the public results (a
-  // separate component with its own score fetch) pick up the change too.
+  // Bumped when the admin manage grid mutates, so the score below is fetched
+  // again for the public results too.
   const [resultsRefresh, setResultsRefresh] = useState(0);
-  const [replayAvailable, setReplayAvailable] = useState(false);
-
-  // The comp, for the admin check and the comp name in the trail. Non-critical
-  // and deliberately its own request: it used to run only after the task
-  // resolved, inside the same async block, so a page that works without it
-  // waited for it anyway. A failure here costs the admin controls, not the page.
-  useEffect(() => {
-    if (!compId) return;
-    if (initial?.comp && refresh === 0) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await api.api.comp[":comp_id"].$get({
-          param: { comp_id: compId },
-        });
-        if (!cancelled && res.ok) {
-          const body = (await res.json()) as unknown as CompDetailData;
-          if (cancelled) return;
-          setComp(body);
-          setCompLoadedFor(compId);
-        }
-      } catch {
-        // Degrade gracefully — no admin features.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // `initial` is stable for the life of the SSR'd URL.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compId, refresh]);
+  // The task's score, fetched ONCE here: the public results read it, the
+  // organisers' list under them reads it, and the open-distance diagram
+  // draws its flights from it.
+  const published = useTaskScore({
+    compId,
+    taskId,
+    refresh: scoresRefresh + resultsRefresh,
+    seed: initial?.score ?? null,
+  });
 
   const isAdmin = useAdminView(!!comp?.is_admin);
 
@@ -188,16 +135,16 @@ export function TaskDetail() {
   // which is also what makes it disappear from the address bar on arrival.
   useEffect(() => {
     if (location.hash !== "#edit-route" || !isAdmin || !task || !comp) return;
-    navigate(taskRoutePath(compId, comp.name, taskId, task.name), {
+    navigate(taskRoutePath(urlId, comp.name, taskId, task.name), {
       replace: true,
     });
-  }, [location.hash, isAdmin, task, comp, compId, taskId, navigate]);
+  }, [location.hash, isAdmin, task, comp, urlId, taskId, navigate]);
 
   // Submitting is a page of its own (/submit), not a dialog over this one:
   // see the overlays rule in docs/interaction-guide.md. The comp and task go in the URL — a
   // hidden comp's share key with the comp — so a reload or a shared link
   // lands on the same form, and Back comes back here.
-  const submitHref = submitTrackPath(compUrlId(comp, compId), taskId);
+  const submitHref = submitTrackPath(urlId, taskId);
 
   // Fetched ONCE here and handed down, rather than in each consumer: the
   // weather section and the route views both want it, and the endpoint can
@@ -214,42 +161,16 @@ export function TaskDetail() {
   // the page: the diagram is complete without either, so a failed fetch here
   // costs the landmarks and nothing else.
   const openDistance = !!task?.xctsk && isOpenDistanceTask(task.xctsk);
-  const [landmarks, setLandmarks] = useState<WaypointFileRecord[] | null>(
-    initial?.waypoints ?? null
-  );
-  useEffect(() => {
-    if (!openDistance || !compId) return;
-    if (initial?.waypoints && refresh === 0) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await fetchWithRetry(() =>
-          api.api.comp[":comp_id"].waypoints.$get({ param: { comp_id: compId } })
-        );
-        if (cancelled || !res.ok) return;
-        const body = (await res.json()) as unknown as { waypoints: WaypointFileRecord[] };
-        if (!cancelled) setLandmarks(body.waypoints);
-      } catch {
-        // No landmarks; the launch and the rings still draw.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // `initial` is stable for the life of the SSR'd URL.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openDistance, compId, refresh]);
-  // The score the results section below is showing, so the diagram draws the
-  // same flights the table lists.
-  const [publishedScore, setPublishedScore] = useState<TaskScoreData | null>(
-    initial?.score ?? null
-  );
+  const openDistanceWaypoints = useOpenDistanceLandmarks({
+    openDistance,
+    compId,
+    refresh,
+    initial: initial?.waypoints,
+  });
+  // The flights the results section lists, so the diagram draws the same.
+  const publishedScore = published.score;
   // Built by the layout module, which the results record shares, so the
-  // paper copy draws the same landmarks and flights as this page.
-  const openDistanceWaypoints = useMemo<OpenDistanceWaypoint[]>(
-    () => toOpenDistanceWaypoints(landmarks ?? []),
-    [landmarks]
-  );
+  // paper copy draws the same flights as this page.
   const openDistanceFlights = useMemo<OpenDistanceFlight[]>(
     () => toOpenDistanceFlights(publishedScore),
     [publishedScore]
@@ -259,7 +180,7 @@ export function TaskDetail() {
   // is complete with the straight lines. A failure keeps the straight lines
   // (use-open-distance-tracks.ts).
   const openDistanceTracks = useOpenDistanceTracks({
-    compUrlId: compUrlId(comp, compId),
+    compUrlId: urlId,
     taskId,
     enabled: openDistance && openDistanceFlights.length > 0,
     revision: openDistanceFlights.map((f) => `${f.id}:${f.distanceM}`).join(","),
@@ -282,17 +203,15 @@ export function TaskDetail() {
       { fallback: "Failed to clone the task." }
     );
     if (!res) return;
-    const made = (await res.json()) as unknown as {
-      task_id: string;
-      name: string;
-      task_date: string;
-    };
+    const made = await res.json();
     toast.success(`Cloned as ${made.name}, ${formatTaskDate(made.task_date)}`);
     // The comp's task list (the title's menu) has to hold the clone too.
     setRefresh((n) => n + 1);
     // Pushed, so Back returns to the task it was cloned from.
-    navigate(taskPath(compUrlId(comp, compId), comp.name, made.task_id, made.name));
+    navigate(taskPath(urlId, comp.name, made.task_id, made.name));
   }
+
+  const taskFile = useTaskFileAction(urlId, taskId ?? "");
 
   if (notFound || !compId || !taskId) {
     return <NotFound title="Task not found" />;
@@ -329,7 +248,7 @@ export function TaskDetail() {
 
   // Every other action of the page, in the bar's ⋯ (issue #863: the page is
   // for information). Two groups, with a rule between them: the ways to take
-  // the task away or look at it elsewhere, and the organisers' tools.
+  // the task away, and the organisers' tools.
   const actions: BarAction[] = [];
   if (task) {
     const share: BarAction[] = [];
@@ -340,40 +259,9 @@ export function TaskDetail() {
           id: "qr",
           label: "QR code",
           icon: QrCodeIcon,
-          to: taskQrPath(compUrlId(comp, compId), comp?.name, taskId, task.name),
-        },
-        // The analysis page and the replay are separate entries, not SPA
-        // routes: the router bridge loads them for real (rac/router.tsx).
-        {
-          id: "map",
-          label: "All tracks",
-          icon: MapIcon,
-          to: `/analysis.html?compId=${encodeURIComponent(compId)}&taskId=${encodeURIComponent(taskId)}`,
+          to: taskQrPath(urlId, comp?.name, taskId, task.name),
         }
       );
-    }
-    if (replayAvailable) {
-      share.push({
-        id: "replay",
-        label: "Replay the task in 3D",
-        icon: MapIcon,
-        to: `/replay?comp=${encodeURIComponent(compId)}&task=${encodeURIComponent(taskId)}`,
-      });
-    }
-    // Task analysis: meaningless without a route. An open-distance task has
-    // one (its take-off cylinder), and is analysed from each pilot's last
-    // departure from it to their furthest point. Requires comp to be LOADED,
-    // because the link is built from its name.
-    //
-    // The task analysis is a page of its own under this task; the comp
-    // analysis collects every task's, and is a sibling link from there.
-    if (task.xctsk && comp) {
-      share.push({
-        id: "analysis",
-        label: TASK_ANALYSIS_LABEL,
-        icon: ChartColumnIcon,
-        to: taskAnalysisPath(compId, comp.name, taskId, task.name),
-      });
     }
 
     // The organisers' tools. `useAdminView` is the right check precisely
@@ -386,25 +274,25 @@ export function TaskDetail() {
           id: "route",
           icon: RouteIcon,
           label: hasRoute ? "Edit route" : "Create route",
-          to: taskRoutePath(compId, comp.name, taskId, task.name),
+          to: taskRoutePath(urlId, comp.name, taskId, task.name),
         },
         {
           id: "settings",
           icon: SettingsIcon,
           label: "Task settings",
-          to: taskSettingsPath(compId, comp.name, taskId, task.name),
+          to: taskSettingsPath(urlId, comp.name, taskId, task.name),
         },
         {
           id: "notes",
           icon: NotebookPenIcon,
           label: task.weather_notes.trim().length > 0 ? "Edit notes" : "Add notes",
-          to: taskWeatherPath(compId, comp.name, taskId, task.name),
+          to: taskWeatherPath(urlId, comp.name, taskId, task.name),
         },
         {
           id: "clone",
           icon: CopyPlusIcon,
           label: "Clone task",
-          disabled: cloning.pending,
+          isDisabled: cloning.pending,
           onAction: () => void cloneTask(),
         }
       );
@@ -416,7 +304,7 @@ export function TaskDetail() {
           id: "igc",
           icon: FlaskConicalIcon,
           label: "Create test IGC",
-          to: taskTestIgcPath(compUrlId(comp, compId), comp.name, taskId, task.name),
+          to: taskTestIgcPath(urlId, comp.name, taskId, task.name),
         });
       }
     }
@@ -425,14 +313,65 @@ export function TaskDetail() {
     }
   }
 
+  // The pages to look at, as rows on the page: in ⋯ they went unfound. Only
+  // once the task has a track, so a task still to be flown opens on its
+  // route. Read from the task and not from its score, which can arrive later
+  // and would push the page down.
+  const places: Place[] = [];
+  if (task?.xctsk && task.track_count > 0) {
+    places.push(
+      // The replay and the analysis page are separate entries, not SPA
+      // routes: the router bridge loads them for real (rac/router.tsx).
+      {
+        label: "3D replay",
+        description: "Watch every flight over the terrain",
+        icon: Rotate3dIcon,
+        to: `/replay?comp=${encodeURIComponent(urlId)}&task=${encodeURIComponent(taskId)}`,
+      },
+      {
+        label: "All tracks",
+        description: "Every track on one map",
+        icon: MapIcon,
+        to: `/analysis.html?compId=${encodeURIComponent(urlId)}&taskId=${encodeURIComponent(taskId)}`,
+      },
+      // The task analysis is a page of its own under this task; the comp
+      // analysis collects every task's, and is linked from its foot.
+      {
+        label: TASK_ANALYSIS_LABEL,
+        description: "What went with a better rank",
+        icon: ChartColumnIcon,
+        to: taskAnalysisPath(urlId, comp?.name, taskId, task.name),
+      }
+    );
+  }
+
+  // What comes next, at the foot and in ⋯. "Submit your track" is the bar's
+  // button already, so ⋯ leaves it out.
+  const foot: FootActions = task
+    ? [
+        canSubmit && submitTrackAction(submitHref),
+        hasRoute && {
+          label: "QR code",
+          icon: QrCodeIcon,
+          to: taskQrPath(urlId, comp?.name, taskId, task.name),
+        },
+        hasRoute && taskFile,
+        {
+          label: "Scores",
+          icon: TrophyIcon,
+          to: `${compScoresPath(urlId, comp?.name)}?task=${encodeURIComponent(taskId)}`,
+        },
+      ]
+    : [];
+
   // The bar is there before the task is, under the trail's fallback names, so
   // the page does not jump when the task arrives. The other tasks are in the
   // title's menu: the way from one task to the next.
   const bar = (
     <PageBar
       title={task?.name ?? "Task"}
-      trail={underComp(compId, comp?.name)}
-      related={taskSiblings(compId, comp?.name, comp?.tasks, taskId)}
+      trail={underComp(urlId, comp?.name)}
+      related={taskSiblings(urlId, comp?.name, comp?.tasks, taskId)}
       actions={actions}
       primary={canSubmit ? submitTrackAction(submitHref) : undefined}
     />
@@ -447,7 +386,7 @@ export function TaskDetail() {
   }
 
   return (
-    <Page width="wide" bar={bar}>
+    <Page width="wide" bar={bar} foot={foot}>
       <ActionErrorBanner action={cloning} className="mb-3" />
       {/* What the task is: its day, its state, its classes. The name is the
           bar's title. */}
@@ -520,6 +459,8 @@ export function TaskDetail() {
         />
       ) : null}
 
+      <PlaceList label="See the flights" places={places} className="mt-5" />
+
       {/* The sections below are cards; the stack owns the rhythm between them
           (SectionHeader no longer carries a margin of its own). */}
       <div className="mt-6 flex flex-col gap-6">
@@ -561,9 +502,7 @@ export function TaskDetail() {
           isAuthenticated={user != null}
           submitHref={canSubmit ? submitHref : undefined}
           refresh={scoresRefresh + resultsRefresh}
-          onReplayAvailable={setReplayAvailable}
-          onScore={setPublishedScore}
-          initialScore={initial && refresh === 0 ? (initial.score ?? undefined) : undefined}
+          published={published}
           taskDate={task.task_date}
         />
       </CompNameProvider>
@@ -581,7 +520,12 @@ export function TaskDetail() {
           timezone={comp.timezone ?? null}
           submissionsClosed={task.submissions_closed}
           refresh={scoresRefresh}
-          onMutated={() => setResultsRefresh((n) => n + 1)}
+          onMutated={() => {
+            setResultsRefresh((n) => n + 1);
+            // The task's track count, which decides the rows at the top.
+            setRefresh((n) => n + 1);
+          }}
+          published={published}
         />
         </CompNameProvider>
       ) : null}

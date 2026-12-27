@@ -383,7 +383,7 @@ export function assessTrackQuality(
     }
   };
 
-  const times = fixes.map((f) => f.time.getTime());
+  const times = fixes.map((f) => f.time);
   const firstFixMs = times[0];
   const lastFixMs = times[times.length - 1];
 
@@ -499,7 +499,7 @@ export function judgeTrackDay(
 
   const takeoffIndex =
     detectTakeoffLandingIndices(fixes, DEFAULT_THRESHOLDS).takeoff?.fixIndex ?? 0;
-  const takeoffMs = (fixes[takeoffIndex] ?? fixes[0]).time.getTime();
+  const takeoffMs = (fixes[takeoffIndex] ?? fixes[0]).time;
 
   const pad = zone === null ? TASK_DAY_NO_ZONE_TOLERANCE_MS : 0;
   const base = {
@@ -520,7 +520,7 @@ export function judgeTrackDay(
   // No zone: the task's day cannot be placed on the globe, so a track is
   // wrong only when no fix at all can be on that day anywhere.
   for (const f of fixes) {
-    const t = f.time.getTime();
+    const t = f.time;
     if (t >= base.windowStartMs && t <= base.windowEndMs) return { kind: 'ok' };
   }
   return { kind: 'wrong-day', flightDay, ...base };
@@ -535,8 +535,8 @@ function checkWrongDay(
   if (verdict.kind === 'skip') return { skip: verdict.reason };
   if (verdict.kind === 'ok') return null;
 
-  const firstFixMs = fixes[0].time.getTime();
-  const lastFixMs = fixes[fixes.length - 1].time.getTime();
+  const firstFixMs = fixes[0].time;
+  const lastFixMs = fixes[fixes.length - 1].time;
   const { taskDay, timeZone: zone, windowStartMs, windowEndMs, takeoffMs } = verdict;
   const offsetMs = takeoffMs < windowStartMs ? takeoffMs - windowStartMs : takeoffMs - windowEndMs;
   const headerDateMissing = verdict.kind === 'no-date';

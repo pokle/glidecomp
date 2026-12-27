@@ -10,10 +10,12 @@ import {
   decodeTerrainPng as decodeWith,
   fetchElevations as fetchWith,
   type LatLon,
+  type TerrainGrid,
   type TerrainPixels,
 } from "./terrain-elevation";
 
 export {
+  FLIGHT_GRID,
   decodeTerrainRgb,
   isPlausibleElevation,
   sampleElevation,
@@ -42,7 +44,8 @@ export function decodeTerrainPng(bytes: Uint8Array): Promise<TerrainPixels> {
 
 export function fetchElevations(
   points: LatLon[],
-  token: string = import.meta.env.VITE_MAPBOX_TOKEN
+  token: string = import.meta.env.VITE_MAPBOX_TOKEN,
+  grid?: TerrainGrid
 ): Promise<(number | null)[]> {
-  return fetchWith(points, token, { inflate });
+  return fetchWith(points, token, { inflate }, grid);
 }

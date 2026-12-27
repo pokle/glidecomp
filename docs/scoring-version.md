@@ -19,12 +19,12 @@ web/engine/src/scoring-fingerprint.generated.ts   ← gitignored
 web/engine/src/scoring-version.ts             re-exports it (stable import path)
 ```
 
-`scoring-fingerprint.ts` walks the transitive import closure of the seven
-scoring entry modules (`SCORING_ROOTS` — the two scorers, the sequence
-resolver, the two parsers, plus `track-quality.ts` and `manual-flight.ts`,
-which the backend calls directly and which would otherwise sit outside every
-root's closure) and SHA-256s the result: path, NUL, bytes, NUL, in sorted path
-order. That is 27 files today.
+`scoring-fingerprint.ts` walks the transitive import closure of the scoring
+entry modules (`SCORING_ROOTS` — the two scorers, the sequence resolver, the
+two parsers, plus `track-quality.ts`, `manual-flight.ts` and
+`official-penalties.ts`, which the backend calls directly and which would
+otherwise sit outside every root's closure) and SHA-256s the result: path,
+NUL, bytes, NUL, in sorted path order.
 
 Two values come out of it:
 
@@ -60,20 +60,15 @@ script does not touch the mtime and does not restart vite or wrangler.
 
 It used to be a hand-maintained integer (`SCORING_ENGINE_VERSION = 45`) beside
 a hand-pasted hash, kept honest by a test that failed until the two agreed.
-That guard worked. What it cost was a merge conflict — three of them, in one
-file — on every pair of parallel engine branches:
+That guard worked, but every pair of parallel engine branches conflicted three
+times in one file: on the integer, on the fingerprint, and in the ~630-line
+changelog comment where both appended at the same spot.
 
-1. the integer, where both branches edited the same line;
-2. the fingerprint, same line again;
-3. the ~630-line changelog comment, where both branches appended at the same
-   spot.
-
-The second one is the one that mattered, because **it could not be resolved by
-picking a side**. The correct fingerprint for a merged tree is a hash of that
-merged tree, which matches neither parent — so the right answer existed on
-neither branch and had to be re-derived by hand after every merge, conflict
-markers or not. Resolving it by keeping either side shipped a key that
-described neither generation.
+The fingerprint conflict is the one that mattered, because **it could not be
+resolved by picking a side**. The correct fingerprint for a merged tree is a
+hash of that merged tree, which matches neither parent, so it had to be
+re-derived by hand after every merge, conflict markers or not. Keeping either
+side shipped a key that described neither generation.
 
 Deriving it makes the merged tree produce the right key by construction, which
 is both conflict-free and more correct than the manual step it replaces.
@@ -97,9 +92,7 @@ used to live in `scoring-version.ts`, so `045-…` is the old "v45" and the olde
 docs that say "bumped 12 → 13" still point at the right note.
 
 The number is editorial — nothing reads it. Two branches that both take `046-`
-are not a conflict: the filenames differ and git merges both. That happened on
-this very change: it was written as `040-` and renumbered to `046-` when the
-S7F 2026 work landed first.
+are not a conflict: the filenames differ and git merges both.
 
 It is linked from `/scoring` and `/scoring/gap`, because a pilot whose points
 moved is entitled to read why.

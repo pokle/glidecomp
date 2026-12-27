@@ -92,7 +92,7 @@ export function Column({ className, ...props }: Omit<ColumnProps, "className"> &
     <AriaColumn
       className={cn(
         "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground outline-none",
-        "data-focus-visible:ring-2 data-focus-visible:ring-ring/50",
+        "data-focus-visible:focus-ring",
         className
       )}
       {...props}
@@ -108,7 +108,7 @@ export function Row<T extends object>({
     <AriaRow
       className={cn(
         "border-b transition-colors outline-none data-hovered:bg-muted/50 data-selected:bg-muted",
-        "data-focus-visible:ring-2 data-focus-visible:ring-ring/50",
+        "data-focus-visible:focus-ring",
         // Row-level actions (onAction/href) get a pointer, matching the old
         // cursor-pointer scores rows.
         "data-[href]:cursor-pointer",
@@ -126,7 +126,7 @@ export function Cell({ className, ...props }: Omit<CellProps, "className"> & { c
     <AriaCell
       className={cn(
         "p-2 align-middle whitespace-nowrap outline-none",
-        "data-focus-visible:ring-2 data-focus-visible:ring-ring/50",
+        "data-focus-visible:focus-ring",
         className
       )}
       {...props}

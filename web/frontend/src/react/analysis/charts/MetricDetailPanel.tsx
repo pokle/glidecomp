@@ -19,12 +19,13 @@
  * which half is on screen), so it has to announce what it is rather than
  * rely on following the table that explains it.
  */
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { type ReactNode } from "react";
 import { cn } from "@/react/lib/utils";
 import { Disclosure } from "@/react/rac/disclosure";
 import { MetricMethod } from "../MetricExplanation";
 import type { TaskAnalysisReport, MetricReport } from "../types";
-import { RankScatter, SCATTER_WIDTH } from "./RankScatter";
+import { RankScatter } from "./RankScatter";
+import { useScatterMinHeight } from "./use-scatter-min-height";
 import { DistributionStrip } from "./DistributionStrip";
 
 /**
@@ -72,7 +73,9 @@ export function MetricDetailPanel({
   className?: string;
 }) {
   const Heading = headingLevel === 4 ? "h4" : "h3";
-  const { plotRef, minHeight } = usePlotMinHeight(fillViewport);
+  const { boxRef: plotRef, minHeight } = useScatterMinHeight(plotHeight, {
+    enabled: fillViewport,
+  });
   return (
     <div
       className={cn(
@@ -129,59 +132,19 @@ export function MetricDetailPanel({
 }
 
 /**
- * Ask RankScatter for the viewBox height that matches the space we want the
- * plot to occupy. Stacked that is most of the viewport; side by side it is
- * the flex-1 leftover in the sticky column (the same conversion the
- * full-size chart page uses).
- *
- * SSR-safe: the observer is an effect, so the server and the first client
- * paint agree (BASE_H), then the chart grows.
+ * The height the plot should be drawn at: stacked, most of the viewport;
+ * side by side, the flex-1 leftover in the sticky column (as the full-size
+ * chart page does with the screen).
  */
-function usePlotMinHeight(enabled: boolean): {
-  plotRef: RefObject<HTMLDivElement | null>;
-  minHeight: number | undefined;
-} {
-  const plotRef = useRef<HTMLDivElement>(null);
-  const [minHeight, setMinHeight] = useState<number | undefined>();
-
-  useEffect(() => {
-    if (!enabled) return;
-    const el = plotRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-
-    const update = () => {
-      if (typeof window === "undefined" || window.matchMedia("print").matches) {
-        setMinHeight(undefined);
-        return;
-      }
-      const width = el.clientWidth;
-      if (width <= 0) return;
-      // Nearly full-bleed means stacked: the pane is the view, and there is
-      // no parent height to flex into, so we claim most of the viewport.
-      // Side by side the wrapper is flex-1 in a fixed-height column — measure
-      // that box, not the window leftover, or an unscrolled page (heading,
-      // lede, picker still above the pair) would size a short strip that
-      // never grew once the column stuck.
-      const stacked = width >= window.innerWidth * 0.75;
-      const boxH = el.clientHeight;
-      const plotPx = stacked
-        ? window.innerHeight * STACKED_PLOT_VH
-        : Math.max(140, boxH - CAPTION_ALLOWANCE);
-      setMinHeight((SCATTER_WIDTH * plotPx) / width);
-    };
-
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    window.addEventListener("resize", update);
-    const printMq = window.matchMedia("print");
-    printMq.addEventListener("change", update);
-    update();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", update);
-      printMq.removeEventListener("change", update);
-    };
-  }, [enabled]);
-
-  return { plotRef, minHeight };
+function plotHeight(box: HTMLDivElement, width: number): number {
+  // Nearly full-bleed means stacked: the pane is the view, and there is
+  // no parent height to flex into, so we claim most of the viewport.
+  // Side by side the wrapper is flex-1 in a fixed-height column — measure
+  // that box, not the window leftover, or an unscrolled page (heading,
+  // lede, picker still above the pair) would size a short strip that
+  // never grew once the column stuck.
+  const stacked = width >= window.innerWidth * 0.75;
+  return stacked
+    ? window.innerHeight * STACKED_PLOT_VH
+    : Math.max(140, box.clientHeight - CAPTION_ALLOWANCE);
 }

@@ -82,13 +82,3 @@ export function getThresholds(): DetectionThresholds {
   return config.getThresholds();
 }
 
-/**
- * Subscribe to any preference changes (units or thresholds)
- */
-export function onPreferencesChanged(
-  callback: () => void
-): () => void {
-  const handler = () => callback();
-  window.addEventListener('glidecomp:preferences-changed', handler);
-  return () => window.removeEventListener('glidecomp:preferences-changed', handler);
-}

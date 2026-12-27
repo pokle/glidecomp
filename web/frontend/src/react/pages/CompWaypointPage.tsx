@@ -35,11 +35,12 @@ import { Page, PageBar, commitClass } from "@/react/rac/page-bar";
 import { underCompWaypoints } from "../lib/crumbs";
 import { compWaypointPath, compWaypointsPath } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { CoordsField, coordsProblems } from "../comp/fields";
+import { CoordsField } from "../comp/fields";
 import { RADIUS_PRESETS, radiusChipLabel } from "../comp/turnpoint-draft";
 import { useWaypointsEditor } from "../comp/use-waypoints-editor";
 import { waypointsEditorGate } from "../comp/WaypointsEditorGate";
 import { deleteRow, updateRow, type WpFields, type WpRow } from "../comp/waypoints-draft";
+import { coordsProblems } from "../comp/coords";
 
 export function CompWaypointPage() {
   const editor = useWaypointsEditor();

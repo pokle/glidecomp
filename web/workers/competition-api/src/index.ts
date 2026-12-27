@@ -11,9 +11,11 @@ import { compCopyRoutes } from "./routes/comp-copy";
 import { compExportRoutes } from "./routes/comp-export";
 import { routeCopyRoutes } from "./routes/route-copy";
 import { lookupRoutes } from "./routes/lookup";
-import { recoverableErrorRoutes } from "./routes/recoverable-error";
 import { searchRoutes } from "./routes/search";
 import { drainSearchIndex, sweepSearchIndex } from "./search-index";
+import { paintCompMaps, sweepCompMaps } from "./comp-map";
+import { afterResponse } from "./lib/after-response";
+import { compMapRoutes } from "./routes/comp-map";
 import { taskRoutes } from "./routes/task";
 import { waypointsRoutes } from "./routes/waypoints";
 import { areaFeaturesRoutes } from "./routes/area-features";
@@ -21,6 +23,8 @@ import { igcRoutes } from "./routes/igc";
 import { igcAnonRoutes } from "./routes/igc-anon";
 import { openCompsRoutes } from "./routes/open-comps";
 import { registrationRoutes } from "./routes/registration";
+import { myTrackRoutes } from "./routes/my-track";
+import { trackRestoreRoutes } from "./routes/track-restore";
 import { loggerRoutes } from "./routes/logger";
 import { scanLoggerIds } from "./track-logger";
 import { pilotRoutes } from "./routes/pilot";
@@ -37,6 +41,7 @@ import { adminRoutes } from "./routes/admin";
 import { cacheRoutes } from "./routes/cache";
 import { civlRankingsRoutes } from "./routes/civl-rankings";
 import { purgeExpiredAuthData } from "./data-retention";
+import { purgeReplacedTracks } from "./track-versions";
 import { mcpFence } from "./middleware/mcp-fence";
 
 const app = new Hono<AuthedEnv>();
@@ -114,6 +119,9 @@ app.onError((err, c) => {
 const DRAIN_PASSES_PER_MUTATION = 2;
 /** Reindex passes run per cron tick — the backstop, so it may work harder. */
 const DRAIN_PASSES_PER_CRON = 50;
+/** Map pictures painted per cron tick. Each reads up to a hundred tiles, and a
+ *  Worker run may make only so many calls. */
+const MAPS_PER_CRON = 3;
 /** The cron that looks for documents nothing marked dirty. Must match the
  *  second entry of `crons` in wrangler.toml. */
 const NIGHTLY_SWEEP_CRON = "43 3 * * *";
@@ -136,6 +144,17 @@ app.use("*", async (c, next) => {
   await drainSearchIndex(c.env.DB, DRAIN_PASSES_PER_MUTATION);
 });
 
+// Paint the competition's map picture again when the write moved a route or a
+// waypoint. Queued by triggers and drained here for the same reason, but
+// after the response: painting takes seconds (./comp-map.ts).
+app.use("*", async (c, next) => {
+  await next();
+  const method = c.req.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return;
+  const compId = c.get("ids")?.comp_id;
+  if (compId !== undefined) afterResponse(c, paintCompMaps(c.env, { compId }));
+});
+
 // Mount routes — igcRoutes first to avoid potential conflicts
 const routes = app
   // Ahead of igcRoutes: the anonymous submit route's literal "open-submit"
@@ -153,17 +172,19 @@ const routes = app
   .route("/", pilotStatusRoutes)
   .route("/", manualFlightRoutes)
   // Ahead of compRoutes: /api/comp/lookup, /api/comp/search,
-  // /api/comp/open-now and /api/comp/recoverable-error must win over
+  // /api/comp/open-now and /api/comp/restore-track must win over
   // /api/comp/:comp_id.
+  .route("/", trackRestoreRoutes)
   .route("/", lookupRoutes)
-  .route("/", recoverableErrorRoutes)
   .route("/", searchRoutes)
   .route("/", openCompsRoutes)
   // Also ahead of compRoutes: /api/comp/:comp_id/registration/resolve and
   // /api/comp/:comp_id/logger/resolve would otherwise be shadowed by comp's
   // own :comp_id routes.
   .route("/", registrationRoutes)
+  .route("/", myTrackRoutes)
   .route("/", loggerRoutes)
+  .route("/", compMapRoutes)
   .route("/", compRoutes)
   .route("/", compExportRoutes)
   .route("/", taskRoutes)
@@ -195,7 +216,10 @@ export default {
    * changes what a document contains leaves every existing row describing the
    * old shape, and this is what makes that heal on its own.
    *
-   * Hourly as well: the logger-ID backfill, until it has nothing left to read.
+   * Hourly as well: delete the replaced tracks whose 30 days are up
+   * (./track-versions.ts), the logger-ID backfill, until it has nothing left
+   * to read, and the map pictures still to be painted (./comp-map.ts).
+   * Nightly, the pictures no competition uses are deleted.
    */
   async scheduled(controller, env: Env, _ctx) {
     let swept = 0;
@@ -206,13 +230,23 @@ export default {
       console.log(
         `[retention] purged ${purged.sessions} sessions, ` +
           `${purged.verifications} sign-in codes, ${purged.rateLimits} rate-limit rows, ` +
-          `${purged.refreshTokens} MCP refresh tokens, ${purged.oauthClients} unused MCP clients`
+          `${purged.refreshTokens} MCP refresh tokens, ${purged.oauthClients} unused MCP clients, ` +
+          `${purged.deletionActors} names on competition deletions`
       );
+      const maps = await sweepCompMaps(env.DB, env.BASE_MAP);
+      if (maps.queued > 0 || maps.deleted > 0) {
+        console.log(`[comp-map] sweep: ${maps.queued} pictures to paint again, ${maps.deleted} unused files deleted`);
+      }
     }
     const drained = await drainSearchIndex(env.DB, DRAIN_PASSES_PER_CRON);
     console.log(
       `[search] cron ${controller.cron}: ${swept} documents swept, ${drained} rebuilt`
     );
+
+    // Hourly, not nightly: the privacy policy says a replaced track is deleted
+    // within a day of its 30 days. A run that fails is tried again in an hour.
+    const tracks = await purgeReplacedTracks(env.DB, env.R2);
+    if (tracks > 0) console.log(`[retention] deleted ${tracks} replaced tracks`);
 
     // The logger-ID backfill (./track-logger.ts): read the A record of every
     // track stored before migration 0042. Once none is left this is one
@@ -225,5 +259,8 @@ export default {
           `${loggers.found} named a logger, ${loggers.remaining} still unread`
       );
     }
+
+    // Last: whatever time is left goes to the map pictures still waiting.
+    await paintCompMaps(env, { limit: MAPS_PER_CRON });
   },
 } satisfies ExportedHandler<Env>;

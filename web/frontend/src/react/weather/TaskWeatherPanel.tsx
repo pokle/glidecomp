@@ -17,6 +17,7 @@ import { useMemo, useState } from "react";
 import { bestDaylightWindow } from "@glidecomp/engine";
 import type { TaskWeather } from "./types";
 import { zoneAbbrev } from "@/react/lib/time";
+import { useMounted } from "@/react/lib/use-mounted";
 import { buildTimeAxis } from "@/react/analysis/charts/day-profile/time-axis";
 import { useChartFrame } from "@/react/analysis/charts/day-profile/frame";
 import {
@@ -48,6 +49,8 @@ export function TaskWeatherPanel({
    * a page that will fill itself in, and should be told so. */
   tooFarAhead?: boolean;
 }) {
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   const timeZone = compTimezone ?? undefined;
   // One hour selected for the whole stack: tap or drag on a phone, hover with
   // a mouse, arrow keys from a keyboard (see HourColumns.tsx). Each chart
@@ -97,7 +100,7 @@ export function TaskWeatherPanel({
     ) : null;
   }
 
-  const zone = zoneAbbrev(new Date(axis.domainStart), timeZone);
+  const zone = zoneAbbrev(new Date(axis.domainStart), timeZone, mounted);
 
   return (
     <figure ref={frameRef} className="space-y-1">

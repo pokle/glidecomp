@@ -143,7 +143,7 @@ export function PerPilotMetricList({
           Order
         </p>
         <SegmentedControl
-          ariaLabel={`Order of ${listLabel}`}
+          aria-label={`Order of ${listLabel}`}
           value={order}
           onChange={(v) => setOrder(v as Order)}
           options={ORDERS}

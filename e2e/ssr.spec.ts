@@ -131,6 +131,24 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     expect(html).not.toContain('rel="canonical"');
   });
 
+  test("/ names the latest competitions, from the real Function", async ({ request }) => {
+    const { compId, compName } = await discover(request);
+    // A visitor's conditional request must not bring back a 304 about the
+    // built file, which has no list in it.
+    const res = await request.get("/", { headers: { "If-None-Match": "*" } });
+    expect(res.status()).toBe(200);
+    expect(res.headers()["etag"]).toBeUndefined();
+    expect(res.headers()["cache-control"]).toBe("public, max-age=0, must-revalidate");
+    expect(res.headers()["content-security-policy"]).toBe(CONTENT_SECURITY_POLICY);
+    const html = await res.text();
+    const { comps } = (await (await request.get("/api/comp")).json()) as { comps: unknown[] };
+    // Six at most, so the seeded comp is only sure to be named in a short list.
+    if (comps.length <= 6) expect(html).toContain(`href="${compPath(compId, compName)}"`);
+    expect(html).toContain('class="comp-row"');
+    expect(html).toMatch(/<a class="stage-link" href="\/comp">\s*All competitions/);
+    expect(html, "the page goes on after the list").toContain("</html>");
+  });
+
   test("/comp/:id shows the scores summary and links to the scores page", async ({ request }) => {
     const { compId, compName, pilotName } = await discover(request);
     const res = await request.get(`/comp/${compId}`);
@@ -149,6 +167,31 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     expect(html).not.toContain('aria-label="Sections"');
     // One <h1>, and it is the bar's.
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
+  });
+
+  test("/comp/:id draws its map in the server's HTML, and asks for the tracks only when the map is near", async ({
+    page,
+    request,
+  }) => {
+    const { compId } = await discover(request);
+    const html = await (await request.get(`/comp/${compId}`)).text();
+    expect(html).toContain("Where the days went");
+    expect(html).toContain('class="map-plane"');
+
+    const asked: string[] = [];
+    page.on("request", (r) => {
+      if (/diagram-tracks|mapbox/.test(r.url())) asked.push(r.url());
+    });
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto(`/comp/${compId}`);
+    const map = page.locator("#map");
+    await expect(map).toBeAttached();
+    await page.waitForTimeout(1000);
+    expect(asked).toEqual([]);
+    await map.scrollIntoViewIfNeeded();
+    await expect(map.getByRole("status")).toHaveText(/\d+ tracks?$/, { timeout: 30_000 });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.filter((u) => u.includes("mapbox"))).toEqual([]);
   });
 
   test("/comp/:id/scores shows scores and links to pilot narrative pages", async ({ request }) => {
@@ -285,15 +328,23 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     expect(html).toContain('id="__SSR_DATA__"');
     // Turnpoints table / route content renders server-side.
     expect(html.toLowerCase()).toMatch(/turnpoint|start|goal/);
-    // The bar (issue #863): one <h1>, the way back to the competition as a
-    // real link, and the ⋯ rows that open a page as real links too — the
-    // task's QR code among them. The previous/next task links are gone: the
-    // other tasks are in the title's menu.
+    // The bar (issue #863): one <h1>, and the way back to the competition as
+    // a real link. The previous/next task links are gone: the other tasks are
+    // in the title's menu.
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Breadcrumb"');
-    expect(html).toContain('aria-label="Page actions"');
-    expect(html).toMatch(new RegExp(`href="/comp/[a-z0-9-]+-${compId}/task/[a-z0-9-]+-${taskId}/qr"`));
+    // The buttons the page ends in are links in the server's HTML. The QR
+    // code is one, and a row of ⋯: it is there once, not in the hidden list of
+    // ⋯'s links as well.
+    expect(html).toContain('aria-label="Next steps"');
+    expect(
+      html.match(new RegExp(`href="/comp/[a-z0-9-]+-${compId}/task/[a-z0-9-]+-${taskId}/qr"`, "g"))
+    ).toHaveLength(1);
     expect(html).not.toContain('aria-label="Task navigation"');
+    // The other views of a flown task are rows on the page, in the server's
+    // HTML, so they do not push the route down when the browser takes over.
+    expect(html).toContain('aria-label="See the flights"');
+    expect(html).toContain(`href="/replay?comp=${compId}&amp;task=${taskId}"`);
   });
 
   // The route diagram had a page of its own for two weeks of November 2026
@@ -342,16 +393,36 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     // One <h1>, and it is the bar's: the pilot's name.
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
     // The bar's closed menus still leave real links in the markup (issue
-    // #863): the trail, and under ⋯ the link into the analysis viewer, in the
-    // one URL shape that opens with no session (issue #666). React escapes
-    // `&` in attributes.
+    // #863): the trail. The link into the analysis viewer is a row on the
+    // page, in the one URL shape that opens with no session (issue #666).
+    // React escapes `&` in attributes.
     expect(html).toContain('aria-label="Breadcrumb"');
-    expect(html).toContain('aria-label="Page actions"');
+    expect(html).toContain('aria-label="See this flight"');
     expect(html).toContain(
       `href="/analysis?compId=${compId}&amp;taskId=${taskId}&amp;pilotId=${pilotId}"`
     );
+    expect(html).toContain(`href="/api/comp/${compId}/task/${taskId}/igc/${pilotId}/kml"`);
     // Some scoring-explanation prose is present in the server HTML.
     expect(html.toLowerCase()).toMatch(/scored|distance|goal|points/);
+    // What was earned and lost is there too, each part leading to its working.
+    expect(html).toContain('data-chart="points-split"');
+    expect(html).toContain('href="#points-distance"');
+    expect(html).toContain('id="points-distance"');
+    // The result comes first, then its working; the next pages to open and the
+    // facts of record are at the foot (docs/rules.md, "The report card").
+    const order = [
+      'data-chart="points-split"',
+      'id="points-distance"',
+      'aria-label="See this flight"',
+      "This task in the competition",
+      "Scores computed",
+      "Terms on this page",
+    ].map((mark) => html.indexOf(mark));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // The flight charts are the browser's: the server holds their place.
+    expect(html).toContain("data-flight-charts");
+    expect(html).not.toContain('data-chart="legs"');
     // The map is client-only — no rendered mapbox canvas in the server HTML.
     expect(html).not.toContain("mapboxgl-canvas");
   });
@@ -375,7 +446,7 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     const res = await request.get(`/comp/${compId}/task/${taskId}/pilot/${pilotId}`);
     expect(res.ok()).toBeTruthy();
     const html = await res.text();
-    // The header carries the published standing, linked to the source's own
+    // The foot of the page carries the published standing, linked to the source's own
     // task scores page — in the server HTML, not hydrated in later. React
     // escapes `&` in attributes, so compare against the escaped form.
     expect(html).toContain("Officially:");
@@ -514,6 +585,15 @@ test.describe("SSR — a hidden comp's share link", () => {
     const res = await request.get(compPath(compId, NAME), { failOnStatusCode: false });
     expect(res.status()).toBe(404);
     expect(await res.text()).not.toContain(NAME);
+  });
+
+  test("the home page never names it, not even to its admin", async ({ request }) => {
+    for (const reader of [request, admin]) {
+      const html = await (await reader.get("/")).text();
+      expect(html).toContain('class="comp-row"');
+      expect(html).not.toContain(NAME);
+      expect(html).not.toContain(shareKey);
+    }
   });
 
   test("its admin is moved onto the keyed URL with a 302, not a 301", async () => {
@@ -774,10 +854,10 @@ test.describe("SSR — comp & task analysis (public)", () => {
     expect(html).toContain('id="__SSR_DATA__"');
     expect(html).toContain("Task analysis —");
     // The bar is there warm or cold: one <h1>, the trail as real links, and
-    // under ⋯ the link to the whole-comp report (issue #863).
+    // at the page's foot the buttons, as real links too.
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Breadcrumb"');
-    expect(html).toContain('aria-label="Page actions"');
+    expect(html).toContain('aria-label="Next steps"');
     expect(html).toContain("Comp analysis");
     // Branch on the actual server HTML (race-free): warm renders the summary's
     // section boxes and is indexable; cold renders the pending notice and is
@@ -817,6 +897,48 @@ test.describe("SSR — comp & task analysis (public)", () => {
       expect(html, slug).toContain(`${heading} —`);
       expect(html.match(/<h1[\s>]/g), slug).toHaveLength(1);
     }
+  });
+
+  /**
+   * The thermal shapes are most of a stored report and are served from their
+   * own route. Only the Thermals section draws them server-side, so only its
+   * HTML carries them; every other page of the report leaves them out.
+   */
+  test("only the Thermals section embeds the thermal shapes", async ({ request }) => {
+    const { compId, taskId } = await discover(request);
+    await warmTaskAnalysis(request, compId, taskId);
+
+    type Seed = {
+      data: {
+        analysis: {
+          pending: boolean;
+          classes: Array<{ report: { thermals?: { shapes: unknown[]; shapeCount?: number } } }>;
+        };
+        thermals?: { classes: Array<{ thermals: { shapes: unknown[] } | null }> } | null;
+      };
+    };
+    const seed = async (path: string): Promise<{ html: string; seed: Seed }> => {
+      const html = await (await request.get(path)).text();
+      const json = html.match(/<script type="application\/json" id="__SSR_DATA__">([\s\S]*?)<\/script>/);
+      expect(json, path).not.toBeNull();
+      return { html, seed: JSON.parse(json![1]) as Seed };
+    };
+    const base = `/comp/${compId}/task/${taskId}/analysis`;
+
+    for (const path of [base, `${base}/strategies`, `${base}/weather`]) {
+      const { seed: s } = await seed(path);
+      expect(s.data.thermals, path).toBeUndefined();
+      for (const cls of s.data.analysis.classes) {
+        expect(cls.report.thermals?.shapes ?? [], path).toEqual([]);
+      }
+    }
+
+    const { html, seed: s } = await seed(`${base}/thermals`);
+    test.skip(s.data.analysis.pending, "the report never warmed");
+    const count = s.data.analysis.classes[0]?.report.thermals?.shapeCount ?? 0;
+    expect(s.data.thermals?.classes[0]?.thermals?.shapes ?? []).toHaveLength(count);
+    // Drawn on the server, not only after hydration.
+    if (count > 0) expect(html).toContain('aria-label="Reconstructed thermals"');
   });
 
   test("an unknown section of the task report is a 404 noindex shell", async ({
@@ -1457,16 +1579,30 @@ test.describe("SSR — a tab that outlived a deploy", () => {
     await page.goto("/comp");
     await expect(page.getByRole("link", { name: /Corryong Cup/ })).toBeVisible();
 
-    // The Settings page's chunk is gone, as after a deploy.
-    await page.route(/\/assets\/Settings-[\w-]+\.js$/, (route) =>
+    // The sign-in page's chunk is gone, as after a deploy. Its import goes
+    // through Vite's preload helper (it has dependencies to preload), which is
+    // where `vite:preloadError` comes from.
+    await page.route(/\/assets\/SignIn-[\w-]+\.js$/, (route) =>
       route.fulfill({ status: 404, body: "Not found" })
     );
+    // Hold the reload back, as a slow network would, so the old page has time
+    // to show whatever it does while the reload is under way.
+    await page.route("**/signin", async (route) => {
+      if (route.request().resourceType() === "document") {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      await route.continue();
+    });
     let loads = 0;
     page.on("load", () => loads++);
+    const thrown: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error" && /Error:/.test(message.text())) thrown.push(message.text());
+    });
 
     // A client-side navigation to a lazy route, as a click in the old app would.
     await page.evaluate(() => {
-      history.pushState({}, "", "/settings");
+      history.pushState({}, "", "/signin");
       dispatchEvent(new PopStateEvent("popstate"));
     });
 
@@ -1478,6 +1614,10 @@ test.describe("SSR — a tab that outlived a deploy", () => {
       "href",
       "/"
     );
+    // Nothing failed but the chunk. Cancelling Vite's event once made the
+    // import resolve to `undefined`, and `lazyNamed()` threw reading
+    // `undefined.SignIn` while the reload was under way (#1019).
+    expect(thrown.filter((text) => !/dynamically imported module/.test(text))).toEqual([]);
   });
 });
 

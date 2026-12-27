@@ -6,25 +6,27 @@
  * does to a pilot on a task is here: their status, uploading or replacing
  * their track, recording a manual flight, their penalty (a page of its own,
  * TaskPilotPenaltyPage.tsx), the ruling on a track a data-quality check
- * withheld (FAI S7A §4.4.6, #799), restoring a superseded track, and the way
- * to their score card. The list had all of it as buttons in every
+ * withheld (FAI S7A §4.4.6, #799), restoring a superseded or replaced track,
+ * and the way to their score card. The list had all of it as buttons in every
  * row, which made each row 180px of a phone.
  *
  * Its actions are ON the page, not in the bar's ⋯: they are what the page is
  * for (docs/interaction-guide.md, "The page is for information, and every action goes in the
- * bar", and its exception for a page whose content IS its actions).
+ * bar", and its exception for a page whose content IS its actions). ⋯ has
+ * only what is at the foot: the next pilot, and the score card.
  *
  * A PAGE with its own URL, never an overlay. The pilot is named by the URL
  * and everything is fetched here (comp/task-pilots.tsx), so a reload and a
  * shared link open the same page. Admin-only and never server-rendered;
  * anyone else is sent to the task page (components/OrganisersOnly.tsx).
  */
+import { ArrowRightIcon, ReceiptTextIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { OrganisersOnly } from "@/react/components/OrganisersOnly";
 import { Card } from "@/react/rac/card";
-import { ActionErrorBanner, useAction } from "@/react/rac/form";
+import { ActionErrorBanner, useAction, type SubmitResponse } from "@/react/rac/form";
 import { NavActionRow, NavFileRow, NavList, NavRow } from "@/react/rac/nav-list";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
@@ -39,17 +41,16 @@ import {
   tooLargeReason,
   type TrackQualityWire,
 } from "../comp/submit-track";
-import { PilotFacts, useTaskPilots, type RowPilot } from "../comp/task-pilots";
+import { PilotFacts, useTaskPilots, type AuxList } from "../comp/task-pilots";
+import type { RowPilot } from "../comp/task-pilot-rows";
 import {
   compressIgc,
   isPastCloseDate,
-  type CompDetailData,
+  type EarlierTrack,
   type PilotStatusEntry,
-  type TaskDetailData,
 } from "../comp/types";
 import { underTask } from "../lib/crumbs";
 import {
-  compUrlId,
   idFromSegment,
   manualFlightPath,
   pilotPath,
@@ -59,10 +60,13 @@ import {
 } from "../lib/slug";
 import { RULING_STRINGS } from "../comp/ruling-strings";
 import { penaltyRowWords, trackRuling } from "../comp/track-ruling";
+import { submittedBy } from "../comp/submitted-by";
+import { formatDate } from "../lib/format";
+import { formatInstant } from "../lib/time";
 import { toast } from "../lib/toast";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
 import { useAdminView, useUser } from "../lib/user";
+import { useTaskPage } from "../lib/use-task-page";
 
 export function TaskPilotPage() {
   const {
@@ -75,33 +79,22 @@ export function TaskPilotPage() {
   const compPilotId = idFromSegment(pilotParam ?? "");
   const { loading } = useUser();
 
-  const { data: comp, notFound: compNotFound, current: compCurrent } =
-    useSeededResource<CompDetailData>({
-      ids: [compId],
-      seed: null,
-      load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
-    });
-  const { data: task, notFound: taskNotFound, current: taskCurrent } =
-    useSeededResource<TaskDetailData>({
-      ids: [compId, taskId],
-      seed: null,
-      load: ([comp_id, task_id]) =>
-        api.api.comp[":comp_id"].task[":task_id"].$get({ param: { comp_id, task_id } }),
-    });
+  // No `path`: the canonical path needs the pilot's name, settled below.
+  const { comp, task, urlId, notFound, current } = useTaskPage({ compId, taskId });
 
   const pilots = useTaskPilots({ compId, taskId });
   const row =
     pilots.classes.flatMap((c) => c.rows).find((r) => r.compPilotId === compPilotId) ?? null;
 
   useCanonicalPath(
-    comp && task && row && compCurrent && taskCurrent
-      ? taskPilotPath(compUrlId(comp, compId), comp.name, taskId, task.name, compPilotId, row.name)
+    comp && task && row && current
+      ? taskPilotPath(urlId, comp.name, taskId, task.name, compPilotId, row.name)
       : null
   );
 
   const isAdmin = useAdminView(!!comp?.is_admin);
 
-  if (compNotFound || taskNotFound || !compId || !taskId || !compPilotId) {
+  if (notFound || !compPilotId) {
     return <NotFound title="Task not found" />;
   }
 
@@ -120,7 +113,7 @@ export function TaskPilotPage() {
     );
   }
 
-  const taskHref = taskPath(compUrlId(comp, compId), comp.name, taskId, task.name);
+  const taskHref = taskPath(urlId, comp.name, taskId, task.name);
   if (!isAdmin) return <OrganisersOnly to={taskHref} />;
 
   if (pilots.state === "no-route") {
@@ -143,9 +136,28 @@ export function TaskPilotPage() {
   if (!row) return <NotFound title="Pilot not found" />;
 
   const isOpenDistance = comp.scoring_format === "open_distance";
+  const scored = row.outcome === "landed" && !!row.score;
+  // The next pilot of this one's class, in the order of the task page's list.
+  const rows = pilots.classes.find((c) => c.rows.includes(row))?.rows ?? [];
+  const next = rows[rows.indexOf(row) + 1];
 
   return (
-    <Page bar={bar} className="flex flex-col gap-6">
+    <Page
+      bar={bar}
+      foot={[
+        next && {
+          label: `Next pilot: ${next.name}`,
+          icon: ArrowRightIcon,
+          to: taskPilotPath(urlId, comp.name, taskId, task.name, next.compPilotId, next.name),
+        },
+        scored && {
+          label: "Score card",
+          icon: ReceiptTextIcon,
+          to: pilotPath(urlId, comp.name, taskId, task.name, row.compPilotId, row.name),
+        },
+      ]}
+      className="flex flex-col gap-6"
+    >
       <Card className="gap-2">
         <PilotFacts row={row} isOpenDistance={isOpenDistance} greyed={pilots.greyed} />
         {/* The consequence of everything below: the one thing the controls
@@ -171,6 +183,7 @@ export function TaskPilotPage() {
           taskName={task.name}
           isOpenDistance={isOpenDistance}
           isClosed={isPastCloseDate(comp.close_date ?? null)}
+          timezone={comp.timezone ?? null}
           hasRoute={!!task.xctsk && task.xctsk.turnpoints.length > 0}
           statuses={pilots.statuses}
           onMutated={pilots.afterMutation}
@@ -182,8 +195,7 @@ export function TaskPilotPage() {
 
 /**
  * What an organiser does to the pilot: set their status, upload or replace
- * their track, record a manual flight, restore superseded evidence, and read
- * their score card.
+ * their track, record a manual flight and restore superseded evidence.
  */
 function PilotActions({
   row,
@@ -193,6 +205,7 @@ function PilotActions({
   taskName,
   isOpenDistance,
   isClosed,
+  timezone,
   hasRoute,
   statuses,
   onMutated,
@@ -206,10 +219,13 @@ function PilotActions({
   isOpenDistance: boolean;
   /** Past the competition's close date: nothing here changes any more. */
   isClosed: boolean;
+  /** The competition's zone, for when a track was filed. */
+  timezone: string | null;
   /** A manual flight needs a route to measure against. */
   hasRoute: boolean;
   statuses: Map<string, PilotStatusEntry>;
-  onMutated: () => void;
+  /** Names the lists the action changed, so only those are fetched again. */
+  onMutated: (changed?: readonly AuxList[]) => void;
 }) {
   // Every action on the page shares one: one press at a time, and a refusal
   // shown beside the controls — where the organiser just pressed — not in a
@@ -270,7 +286,8 @@ function PilotActions({
     const param = { comp_id: compId, task_id: taskId, comp_pilot_id: row.compPilotId };
     const endpoint =
       api.api.comp[":comp_id"].task[":task_id"]["pilot-status"][":comp_pilot_id"];
-    const res = await action.run(() =>
+    // Two routes, one answer read: only whether it was ok.
+    const res = await action.run<SubmitResponse>(() =>
       next === ""
         ? endpoint.$delete({ param })
         : endpoint.$put({
@@ -278,19 +295,27 @@ function PilotActions({
             json: { status_key: next as "absent" | "dnf", note: null },
           })
     );
-    if (res) onMutated();
+    if (res) onMutated(["statuses"]);
   }
 
-  async function restoreTrack() {
+  /** The track that no longer counts or, with `earlier`, one that was replaced. */
+  async function restoreTrack(earlier?: EarlierTrack) {
     const res = await action.run(
       () =>
         fetch(
           `/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}/igc/${encodeURIComponent(row.compPilotId)}/restore`,
-          { method: "POST", credentials: "include" }
+          {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(earlier ? { version_id: earlier.version_id } : {}),
+          }
         ),
-      { key: "restore" }
+      { key: earlier?.version_id ?? "restore" }
     );
-    if (res) onMutated();
+    if (!res) return;
+    if (earlier) toast.success(`Earlier track restored for ${row.name}`);
+    onMutated();
   }
 
   // The organiser's ruling on a track a data-quality check withheld (FAI
@@ -321,14 +346,21 @@ function PilotActions({
             method: "PATCH",
             credentials: "include",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ quality_override: scoreIt }),
+            body: JSON.stringify({
+              quality_override: scoreIt,
+              uploaded_at: row.activeTrack?.uploaded_at,
+            }),
           }
         ),
       { key: "ruling" }
     );
-    if (!res) return;
+    if (!res) {
+      // It may be refused because another track is on file now: show that one.
+      onMutated(["tracks"]);
+      return;
+    }
     setJustWithheld(!scoreIt);
-    onMutated();
+    onMutated(["tracks"]);
   }
 
   const penalty = row.activeTrack
@@ -340,7 +372,6 @@ function PilotActions({
     : null;
 
   const canRestore = row.supersededTrack && row.evidence !== "track" && !isClosed;
-  const scored = row.outcome === "landed" && !!row.score;
 
   return (
     <>
@@ -356,9 +387,9 @@ function PilotActions({
             { value: "absent", label: "Absent" },
             { value: "dnf", label: "Did Not Fly" },
           ]}
-          disabled={busy || isClosed}
+          isDisabled={busy || isClosed}
           // Names the pilot: the heading above says only "Status".
-          ariaLabel={`Status for ${row.name}`}
+          aria-label={`Status for ${row.name}`}
           className="w-full"
           triggerClassName="h-11 text-base"
         />
@@ -427,15 +458,26 @@ function PilotActions({
         </NavList>
       )}
 
-      {scored ? (
-        <NavList>
-          <NavRow
-            to={pilotPath(compId, compName, taskId, taskName, row.compPilotId, row.name)}
-            label="Score card"
-            description="How the points were worked out"
-          />
+      {/* Restoring one puts the track on file in its place in this list, so it
+          is undone the same way, and nothing asks first. */}
+      {isClosed || row.earlierTracks.length === 0 ? null : (
+        <NavList label="Earlier tracks" labelAs="h2">
+          {row.earlierTracks.map((t) => {
+            const when = (iso: string) => formatInstant(new Date(iso), timezone ?? undefined);
+            return (
+              <NavActionRow
+                key={t.version_id}
+                onPress={() => void restoreTrack(t)}
+                label={`Restore the track submitted ${when(t.uploaded_at)}`}
+                description={`${submittedBy(t.uploaded_by_name)}. Replaced ${when(t.replaced_at)}. Kept until ${formatDate(t.kept_until, timezone ?? undefined)}.`}
+                isPending={action.pendingKey === t.version_id}
+                pendingLabel={`Restoring ${row.name}'s earlier track`}
+                isDisabled={busy && action.pendingKey !== t.version_id}
+              />
+            );
+          })}
         </NavList>
-      ) : null}
+      )}
     </>
   );
 }

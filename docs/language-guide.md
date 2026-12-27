@@ -41,12 +41,12 @@ scores depend on it. Be factual and to the point.
 
 ### Everyone
 
-- **Fast to read.** People in aviation do not want to pore over text or
-  charts. They want the information quickly. Put the fact first, the reason
-  after it, the detail last or behind a popup.
-- **Jobs to be done.** Consider each screen's jobs, and check the words
-  address every one of them. A screen whose words answer a question nobody
-  asked there, and miss the one they did, has failed.
+- **Fast to read.** People in aviation want the information quickly, not
+  text or charts to pore over. Put the fact first, the reason after it, the
+  detail last or behind a popup.
+- **Jobs to be done.** Check the words address every job the screen is for.
+  A screen whose words answer a question nobody asked there, and miss the
+  one they did, has failed.
 - **High-school statistics.** Assume the reader knows averages, percentages,
   medians and what a correlation is. Do not dumb things down. Do use simple
   words, and explain a concept the reader may not know (Spearman ρ, a

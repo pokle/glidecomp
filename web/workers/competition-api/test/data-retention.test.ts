@@ -5,6 +5,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, test } from "vitest";
 import {
+  DELETION_ACTOR_RETENTION_MS,
   purgeExpiredAuthData,
   RATE_LIMIT_RETENTION_MS,
   REVOKED_TOKEN_RETENTION_MS,
@@ -23,6 +24,7 @@ beforeEach(async () => {
     env.DB.prepare(`DELETE FROM "oauthRefreshToken"`),
     env.DB.prepare(`DELETE FROM "oauthConsent"`),
     env.DB.prepare(`DELETE FROM "oauthClient"`),
+    env.DB.prepare("DELETE FROM comp_deletion"),
     env.DB.prepare(`DELETE FROM "user" WHERE id = 'retention-user'`),
     env.DB.prepare(
       `INSERT INTO "user" (id, name, email, createdAt, updatedAt)
@@ -37,6 +39,31 @@ async function ids(table: string): Promise<string[]> {
 }
 
 describe("purgeExpiredAuthData", () => {
+  test("clears who deleted a competition within 12 months, keeps the rest", async () => {
+    const insert = (name: string, deletedAt: string) =>
+      env.DB.prepare(
+        `INSERT INTO comp_deletion (comp_id, comp_name, was_hidden, deleted_at,
+           task_count, pilot_count, track_count, in_app, actor_user_id, actor_name)
+         VALUES (1, ?, 0, ?, 3, 20, 50, 1, 'retention-user', 'R')`
+      ).bind(name, deletedAt);
+    await env.DB.batch([
+      insert("Old Cup", iso(-DELETION_ACTOR_RETENTION_MS - HOUR)),
+      insert("Recent Cup", iso(-DELETION_ACTOR_RETENTION_MS + HOUR)),
+    ]);
+
+    expect((await purgeExpiredAuthData(env.DB, NOW)).deletionActors).toBe(1);
+    // A second night has nothing left to clear.
+    expect((await purgeExpiredAuthData(env.DB, NOW)).deletionActors).toBe(0);
+
+    const rows = await env.DB.prepare(
+      "SELECT comp_name, track_count, in_app, actor_user_id, actor_name FROM comp_deletion ORDER BY deletion_id"
+    ).all();
+    expect(rows.results).toEqual([
+      { comp_name: "Old Cup", track_count: 50, in_app: 1, actor_user_id: null, actor_name: null },
+      { comp_name: "Recent Cup", track_count: 50, in_app: 1, actor_user_id: "retention-user", actor_name: "R" },
+    ]);
+  });
+
   test("deletes expired sessions with their IP address, keeps live ones", async () => {
     const insert = (id: string, expiresAt: string) =>
       env.DB.prepare(
@@ -108,7 +135,7 @@ describe("purgeExpiredAuthData", () => {
       expect(await ids("oauthRefreshToken")).toEqual(["live", "revoked-just-now"]);
     });
 
-    test("deletes self-registered clients nobody consented to after a day, and nothing else", async () => {
+    test("deletes clients nobody consented to after a day, whoever they name, and nothing else", async () => {
       const old = iso(-UNUSED_CLIENT_GRACE_MS - HOUR);
       await env.DB.batch([
         client("abandoned", old),
@@ -125,11 +152,11 @@ describe("purgeExpiredAuthData", () => {
 
       const counts = await purgeExpiredAuthData(env.DB, NOW);
 
-      expect(counts.oauthClients).toBe(1);
+      expect(counts.oauthClients).toBe(2);
       const left = await env.DB.prepare(`SELECT "clientId" FROM "oauthClient" ORDER BY "clientId"`).all<{
         clientId: string;
       }>();
-      expect(left.results.map((r) => r.clientId)).toEqual(["consented", "live-token", "owned", "too-new"]);
+      expect(left.results.map((r) => r.clientId)).toEqual(["consented", "live-token", "too-new"]);
     });
   });
 });

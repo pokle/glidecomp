@@ -88,8 +88,8 @@ export function glideDataFromSegment(
   const endFix = fixes[glide.endIndex + indexOffset];
   return {
     id: sourceEvent.id,
-    startTime: startFix.time,
-    endTime: endFix.time,
+    startTime: new Date(startFix.time),
+    endTime: new Date(endFix.time),
     startAltitude: glide.startAltitude,
     endAltitude: glide.endAltitude,
     distance: glide.distance,
@@ -121,8 +121,8 @@ export function climbDataFromSegment(
   const endFix = fixes[thermal.endIndex + indexOffset];
   return {
     id: sourceEvent.id,
-    startTime: startFix.time,
-    endTime: endFix.time,
+    startTime: new Date(startFix.time),
+    endTime: new Date(endFix.time),
     startAltitude: thermal.startAltitude,
     endAltitude: thermal.endAltitude,
     altitudeGain: thermal.endAltitude - thermal.startAltitude,

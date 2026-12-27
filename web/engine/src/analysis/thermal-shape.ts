@@ -453,12 +453,12 @@ function collectUseSamples(
   let hi = start;
 
   for (let i = start; i <= end; i++) {
-    const t = fixes[i].time.getTime();
-    while (lo < i && fixes[lo].time.getTime() < t - halfMs) lo++;
-    while (hi < end && fixes[hi + 1].time.getTime() <= t + halfMs) hi++;
+    const t = fixes[i].time;
+    while (lo < i && fixes[lo].time < t - halfMs) lo++;
+    while (hi < end && fixes[hi + 1].time <= t + halfMs) hi++;
     if (hi <= lo) continue;
 
-    const dt = (fixes[hi].time.getTime() - fixes[lo].time.getTime()) / 1000;
+    const dt = (fixes[hi].time - fixes[lo].time) / 1000;
     if (dt <= 0) continue;
     const vario = (fixAltitude(fixes[hi]) - fixAltitude(fixes[lo])) / dt;
     if (!Number.isFinite(vario) || Math.abs(vario) > options.maxPlausibleVario) continue;

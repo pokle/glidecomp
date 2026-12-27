@@ -36,6 +36,7 @@ import {
   type WaypointFileRecord,
   type XCTask,
 } from "@glidecomp/engine";
+import { TEXT_EXTENT, covers, labelBox, overlaps, type Box } from "./label-geometry";
 import { placeRingLabels } from "./open-distance-ring-labels";
 import type { DiagramPoint } from "./task-diagram-layout";
 import type { TaskScoreData } from "./types";
@@ -246,13 +247,6 @@ const RING_STEPS: Array<{ step: number; minor: number | null }> = [
 /** More rings than this is a target, not a scale (unless asked for more). */
 const MAX_MAJOR_RINGS = 12;
 
-interface Box {
-  x0: number;
-  x1: number;
-  y0: number;
-  y1: number;
-}
-
 function round(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -275,24 +269,9 @@ function truncate(text: string, maxChars: number | undefined): string {
   return `${text.slice(0, Math.max(1, maxChars - 1))}…`;
 }
 
-/** The box a label covers. `y` is the text baseline. */
-function labelBox(x: number, y: number, text: string, size: number, anchor: OpenDistanceLabel["anchor"]): Box {
-  const width = text.length * GLYPH_ADVANCE * size;
-  const x0 = anchor === "start" ? x : anchor === "end" ? x - width : x - width / 2;
-  return { x0, x1: x0 + width, y0: y - size * 0.82, y1: y + size * 0.26 };
-}
-
-function overlaps(a: Box, b: Box, margin: number): boolean {
-  return a.x0 < b.x1 + margin && a.x1 > b.x0 - margin && a.y0 < b.y1 + margin && a.y1 > b.y0 - margin;
-}
-
-function covers(box: Box, point: DiagramPoint, margin: number): boolean {
-  return (
-    point.x > box.x0 - margin &&
-    point.x < box.x1 + margin &&
-    point.y > box.y0 - margin &&
-    point.y < box.y1 + margin
-  );
+/** The box a label's text covers. `y` is the text baseline. */
+function textBox(x: number, y: number, text: string, size: number, anchor: OpenDistanceLabel["anchor"]): Box {
+  return labelBox(x, y, text.length * GLYPH_ADVANCE * size, size, anchor, TEXT_EXTENT);
 }
 
 /**
@@ -509,7 +488,7 @@ export function buildOpenDistanceDiagram(
       candidates.sort((a, b) => towards(b) - towards(a));
     }
     for (const [, , x, y, anchor] of candidates) {
-      const box = labelBox(x, y, text, fontSize, anchor);
+      const box = textBox(x, y, text, fontSize, anchor);
       if (box.x0 < 2 || box.x1 > width - 2 || box.y0 < 2 || box.y1 > height - 2) continue;
       if (taken.some((other) => overlaps(box, other, margin))) continue;
       if (obstacles.some((p) => covers(box, p, 2.5))) continue;
@@ -602,7 +581,7 @@ export function buildOpenDistanceDiagram(
       const text = options.ringLabel(value);
       const x = centre.x + Math.sin(rad) * r;
       const y = centre.y - Math.cos(rad) * r + fontSize * 0.34;
-      return { text, x, y, box: labelBox(x, y, text, fontSize, "middle") };
+      return { text, x, y, box: textBox(x, y, text, fontSize, "middle") };
     };
     const clear = (box: Box) =>
       box.x0 >= 3 &&

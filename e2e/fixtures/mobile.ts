@@ -31,6 +31,11 @@ export const MOBILE_SPEC_FILES = [
   // The comp and scores pages: the score-view tab strip (#640), the sortable
   // score tables, the pilots list and the activity feed.
   "comp-detail.spec.ts",
+  // The pre-rendered map on them: a phone gets the small picture, and the
+  // map must not take the finger that is scrolling past it.
+  "comp-map.spec.ts",
+  // Where each pilot landed: pins a finger can hit, on a map that floats.
+  "scores-map.spec.ts",
   // Submitting a track — the flow whose whole premise is a pilot who has just
   // landed, standing on a hill, holding a phone.
   "track-submission.spec.ts",
@@ -54,9 +59,15 @@ export const MOBILE_SPEC_FILES = [
   // The comp page's task list: a row opens its task, and Back has to return
   // the list at the same scroll, on a screen where it runs well past the fold.
   "comp-tasks-list.spec.ts",
+  // The buttons every page ends in: full width and stacked on a phone, a row
+  // on a desktop. A phone's reader is the one furthest from the bar.
+  "page-foot.spec.ts",
   // The task page's weather charts (#860): a phone is where their labels were
   // painted at 5px and where a hover readout could not be reached at all.
   "task-weather-charts.spec.ts",
+  // The report card's flight charts: built for a phone first, and picking a
+  // leg or a moment has to work under a finger.
+  "flight-charts.spec.ts",
   // The open-distance diagram: a phone draws the same viewBox narrower, so
   // its names are larger in drawing units and fewer of them fit.
   "open-distance-diagram.spec.ts",
@@ -134,6 +145,9 @@ export const MOBILE_SPEC_FILES = [
   // Penalties and the ruling on a withheld track, on the pilot's page and
   // the penalty page (#799): an organiser makes them on the hill.
   "task-pilot-rulings.spec.ts",
+  // Putting a replaced track back: the link is opened from an email, on the
+  // phone the email arrived on.
+  "track-restore.spec.ts",
   // Starting a new competition: a page rather than a dialog with a text
   // field, which is the shape the phone could not use (#818).
   "comp-new.spec.ts",
@@ -190,9 +204,10 @@ export const PHONE_ONLY = "@phone-only";
 
 /**
  * Tag for a test of something a phone deliberately does NOT have — a coarse
- * pointer gets "Open in app" where a mouse gets a download menu, a phone-width
- * sheet has no side margin to scroll from. The `mobile` project never schedules
- * it. The same warning as PHONE_ONLY applies, harder: this is for a behaviour
- * that differs by design, never for a test that fails on the phone.
+ * pointer gets links to hosted files where a mouse gets client-side
+ * downloads, a phone-width sheet has no side margin to scroll from. The
+ * `mobile` project never schedules it. The same warning as PHONE_ONLY
+ * applies, harder: this is for a behaviour that differs by design, never for
+ * a test that fails on the phone.
  */
 export const DESKTOP_ONLY = "@desktop-only";

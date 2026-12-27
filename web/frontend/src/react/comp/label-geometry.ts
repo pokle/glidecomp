@@ -1,8 +1,8 @@
 /**
  * Boxes and lines for lettering a diagram: what a label covers, and whether
  * a line runs through it or across another. Diagram units, y down. Shared by
- * the open-distance diagram's ring figures (open-distance-ring-labels.ts) and
- * the results record's pilot names (results-record/flight-labels.ts).
+ * the open-distance diagram (its layout and its ring figures) and the results
+ * record's pilot names (results-record/flight-labels.ts).
  */
 import type { DiagramPoint } from "./task-diagram-layout";
 
@@ -17,11 +17,37 @@ export interface Box {
 /** Where a label's `x` is: its start, its middle or its end. */
 export type LabelAnchor = "start" | "middle" | "end";
 
-/** The box a label covers, its halo included. */
-export function labelBox(x: number, y: number, width: number, fontSize: number, anchor: LabelAnchor): Box {
+/** How far a label's box reaches past its baseline and its ends, in font sizes. */
+export interface LabelExtent {
+  above: number;
+  below: number;
+  /** Beyond each end of the text. */
+  pad: number;
+}
+
+/** A label with its halo: the ring figures and the results record's names. */
+export const HALO_EXTENT: LabelExtent = { above: 0.8, below: 0.28, pad: 0.15 };
+
+/** The text alone: the open-distance diagram's own labels. */
+export const TEXT_EXTENT: LabelExtent = { above: 0.82, below: 0.26, pad: 0 };
+
+/** The box a label covers: by default, its halo included. `y` is the baseline. */
+export function labelBox(
+  x: number,
+  y: number,
+  width: number,
+  fontSize: number,
+  anchor: LabelAnchor,
+  extent: LabelExtent = HALO_EXTENT
+): Box {
   const x0 = anchor === "start" ? x : anchor === "end" ? x - width : x - width / 2;
-  const pad = fontSize * 0.15;
-  return { x0: x0 - pad, x1: x0 + width + pad, y0: y - fontSize * 0.8, y1: y + fontSize * 0.28 };
+  const pad = fontSize * extent.pad;
+  return {
+    x0: x0 - pad,
+    x1: x0 + width + pad,
+    y0: y - fontSize * extent.above,
+    y1: y + fontSize * extent.below,
+  };
 }
 
 export function overlaps(a: Box, b: Box, margin = 0): boolean {

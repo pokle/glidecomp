@@ -3,6 +3,7 @@
  * Ported from src/comp-detail.ts — the shapes mirror the competition-api
  * serialisers exactly.
  */
+import type { MapPictureInfo } from "../../comp-map/layout";
 import type { CompClassScore, TaskInfo } from "../../scores-views";
 import type {
   GAPParameters,
@@ -70,6 +71,9 @@ export interface CompDetailData {
    */
   share_key?: string | null;
   tasks: TaskSummary[];
+  /** The painted ground its maps are drawn on (docs/comp-map.md). Null until
+   * one has been painted, and absent from an older response. */
+  map?: MapPictureInfo | null;
   /** Real `comp_admin` rows only — never includes a site super admin unless
    *  they also hold a row. Use `is_admin` for "may the viewer administer?". */
   admins: Array<{ email: string; name: string }>;
@@ -116,6 +120,11 @@ export interface TaskSummary {
    * route is set. May be absent from responses cached before it existed.
    */
   route?: XCTask | null;
+  /** A pilot's track has been submitted. Absent from an older response. */
+  has_tracks?: boolean;
+  /** How far the flights went, [south, west, north, east] in degrees. Null
+   * until the task's tracks have first been drawn. */
+  reach?: [number, number, number, number] | null;
 }
 
 export interface TaskDetailData {
@@ -162,6 +171,19 @@ export interface TrackInfo {
   /** An organiser ruled this track scored despite a failed data-quality
    * check (FAI S7A §4.4.6). Absent from an older worker: read it as false. */
   quality_override?: boolean;
+  /** The tracks this one replaced in the last 30 days, most recently replaced
+   * first. Sent to organisers only. */
+  earlier_tracks?: EarlierTrack[];
+}
+
+/** A track that was replaced, and is kept for 30 days to be put back. */
+export interface EarlierTrack {
+  version_id: string;
+  uploaded_at: string;
+  uploaded_by_name: string | null;
+  file_size: number;
+  replaced_at: string;
+  kept_until: string;
 }
 
 /**
@@ -522,17 +544,3 @@ export async function compressIgc(file: File): Promise<ArrayBuffer> {
   return new Response(stream).arrayBuffer();
 }
 
-/** Relative time for audit entries, switching to a plain date after 30 days. */
-export function formatAuditTime(iso: string): string {
-  const d = new Date(iso);
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffMin = Math.floor(diffMs / 60000);
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 30) return `${diffDay}d ago`;
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}

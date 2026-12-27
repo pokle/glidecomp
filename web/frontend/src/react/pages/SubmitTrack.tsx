@@ -21,10 +21,10 @@
  *
  * The flow itself is SubmitTrackForm.
  */
-import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { SubmitTrackForm } from "../comp/SubmitTrackForm";
 import { SHARED_PARAM } from "../../share-target";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 export function SubmitTrack() {
   const [params] = useSearchParams();
@@ -32,9 +32,7 @@ export function SubmitTrack() {
   const taskId = params.get("task") ?? undefined;
   const shared = params.get(SHARED_PARAM) === "1";
 
-  useEffect(() => {
-    document.title = "GlideComp - Submit track";
-  }, []);
+  useDocumentTitle("Submit track");
 
   // The form is the page: it carries the bar, because Submit is in it (#863).
   // No standfirst: the three numbered steps already say what the page wants,

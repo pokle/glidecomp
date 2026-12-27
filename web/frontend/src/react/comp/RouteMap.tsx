@@ -24,6 +24,7 @@ import {
 } from "../../analysis/map-provider";
 import { PLACE_SEARCH_AVAILABLE } from "@/react/lib/geocode";
 import { PlaceSearchField } from "./PlaceSearchField";
+import { useMapAddWaypoint } from "@/react/lib/use-map-add-waypoint";
 import "mapbox-gl/dist/mapbox-gl.css";
 
 /** How far the camera comes in for a place the geocoder gave no extent for. */
@@ -120,6 +121,7 @@ export default function RouteMap({
   onMapPick: (lat: number, lon: number, details?: MapPickDetails) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const addWaypoint = useMapAddWaypoint();
   const [provider, setProvider] = useState<MapProvider | null>(null);
   // See ScoreDetailMap: clear*() on a destroyed map throws and blanks the app
   // on unmount; this flag lets the data-effect cleanups skip what destroy did.
@@ -153,6 +155,7 @@ export default function RouteMap({
     createMapProvider(inner, {
       appControls: false,
       camera: initialCameraRef.current ?? undefined,
+      addWaypoint,
     })
       .then((p) => {
         if (cancelled) {
@@ -179,7 +182,7 @@ export default function RouteMap({
       setProvider(null);
       inner.remove();
     };
-  }, []);
+  }, [addWaypoint]);
 
   // Fit the view when the route first appears and each time it grows (open,
   // pick, add) — but not on coordinate-only edits (drag, typing), so fine

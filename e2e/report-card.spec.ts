@@ -4,7 +4,7 @@
  *
  * What existed before this file: ssr.spec.ts asserts some explanation prose is
  * in the server HTML, and lazy-map-in-view.spec.ts asserts the map mounts.
- * Neither reaches the four rules CLAUDE.md sets for this page, and two of them
+ * Neither reaches the four rules docs/rules.md sets for this page, and two of them
  * (the emphasis charts and the track-cleaning chart) are client-only by
  * design, so no server-side assertion can ever reach them:
  *
@@ -30,9 +30,10 @@
  * real tracklogs with both altitude channels, which (d) needs, and a field of
  * three, which (c) needs to have anyone to be muted against.
  */
+import { readFileSync } from "node:fs";
 import { test, expect, type APIRequestContext, type Page } from "./fixtures/test";
 import { FRONTEND_URL, SUPER_ADMIN, e2eCompName } from "./fixtures/stack";
-import { installMapbox } from "./fixtures/mapbox";
+import { installMapbox, stubTerrainElevations } from "./fixtures/mapbox";
 import {
   createScoredComp,
   openClass,
@@ -667,27 +668,53 @@ test.describe("the pilot report card", () => {
       context,
     }) => {
       const mapbox = await installMapbox(context);
+      // The card's cross-section reads the ground under the flight.
+      await stubTerrainElevations(context, 200);
+      // The card's own map asks for its style (Outdoors) as soon as the page
+      // loads. Let it finish before the test leaves the card, so its requests
+      // are the same on every run and all of them are recorded. Left to race
+      // the navigation below, a faster build sends them and a slower one
+      // does not.
+      const cardMapStyle = page.waitForResponse((r) =>
+        r.url().includes("/styles/v1/mapbox/outdoors-v12")
+      );
       await page.goto(cardUrl);
+      await cardMapStyle;
+      await page.waitForLoadState("networkidle");
 
-      // The action is the first row of the bar's ⋯ menu, for a reader with no
-      // session too — and no longer a button over the map.
-      const more = page.getByRole("button", { name: "More actions" });
-      await expect(more).toBeVisible({ timeout: 30_000 });
-      await more.click();
-      await expect(
-        page.getByRole("menuitem", { name: "Climbs and glides" })
-      ).toBeVisible();
+      // A row on the page, for a reader with no session too, and not a
+      // button over the map.
+      const places = page.getByRole("navigation", { name: "See this flight" });
+      const link = places.getByRole("link", { name: "Climbs and glides" });
+      await expect(link).toBeVisible({ timeout: 30_000 });
+      await expect(places.getByRole("link", { name: "3D replay" })).toHaveAttribute(
+        "href",
+        `/replay?comp=${fixture.compId}&task=${fixture.taskId}`
+      );
+      // This row saves a file for Google Earth, and the page stays where it
+      // is.
+      const [kml] = await Promise.all([
+        page.waitForEvent("download"),
+        places.getByRole("link", { name: "Google Earth" }).click(),
+      ]);
+      expect(kml.suggestedFilename()).toMatch(/\.kml$/);
+      expect(readFileSync(await kml.path(), "utf8")).toContain("<name>Ground track</name>");
+      await expect(page).toHaveURL(new RegExp(`${cardPilot.comp_pilot_id}$`));
+      // The rows are under the whole score, so ⋯ has them too. A visitor has
+      // nothing else in it.
+      await page.getByRole("button", { name: "More actions" }).click();
+      const more = page.getByRole("menuitem");
+      await expect(more.first()).toBeVisible();
+      const menu = await more.allInnerTexts();
+      expect(menu.slice(0, 2)).toEqual(["3D replay", "Climbs and glides"]);
+      expect(menu.at(-1)).toBe("Google Earth");
+      expect(menu).toContain("Route and scores");
+      expect(menu).not.toContain("Record a manual flight");
+      await expect(more.filter({ hasText: "Climbs and glides" })).toHaveAttribute(
+        "href",
+        (await link.getAttribute("href"))!
+      );
       await page.keyboard.press("Escape");
-      await expect(
-        page.getByRole("link", { name: /Open full track in the analysis map/ })
-      ).toHaveCount(0);
-
-      // The same link is in the markup with the menu closed (the bar's
-      // visually hidden "Page actions" list), which is where its href is read.
-      const link = page
-        .getByRole("navigation", { name: "Page actions" })
-        .getByRole("link", { name: "Climbs and glides" });
-      await expect(link).toHaveCount(1);
       // `pilotId` is what narrows the viewer to this one track, which is what
       // keeps its panel in single-track mode. Without it the reader lands on
       // the whole field and the per-track tabs are replaced by a score table
@@ -698,9 +725,7 @@ test.describe("the pilot report card", () => {
           `&pilotId=${cardPilot.comp_pilot_id}`
       );
 
-      // Follow it here rather than in the new tab it asks for — the URL is the
-      // thing under test, and a second tab only complicates the assertions.
-      await page.goto((await link.getAttribute("href"))!);
+      await link.click();
 
       // Not bounced. This is the assertion the whole issue is about.
       await expect(page).toHaveURL(/\/analysis\?compId=/);

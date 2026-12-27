@@ -1,13 +1,14 @@
 import { SELF, env } from "cloudflare:test";
 import { describe, expect, test, beforeEach } from "vitest";
 import {
-  request,
   authRequest,
-  uploadRequest,
+  clearCompData,
   createComp,
   createTask,
-  clearCompData,
+  onTheTaskDay,
   replacementIgcPayload,
+  request,
+  uploadRequest,
 } from "./helpers";
 import { encodeId } from "../src/sqids";
 
@@ -458,7 +459,26 @@ describe("POST .../igc (upload)", () => {
       ).bind(taskRow!.task_id, cpRow!.comp_pilot_id, `fake-${i}.igc`, "2026-01-15T00:00:00Z", 100).run();
     }
 
-    // Now try to upload as user-1 (new pilot, 251st)
+    // A 251st pilot is not added to the roster by uploading.
+    const newcomer = await uploadIgc(compId, taskId);
+    expect(newcomer.status).toBe(409);
+    expect(await newcomer.json()).toMatchObject({
+      code: "comp_full",
+      error:
+        "You are not registered for Test Comp, and it already has 250 pilots, the most a " +
+        "competition can hold. The organiser has to remove one before you can be added.",
+      organisers: [{ email: "pilot@test.com", name: "Test Pilot" }],
+    });
+    const roster = await env.DB.prepare("SELECT COUNT(*) AS n FROM comp_pilot").first<{ n: number }>();
+    expect(roster!.n).toBe(250);
+
+    // One who is on it, on a task with 250 tracks.
+    await env.DB.prepare(
+      `INSERT INTO comp_pilot (comp_id, pilot_id, registered_pilot_name, pilot_class)
+       SELECT ?, pilot_id, 'Test Pilot', 'open' FROM pilot WHERE user_id = 'user-1'`
+    )
+      .bind(compRow!.comp_id)
+      .run();
     const res = await uploadIgc(compId, taskId);
     expect(res.status).toBe(400);
     const data = (await res.json()) as Record<string, unknown>;
@@ -813,6 +833,8 @@ describe("open_igc_upload flag (8f)", () => {
 });
 
 describe("POST .../igc/:comp_pilot_id (upload on behalf, 8f)", () => {
+  onTheTaskDay();
+
   test("registered pilot CAN upload on behalf when open_igc_upload=1", async () => {
     // user-1 is the comp admin; register user-2 as a pilot, then user-3 as
     // another pilot. user-3 uploads for user-2.

@@ -120,7 +120,8 @@ endpoints return an `ETag`; send it back as `If-None-Match` to get a cheap
 |---|---|---|
 | `GET` | `/api/comp` | Public comps from the last 24 months, newest first |
 | `POST` | `/api/comp` | Create a competition; you become its administrator. It starts hidden (`"test": true`) unless you send `"test": false` |
-| `GET` | `/api/comp/:comp_id` | One comp, with its tasks, pilot count and admins |
+| `GET` | `/api/comp/:comp_id` | One comp, with its tasks, pilot count and admins. `map` is the ground its maps are drawn on, or `null` until a picture has been painted |
+| `GET` | `/api/comp/:comp_id/map/:file` | The competition's map picture, WebP: `<picture>-large.webp` or `<picture>-small.webp`, where `<picture>` is `map.picture` of the competition |
 | `PATCH` | `/api/comp/:comp_id` | Edit name, category, dates, classes, scoring format, GAP params — **admin**. A save that sends `pilot_classes` also takes every class that is not in the list off the competition's tasks, logs each task and rescores it. A task whose only classes are dropped ones keeps them |
 | `DELETE` | `/api/comp/:comp_id` | Delete the comp and everything under it — **admin** |
 | `POST` | `/api/comp/:comp_id/share-key` | Reset a hidden comp's link: a new `share_key`, and every link shared before stops working — **admin** |
@@ -134,7 +135,9 @@ endpoints return an `ETag`; send it back as `If-None-Match` to get a cheap
 | `GET` | `/api/comp/:comp_id/audit` | The comp's transparency log: every change, who made it, when |
 
 Every mutation above is audit-logged and, where it can move a score, marks the
-affected scores stale — see [the audit rules](../CLAUDE.md).
+affected scores stale — see [the audit rules](../CLAUDE.md). Deleting a
+competition is the exception: its log goes with it. From 7 January 2027 GlideComp
+keeps a [private record](database.md#competition-deletions) of the deletion.
 
 All examples below work anonymously for public (non-test) competitions.
 
@@ -192,16 +195,25 @@ start, goal), or `null` if none is set yet.
 | `GET` | `/api/comp/:comp_id/task/:task_id/pilot/:comp_pilot_id/analysis` | One pilot's **report card**: every scoring decision, explained |
 | `POST` | `/api/comp/:comp_id/rescore` | Force a full recompute — **admin**, and expensive |
 | `GET` | `/api/comp/:comp_id/analysis` | **Comp analysis** — behaviours across every task |
-| `GET` | `/api/comp/:comp_id/task/:task_id/analysis` | **Task analysis** — behaviours within one task's field |
+| `GET` | `/api/comp/:comp_id/task/:task_id/analysis` | **Task analysis** — behaviours within one task's field, without the thermal shapes |
+| `GET` | `/api/comp/:comp_id/task/:task_id/analysis/thermals` | The task analysis's thermal shapes, for each class |
+| `GET` | `/api/comp/:comp_id/task/:task_id/analysis/climbs` | Every pilot's climbs after the start, for each class: `null` on an open-distance task |
 | `POST` | `/api/comp/:comp_id/task/:task_id/analysis/refresh` | Recompute one task analysis — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/3dvis` | Packed 3D track data for the replay viewer |
-| `GET` | `/api/comp/:comp_id/task/:task_id/diagram-tracks` | Every pilot's track, thinned to a thousandth of the field's reach (at most 250 m), for an open-distance task's diagram and mcp-api's `get_task_tracks` |
+| `GET` | `/api/comp/:comp_id/task/:task_id/diagram-tracks` | Every pilot's track, thinned to a thousandth of the field's reach (at most 250 m), for an open-distance task's diagram, the scores page's map and mcp-api's `get_task_tracks`. `?detail=overview` answers with the flights alone, thinned to a three hundredth and without names, for the competition page's map |
 | `GET` | `/api/comp/sample-3dvis` | The bundled sample pack, for trying the replay without a comp |
 
 Scores are **stale-first**: a read never computes, it serves the last result
 with a `stale` flag and schedules a recompute. Poll with the `ETag` rather than
 blocking. You never need `/rescore` for an ordinary edit — every mutation marks
 what it affects stale by itself.
+
+The task analysis's thermal shapes are most of its size, so they have their
+own route, and the climbs, which only the report card draws, have another.
+All three read the same stored report and answer with the same `stale` and
+`pending` flags. Until 2026-12 the shapes were part of the task
+analysis body, under `report.thermals.shapes`; that array is now empty, and
+`report.thermals.shapeCount` says how many the thermals route holds.
 
 Both analyses were served under `/field-analysis` until the two were named
 apart. The old paths still answer, with a `308` to the new one — the method,
@@ -283,29 +295,36 @@ yet are scheduled and reported as `pending` rather than computed inline.
 | Method | Path | |
 |---|---|---|
 | `GET` | `/api/comp/:comp_id/task/:task_id/igc` | Every track submitted for the task |
+| `GET` | `/api/comp/:comp_id/task/:task_id/my-track` | Whether **you** are on the roster, and when your active track for the task was uploaded. Signed in; about the caller only |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc` | Upload **your own** track (gzipped IGC) |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Upload on behalf of a pilot — **admin**, or open upload |
 | `GET` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/download` | Download the stored track as raw IGC |
+| `GET` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/kml` | The same track as a KML file, for Google Earth, with its climbs and glides, the task's cylinders, and the comp's waypoints and hazards |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Set a penalty or bonus (points and/or a percentage, S7F §13.5) or its reason — **admin** |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/quality-override` | Overrule a track-quality verdict (FAI S7A §4.4.6) — **admin** |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Withdraw the track — **admin** |
-| `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Restore a withdrawn track — **admin** |
+| `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Restore a withdrawn track, or with `{ version_id }` one that was replaced in the last 30 days (`earlier_tracks` in the list of tracks, for an admin) — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/move` | Move the track to the task of the day it was flown (`{ to_task_id }`) — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/open-submit` | Anonymous submission, when the organiser has opened it. Names the pilot by an ID or address on the roster, or by the file's own logger once that logger has flown for them |
+| `POST` | `/api/comp/restore-track/look` | The track on file and the ones it replaced, for the key in the link emailed to the pilot (`{ key }`). No sign-in |
+| `POST` | `/api/comp/restore-track` | Put one of them back (`{ key, version_id }`). No sign-in |
 | `GET` | `/api/comp/:comp_id/task/:task_id/manual-flight` | Manual (track-less) flight reports for the task |
 | `GET` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/history` | Every version of one pilot's report — nothing is deleted |
-| `PUT` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Record a manual flight — **admin**, the pilot, or open upload |
-| `DELETE` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Supersede it — **admin**, the pilot, or open upload |
-| `POST` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/restore/:manual_flight_id` | Reinstate an earlier version — **admin**, the pilot, or open upload |
+| `PUT` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Record a manual flight — **admin**, or the pilot |
+| `DELETE` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Supersede it — **admin**, or the pilot |
+| `POST` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/restore/:manual_flight_id` | Reinstate an earlier version — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/pilot-status` | Who is absent, DNF or landed — these feed launch validity |
-| `PUT` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Set a pilot's status — **admin**, the pilot, or open upload |
-| `PATCH` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Amend it — **admin**, the pilot, or open upload |
-| `DELETE` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Clear it — **admin**, the pilot, or open upload |
+| `PUT` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Set a pilot's status — **admin**, or the pilot |
+| `PATCH` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Amend it — **admin**, or the pilot |
+| `DELETE` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Clear it — **admin**, or the pilot |
 
-A manual flight and a pilot's status take the same three callers: an admin of
-the competition; the pilot the row is about, signed in to the account linked
-to that registration; and, while the competition has open upload on, any pilot
-registered in it. Every change is in the competition's public activity log.
+A manual flight and a pilot's status take the same two callers: an admin of
+the competition, and the pilot the row is about, signed in to the account
+linked to that registration. The pilot is refused once the task or the
+competition has closed. Where the account is not confirmed to be theirs, they
+are also refused, with `403 link_not_confirmed`, when somebody else has entered
+a result or there is a track. Every change is
+in the competition's public activity log.
 
 ### List tracks on a task
 
@@ -323,12 +342,15 @@ Returns one entry per submitted track (`comp_pilot_id`, `pilot_name`,
 | `GET` | `/api/comp/:comp_id/pilot` | The comp roster |
 | `POST` | `/api/comp/:comp_id/pilot` | Register one pilot — **admin** |
 | `POST` | `/api/comp/:comp_id/pilot/bulk` | Register many at once — **admin** |
-| `POST` | `/api/comp/:comp_id/pilot/civl-rankings` | Attach CIVL world ranking points to the roster — **admin** |
+| `GET` | `/api/comp/:comp_id/pilot/civl-rankings` | What the CIVL world ranking lists say about the stored roster: IDs by name, then scores by ID with those IDs filled in. Reads only — **admin** |
+| `POST` | `/api/comp/:comp_id/pilot/civl-rankings` | What the CIVL world ranking lists say about the rows sent in the body, by index into them. Reads only — **admin** |
 | `GET` | `/api/comp/:comp_id/pilot/copy-sources` | Your other comps that have pilots, to copy a roster from — **admin** |
 | `GET` | `/api/comp/:comp_id/pilot/copy` | What copying another comp's roster in would do (`?from=` its id); writes nothing — **admin** of both |
 | `POST` | `/api/comp/:comp_id/pilot/copy` | Copy another comp's pilots in (`from_comp_id`). Adds only; a pilot already here is left out — **admin** of both |
 | `PATCH` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Edit a roster entry — **admin** |
-| `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/unlink` | Unlink the GlideComp account from a roster entry, keeping the entry, its tracks and scores — **admin** |
+| `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/confirm-link` | Confirm that the GlideComp account linked to a roster entry is this pilot's (`{ linked_account }`, as the roster gives it) — **admin** |
+| `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/unlink` | Unlink the GlideComp account from a roster entry (`{ linked_account }`), keeping the entry, its tracks and scores. It cannot link itself again — **admin** |
+| `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/link` | Link the account that has the email address on the entry, after an unlink — **admin**. `409` when the entry is linked, no account has the address, or the account has another entry here |
 | `DELETE` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Remove a pilot — **admin** |
 | `POST` | `/api/comp/:comp_id/registration/resolve` | Say which unclaimed roster entry you are, before uploading |
 | `POST` | `/api/comp/:comp_id/logger/resolve` | Which pilot of this comp each logger last flew for (`logger_ids`, at most 25). Public and read-only: an answer is a proposal for a person to confirm — see [track-submission.md](track-submission.md#which-logger-is-this) |
@@ -347,6 +369,13 @@ Returns pilots registered in the comp. Personal contact fields (email, phone)
 are redacted unless your key belongs to an admin of that competition. Each
 pilot carries `track_count`, the number of tracks they have uploaded — the
 tracks that removing them would delete.
+
+For an admin, `link_state` says how sure the link to a GlideComp account is:
+`confirmed`, `self` (the pilot registered themselves), `unconfirmed` (matched
+by an ID, or chosen by whoever uploaded), `unlinked` (no link, and an admin
+unlinked the account that has the address on the entry), or otherwise `null`.
+`linked_email` is the account's address only where an admin entered the same
+address on the entry.
 
 ### Editing the roster
 
@@ -371,8 +400,10 @@ deleted. Prefer `remove`, even when it is empty.
 ```
 
 Editing a roster entry never undoes a pilot's own link to their GlideComp
-account (open registration, or choosing their entry when they uploaded). An
-email or ID that matches a different account moves the link to that account.
+account (open registration, or choosing their entry when they uploaded), or one
+an admin confirmed. The exception is an email that a different account has:
+the entry moves to that account. An ID that a different account has moves the
+link only where the ID it replaces had made it.
 
 ## Waypoints and weather
 
@@ -600,12 +631,29 @@ gzip -c flight.igc | \
 ```
 
 This is allowed only if your key belongs to a comp admin, or to a registered
-pilot when the comp has open track upload enabled — otherwise `403`.
+pilot when the comp has open track upload enabled — otherwise `403`. A pilot
+may do it until the end of the second day after the task.
 
 You can download any track back out (raw IGC) from a public comp:
 
 ```bash
 curl -OJ "https://glidecomp.com/api/comp/$COMP_ID/task/$TASK_ID/igc/$PILOT_ID/download"
+```
+
+Or as a KML file, which Google Earth opens. In folders, it holds:
+
+- the flight at its altitude, cut into climbs and glides, each with its numbers
+  (climb rate, height, L/D, speed) and the time it started;
+- the same track on the ground, with the flight's own numbers;
+- the task's turnpoint cylinders, on the ground;
+- the comp's waypoints;
+- the comp's hazards and areas of interest, in the layers they were drawn in.
+
+Its numbers are metric and its times are in the comp's timezone. Only the
+start of each climb and glide has a time, not every position.
+
+```bash
+curl -OJ "https://glidecomp.com/api/comp/$COMP_ID/task/$TASK_ID/igc/$PILOT_ID/kml"
 ```
 
 ## Administration, internal and development-only
@@ -618,13 +666,14 @@ stack.
 
 | Method | Path | |
 |---|---|---|
-| `GET` | `/api/admin/whoami` | Whether the caller is a super-admin |
 | `GET` | `/api/admin/users` | The user list |
 | `GET` | `/api/admin/cache/stats` | Cache occupancy |
 | `DELETE` | `/api/admin/cache` | Drop cached scores and analyses |
 | `POST` | `/api/admin/search/reindex` | Drain the search-index queue by hand |
 | `POST` | `/api/admin/logger-ids/scan` | Run one pass of the logger-ID backfill now, and report how many tracks are still unread |
-| `POST` | `/api/comp/recoverable-error` | **Browser.** The SPA's report of an error React recovered from, such as a page that failed to hydrate. Public. Logged with share keys masked, never stored, and always answered `204` (or `400`/`413` for a body it cannot read) — see [observability.md](observability.md) |
+| `POST` | `/api/browser-errors` | **Browser.** Errors from visitors' browsers, sent by every page (the browser-errors worker). Public, rate-limited, from our own pages only. Logged with share keys and URL queries masked, never stored. Answers `204`, or `400`/`403`/`413`/`429` — see [observability.md](observability.md) |
+| `POST` | `/api/reports` | **Browser.** The reports a browser writes itself: CSP and Permissions-Policy violations and crashes, from the Reporting API or CSP's `report-uri` (the browser-errors worker). Public, rate-limited; only reports about our own pages are logged — see [observability.md](observability.md) |
+| `POST` | `/api/csp-report` | **Browser.** The old address of `/api/reports`, still used by tabs opened before the change, and read the same way |
 | `GET` | `/api/comp/:comp_id/export` | **Organisers.** Every stored row of one competition, for another GlideComp instance to copy ([comp-transfer.md](comp-transfer.md)). An OAuth grant needs `comp:export`. No fixed format: rows follow the database on the day |
 | `GET` | `/api/comp/:comp_id/export/tracks/:task_id` | **Organisers.** One task's tracklog files as one stream, for the same copy |
 | `GET` | `/internal/cache/stats` | **Internal.** Worker-to-worker cache stats |

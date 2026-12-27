@@ -15,9 +15,10 @@ import { useMemo } from "react";
 import { cn } from "@/react/lib/utils";
 import { formatMetricValue, type MetricReport } from "../types";
 import { unitWords } from "../units";
-import { extent, formatTickValue, linearScale, quantileSorted } from "./chart-utils";
+import { formatTickValue, quantileSorted } from "./chart-utils";
 import { useChartBox } from "@/react/charts/use-chart-box";
 import { approxTextWidth } from "@/react/charts/text-width";
+import { extent, linearScale } from "@/react/charts/scale";
 
 export function DistributionStrip({
   metric,

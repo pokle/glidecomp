@@ -18,27 +18,33 @@
  * `loadCompScores` plus a 404 for a pilot the standings do not name), so the
  * two can never disagree and nothing new is fetched or stored.
  */
-import { useEffect } from "react";
+import { ArrowRightIcon, ChartColumnIcon, TrophyIcon } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { cardSurface } from "@/react/rac/card";
 import { cn } from "@/react/lib/utils";
-import { api } from "../../comp/api";
-import { underCompScores } from "../lib/crumbs";
-import { compPilotScoresPath, compUrlId, idFromSegment, pilotPath } from "../lib/slug";
+import { COMP_ANALYSIS_LABEL, pageAfter, underCompScores, type RelatedPages } from "../lib/crumbs";
+import {
+  compAnalysisPath,
+  compPilotScoresPath,
+  compScoresPath,
+  idFromSegment,
+  pilotPath,
+} from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
 import { useInitialData } from "../lib/initial-data";
-import { formatDuration, formatRankedScore, formatTaskDate, ordinal } from "../lib/format";
+import { countOf, formatDuration, formatRankedScore, formatTaskDate, ordinal } from "../lib/format";
 import { formatDistance, useUnits } from "../lib/units";
 import { useCompScores } from "../comp/CompScoresSection";
 import { Points, ScoreLinkRow, ScoreList, ScoreStaticRow } from "../comp/score-rows";
 import { ScoreFreshness } from "../comp/ScoreFreshness";
-import type { CompDetailData, ScoringFormat } from "../comp/types";
+import type { ScoringFormat } from "../comp/types";
 import type { CompScoresLoaderData } from "../loaders";
 import type { CompPilotScore, PilotTaskEntry, TaskInfo } from "../../scores-views";
+import { useCompPage } from "../lib/use-comp-page";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 /** "Mon 5 Jan": the year is the competition's. */
 const shortDate = (date: string) =>
@@ -60,10 +66,10 @@ export function CompPilotScoresPage() {
   // SSR seed: the server ran loadCompPilotScores for this URL. Null on client
   // boot / SPA navigations, where the hooks below fetch instead.
   const initial = useInitialData<CompScoresLoaderData>();
-  const { data: comp, notFound, current } = useSeededResource<CompDetailData>({
-    ids: [compId],
+  // No `path`: the canonical path needs the pilot's name, settled below.
+  const { comp, urlId, notFound, current } = useCompPage({
+    compId,
     seed: initial?.comp ?? null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
     title: (c) => `GlideComp - ${c.name} scores`,
   });
   const { state } = useCompScores(
@@ -71,7 +77,6 @@ export function CompPilotScoresPage() {
     initial?.scores ?? undefined,
     initial?.scoresEtag ?? undefined
   );
-  const urlId = compUrlId(comp, compId);
 
   // Which class the pilot is in, and their line in it.
   const scores = state.kind === "ready" ? state.scores : null;
@@ -92,33 +97,34 @@ export function CompPilotScoresPage() {
       ? compPilotScoresPath(urlId, comp.name, pilotId, pilotName)
       : null
   );
-  useEffect(() => {
-    if (comp && pilotName) document.title = `GlideComp - ${pilotName} - ${comp.name}`;
-  }, [comp, pilotName]);
+  useDocumentTitle(comp && pilotName ? `${pilotName} - ${comp.name}` : null);
 
   // The standings answered and do not name this pilot: a dead link.
-  if (notFound || !compId || (scores && !pilot)) {
+  if (notFound || (scores && !pilot)) {
     return <NotFound title="Pilot not found" />;
   }
+
+  // The rest of the class beside this pilot, in their order: the way from one
+  // pilot to the next without going back to the list. The title's menu lists
+  // them, and the foot of the page has the next one.
+  const related: RelatedPages | undefined =
+    cls && cls.pilots.length > 1
+      ? {
+          as: "siblings",
+          items: cls.pilots.map((p) => ({
+            label: p.pilot_name,
+            to: compPilotScoresPath(urlId, comp?.name, p.comp_pilot_id, p.pilot_name),
+            current: p.comp_pilot_id === pilotId,
+          })),
+        }
+      : undefined;
+  const next = pageAfter(related);
 
   const bar = (
     <PageBar
       title={pilotName ?? "Pilot"}
       trail={underCompScores(urlId, comp?.name)}
-      // The rest of the class beside this pilot, in their order: the way
-      // from one pilot to the next without going back to the list.
-      related={
-        cls && cls.pilots.length > 1
-          ? {
-              as: "siblings",
-              items: cls.pilots.map((p) => ({
-                label: p.pilot_name,
-                to: compPilotScoresPath(urlId, comp?.name, p.comp_pilot_id, p.pilot_name),
-                current: p.comp_pilot_id === pilotId,
-              })),
-            }
-          : undefined
-      }
+      related={related}
     />
   );
 
@@ -143,7 +149,18 @@ export function CompPilotScoresPage() {
   const flown = pilot.tasks.length;
 
   return (
-    <Page bar={bar}>
+    <Page
+      bar={bar}
+      foot={[
+        next && { label: `Next pilot: ${next.label}`, icon: ArrowRightIcon, to: next.to },
+        { label: "Scores", icon: TrophyIcon, to: compScoresPath(urlId, comp.name) },
+        {
+          label: COMP_ANALYSIS_LABEL,
+          icon: ChartColumnIcon,
+          to: compAnalysisPath(urlId, comp.name),
+        },
+      ]}
+    >
       <div className="flex flex-col gap-4">
         <ScoreFreshness
           computedAt={scores.computed_at}
@@ -162,7 +179,7 @@ export function CompPilotScoresPage() {
           </div>
           <div className="flex flex-col-reverse">
             <dt className="text-sm text-muted-foreground">
-              points, {flown} task{flown === 1 ? "" : "s"}
+              points, {countOf(flown, "task")}
             </dt>
             <dd className="text-2xl font-semibold tabular-nums">
               {formatRankedScore(pilot.total_score, comp.scoring_format)}

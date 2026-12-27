@@ -12,7 +12,8 @@
  * functions/comp/[[path]].ts): the server seeds the most-recently-cached
  * report, or a pending placeholder while the first compute runs.
  */
-import { compAnalysisRows, hasAnyCorrelation } from "../analysis/types";
+import { ChartColumnIcon, TrophyIcon } from "lucide-react";
+import { compAnalysisRows } from "../analysis/types";
 import { formatShownRho, verdictWords } from "../analysis/units";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -32,7 +33,6 @@ import { Card } from "@/react/rac/card";
 import { OpenDistanceCompNote } from "../analysis/Footnotes";
 import { formatDistance, useUnits } from "../lib/units";
 import { Explain } from "@/react/rac/explain";
-import { VerdictBadge } from "../analysis/SeparationRanking";
 import {
   AcrossTasksNote,
   AgainstCompScoresNote,
@@ -47,43 +47,41 @@ import {
 import { ConsistencyChip } from "../analysis/ConsistencyChip";
 import { ConsistencyMap } from "../analysis/charts/ConsistencyMap";
 import { MetricGlossary, type GlossaryEntry } from "../analysis/MetricGlossary";
-import { underComp, compPages, COMP_ANALYSIS_LABEL } from "../lib/crumbs";
+import { underComp, compPages, COMP_ANALYSIS_LABEL, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
 import {
   compUrlId,
   compAnalysisBehaviourPath,
   compAnalysisPath,
+  compScoresPath,
   taskAnalysisPath,
 } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { usePollWhile } from "../lib/use-poll-while";
-import { api } from "../../comp/api";
 import { ScoreFreshness } from "../comp/ScoreFreshness";
-import { useInitialData } from "../lib/initial-data";
-import type { CompAnalysisLoaderData } from "../loaders";
 import {
   ALL_METRICS,
   metricCopy,
-  type CompAnalysisData,
   type CompMetricAggregate,
 } from "../analysis/types";
 import { useAdminView } from "../lib/user";
-import { fetchWithRetry, type CompDetailData } from "../comp/types";
+import { useSetSearchParam } from "../lib/use-set-search-param";
 
 export function CompAnalysis() {
   const { compId, data, etag, comp, status, analysisUrl, canonicalName } = useCompAnalysis();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const setParams = useSetSearchParam();
 
   // Settle the address bar on the canonical `${slug}-${id}` once a name is
   // known (the analysis body carries comp_name even before the comp fetch).
+  const urlId = compUrlId(comp, compId);
   useCanonicalPath(
-    canonicalName ? compAnalysisPath(compUrlId(comp, compId), canonicalName) : null
+    canonicalName ? compAnalysisPath(urlId, canonicalName) : null
   );
 
   const classes = data?.classes ?? [];
+  const wanted = searchParams.get("class");
   const selectedClass =
-    searchParams.get("class") &&
-    classes.some((c) => c.pilot_class === searchParams.get("class"))
-      ? searchParams.get("class")!
+    wanted && classes.some((c) => c.pilot_class === wanted)
+      ? wanted
       : (classes[0]?.pilot_class ?? "");
   const active = classes.find((c) => c.pilot_class === selectedClass);
 
@@ -145,20 +143,20 @@ export function CompAnalysis() {
       name: t.task_name,
       date: t.task_date,
       pilotCount: t.pilot_count,
-      href: taskAnalysisPath(compId, canonicalName, t.task_id, t.task_name),
+      href: taskAnalysisPath(urlId, canonicalName, t.task_id, t.task_name),
     }));
-  }, [data, active, compId, canonicalName]);
+  }, [data, active, urlId, canonicalName]);
 
   // The page one behaviour's row opens, for the class being read.
   const behaviourHref = (metricId: string) =>
     compAnalysisBehaviourPath(
-      compUrlId(comp, compId),
+      urlId,
       canonicalName,
       metricId,
       selectedClass ? `?class=${encodeURIComponent(selectedClass)}` : ""
     );
 
-  const crumbs = underComp(compId, comp?.name ?? data?.comp_name);
+  const crumbs = underComp(urlId, comp?.name ?? data?.comp_name);
   const isAdmin = useAdminView(!!comp?.is_admin);
 
   if (status === "notFound") {
@@ -170,11 +168,7 @@ export function CompAnalysis() {
   // so gating on it would make the server emit a skeleton instead of the
   // seeded report.
   const ready = status === "ready";
-  const selectClass = (value: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.set("class", value);
-    setSearchParams(next, { replace: true });
-  };
+  const selectClass = (value: string) => setParams({ class: value });
 
   // The bar is there before the report: the competition's other pages are in
   // the title's menu (this one ticked), and the class picker sticks under it —
@@ -185,7 +179,7 @@ export function CompAnalysis() {
       title={COMP_ANALYSIS_LABEL}
       trail={crumbs}
       related={compPages(
-        compId,
+        urlId,
         comp ?? (canonicalName ? { name: canonicalName } : null),
         isAdmin,
         COMP_ANALYSIS_LABEL
@@ -223,8 +217,23 @@ export function CompAnalysis() {
     );
   }
 
+  // The latest task's own analysis. The list is at the top of a long page.
+  const lastTask = taskLinks.at(-1);
+
   return (
-    <Page width="wide" bar={bar} className="font-hyperlegible">
+    <Page
+      width="wide"
+      bar={bar}
+      foot={[
+        lastTask && {
+          label: `${TASK_ANALYSIS_LABEL}: ${lastTask.name}`,
+          icon: ChartColumnIcon,
+          to: lastTask.href,
+        },
+        { label: "Scores", icon: TrophyIcon, to: compScoresPath(urlId, canonicalName) },
+      ]}
+      className="font-hyperlegible"
+    >
       <p className="text-sm text-muted-foreground">
         {data?.comp_name ?? "This competition"} — which behaviours went with
         better ranks, task by task.

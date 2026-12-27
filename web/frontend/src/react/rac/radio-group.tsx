@@ -61,7 +61,7 @@ export function Radio({
             aria-hidden
             className={cn(
               "relative flex aspect-square size-4 shrink-0 rounded-full border border-input transition-colors dark:bg-input/30",
-              "group-data-focus-visible:border-ring group-data-focus-visible:ring-3 group-data-focus-visible:ring-ring/50",
+              "group-data-focus-visible:border-ring group-data-focus-visible:focus-ring",
               isSelected && "border-primary bg-primary"
             )}
           >

@@ -153,7 +153,7 @@ export function ScoringSettings({ compId, comp, onSaved }: SettingsGroupProps) {
       onSubmit={() =>
         api.api.comp[":comp_id"].$patch({
           param: { comp_id: compId },
-          json: scoringPatch(snapshot, comp) as never,
+          json: scoringPatch(snapshot, comp),
         })
       }
       onSuccess={onSaved}

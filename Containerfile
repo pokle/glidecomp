@@ -21,19 +21,20 @@
 # what happens on an image with bun but no node: auth-api dies at startup with
 # "Unexpected server response: 101". The tag is the version in .node-version,
 # which CI reads: bump the two together.
-FROM docker.io/node:22.23.5-slim
+FROM docker.io/node:22.24.0-slim
 
 # procps gives `ps`, which `concurrently` needs to tear down its children when
 # one dies. curl drives the readiness wait; rsync stages /src into /app.
 RUN apt-get update && apt-get install -y --no-install-recommends procps curl rsync \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g bun
+    && npm install -g bun@1.4.5
 
 WORKDIR /app
 
 # Manifests only. Keep this list in sync with the root package.json `workspaces`.
 COPY package.json bun.lock ./
 COPY patches/ ./patches/
+COPY web/base-map/package.json ./web/base-map/
 COPY web/engine/package.json ./web/engine/
 COPY web/frontend/package.json ./web/frontend/
 COPY web/samples/package.json ./web/samples/

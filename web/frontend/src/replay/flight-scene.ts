@@ -744,9 +744,15 @@ export class FlightScene {
         material?: THREE.Material | THREE.Material[];
       };
       any.geometry?.dispose();
+      // A material does not free its texture: the turnpoint labels'
+      // CanvasTextures leaked on every backdrop or theme switch.
+      const freeMaterial = (mm: THREE.Material) => {
+        (mm as THREE.Material & { map?: THREE.Texture | null }).map?.dispose();
+        mm.dispose();
+      };
       const m = any.material;
-      if (Array.isArray(m)) m.forEach((mm) => mm.dispose());
-      else m?.dispose();
+      if (Array.isArray(m)) m.forEach(freeMaterial);
+      else if (m) freeMaterial(m);
     };
     this.gaggleLayer?.dispose();
     this.thermalLayer?.dispose();

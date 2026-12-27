@@ -487,17 +487,25 @@ export function createTaskEditor(options: TaskEditorOptions): TaskEditor {
             (c as HTMLElement).style.borderTopColor = '';
             (c as HTMLElement).style.borderTopWidth = '';
             if (dragOverIndex !== null && ci === dragOverIndex && dragOverIndex !== dragIndex) {
-              (c as HTMLElement).style.borderTopColor = 'hsl(var(--primary))';
+              (c as HTMLElement).style.borderTopColor = 'var(--primary)';
               (c as HTMLElement).style.borderTopWidth = '2px';
             }
           });
         }
       };
 
-      const onUp = () => {
+      // Ends the drag. A drop moves the turnpoint; a cancel (the browser took
+      // the pointer for a scroll, a call came in) leaves the order alone. Both
+      // take the insertion line away: a cancel re-renders nothing.
+      const end = (drop: boolean) => {
         document.removeEventListener('pointermove', onMove);
         document.removeEventListener('pointerup', onUp);
-        if (isDragging && dragIndex !== null && dragOverIndex !== null) {
+        document.removeEventListener('pointercancel', onCancel);
+        container.querySelectorAll<HTMLElement>('.te-card').forEach((c) => {
+          c.style.borderTopColor = '';
+          c.style.borderTopWidth = '';
+        });
+        if (drop && isDragging && dragIndex !== null && dragOverIndex !== null) {
           const to = dragOverIndex > dragIndex ? dragOverIndex - 1 : dragOverIndex;
           moveTurnpoint(dragIndex, to);
         }
@@ -508,9 +516,12 @@ export function createTaskEditor(options: TaskEditorOptions): TaskEditor {
         dragOverIndex = null;
         isDragging = false;
       };
+      const onUp = () => end(true);
+      const onCancel = () => end(false);
 
       document.addEventListener('pointermove', onMove);
       document.addEventListener('pointerup', onUp);
+      document.addEventListener('pointercancel', onCancel);
     });
 
     // Expanded editing section (skip in read-only mode)

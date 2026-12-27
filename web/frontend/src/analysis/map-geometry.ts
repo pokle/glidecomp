@@ -203,7 +203,7 @@ export function createCirclePolygon(
 /**
  * Outward-pointing arrowheads on the rings of EXIT turnpoints — the map
  * notation for "this cylinder is crossed flying out of it" (see
- * docs/mapbox-interactions-spec.md §Task visualization).
+ * docs/mapbox-interactions-spec.md §Task).
  *
  * Only inferred exit turnpoints are marked: a declared-EXIT start is the
  * normal case on race tasks and is already described by the start summary
@@ -434,12 +434,12 @@ export function nearestFixIndexByTime(fixes: IGCFix[], timeMs: number): number {
   let hi = fixes.length - 1;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (fixes[mid].time.getTime() < timeMs) lo = mid + 1;
+    if (fixes[mid].time < timeMs) lo = mid + 1;
     else hi = mid;
   }
   if (
     lo > 0 &&
-    timeMs - fixes[lo - 1].time.getTime() < fixes[lo].time.getTime() - timeMs
+    timeMs - fixes[lo - 1].time < fixes[lo].time - timeMs
   ) {
     return lo - 1;
   }

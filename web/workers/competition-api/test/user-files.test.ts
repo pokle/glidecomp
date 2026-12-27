@@ -1,6 +1,7 @@
 import { SELF, env } from "cloudflare:test";
 import { beforeEach, describe, expect, test } from "vitest";
 import { request, clearCompData } from "./helpers";
+import { MAX_TRACK_STROKES, MAX_USER_STROKE_BYTES } from "../src/routes/user-files";
 
 /**
  * SEC-04: validateAndDecompressIgc requires the decompressed body to start
@@ -43,13 +44,14 @@ async function gzipText(text: string): Promise<Uint8Array> {
  * does, so we always check Content-Encoding and pipe through a
  * DecompressionStream when needed.
  */
+/** The body as text. The route sends the stored gzip bytes with
+ * `Content-Encoding: gzip` and fetch() decodes them, so the body is plain;
+ * a body that still starts with the gzip magic means a second layer. */
 async function readBodyText(res: Response): Promise<string> {
-  const ce = res.headers.get("Content-Encoding");
-  if (ce && ce.toLowerCase().includes("gzip") && res.body) {
-    const stream = res.body.pipeThrough(new DecompressionStream("gzip"));
-    return new Response(stream).text();
-  }
-  return res.text();
+  expect(res.headers.get("Content-Encoding")).toBe("gzip");
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  expect([bytes[0], bytes[1]]).not.toEqual([0x1f, 0x8b]);
+  return new TextDecoder().decode(bytes);
 }
 
 async function uploadTrack(
@@ -334,6 +336,23 @@ describe("POST /api/user/tasks", () => {
   });
 });
 
+describe("GET /api/user/tasks", () => {
+  test("each task says how many turnpoints it has, without its route", async () => {
+    await request("POST", "/api/user/tasks", {
+      body: { task_code: "gamma", xctsk: SAMPLE_XCTSK },
+      user: "user-1",
+    });
+    const res = await request("GET", "/api/user/tasks", { user: "user-1" });
+    expect(res.status).toBe(200);
+    const { tasks } = (await res.json()) as {
+      tasks: { task_code: string; turnpoint_count: number | null; xctsk?: unknown }[];
+    };
+    const gamma = tasks.find((t) => t.task_code === "gamma")!;
+    expect(gamma.turnpoint_count).toBe(SAMPLE_XCTSK.turnpoints.length);
+    expect(gamma.xctsk).toBeUndefined();
+  });
+});
+
 describe("GET /api/user/tasks/:task_code", () => {
   test("returns task JSON", async () => {
     await request("POST", "/api/user/tasks", {
@@ -408,6 +427,51 @@ describe("annotation endpoints", () => {
     expect(data.annotations).toHaveLength(1);
     expect(data.annotations[0].stroke_id).toBe("stroke-a");
     expect(data.annotations[0].points[0]).toEqual([148.1, 36.4]);
+  });
+
+  /** `count` strokes already on a track, each with `bytes` of points. */
+  async function seedStrokes(trackId: string, count: number, bytes = 13): Promise<void> {
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?3)
+       INSERT INTO user_annotation (user_id, track_id, stroke_id, color, width, points, timestamp)
+       SELECT ?1, ?2, 'seed-' || i, '#e03131', 3, substr('[[0,0],[1,1]]' || printf('%*s', ?4, ''), 1, ?4), i
+         FROM n`
+    )
+      .bind("user-1", trackId, count, bytes)
+      .run();
+  }
+
+  const putStroke = (trackId: string, strokeId: string) =>
+    request("PUT", `/api/user/tracks/${trackId}/annotations/${strokeId}`, {
+      body: { color: "#e03131", width: 3, points: [[0, 0], [1, 1]], timestamp: 1 },
+      user: "user-1",
+    });
+
+  test("a full track takes no more strokes, but its own can still be redrawn", async () => {
+    const trackId = await setupTrack("user-1");
+    await seedStrokes(trackId, MAX_TRACK_STROKES - 1);
+    expect((await putStroke(trackId, "last")).status).toBe(200);
+
+    const refused = await putStroke(trackId, "one-too-many");
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { quota?: { kind: string } }).quota?.kind).toBe("strokes");
+
+    expect((await putStroke(trackId, "last")).status).toBe(200);
+  });
+
+  test("strokes sent together stop at the limit too", async () => {
+    const trackId = await setupTrack("user-1");
+    await seedStrokes(trackId, MAX_TRACK_STROKES - 2);
+    const answers = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => putStroke(trackId, `s${i}`))
+    );
+    expect(answers.filter((r) => r.status === 200)).toHaveLength(2);
+  });
+
+  test("an account's strokes have a total size", async () => {
+    const trackId = await setupTrack("user-1");
+    await seedStrokes(trackId, 128, MAX_USER_STROKE_BYTES / 128);
+    expect((await putStroke(trackId, "over")).status).toBe(400);
   });
 });
 

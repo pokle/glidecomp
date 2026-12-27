@@ -30,6 +30,7 @@ import { useEffect, useRef } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { attachPointCoordinates } from "../../../analysis/point-coordinates";
+import { useMapAddWaypoint } from "../../lib/use-map-add-waypoint";
 
 /** WGS84 equatorial circumference, metres — Mapbox's own tiling constant. */
 const EARTH_CIRCUMFERENCE = 40075016.686;
@@ -64,6 +65,7 @@ export default function ThermalRoseMap({
   scaleRef?: React.RefObject<HTMLElement | null>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const addWaypoint = useMapAddWaypoint();
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const markerRef = useRef<mapboxgl.Marker | null>(null);
   const awayRef = useRef(false);
@@ -113,7 +115,7 @@ export default function ThermalRoseMap({
 
     // Long press / right-click → the point's coordinates, as on every map
     // in the app: "where IS this thermal?" is the question this map answers.
-    const detachPointCoordinates = attachPointCoordinates(map);
+    const detachPointCoordinates = attachPointCoordinates(map, { addWaypoint });
 
     mapRef.current = map;
     return () => {
@@ -122,7 +124,7 @@ export default function ThermalRoseMap({
       markerRef.current = null;
       map.remove();
     };
-  }, [cooperativeGestures]);
+  }, [cooperativeGestures, addWaypoint]);
 
   // Lock the camera to the rose's scale; re-lock when the thermal changes,
   // the responsive layout resizes the box (the scale is per-CSS-pixel), or

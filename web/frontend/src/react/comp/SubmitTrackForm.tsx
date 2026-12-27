@@ -64,6 +64,7 @@ import {
   FormErrorBanner,
   FootCommit,
   refusal,
+  UNREACHABLE,
   type Refusal,
   type SubmitResponse,
 } from "@/react/rac/form";
@@ -72,41 +73,46 @@ import { BarCommit, Page, PageBar } from "@/react/rac/page-bar";
 import { useUnsavedChangesGuard } from "../lib/use-unsaved-changes-guard";
 import { pilotPath } from "../lib/slug";
 import { useAdminView, useUser } from "../lib/user";
-import { compressIgc } from "./types";
 import { clearSharedFiles, readSharedFiles } from "../../share-target";
 import { keepSubmitShell } from "../../submit-shell";
 import {
-  collidingRows,
+  SELF,
+  checkBatch,
+  notATracklog,
   routeFiles,
   withLinkedTask,
-  stopsTheBatch,
-  type FileRow,
-  type LoggerPilot,
+  type FileRefusal,
   type TaskSelection,
 } from "./submit-files";
 import { SUBMIT_STRINGS as S } from "./submit-strings";
 import {
   IDENTIFIER_KINDS,
-  UNREADABLE_FILE_MESSAGE,
-  igcPilotNameFromText,
   inferIdentifierKind,
   linkedTaskLabel,
   offersRegistration,
   readLastSubmission,
   refusalField,
-  resultFromAccepted,
-  submissionRequest,
   submitErrorFrom,
-  tooLargeReason,
   writeLastSubmission,
   type IdentifierKind,
-  type SubmitAcceptedWire,
-  type SubmitAs,
   type SubmitTrackResult,
   type TaskChoice,
-  type SubmitError,
   SUBMIT_FIELD,
 } from "./submit-track";
+import {
+  createSubmitPlanner,
+  pilotOptionsFor,
+  proposedLoggerPilot,
+  rosterGrantsOnBehalf,
+} from "./submit-pilot-plan";
+import {
+  isOnTheCards,
+  outboxReceiptFromEvent,
+  ownRefusal,
+  readFileRefusal,
+  sendTrackFile,
+  shownOnCards,
+} from "./submit-upload";
 import {
   RefusalHelp,
   RegistrationNote,
@@ -114,6 +120,7 @@ import {
   registrationAsks,
   StepBox,
   TracksAccepted,
+  tracksAcceptedFoot,
 } from "./SubmitTrackSteps";
 import {
   COMPETITION_FIELD,
@@ -121,18 +128,14 @@ import {
   FileCard,
   IgcFilesField,
   LoggerProposal,
-  type FilePilot,
-  type FileRefusal,
 } from "./SubmitTrackFiles";
 import { RegisterInline } from "./SubmitTrackRegister";
 import { OutboxPanel, useOutboxItems } from "./SubmitOutbox";
 import {
-  postTrack,
   readOutboxFile,
   removeFromOutbox,
   saveToOutbox,
   subscribeOutbox,
-  type OutboxDraft,
   type OutboxItem,
 } from "../../outbox";
 import {
@@ -142,30 +145,11 @@ import {
   useOnBehalfRoster,
   useOpenComps,
   useRegistration,
+  useSubmitIdentity,
 } from "./use-submit-data";
-
-const SELF = "self";
 
 /** The bar's title, and the page's `<h1>`. */
 const TITLE = "Submit your track";
-
-/** The step that asks who, and the kit-form fields that answer it. */
-
-/**
- * A refusal the form makes itself, with the code the server would have sent
- * (kit `refusal()`), so it lands by the same rule: under the field that can
- * fix it, or else in the banner at the top of the page.
- */
-const ownRefusal = (error: string, code: SubmitError["code"]): SubmitResponse =>
-  refusal(error, { code });
-
-/**
- * What the kit form is answered with when the files' own cards say why they
- * would not go: no message of its own, only a move of focus to the first of
- * them (rac/form.tsx, `shownOnPage`).
- */
-const ON_THE_CARDS = "on_the_cards";
-const shownOnCards = (reason: string): SubmitResponse => refusal(reason, { [ON_THE_CARDS]: true });
 
 /** What the caller already knows. Anything absent becomes a step to ask. */
 export interface SubmitTrackPrefill {
@@ -173,35 +157,6 @@ export interface SubmitTrackPrefill {
   compName?: string;
   taskId?: string;
   taskName?: string;
-}
-
-// The receipt's shape lives with the flow's other rules; kept importable here.
-export type { SubmitTrackResult };
-
-// Lives in submit-track.ts with the rest of the flow's rules; kept
-// importable from here.
-export { igcPilotNameFromText };
-
-/** A refusal's response, read once and still readable by the kit form. */
-async function readRefusalBody(
-  res: SubmitResponse
-): Promise<{ failure: SubmitError; again: SubmitResponse }> {
-  const text = await res.text().catch(() => "");
-  let body: unknown = null;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    // Not JSON: a refusal with no words of its own.
-  }
-  return {
-    failure: submitErrorFrom(body),
-    again: {
-      ok: false,
-      status: res.status,
-      text: async () => text,
-      json: async () => JSON.parse(text) as unknown,
-    },
-  };
 }
 
 export function SubmitTrackForm({
@@ -247,7 +202,7 @@ export function SubmitTrackForm({
 
   // ── The files
   const fileRows = useFileRows();
-  const rows = fileRows.rows;
+  const { rows, update, replace } = fileRows;
   // Why a file would not go, on its card: the server's refusal, or the
   // form's own check. Row id → the reason.
   const [rowErrors, setRowErrors] = useState<Record<string, FileRefusal>>({});
@@ -257,8 +212,16 @@ export function SubmitTrackForm({
   const [receipts, setReceipts] = useState<SubmitTrackResult[]>([]);
 
   // ── Who it is for
-  const [identifierKind, setIdentifierKind] = useState<IdentifierKind>("email");
-  const [identifierValue, setIdentifierValue] = useState("");
+  // Who the track is for, as the fields say it. Once the pilot has typed,
+  // their words stand over anything remembered or proposed.
+  const {
+    kind: identifierKind,
+    value: identifierValue,
+    typed: identityTyped,
+    setKind: setIdentifierKind,
+    setValue: setIdentifierValue,
+    setTyped: setIdentityTyped,
+  } = useSubmitIdentity(user, last);
   // Their answer to the registration picker (a comp_pilot_id, or
   // NEW_PILOT_SENTINEL), with the question it answered: a pick made from one
   // competition's list is not a pick in the next (useRegistration).
@@ -293,9 +256,6 @@ export function SubmitTrackForm({
   // The tracks kept on this device, from this visit or an earlier one.
   const outbox = useOutboxItems();
 
-  // The pilot typed who the track is for. Their words then stand over
-  // anything remembered or proposed.
-  const [identityTyped, setIdentityTyped] = useState(false);
 
   // The open competitions, with the task a link named among them: it may be
   // older than the open list's two days, and a file flown on its day is still
@@ -313,33 +273,23 @@ export function SubmitTrackForm({
   // class then settles which task. A class never changes the competition.
   const compId = routeFiles(comps, rows, base, { compNamed, preferCompId }).compId;
 
-  // A signed-in pilot's own identity.
-  useEffect(() => {
-    if (!user) return;
-    if (!identityTyped) {
-      setIdentifierKind("email");
-      setIdentifierValue(user.email ?? "");
-    }
-    // Only when the session changes: typing must not put the address back.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
-
   // Whether this signed-in person may submit for OTHER pilots of the chosen
-  // comp, and the roster they would choose from.
-  const onBehalf = useOnBehalfRoster(user, compId);
+  // comp, and the roster they would choose from. Read only once it is known:
+  // a question that got no answer is not "nobody", and the submit asks again
+  // (upload(), below).
+  const onBehalfAsk = useOnBehalfRoster(user, compId);
+  const onBehalf = onBehalfAsk.answer?.state === "known" ? onBehalfAsk.answer : null;
   useEffect(() => {
     // Another competition is another roster: nobody picked from this one yet.
-    fileRows.update((rs) =>
+    update((rs) =>
       rs.some((r) => r.handPilot !== null) ? rs.map((r) => ({ ...r, handPilot: null })) : rs
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compId, user]);
+  }, [compId, user, update]);
   const actsAsAdmin = useAdminView(!!onBehalf?.isAdmin);
   const canUploadOnBehalf =
     !!user &&
     onBehalf?.compId === compId &&
-    (actsAsAdmin ||
-      (onBehalf.openIgcUpload && onBehalf.pilots.some((p) => p.linked_email === user.email)));
+    rosterGrantsOnBehalf(onBehalf, user.email, actsAsAdmin);
   const pilots = canUploadOnBehalf ? onBehalf.pilots : [];
 
   // Which registration in this comp is this signed-in pilot? Asked while they
@@ -368,16 +318,6 @@ export function SubmitTrackForm({
     formAnchor.current?.closest("form")?.requestSubmit();
   }, [user, registration]);
 
-  // Remember the last identifier so day two of a comp costs no typing. Only
-  // ever a convenience — the worker re-checks it against the roster.
-  useEffect(() => {
-    if (user || identityTyped || !last) return;
-    setIdentifierKind(last.identifierKind);
-    setIdentifierValue(last.identifierValue);
-    // Once, for a signed-out pilot: what they then type is theirs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, last]);
-
   // Which pilot each chosen file's logger last flew for. Asked for a
   // signed-out pilot, who may then submit under the name shown without typing
   // anything, and for somebody who may submit for others, whose picker then
@@ -387,71 +327,35 @@ export function SubmitTrackForm({
 
   // Signed out: the one pilot EVERY chosen file's logger last flew for. Shown
   // for the submitter to confirm, in place of the fields that ask who the
-  // track is for. One file with no logger, or two loggers that flew for two
-  // pilots, and nobody is proposed: the fields ask, as they always did.
-  const offered = useMemo(() => {
-    if (user || rows.length === 0) return null;
-    let found: LoggerPilot | null = null;
-    for (const row of rows) {
-      const id = row.preflight?.loggerId;
-      const pilot = id ? known[id] : null;
-      if (!pilot || (found && found.comp_pilot_id !== pilot.comp_pilot_id)) return null;
-      found = pilot;
-    }
-    return found;
-  }, [user, rows, known]);
-  const proposal =
-    offered && !identityTyped && dismissedProposal !== offered.comp_pilot_id ? offered : null;
+  // track is for.
+  const { proposal } = useMemo(
+    () =>
+      proposedLoggerPilot({
+        signedIn: !!user,
+        rows,
+        known,
+        identityTyped,
+        dismissedProposal,
+      }),
+    [user, rows, known, identityTyped, dismissedProposal]
+  );
 
-  // ── Who each file is for, when the submitter may submit for others.
-  //
-  // A pick by hand stands. Otherwise the file's logger chooses, and the
-  // picker says so; a logger that last flew for the submitter's own entry is
-  // "Myself". A file nothing is known about is the submitter's own — except
-  // for an organiser filing several at once, where "Myself" would quietly put
-  // a pilot's track under the organiser: those are left to be answered.
-  const ownEntry = registration?.state === "linked" ? registration.comp_pilot.comp_pilot_id : null;
-  const pilotOf = (row: FileRow): FilePilot => {
-    if (!canUploadOnBehalf) return { value: SELF, fromLogger: false };
-    // The own entry is "Myself", however it was reached: it is not listed
-    // twice, so a pick of it made before the registration answered is SELF.
-    if (row.handPilot !== null) {
-      return { value: row.handPilot === ownEntry ? SELF : row.handPilot, fromLogger: false };
-    }
-    const id = row.preflight?.loggerId;
-    const pilot = id ? known[id] : null;
-    if (pilot && pilots.some((p) => p.comp_pilot_id === pilot.comp_pilot_id)) {
-      return pilot.comp_pilot_id === ownEntry
-        ? { value: SELF, fromLogger: false }
-        : { value: pilot.comp_pilot_id, fromLogger: true };
-    }
-    return { value: single || !actsAsAdmin ? SELF : "", fromLogger: false };
-  };
-
-  // The class of the pilot a file is for, which settles which of two classes'
-  // tasks flown the same day is theirs.
-  const ownClass =
-    registration?.state === "linked"
-      ? registration.comp_pilot.pilot_class
-      : registration?.state === "choose"
-        ? (registration.candidates.find((c) => c.comp_pilot_id === chosenRegistration)
-            ?.pilot_class ?? null)
-        : null;
-  const pilotClassOf = (row: FileRow): string | null => {
-    if (!user) return proposal?.pilot_class ?? null;
-    const who = pilotOf(row).value;
-    if (who === SELF) return ownClass;
-    return pilots.find((p) => p.comp_pilot_id === who)?.pilot_class ?? null;
-  };
-
-  /** Each file with its task and its pilot, as the form stands. */
-  const planFor = (files: readonly FileRow[]) => {
-    const routed = routeFiles(comps, files, base, { compNamed, preferCompId, pilotClassOf });
-    return {
-      compId: routed.compId,
-      files: routed.rows.map((r) => ({ ...r, pilot: pilotOf(r.row).value })),
-    };
-  };
+  // Who each file is for, its class, and each file's routed task and pilot.
+  const { ownEntry, pilotOf, planFor } = createSubmitPlanner({
+    signedIn: !!user,
+    comps,
+    base,
+    compNamed,
+    preferCompId,
+    canUploadOnBehalf,
+    pilots,
+    registration,
+    chosenRegistration,
+    known,
+    proposal,
+    single,
+    actsAsAdmin,
+  });
   const plan = planFor(rows);
 
   const selectedComp = useMemo(
@@ -528,91 +432,14 @@ export function SubmitTrackForm({
     let cancelled = false;
     void readSharedFiles().then((files) => {
       if (cancelled || chosenByHand.current || files.length === 0) return;
-      replaceFiles([files[0]]);
+      // replaceFiles(), from here: nothing chosen before it is left refused.
+      setRowErrors({});
+      replace([files[0]]);
     });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shared]);
-
-  /**
-   * Send one file. Its own checks first, each answered as a refusal (see
-   * ownRefusal); then the upload.
-   *
-   * `unsent` is a request that got NO ANSWER — dropped, out of time, or a
-   * 5xx — handed back whole, for upload() to keep and send later
-   * (src/outbox.ts). `offline` skips the attempt: an earlier file of the
-   * same press has just found there is nobody to answer.
-   */
-  async function sendFile(
-    toComp: string,
-    item: { row: FileRow; taskId: string; pilot: string },
-    offline: boolean
-  ): Promise<
-    | { refused: SubmitResponse }
-    | { accepted: SubmitTrackResult }
-    | { unsent: { draft: OutboxDraft; body: ArrayBuffer } }
-  > {
-    const file = item.row.file;
-    // A file the browser cannot read is the file's problem, not the
-    // connection's: it goes under the file, in its own words.
-    let compressed: ArrayBuffer;
-    try {
-      compressed = await compressIgc(file);
-    } catch {
-      return { refused: ownRefusal(UNREADABLE_FILE_MESSAGE, "invalid_file") };
-    }
-    const tooLarge = tooLargeReason(file.size, compressed.byteLength);
-    if (tooLarge) return { refused: ownRefusal(tooLarge, "invalid_file") };
-
-    // Which endpoint is decided by the shared rules, so the website and
-    // the app can never disagree about it. Signed in: the existing routes,
-    // and with them open registration and whatever on-behalf rights this
-    // pilot already has. The registration answer is only ever sent when the
-    // pilot gave one — the server's own resolution otherwise applies, and
-    // it refuses to guess rather than duplicating. Signed out: the pilot the
-    // file's logger named and the submitter left on screen, else what they
-    // typed.
-    const loggerId = item.row.preflight?.loggerId;
-    const as: SubmitAs = user
-      ? item.pilot !== SELF
-        ? { kind: "on-behalf", compPilotId: item.pilot }
-        : { kind: "self", registration: chosenRegistration }
-      : proposal && loggerId
-        ? { kind: "anonymous-logger", loggerId, compPilotId: proposal.comp_pilot_id }
-        : { kind: "anonymous", identifierKind, identifierValue };
-    const request = submissionRequest(toComp, item.taskId, as);
-
-    const comp = comps.find((c) => c.comp_id === toComp) ?? null;
-    const task = comp?.tasks.find((t) => t.task_id === item.taskId) ?? null;
-    const about = {
-      compId: toComp,
-      taskId: item.taskId,
-      compName: comp?.name ?? prefill?.compName ?? linkedNames?.compName ?? null,
-      taskName: task?.name ?? prefill?.taskName ?? linkedNames?.taskName ?? null,
-      timezone: comp?.timezone ?? null,
-    };
-
-    // One quick second try absorbs a blip. The same bytes twice are safe: the
-    // server answers a file it already holds without changing anything.
-    const res =
-      offline || navigator.onLine === false
-        ? null
-        : await postTrack(request, compressed, { attempts: 2 });
-    if (!res) {
-      return {
-        unsent: {
-          draft: { ...request, ...about, fileName: file.name, ownerUserId: user?.id ?? null },
-          body: compressed,
-        },
-      };
-    }
-    if (!res.ok) return { refused: res };
-
-    const data = (await res.json()) as SubmitAcceptedWire;
-    return { accepted: resultFromAccepted(data, { ...about, submitterName: user?.name }) };
-  }
+  }, [shared, replace]);
 
   /**
    * Send them. The form's own checks first; then each file in turn. One file
@@ -631,8 +458,6 @@ export function SubmitTrackForm({
   async function upload(): Promise<SubmitResponse | undefined> {
     setRowErrors({});
     if (fileRows.current().length === 0) return ownRefusal("Choose your IGC file.", "invalid_file");
-    const notATracklog = (row: FileRow) =>
-      row.preflight ? !row.preflight.isIgc : !row.file.name.toLowerCase().endsWith(".igc");
     const notTracklogs = fileRows.current().filter(notATracklog);
     if (notTracklogs.length > 0) {
       setRowErrors(
@@ -661,48 +486,42 @@ export function SubmitTrackForm({
     if (prefill?.taskId && linkedNames === null && sending.files.some((f) => !f.taskId)) {
       return refusal(S.stillFindingTask);
     }
-    // A file with no task, or no pilot, says so on its own card.
-    const unanswered: Record<string, FileRefusal> = {};
-    for (const f of sending.files) {
-      if (!f.taskId) {
-        // A file whose day has no open task has nothing to choose: the card
-        // already says so, and Submit says it again as the refusal.
-        unanswered[f.row.id] = {
-          message:
-            f.note?.kind === "no-task-that-day"
-              ? S.noTaskThatDay(f.note.day, compName)
-              : S.chooseTask,
-          about: "task",
-        };
+    // Until the competition has said whose tracks this person may submit,
+    // every file reads as their own, and an organiser's pilot's track would
+    // go in under the organiser. So it is settled first: waited for while it
+    // is on its way, asked again when the last asking got no answer.
+    if (user && navigator.onLine !== false) {
+      const rights = await onBehalfAsk.settle();
+      if (rights?.compId === sending.compId) {
+        // The server answered with an error. Nothing is sent as "Myself" on
+        // the strength of it; the next press asks again.
+        if (rights.state === "failed") return refusal(UNREACHABLE);
+        // The answer came after this press was drawn, and it lets them
+        // submit for others: the cards now ask whom each file is for.
+        if (
+          rights.state === "known" &&
+          onBehalf?.compId !== sending.compId &&
+          rosterGrantsOnBehalf(rights, user.email, rights.isAdmin)
+        ) {
+          return refusal(S.choosePilotFirst);
+        }
       }
-      else if (f.pilot === "") unanswered[f.row.id] = { message: S.choosePilotFirst, about: "pilot" };
+      // No answer at all is no connection. The track is kept on this device
+      // to send later, as anyone's is (docs/interaction-guide.md 5.6).
     }
-    if (Object.keys(unanswered).length > 0) {
-      setRowErrors(unanswered);
-      return shownOnCards(Object.values(unanswered)[0].message);
+    const problem = checkBatch(sending.files, {
+      signedIn: !!user,
+      identified: !!proposal || identifierValue.trim() !== "",
+      registrationUnchosen: registration?.state === "choose" && !chosenRegistration,
+      compName,
+    });
+    if (problem?.on === "cards") {
+      setRowErrors(problem.refusals);
+      return shownOnCards(Object.values(problem.refusals)[0].message);
     }
-    if (!user && !proposal && identifierValue.trim() === "") {
-      return ownRefusal("Tell us who the track is for.", "bad_identifier");
+    if (problem) {
+      return problem.code ? ownRefusal(problem.message, problem.code) : refusal(problem.message);
     }
-    // Asked and unanswered. A nicety only — the server refuses to guess either
-    // way (409 identity_ambiguous) — but being stopped before the upload beats
-    // being stopped after it.
-    if (
-      user &&
-      sending.files.some((f) => f.pilot === SELF) &&
-      registration?.state === "choose" &&
-      !chosenRegistration
-    ) {
-      return ownRefusal(
-        "Tell us which registration is yours, so your track is not filed under a second entry.",
-        "identity_ambiguous"
-      );
-    }
-    // Two files for one task and one pilot: only the last sent would stand.
-    const clash = collidingRows(
-      sending.files.map((f) => ({ id: f.row.id, taskId: f.taskId, pilot: f.pilot }))
-    );
-    if (clash.size > 0) return refusal(S.sameTaskTwice);
 
     const went: SubmitTrackResult[] = [];
     // Rows the form is finished with: accepted, or kept to send later.
@@ -733,7 +552,19 @@ export function SubmitTrackForm({
 
     try {
       for (const item of sending.files) {
-        const outcome = await sendFile(sending.compId, item, kept > 0);
+        const outcome = await sendTrackFile({
+          toComp: sending.compId,
+          item,
+          offline: kept > 0,
+          user,
+          comps,
+          prefill,
+          linkedNames,
+          chosenRegistration,
+          proposal,
+          identifierKind,
+          identifierValue,
+        });
         if ("accepted" in outcome) {
           went.push(outcome.accepted);
           doneRows.add(item.row.id);
@@ -749,14 +580,14 @@ export function SubmitTrackForm({
           lastTaskId = item.taskId;
           continue;
         }
-        const { failure, again } = await readRefusalBody(outcome.refused);
+        const disposition = await readFileRefusal(outcome.refused, !!user);
         // About who is submitting: the kit form reads it and places it, once.
-        if (stopsTheBatch(failure)) return again;
+        if (disposition.stop) return disposition.again;
         // About this file or its task: on its card, and the rest still go.
         refusedRows[item.row.id] = {
-          message: failure.error,
-          about: refusalField(failure, !!user) === SUBMIT_FIELD.task ? "task" : "file",
-          help: <RefusalHelp failure={failure} />,
+          message: disposition.failure.error,
+          about: disposition.about,
+          help: <RefusalHelp failure={disposition.failure} />,
         };
       }
     } finally {
@@ -779,7 +610,7 @@ export function SubmitTrackForm({
    * refusal the files' cards already show is only a move of focus.
    */
   function shapeRefusal(shown: Refusal, body: unknown): Refusal {
-    if (body && typeof body === "object" && ON_THE_CARDS in body) {
+    if (isOnTheCards(body)) {
       return { message: shown.message, shownOnPage: true };
     }
     const failure = submitErrorFrom(body);
@@ -809,20 +640,8 @@ export function SubmitTrackForm({
   useEffect(
     () =>
       subscribeOutbox((event) => {
-        if (event.type !== "sent") return;
-        const data = event.data as SubmitAcceptedWire | null;
-        if (!data || typeof data.comp_pilot_id !== "string") return;
-        const { item } = event;
-        const me = session.current;
-        const receipt = resultFromAccepted(data, {
-          compId: item.compId,
-          taskId: item.taskId,
-          compName: item.compName,
-          taskName: item.taskName,
-          timezone: item.timezone,
-          submitterName: item.ownerUserId !== null && item.ownerUserId === me?.id ? me.name : null,
-        });
-        setReceipts((prev) => [...prev, receipt]);
+        const receipt = outboxReceiptFromEvent(event, session.current);
+        if (receipt) setReceipts((prev) => [...prev, receipt]);
       }),
     []
   );
@@ -887,13 +706,17 @@ export function SubmitTrackForm({
     />
   );
 
-  // ── The result replaces the form, and stays until the pilot leaves. Its
-  // first action goes to what was made — the pilot's provisional score card.
+  // ── The result replaces the form, and stays until the pilot leaves. The
+  // foot's first button goes to what was made: the pilot's provisional score
+  // card.
   // Nothing is left to submit, so the bar has no commit button. A track that
   // got no answer is first: "Saved, not sent yet" must not be read as done.
   if (done) {
     return (
-      <Page bar={<PageBar title={TITLE} />}>
+      <Page
+        bar={<PageBar title={TITLE} />}
+        foot={tracksAcceptedFoot({ results: receipts, onAnother: startAgain, signedIn: !!user })}
+      >
         {/* The margin clears the bar the page scrolls under. */}
         <div
           ref={resultRef}
@@ -901,7 +724,7 @@ export function SubmitTrackForm({
           className="flex scroll-mt-20 flex-col gap-6 outline-none"
         >
           {outboxPanel}
-          <TracksAccepted results={receipts} onAnother={startAgain} />
+          <TracksAccepted results={receipts} />
         </div>
       </Page>
     );
@@ -916,24 +739,12 @@ export function SubmitTrackForm({
   // "Myself" is named as it will be filed: by the entry the account is
   // linked to, when there is one, and that entry is not listed again under
   // its own name.
-  const pilotOptions = [
-    {
-      value: SELF,
-      label:
-        registration?.state === "linked"
-          ? S.ownEntry(
-              registration.comp_pilot.registered_pilot_name,
-              registration.comp_pilot.pilot_class
-            )
-          : S.myself(user?.name),
-    },
-    ...pilots
-      .filter((p) => p.comp_pilot_id !== ownEntry)
-      .map((p) => ({
-        value: p.comp_pilot_id,
-        label: `${p.name} (${p.pilot_class})`,
-      })),
-  ];
+  const pilotOptions = pilotOptionsFor({
+    pilots,
+    ownEntry,
+    registration,
+    accountName: user?.name,
+  });
 
   // ── Who each file's pilot is, said and asked on the file's own card
   // (owner's decision, 5 December 2026: everything about a file is on its
@@ -998,7 +809,7 @@ export function SubmitTrackForm({
               label="Identify yourself by"
               value={identifierKind}
               onChange={(v) => {
-                setIdentityTyped(true);
+                setIdentityTyped();
                 setIdentifierKind(v as IdentifierKind);
               }}
               options={IDENTIFIER_KINDS}
@@ -1013,7 +824,7 @@ export function SubmitTrackForm({
             autoComplete={identifierKind === "email" ? "email" : "off"}
             inputMode={identifierKind === "email" ? "email" : "text"}
             onChange={(next) => {
-              setIdentityTyped(true);
+              setIdentityTyped();
               setIdentifierValue(next);
               setIdentifierKind((k) => inferIdentifierKind(next, k));
             }}

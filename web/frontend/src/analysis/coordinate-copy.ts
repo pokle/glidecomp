@@ -16,7 +16,7 @@
  */
 
 import { html, renderElement } from '../render-html';
-import { formatCoords } from '../react/comp/route-editor';
+import { formatCoords } from '../react/comp/coords';
 
 /** "-36.123456, 147.123456" — latitude first, six decimal places. */
 export const formatCoordinates = formatCoords;

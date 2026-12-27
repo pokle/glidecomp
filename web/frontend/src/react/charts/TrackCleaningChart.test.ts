@@ -12,7 +12,7 @@ import {
 
 function fix(t: number, gnss: number, baro: number): IGCFix {
   return {
-    time: new Date(Date.UTC(2026, 0, 10, 3, 0, t)),
+    time: Date.UTC(2026, 0, 10, 3, 0, t),
     latitude: -36.5,
     longitude: 148.2,
     pressureAltitude: baro,
@@ -202,8 +202,8 @@ describe("TrackCleaningChart rendering", () => {
       createElement(TrackCleaningChart, {
         fixes: dead,
         ranges: [{
-          startIndex: 0, endIndex: 1, startTimeMs: dead[0].time.getTime(),
-          endTimeMs: dead[1].time.getTime(), fixCount: 2,
+          startIndex: 0, endIndex: 1, startTimeMs: dead[0].time,
+          endTimeMs: dead[1].time, fixCount: 2,
           maxCorrectionMeters: 10, method: "rate" as const,
         }],
         selected: null,

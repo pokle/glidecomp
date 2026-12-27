@@ -46,6 +46,7 @@ import type {
 } from "../../types";
 import type { TaskWeather } from "@/react/weather/types";
 import { zoneAbbrev } from "@/react/lib/time";
+import { useMounted } from "@/react/lib/use-mounted";
 import { METRIC_DETAILS_LABEL } from "../../sections";
 import { buildTimeAxis } from "./time-axis";
 import { TimeAxisTitle } from "./TimeAxisParts";
@@ -177,6 +178,8 @@ export function DayProfilePanel({
   /** "How each pilot flew", where the day metrics' tables are. */
   tablesHref?: string | null;
 }) {
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   const timeZone = compTimezone ?? undefined;
   // One hour selected for the whole stack: tap or drag on a phone, hover with
   // a mouse, arrow keys from a keyboard (HourColumns.tsx). Each chart prints
@@ -247,7 +250,7 @@ export function DayProfilePanel({
   const showModelGroup = showWeather || weatherPending;
   if (!axis || (!showFlown && !showWeather)) return null;
 
-  const zone = zoneAbbrev(new Date(axis.domainStart), timeZone);
+  const zone = zoneAbbrev(new Date(axis.domainStart), timeZone, mounted);
 
   const metric = (id: string) => metrics.filter((m) => m.id === id);
   const windMetric = metric("day.wind");

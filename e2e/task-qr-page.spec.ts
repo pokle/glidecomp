@@ -105,11 +105,15 @@ test("the task page links to the QR page; a reload keeps it and Back leaves it",
   await expect(heading(page)).toBeVisible();
   await expect(qr(page)).toBeVisible();
   // A page, not an overlay over the task page. A read page with nothing to
-  // do on it: the bar has Back to the task, and no ⋯ and no Done.
+  // do on it: the bar has Back to the task and no Done, and ⋯ has only what is
+  // at the foot.
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("link", { name: `Back to ${TASK_NAME}` })).toBeVisible();
-  await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Done|Close)$/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Task file (.xctsk)", "Route and scores"]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
 
   // Big enough for a camera across a table, and on screen whole.
   const viewport = page.viewportSize()!;
@@ -167,6 +171,11 @@ test("a hidden comp's QR page keeps its share key, and the id alone finds nothin
     const visitor = await anon.newPage();
     await visitor.goto(`${FRONTEND_URL}/comp/${keyed}/task/${hidden.taskId}/qr`);
     await expect(qr(visitor)).toBeVisible();
+
+    // The foot's file is fetched with the key too, or it is a 404.
+    const file = visitor.getByRole("link", { name: "Task file (.xctsk)" });
+    const res = await visitor.request.get((await file.getAttribute("href"))!);
+    expect(res.ok(), "the task file of a hidden comp, by its link").toBe(true);
 
     await visitor.goto(`${FRONTEND_URL}/comp/${hidden.compId}/task/${hidden.taskId}/qr`);
     await expect(

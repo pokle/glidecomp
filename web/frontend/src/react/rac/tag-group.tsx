@@ -51,7 +51,7 @@ export function Tag({ className, ...props }: Omit<TagProps, "className"> & { cla
     <AriaTag
       className={cn(
         "inline-flex w-fit items-center rounded-4xl border border-border px-2 text-xs font-medium whitespace-nowrap text-foreground outline-none",
-        "data-focus-visible:ring-2 data-focus-visible:ring-ring/50",
+        "data-focus-visible:focus-ring",
         // Selectable groups get a taller target and a filled selected state.
         // Colour is never the only channel: RAC sets aria-checked on every tag
         // in a selectable group, so the state is announced either way.

@@ -208,7 +208,7 @@ export function computeLeadingAggregate(
   let prevDistKm: number | null = null;
 
   for (const fix of fixes) {
-    const tms = fix.time.getTime();
+    const tms = fix.time;
     if (tms < pilotSSSTime) continue;
     if (tms > endTime) break;
 
@@ -270,7 +270,7 @@ export function computeLeadingAggregate(
     pilotSSSMs: pilotSSSTime,
     // The raw last fix, not clipped at scanEndMs: resolveLeadingMaxTime
     // caps the field's maxTime at the deadline / stop itself, and says so.
-    lastFixMs: fixes[fixes.length - 1].time.getTime(),
+    lastFixMs: fixes[fixes.length - 1].time,
     weightedTimeSum, weightedDeltaSum, classicSum,
   };
 }

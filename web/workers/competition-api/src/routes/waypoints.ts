@@ -9,10 +9,10 @@ import {
   type WaypointFileRecord,
   type XCTask,
 } from "@glidecomp/engine";
-import type { AuthUser, AuthedEnv, Env, RouteIds } from "../env";
+import type { AuthedEnv } from "../env";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
-import { visibleComp } from "../comp-visibility";
+import { firstRow, readVisibleComp } from "../comp-visibility";
 import { validated } from "../validators";
 import { audit } from "../audit";
 import { bumpTaskAnalysisInputs } from "../task-analysis-store";
@@ -25,24 +25,6 @@ export function slugify(name: string): string {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "") || "competition"
   );
-}
-
-/**
- * Load a comp, applying the public-visibility rule: a missing comp, or a hidden
- * `test` comp viewed by someone who is neither an admin nor holding its share
- * link, is treated as not-found. Returns the comp
- * row on success or a 404 `Response` to return directly — so every waypoints
- * endpoint gates identically instead of hand-copying the check.
- */
-export async function loadVisibleComp(
-  c: {
-    env: Env;
-    var: { user: AuthUser | null; ids: RouteIds };
-    json: (body: unknown, status: 404) => Response;
-  },
-  compId: number
-): Promise<{ name: string } | Response> {
-  return (await visibleComp(c, compId)) ?? c.json({ error: "Not found" }, 404);
 }
 
 /**
@@ -107,14 +89,17 @@ export const waypointsRoutes = new Hono<AuthedEnv>()
   // ── GET — the comp's waypoints (public, minus hidden test comps) ──
   .get("/api/comp/:comp_id/waypoints", optionalAuth, sqidsMiddleware, async (c) => {
     const compId = c.var.ids.comp_id!;
-    const comp = await loadVisibleComp(c, compId);
-    if (comp instanceof Response) return comp;
-
-    const row = await c.env.DB.prepare(
-      "SELECT waypoints, updated_at FROM comp_waypoints WHERE comp_id = ?"
-    )
-      .bind(compId)
-      .first<{ waypoints: string; updated_at: string }>();
+    // One D1 round trip: the gate and the set in one batch.
+    const read = await readVisibleComp(
+      c,
+      compId,
+      "name",
+      c.env.DB.prepare(
+        "SELECT waypoints, updated_at FROM comp_waypoints WHERE comp_id = ?"
+      ).bind(compId)
+    );
+    if (!read) return c.json({ error: "Not found" }, 404);
+    const row = firstRow<{ waypoints: string; updated_at: string }>(read.rows[0]);
 
     return c.json({
       waypoints: row ? (JSON.parse(row.waypoints) as unknown[]) : [],
@@ -130,12 +115,15 @@ export const waypointsRoutes = new Hono<AuthedEnv>()
     const formatId = c.req.param("format");
     if (!getWaypointExportFormat(formatId)) return c.json({ error: "Unknown format" }, 404);
 
-    const comp = await loadVisibleComp(c, compId);
-    if (comp instanceof Response) return comp;
-
-    const row = await c.env.DB.prepare("SELECT waypoints FROM comp_waypoints WHERE comp_id = ?")
-      .bind(compId)
-      .first<{ waypoints: string }>();
+    const read = await readVisibleComp<{ name: string }>(
+      c,
+      compId,
+      "name",
+      c.env.DB.prepare("SELECT waypoints FROM comp_waypoints WHERE comp_id = ?").bind(compId)
+    );
+    if (!read) return c.json({ error: "Not found" }, 404);
+    const { comp } = read;
+    const row = firstRow<{ waypoints: string }>(read.rows[0]);
     const records = row ? (JSON.parse(row.waypoints) as WaypointFileRecord[]) : [];
     return fileResponse(c, records, formatId, c.req.query("swap") === "1", comp.name, "waypoints");
   })
@@ -154,14 +142,17 @@ export const waypointsRoutes = new Hono<AuthedEnv>()
         return c.json({ error: "Unknown format" }, 404);
       }
 
-      const comp = await loadVisibleComp(c, compId);
-      if (comp instanceof Response) return comp;
-
-      const task = await c.env.DB.prepare(
-        "SELECT name, xctsk FROM task WHERE task_id = ? AND comp_id = ?"
-      )
-        .bind(taskId, compId)
-        .first<{ name: string; xctsk: string | null }>();
+      const read = await readVisibleComp(
+        c,
+        compId,
+        "name",
+        c.env.DB.prepare("SELECT name, xctsk FROM task WHERE task_id = ? AND comp_id = ?").bind(
+          taskId,
+          compId
+        )
+      );
+      if (!read) return c.json({ error: "Not found" }, 404);
+      const task = firstRow<{ name: string; xctsk: string | null }>(read.rows[0]);
       if (!task) return c.json({ error: "Not found" }, 404);
 
       const xctsk = task.xctsk ? (JSON.parse(task.xctsk) as XCTask) : null;

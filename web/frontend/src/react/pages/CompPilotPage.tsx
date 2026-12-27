@@ -14,7 +14,7 @@
  * Opened any other way (a bookmark, a reload), it replaces this entry with
  * the list instead, so Back from there does not land on a saved form.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useLeave } from "../lib/leave";
 import { NotFound } from "@/react/components/NotFound";
@@ -22,15 +22,16 @@ import { OrganisersOnly } from "@/react/components/OrganisersOnly";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
-import { useAdminView, useUser } from "../lib/user";
+import { useUser } from "../lib/user";
 import { underCompPilots } from "../lib/crumbs";
-import { compPilotPath, compPilotsPath, compScoresPath, compUrlId, idFromSegment } from "../lib/slug";
+import { compPilotPath, compPilotsPath, compScoresPath, idFromSegment } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
-import { fetchWithRetry, type CompDetailData } from "../comp/types";
+import { fetchWithRetry } from "../comp/types";
 import type { CompPilot } from "../comp/csv";
 import { rosterTeams } from "../comp/team-names";
 import { PilotForm } from "../comp/PilotForm";
+import { useCompPage } from "../lib/use-comp-page";
+import { useStateFor } from "../lib/use-state-for";
 
 export function CompPilotPage() {
   const { compId: compParam, pilotId: pilotParam } = useParams<{
@@ -44,15 +45,16 @@ export function CompPilotPage() {
   const leave = useLeave();
   const { loading } = useUser();
 
-  const { data: comp, notFound, current } = useSeededResource<CompDetailData>({
-    ids: [compId],
-    seed: null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
+  // No `path`: the canonical path needs the pilot's name, settled below.
+  const { comp, urlId, notFound, current, isAdmin } = useCompPage({
+    compId,
     title: (c) => `GlideComp - ${c.name} pilots`,
   });
 
-  const [roster, setRoster] = useState<CompPilot[] | null>(null);
-  const [rosterError, setRosterError] = useState(false);
+  // This comp's roster: another comp's, loaded before the URL changed, is
+  // never shown as this one's.
+  const [roster, setRoster] = useStateFor<CompPilot[] | null>(compId, null);
+  const [rosterError, setRosterError] = useStateFor(compId, false);
   useEffect(() => {
     if (!compId) return;
     let cancelled = false;
@@ -67,7 +69,7 @@ export function CompPilotPage() {
           setRosterError(true);
           return;
         }
-        setRoster(((await res.json()) as unknown as { pilots: CompPilot[] }).pilots);
+        setRoster((await res.json()).pilots);
       } catch {
         if (!cancelled) setRosterError(true);
       }
@@ -82,7 +84,6 @@ export function CompPilotPage() {
     [pilotId, roster]
   );
   const teams = useMemo(() => rosterTeams(roster ?? []), [roster]);
-  const urlId = comp ? compUrlId(comp, compId) : compId;
 
   useCanonicalPath(
     comp && current && (pilot || !pilotId)
@@ -90,9 +91,7 @@ export function CompPilotPage() {
       : null
   );
 
-  const isAdmin = useAdminView(!!comp?.is_admin);
-
-  if (notFound || !compId) return <NotFound title="Competition not found" />;
+  if (notFound) return <NotFound title="Competition not found" />;
 
   const crumbs = underCompPilots(urlId, comp?.name);
   const backToList = () => {

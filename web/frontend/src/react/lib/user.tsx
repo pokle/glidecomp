@@ -16,6 +16,7 @@ import {
   type AuthUser,
 } from "../../auth/client";
 import { safeNext } from "./safe-next";
+import { useMounted } from "./use-mounted";
 
 /**
  * "actual" is no preview (render the real role). "admin" renders comp-admin
@@ -86,16 +87,6 @@ const UserContext = createContext<UserState>({
   patchUser: () => {},
   refreshUser: async () => null,
 });
-
-/** One whoami round trip per page load, only made once a user is known. */
-let whoamiPromise: Promise<boolean> | null = null;
-function fetchIsSuperAdminOnce(): Promise<boolean> {
-  whoamiPromise ??= fetch("/api/admin/whoami", { credentials: "include" })
-    .then((res) => (res.ok ? res.json() : { is_super_admin: false }))
-    .then((data) => (data as { is_super_admin?: boolean }).is_super_admin === true)
-    .catch(() => false);
-  return whoamiPromise;
-}
 
 export function useUser(): UserState {
   return useContext(UserContext);
@@ -223,26 +214,20 @@ export function UserProvider({
     // mismatches: both read the same value out of __SSR_DATA__.
     knownUpFront ? { user: initialUser ?? null, loading: false } : { user: null, loading: true }
   );
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  // Only after mount: the "Preview as" role is read from sessionStorage,
+  // which the server cannot see, so a super admin's first render must match
+  // the server's (no preview) and the preview applies after hydration.
+  const mounted = useMounted();
   const [previewRole, setPreviewRoleState] = useState<PreviewRole>(readPreviewRole);
 
   useEffect(() => {
     let cancelled = false;
-    const settle = (user: AuthUser | null) => {
-      if (user) {
-        fetchIsSuperAdminOnce().then((isSuper) => {
-          if (!cancelled) setIsSuperAdmin(isSuper);
-        });
-      }
-    };
-    if (knownUpFront) {
-      // The server already answered; asking again would undo the saving.
-      settle(initialUser ?? null);
-    } else {
+    // Known up front: the server already answered, and asking again would
+    // undo the saving.
+    if (!knownUpFront) {
       getCurrentUserOnce().then((user) => {
         if (cancelled) return;
         setMe({ user, loading: false });
-        settle(user);
       });
     }
     return () => {
@@ -270,6 +255,8 @@ export function UserProvider({
     if (user) setMe({ user, loading: false });
     return user;
   }
+
+  const isSuperAdmin = mounted && me.user?.is_super_admin === true;
 
   // The preview only ever *reduces* what a real superadmin sees; for
   // everyone else it is inert (and the pill that sets it never renders).

@@ -22,6 +22,7 @@ import {
   createComp,
   createTask,
   gzipIgc,
+  onTheTaskDay,
   request,
   uploadRequest,
 } from "./helpers";
@@ -95,10 +96,19 @@ async function twoPilotComp() {
   const compId = await createComp();
   const day1 = await createTask(compId, { name: "Day 1" });
   const day2 = await createTask(compId, { name: "Day 2" });
-  const jane = await addPilot(compId, "Jane Smith", { registered_pilot_civl_id: "111" });
-  const bob = await addPilot(compId, "Bob Jones", { registered_pilot_civl_id: "222" });
+  // An address each: without one, a track cannot be replaced without signing in.
+  const jane = await addPilot(compId, "Jane Smith", {
+    registered_pilot_civl_id: "111",
+    registered_pilot_email: "jane@example.com",
+  });
+  const bob = await addPilot(compId, "Bob Jones", {
+    registered_pilot_civl_id: "222",
+    registered_pilot_email: "bob@example.com",
+  });
   return { compId, day1, day2, jane, bob };
 }
+
+onTheTaskDay();
 
 beforeEach(async () => {
   await clearCompData();
@@ -368,7 +378,7 @@ describe("POST /api/comp/:comp_id/logger/resolve", () => {
     // Day 1: the organiser files the tracker's flight under Jane by mistake.
     const { compId, day1, day2, jane, bob } = await twoPilotComp();
     await fileFor(compId, day1, jane, await igc(TRACKER_A, 1));
-    await env.DB.prepare("UPDATE task_track SET uploaded_at = '2026-01-05T08:00:00.000Z'").run();
+    await env.DB.prepare("UPDATE task_track SET uploaded_at = '2026-01-04T08:00:00.000Z'").run();
 
     // Day 2: Bob is proposed Jane, says no, and files as himself.
     const res = await fileFor(compId, day2, bob, await igc(TRACKER_A, 2));

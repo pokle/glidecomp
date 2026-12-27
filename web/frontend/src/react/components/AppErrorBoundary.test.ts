@@ -7,6 +7,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { AppErrorBoundary } from "./AppErrorBoundary";
+import { reloadForNewDeploy, resetStaleDeployForTests } from "@/react/lib/stale-deploy";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,6 +53,7 @@ beforeEach(() => {
   // React logs every caught render error; the test expects them.
   vi.spyOn(console, "error").mockImplementation(() => {});
   sessionStorage.clear();
+  resetStaleDeployForTests();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -89,5 +91,18 @@ describe("AppErrorBoundary", () => {
     sessionStorage.setItem("glidecomp:stale-deploy-reload", String(Date.now()));
     mount("Failed to fetch dynamically imported module: /assets/Dashboard-a1b2.js");
     expect(container.querySelector("h1")?.textContent).toBe("Something went wrong");
+  });
+
+  it("shows Loading, not the screen, for anything thrown once the reload has started", () => {
+    // Vite's event started the reload a moment ago, in this same page (#1019).
+    reloadForNewDeploy(() => {});
+    mount("Failed to fetch dynamically imported module: /assets/SignIn-a1b2.js");
+    expect(container.querySelector("h1")).toBeNull();
+    expect(container.textContent).toContain("Loading");
+    act(() => root.unmount());
+    root = createRoot(container);
+    mount("Cannot read properties of undefined (reading 'SignIn')");
+    expect(container.querySelector("h1")).toBeNull();
+    expect(container.textContent).toContain("Loading");
   });
 });

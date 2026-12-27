@@ -189,7 +189,7 @@ export function Tab({
         // measures any text dimmed by opacity now.
         "relative inline-flex h-[calc(100%-1px)] flex-1 cursor-default items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-all outline-none select-none pointer-coarse:px-5 pointer-coarse:text-base",
         "data-hovered:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
-        "data-focus-visible:border-ring data-focus-visible:ring-3 data-focus-visible:ring-ring/50",
+        "data-focus-visible:border-ring data-focus-visible:focus-ring",
         "data-selected:bg-background data-selected:text-foreground data-selected:shadow-sm dark:data-selected:border-input dark:data-selected:bg-input/30 dark:data-selected:text-foreground",
         // As on a segmented control: an outline when more contrast is asked for.
         "contrast-more:data-selected:border-input",
@@ -211,7 +211,7 @@ export function TabPanel({
         // page's body size (issue #704). The Tab LABELS above stay `text-sm` —
         // a segmented control's label is a control label, not body, and the
         // strip is only h-8 tall.
-        "flex-1 text-base outline-none data-focus-visible:ring-2 data-focus-visible:ring-ring/50",
+        "flex-1 text-base outline-none data-focus-visible:focus-ring",
         className as string
       )}
       {...props}

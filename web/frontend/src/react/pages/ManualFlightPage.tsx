@@ -25,18 +25,16 @@ import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
 import { useAdminView, useUser } from "../lib/user";
 import { underPilot } from "../lib/crumbs";
-import { compUrlId, idFromSegment, manualFlightPath, taskPath } from "../lib/slug";
+import { idFromSegment, manualFlightPath, taskPath } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
 import { fetchWithRetry } from "../comp/types";
 import type {
-  CompDetailData,
   ManualFlightEntry,
   PilotListEntry,
-  TaskDetailData,
 } from "../comp/types";
 import { ManualFlightForm } from "../comp/ManualFlightForm";
 import { useLeave } from "../lib/leave";
+import { useTaskPage } from "../lib/use-task-page";
 
 export function ManualFlightPage() {
   const {
@@ -50,22 +48,12 @@ export function ManualFlightPage() {
   const leave = useLeave();
   const { loading } = useUser();
 
-  const { data: comp, notFound: compNotFound, current: compCurrent } =
-    useSeededResource<CompDetailData>({
-      ids: [compId],
-      seed: null,
-      load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
-    });
-  const { data: task, notFound: taskNotFound, current: taskCurrent } =
-    useSeededResource<TaskDetailData>({
-      ids: [compId, taskId],
-      seed: null,
-      load: ([comp_id, task_id]) =>
-        api.api.comp[":comp_id"].task[":task_id"].$get({
-          param: { comp_id, task_id },
-        }),
-      title: (t) => `GlideComp - manual flight, ${t.name}`,
-    });
+  // No `path`: the canonical path needs the pilot's name, settled below.
+  const { comp, task, urlId, notFound, current } = useTaskPage({
+    compId,
+    taskId,
+    title: (t) => `GlideComp - manual flight, ${t.name}`,
+  });
 
   // The pilot's name and any flight already recorded. Both are supporting
   // detail rather than the page's identity, so they get their own effect and
@@ -122,9 +110,9 @@ export function ManualFlightPage() {
   }, [compId, taskId, compPilotId]);
 
   useCanonicalPath(
-    comp && task && pilot && compCurrent && taskCurrent
+    comp && task && pilot && current
       ? manualFlightPath(
-          compUrlId(comp, compId),
+          urlId,
           comp.name,
           taskId,
           task.name,
@@ -136,7 +124,7 @@ export function ManualFlightPage() {
 
   const isAdmin = useAdminView(!!comp?.is_admin);
 
-  if (compNotFound || taskNotFound || !compId || !taskId || !compPilotId) {
+  if (notFound || !compPilotId) {
     return <NotFound title="Task not found" />;
   }
 
@@ -158,7 +146,7 @@ export function ManualFlightPage() {
     );
   }
 
-  if (!isAdmin) return <OrganisersOnly to={taskPath(compUrlId(comp, compId), comp.name, taskId, task.name)} />;
+  if (!isAdmin) return <OrganisersOnly to={taskPath(urlId, comp.name, taskId, task.name)} />;
 
   // A manual flight is scored from the route, so without one there is nothing
   // to record against — the same condition that hid the grid's button.

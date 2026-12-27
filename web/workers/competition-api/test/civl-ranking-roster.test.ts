@@ -356,3 +356,67 @@ describe("POST /api/comp/:comp_id/pilot/civl-rankings", () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe("GET /api/comp/:id/pilot/civl-rankings — the fill's plan in one request", () => {
+  interface Plan {
+    comp_pilot_ids: string[];
+    first: Lookup;
+    second: Lookup;
+  }
+
+  async function addPilot(compId: string, name: string, civl_id?: string): Promise<string> {
+    const res = await authRequest("POST", `/api/comp/${compId}/pilot`, {
+      registered_pilot_name: name,
+      pilot_class: "open",
+      ...(civl_id ? { registered_pilot_civl_id: civl_id } : {}),
+    });
+    return ((await res.json()) as { comp_pilot_id: string }).comp_pilot_id;
+  }
+
+  test("names lend their IDs, and the second pass scores by those IDs", async () => {
+    // The pilot is on two lists; only one spells the name the way the roster
+    // does. The score must come from the better list, found by ID.
+    await seedRanking([
+      { rank: 40, civlId: "111", pilotName: "Alice Lander", points: 100 },
+      {
+        slug: "hang-gliding-class-1-sport-xc",
+        name: "HG Class 1 Sport",
+        rank: 2,
+        civlId: "111",
+        pilotName: "A. Lander",
+        points: 300,
+      },
+    ]);
+    const compId = await createComp();
+    const alice = await addPilot(compId, "Alice Lander");
+
+    const res = await authRequest("GET", `/api/comp/${compId}/pilot/civl-rankings`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    const plan = (await res.json()) as Plan;
+    expect(plan.comp_pilot_ids).toEqual([alice]);
+    expect(plan.first.matches[0]).toMatchObject({ matched_by: "name", civl_id: "111" });
+    expect(plan.second.matches[0]).toMatchObject({
+      matched_by: "civl_id",
+      ranking_slug: "hang-gliding-class-1-sport-xc",
+    });
+  });
+
+  test("an ID already on the roster is never replaced by a name match", async () => {
+    await seedRanking([{ rank: 1, civlId: "222", pilotName: "Bob Glider" }]);
+    const compId = await createComp();
+    await addPilot(compId, "Bob Glider", "999");
+    const plan = (await (
+      await authRequest("GET", `/api/comp/${compId}/pilot/civl-rankings`)
+    ).json()) as Plan;
+    expect(plan.second.matches[0]).toBeUndefined();
+  });
+
+  test("organisers only", async () => {
+    const compId = await createComp();
+    const res = await request("GET", `/api/comp/${compId}/pilot/civl-rankings`, {
+      user: "user-3",
+    });
+    expect(res.status).toBe(403);
+  });
+});

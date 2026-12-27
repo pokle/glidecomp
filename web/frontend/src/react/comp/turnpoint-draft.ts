@@ -7,7 +7,8 @@
  * and "1 km".
  */
 import type { WaypointFileRecord } from "@glidecomp/engine";
-import { formatCoords, TYPE_LABELS, type RouteRow } from "./route-editor";
+import { TYPE_LABELS, type RouteRow } from "./route-editor";
+import { formatCoords } from "./coords";
 
 /** The radius a freshly added turnpoint starts at. */
 export const NEW_ROW_RADIUS = 400;

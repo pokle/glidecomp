@@ -521,7 +521,11 @@ const ROUTE_RUNS: { [K in CompSsrRouteName]: { run: RouteRun } } = {
       const urlCompId = idFromSegment(m[1]);
       const taskId = idFromSegment(m[2]);
       const section = findTaskAnalysisSection(m[3])!;
-      const data = await loadTaskAnalysis(f, urlCompId, taskId);
+      // Only the Thermals section draws the thermal shapes server-side, so
+      // only it embeds them; every other section's HTML leaves them out.
+      const data = await loadTaskAnalysis(f, urlCompId, taskId, {
+        thermals: section.slug === "thermals",
+      });
       // The id this viewer's URLs carry: plus the share key on a hidden comp.
       const compId = compUrlId(data.comp, urlCompId);
       const a = data.analysis;

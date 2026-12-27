@@ -7,7 +7,7 @@ const BASE = new Date('2026-01-10T02:00:00Z');
 /** One fix per second; gnss/baro settable independently. */
 function fix(t: number, gnss: number, baro = gnss - 40): IGCFix {
   return {
-    time: new Date(BASE.getTime() + t * 1000),
+    time: BASE.getTime() + t * 1000,
     latitude: -38.28 + t * 1e-5,
     longitude: 144.46,
     pressureAltitude: baro,
@@ -39,8 +39,8 @@ describe('cleanAltitudes — cross-channel path', () => {
     expect(report.repairedFixCount).toBe(3);
     expect(report.ranges.length).toBe(1);
     expect(report.ranges[0].method).toBe('cross-channel');
-    expect(report.ranges[0].startTimeMs).toBe(fixes[150].time.getTime());
-    expect(report.ranges[0].endTimeMs).toBe(fixes[152].time.getTime());
+    expect(report.ranges[0].startTimeMs).toBe(fixes[150].time);
+    expect(report.ranges[0].endTimeMs).toBe(fixes[152].time);
     expect(report.ranges[0].maxCorrectionMeters).toBeGreaterThan(300);
     // Repaired value = baro + rolling offset ≈ the true altitude.
     expect(Math.abs(fixAltitude(fixes[151]) - 951)).toBeLessThan(20);

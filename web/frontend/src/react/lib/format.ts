@@ -30,7 +30,15 @@ function calendarDate(year: number, month: number, day: number, parts: DateParts
   return words.join(" ");
 }
 
-export function relativeTime(timestamp: number): string {
+/**
+ * How long ago, in the fewest words: "just now", "5m ago", "3h ago", "12d
+ * ago", then months and years. With `dateAfterDays`, the date itself from
+ * that many days back (the activity log, where "4mo ago" is too vague).
+ */
+export function relativeTime(
+  timestamp: number,
+  { dateAfterDays }: { dateAfterDays?: number } = {}
+): string {
   const seconds = Math.floor((Date.now() - timestamp) / 1000);
   if (seconds < 60) return "just now";
   const minutes = Math.floor(seconds / 60);
@@ -38,24 +46,65 @@ export function relativeTime(timestamp: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
+  if (dateAfterDays !== undefined && days >= dateAfterDays) {
+    return formatDate(new Date(timestamp).toISOString());
+  }
   if (days < 30) return `${days}d ago`;
   const months = Math.floor(days / 30);
   if (months < 12) return `${months}mo ago`;
   return `${Math.floor(months / 12)}y ago`;
 }
 
-export function formatDate(iso: string): string {
-  // The UTC calendar day: this formats an instant (with a time component), so
-  // the runtime's own zone would give a different day on the server and in
-  // the browser for a timestamp near midnight UTC. UTC is fine for the
-  // "created …" fallback this drives.
+/**
+ * The calendar day of an instant, "17 Sept 2026".
+ *
+ * Without `timeZone` it is the UTC day: the runtime's own zone would give a
+ * different day on the server and in the browser for an instant near
+ * midnight UTC, so a server-rendered page must not use it. A client-only
+ * page passes the viewer's zone (`viewerTimeZone()`), so an instant reads as
+ * the day the viewer lived it. Intl gives only the numbers; the words are
+ * ours. A zone the runtime does not know reads in UTC.
+ */
+export function formatDate(iso: string, timeZone?: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return calendarDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), {
+  const [year, month, day] = dayInZone(d, timeZone);
+  return calendarDate(year, month, day, {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
+}
+
+/** Year, month (1–12) and day of an instant in a zone, UTC without one. */
+function dayInZone(d: Date, timeZone: string | undefined): [number, number, number] {
+  const utc: [number, number, number] = [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+  if (timeZone === undefined) return utc;
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+    }).formatToParts(d);
+    const n = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
+    const ymd: [number, number, number] = [n("year"), n("month"), n("day")];
+    return ymd.every(Number.isFinite) ? ymd : utc;
+  } catch {
+    return utc;
+  }
+}
+
+/**
+ * The viewer's own IANA zone. Client-only: the server does not know it, so a
+ * server-rendered page that printed a date in it would not hydrate.
+ */
+export function viewerTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -79,6 +128,11 @@ export function formatTaskDate(date: string, parts?: DateParts): string {
 
 export function categoryLabel(cat: string): string {
   return cat === "hg" ? "HG" : "PG";
+}
+
+/** The sport in full, for a reader who may not know "HG" and "PG". */
+export function sportLabel(cat: string): string {
+  return cat === "hg" ? "Hang gliding" : cat === "pg" ? "Paragliding" : cat;
 }
 
 /**
@@ -107,14 +161,27 @@ export function formatTaskDateRange(first: string, last: string): string {
   return `${formatTaskDate(first, { month: "short", day: "numeric" })} – ${formatTaskDate(last, short)}`;
 }
 
+/**
+ * A count with its noun: "1 pilot", "3 pilots". The plural is the noun
+ * with an "s" unless `many` says otherwise ("1 entry", "2 entries").
+ */
+export function countOf(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
 export function scoringFormatLabel(format: string | undefined): string {
   return format === "open_distance" ? "Open distance" : "GAP";
 }
 
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+/**
+ * A signed reading in words a figure can carry: "+0.79", "−0.55", "0.00".
+ * A value that rounds to zero is "0.00", never "−0.00" or "+0.00": the sign
+ * belongs to the figure shown, not to what was rounded away.
+ */
+export function formatSigned(value: number, digits = 2): string {
+  const text = Math.abs(value).toFixed(digits);
+  if (Number(text) === 0) return text;
+  return value > 0 ? `+${text}` : `−${text}`;
 }
 
 export function ordinal(n: number): string {

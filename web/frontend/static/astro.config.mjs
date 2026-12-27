@@ -2,6 +2,8 @@
 import { defineConfig } from "astro/config";
 import mdx from "@astrojs/mdx";
 import tailwindcss from "@tailwindcss/vite";
+import { execSync } from "node:child_process";
+import { DEV_FS_DENY } from "../src/dev-fs-deny.ts";
 
 // The static content pages (home, about, legal, scoring/*) are prerendered to
 // plain HTML and merged into the frontend's dist/ alongside the Vite SPA. See
@@ -13,6 +15,14 @@ import tailwindcss from "@tailwindcss/vite";
 // dev middleware proxies `/_static/*` (and the clean page routes) here. In the
 // production build the base is `/` so pages sit at their real URLs.
 const devBase = process.env.ASTRO_BASE || undefined;
+
+// The commit this build is from, for the error reports these pages send
+// (src/browser-errors.ts). The same rule as the SPA's (../vite.config.ts).
+const GIT_SHA = (() => {
+  if (process.env.GIT_SHA) return process.env.GIT_SHA;
+  try { return execSync("git rev-parse HEAD", { encoding: "utf-8" }).trim(); }
+  catch { return "unknown"; }
+})();
 
 export default defineConfig({
   output: "static",
@@ -37,6 +47,7 @@ export default defineConfig({
     // breaks Astro's SSR build); Astro provides its own Vite config.
     configFile: false,
     plugins: [tailwindcss()],
+    define: { __GIT_SHA__: JSON.stringify(GIT_SHA) },
     // Astro inlines a bundled <script> smaller than this limit straight into
     // the HTML, which the CSP (`script-src 'self'`, public/_headers) refuses.
     // Never inline a script; leave every other asset to Vite's default.
@@ -46,7 +57,9 @@ export default defineConfig({
     // Browser connects the HMR socket directly to the Astro dev server so we
     // don't have to proxy websockets through the SPA's Vite server. (Vite 8
     // renamed this from `server.hmr.*`, which now warns.)
-    server: { ws: { clientPort: 4321 } },
+    // `fs.deny`: the same files the SPA's dev server refuses
+    // (../src/dev-fs-deny.ts); requests reach this server through that one.
+    server: { ws: { clientPort: 4321 }, fs: { deny: DEV_FS_DENY } },
   },
   server: { port: 4321 },
 });

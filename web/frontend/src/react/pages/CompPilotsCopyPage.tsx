@@ -37,7 +37,7 @@ import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
 import { useRosterAdminPage, type RosterAdminPage } from "../comp/use-roster-admin-page";
-import { formatTaskDate } from "../lib/format";
+import { countOf, formatTaskDate } from "../lib/format";
 import { compPilotsCopyPath, compPilotsPath } from "../lib/slug";
 import { toast } from "../lib/toast";
 import { useSeededResource } from "../lib/use-seeded-resource";
@@ -46,7 +46,7 @@ import { useSeededResource } from "../lib/use-seeded-resource";
 const TITLE = "Copy pilots";
 const FULL_TITLE = "Copy pilots from another competition";
 
-type ReadyPage = Extract<RosterAdminPage, { ready: true }>;
+type ReadyPage = Extract<RosterAdminPage<null>, { ready: true }>;
 
 interface CopySource {
   comp_id: string;
@@ -71,15 +71,14 @@ interface CopyPreview {
 }
 
 /** "1 pilot", "25 pilots". */
-function pilots(n: number): string {
-  return `${n} ${n === 1 ? "pilot" : "pilots"}`;
-}
-
 export function CompPilotsCopyPage() {
   const page = useRosterAdminPage({
     current: TITLE,
     fullTitle: FULL_TITLE,
     canonicalPath: (urlId, name) => compPilotsCopyPath(urlId, name),
+    // Neither step shows this roster: the server compares both rosters when
+    // it works out the copy. Fetching it only held up the copy sources.
+    withRoster: false,
   });
   const [params] = useSearchParams();
   const from = params.get("from");
@@ -152,7 +151,7 @@ function ChooseSource({ page }: { page: ReadyPage }) {
                 ]
                   .filter(Boolean)
                   .join(" · ") || undefined}
-                value={pilots(c.pilot_count)}
+                value={countOf(c.pilot_count, "pilot")}
               />
             ))}
           </NavList>
@@ -209,7 +208,7 @@ function CopyReview({ page, from }: { page: ReadyPage; from: string }) {
       canCommit={canCopy}
       // "Add 12 pilots" while there is somebody to copy; the bare word, not
       // live, when there is nobody.
-      submitLabel={canCopy ? `Add ${pilots(n)}` : "Add"}
+      submitLabel={canCopy ? `Add ${countOf(n, "pilot")}` : "Add"}
       pendingLabel="Adding"
       onSubmit={() =>
         api.api.comp[":comp_id"].pilot.copy.$post({
@@ -218,8 +217,8 @@ function CopyReview({ page, from }: { page: ReadyPage; from: string }) {
         })
       }
       onSuccess={async (res) => {
-        const done = (await res!.json()) as { copied: number; from: { name: string } };
-        toast.success(`Copied ${pilots(done.copied)} from ${done.from.name}`);
+        const done = await res.json();
+        toast.success(`Copied ${countOf(done.copied, "pilot")} from ${done.from.name}`);
         // To the list, by a replace, never a Back: this review is the second
         // step of the page, so the entry behind it is the page's own list of
         // competitions to choose from.
@@ -243,7 +242,7 @@ function CopyReview({ page, from }: { page: ReadyPage; from: string }) {
           <AlertDescription>
             {data.remapped.map((r) => (
               <p key={r.from}>
-                This competition has no class “{r.from}”, so {pilots(r.count)} from it will
+                This competition has no class “{r.from}”, so {countOf(r.count, "pilot")} from it will
                 be in “{r.to}”.
               </p>
             ))}

@@ -36,7 +36,6 @@ import { useAdminView, useUser } from "../lib/user";
 import type { CompWaypointsLoaderData } from "../loaders";
 import { toast } from "../lib/toast";
 import { fetchWithRetry } from "./types";
-import { parseCoords } from "./route-editor";
 import {
   freshDraft,
   startReview,
@@ -44,6 +43,8 @@ import {
   waypointsModel,
   type WaypointsDraft,
 } from "./waypoints-draft";
+import { readJson } from "../lib/read-json";
+import { parseCoords } from "./coords";
 
 export type WaypointsComp = CompWaypointsLoaderData["comp"];
 
@@ -146,6 +147,22 @@ export function useWaypointsEditor(): WaypointsEditor {
   // The competition (by bare id) whose comp and waypoints are in state.
   const heldFor = useRef<string | null>(initial ? bareId : null);
 
+  // Ask again when the signed-in user changes (a sign-in changes what the comp
+  // says about the viewer: is_admin) — but not when the session first becomes
+  // known on a cold load. The first request carried the session cookie, so
+  // its answer was already this user's; asking again on `/me` fetched the comp
+  // and its waypoints twice.
+  const [sessionChanged, setSessionChanged] = useState(0);
+  const knownUser = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (userLoading) return;
+    const id = user?.id ?? null;
+    if (knownUser.current !== undefined && knownUser.current !== id) {
+      setSessionChanged((n) => n + 1);
+    }
+    knownUser.current = id;
+  }, [userLoading, user?.id]);
+
   useEffect(() => {
     // Clear any previous verdict first. react-router keeps a page mounted
     // when only the id in the path changes, so a "not found" left over from
@@ -186,7 +203,7 @@ export function useWaypointsEditor(): WaypointsEditor {
         }
         // encodeComp is loosely typed, so read the fields we need via unknown.
         // The server already computes is_admin (super-admins included).
-        const c = (await compRes.json()) as unknown as WaypointsComp;
+        const c = await readJson<WaypointsComp>(compRes);
         // A failure to ask is not an answer (#481): waypoints that did not
         // load are not "no waypoints", which would also drop a draft started
         // against the real ones and offer to save an empty set over them.
@@ -195,7 +212,7 @@ export function useWaypointsEditor(): WaypointsEditor {
           setLoadError(true);
           return;
         }
-        const wp = ((await wpRes.json()) as unknown as { waypoints: WaypointFileRecord[] })
+        const wp = (await readJson<{ waypoints: WaypointFileRecord[] }>(wpRes))
           .waypoints;
         if (cancelled) return;
         setComp(c);
@@ -212,10 +229,10 @@ export function useWaypointsEditor(): WaypointsEditor {
     return () => {
       cancelled = true;
     };
-    // The user: a sign-in changes what the comp says about the viewer
-    // (is_admin). `bareId` is derived from `compId`.
+    // `sessionChanged`: a different user (see above). `bareId` is derived
+    // from `compId`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compId, user?.id, initial]);
+  }, [compId, sessionChanged, initial]);
 
   const isAdmin = useAdminView(!!comp?.is_admin);
 

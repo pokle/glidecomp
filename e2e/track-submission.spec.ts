@@ -302,10 +302,11 @@ test.describe("submitting a track without an account", () => {
     expect(box!.y).toBeGreaterThanOrEqual(0);
     expect(box!.y + box!.height).toBeLessThanOrEqual(664);
     expect(box!.height).toBeGreaterThanOrEqual(44);
-    // Browse competitions sits under it, on screen too.
-    const browse = page.locator(".hero-cta").getByRole("link", { name: "Browse competitions" });
-    const browseBox = await browse.boundingBox();
-    expect(browseBox!.y + browseBox!.height).toBeLessThanOrEqual(664);
+    // The hero has no button for the competitions, because they start right
+    // under it. So their heading is on screen too.
+    const comps = page.getByRole("heading", { name: "Competitions", exact: true });
+    const compsBox = await comps.boundingBox();
+    expect(compsBox!.y + compsBox!.height).toBeLessThanOrEqual(664);
   });
 
   test("a linked task names itself, and can still be changed", async ({ page }) => {
@@ -489,6 +490,10 @@ test.describe("submitting a track without an account", () => {
     await expect(
       page.getByRole("link", { name: "View provisional score card" })
     ).toBeVisible();
+    // It is the main button of the page's foot, and first.
+    await expect(
+      page.getByRole("navigation", { name: "Next steps" }).getByRole("listitem").first()
+    ).toHaveText("View provisional score card");
     // One destination, not two that look alike. The task page is a click on
     // from the report card for anyone who wants it.
     await expect(page.getByRole("link", { name: "Go to the task" })).toHaveCount(0);

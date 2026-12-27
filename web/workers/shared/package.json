@@ -25,15 +25,31 @@
       "types": "./src/access-token.ts",
       "default": "./src/access-token.ts"
     },
+    "./super-admin": {
+      "types": "./src/super-admin.ts",
+      "default": "./src/super-admin.ts"
+    },
     "./comp-transfer": {
       "types": "./src/comp-transfer.ts",
       "default": "./src/comp-transfer.ts"
+    },
+    "./address-bucket": {
+      "types": "./src/address-bucket.ts",
+      "default": "./src/address-bucket.ts"
+    },
+    "./entry-links": {
+      "types": "./src/entry-links.ts",
+      "default": "./src/entry-links.ts"
+    },
+    "./redact": {
+      "types": "./src/redact.ts",
+      "default": "./src/redact.ts"
     }
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260702.1"
   },
   "dependencies": {
-    "jose": "^6.3.0"
+    "jose": "^6.3.1"
   }
 }

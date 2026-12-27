@@ -11,6 +11,7 @@ import type { MapAnnotationLayer } from './map-annotations';
 /** A loaded track with metadata for multi-track display */
 // Shared with the report card.
 import type { BestProgressRoute, OpenDistanceLine } from "../react/score-detail/report-card";
+import type { AddWaypointContext } from "./map-add-waypoint";
 export type { BestProgressRoute, OpenDistanceLine };
 
 export interface LoadedTrack {
@@ -324,12 +325,45 @@ export interface MapProviderOptions {
     pointCoordinates?: boolean;
 
     /**
+     * The point popup also offers to add the point to a competition's
+     * waypoints, for an organiser (`map-add-waypoint.ts`). Asked each time
+     * the popup opens: where the map is now. Left out, it offers none.
+     */
+    addWaypoint?: () => AddWaypointContext;
+
+    /**
      * Open on this exact view instead of the one the last map left behind.
      * For handing the camera from one instance to another (see
      * {@link MapCamera}) — the persisted location is debounced by seconds and
      * shared app-wide, so it cannot answer "carry on from where that map is".
      */
     camera?: MapCamera;
+
+    /**
+     * Open framed on this ground, `[[west, south], [east, north]]`, as a fit
+     * frames it: 50 px padding, north up, looking straight down. A map that
+     * knows what it will show passes it, so it does not open on the whole
+     * world (or wherever the last map was left) and then fly in: the tiles
+     * for that first view are about a megabyte nobody looks at. `camera`
+     * beats it.
+     */
+    bounds?: [[number, number], [number, number]];
+
+    /**
+     * Draw the ground in 3D, over elevation tiles, with a sky. Default true.
+     * False draws it flat, and Outdoors becomes Mapbox's own Outdoors, which
+     * shades relief from vector tiles. For a map read from straight above,
+     * where 3D shows nothing: the report card's. Its 3D mode is not for it.
+     */
+    terrain?: boolean;
+
+    /**
+     * Save this map's camera as the place every map opens next (debounced by
+     * seconds, and once more on destroy). Default true. A map that shows one
+     * thing in passing, such as the report card's, passes false so it never
+     * moves where the analysis map opens.
+     */
+    persistCamera?: boolean;
 }
 
 /**

@@ -47,7 +47,7 @@ export function useAreaFeatures(compId: string): AreaFeaturesState {
           setState({ status: "error" });
           return;
         }
-        const data = (await res.json()) as unknown as AreaFeaturesData;
+        const data = await res.json();
         if (!cancelled) setState({ status: "ready", ...data });
       } catch {
         if (!cancelled) setState({ status: "error" });

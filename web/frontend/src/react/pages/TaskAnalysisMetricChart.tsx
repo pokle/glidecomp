@@ -27,8 +27,8 @@
  * SSR-safe: the measuring effect never runs on the server, and the first
  * client render draws the chart at its natural aspect, as the server did.
  */
-import { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
 import { Card } from "@/react/rac/card";
 import { NotFound } from "../components/NotFound";
 import {
@@ -37,10 +37,12 @@ import {
   taskAnalysisMetricPath,
 } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
-import { TaskAnalysisFrame } from "../analysis/TaskAnalysisFrame";
+import { rankMetrics, rankedOutcomes } from "../analysis/SeparationRanking";
+import { TaskAnalysisFrame, reportViewState } from "../analysis/TaskAnalysisFrame";
 import { useTaskAnalysis } from "../analysis/use-task-report";
 import { findTaskAnalysisSection } from "../analysis/sections";
-import { RankScatter, SCATTER_WIDTH } from "../analysis/charts/RankScatter";
+import { RankScatter } from "../analysis/charts/RankScatter";
+import { useScatterMinHeight } from "../analysis/charts/use-scatter-min-height";
 import type { MetricReport, TaskAnalysisReport } from "../analysis/types";
 
 /** The section this page hangs off: the one that holds every metric. */
@@ -88,6 +90,25 @@ export function TaskAnalysisMetricChart() {
       : null
   );
 
+  // The next chart, in the order the strategies page ranks them. The class and
+  // the pinned pilot go with the reader.
+  const [searchParams] = useSearchParams();
+  const order = report ? [...rankMetrics(report.metrics), ...rankedOutcomes(report.metrics)] : [];
+  const at = order.findIndex((r) => r.metric.id === metric?.id);
+  const nextMetric = at >= 0 ? order[at + 1]?.metric : undefined;
+  const view = reportViewState(searchParams);
+  const next = nextMetric && {
+    label: nextMetric.label,
+    to:
+      taskAnalysisMetricPath(
+        compUrlId(comp, compId),
+        comp?.name,
+        taskId,
+        task?.name,
+        nextMetric.id
+      ) + (view ? `?${view}` : ""),
+  };
+
   // A report in hand with no such metric: a dead URL, not an empty chart.
   if (report && !metric) return <NotFound title="Behaviour not found" />;
 
@@ -102,6 +123,7 @@ export function TaskAnalysisMetricChart() {
             { label: METRICS_SECTION.label, lede: METRICS_SECTION.lede }
       }
       parent={metric ? METRICS_SECTION : undefined}
+      next={next}
       // The scatter tints the pinned pilot, as it does on the strategies page.
       pilotPicker
     >
@@ -155,42 +177,16 @@ function FullSizeChart({
  * the one on the page it was opened from.
  */
 function useScreenShapedPlot() {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [minHeight, setMinHeight] = useState<number | undefined>();
-
-  useEffect(() => {
-    const el = boxRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-
-    const update = () => {
-      if (window.matchMedia("print").matches) {
-        setMinHeight(undefined);
-        return;
-      }
-      const width = Math.min(el.clientWidth, MAX_PLOT_WIDTH);
-      if (width <= 0) return;
+  return useScatterMinHeight(
+    () => {
       const header = document.querySelector("header");
       const headerPx =
         header instanceof HTMLElement &&
         getComputedStyle(header).position === "sticky"
           ? header.offsetHeight
           : 0;
-      const plotPx = Math.max(140, window.innerHeight - headerPx - CAPTION_ALLOWANCE);
-      setMinHeight((SCATTER_WIDTH * plotPx) / width);
-    };
-
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    window.addEventListener("resize", update);
-    const printMq = window.matchMedia("print");
-    printMq.addEventListener("change", update);
-    update();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", update);
-      printMq.removeEventListener("change", update);
-    };
-  }, []);
-
-  return { boxRef, minHeight };
+      return Math.max(140, window.innerHeight - headerPx - CAPTION_ALLOWANCE);
+    },
+    { maxWidth: MAX_PLOT_WIDTH }
+  );
 }

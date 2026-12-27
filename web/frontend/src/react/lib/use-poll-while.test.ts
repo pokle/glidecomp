@@ -10,7 +10,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { usePollWhile } from "./use-poll-while";
+import { usePollWhile, type PollWhileOptions } from "./use-poll-while";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -19,23 +19,23 @@ let root: Root;
 let hidden: boolean;
 
 /** Mount the hook with a tick counter, and a handle to re-render it. */
-function mount(active: boolean) {
+function mount(active: boolean, options?: PollWhileOptions) {
   const ticks = { count: 0 };
   let restartKey = 0;
-  function Probe({ on, k }: { on: boolean; k: number }) {
-    usePollWhile(on, () => ticks.count++, k);
+  function Probe({ on, k, opts }: { on: boolean; k: number; opts?: PollWhileOptions }) {
+    usePollWhile(on, () => ticks.count++, k, opts);
     return null;
   }
   act(() => {
-    root.render(createElement(Probe, { on: active, k: restartKey }));
+    root.render(createElement(Probe, { on: active, k: restartKey, opts: options }));
   });
   return {
     ticks,
     /** Re-render, optionally bumping the restart key as a landed refetch would. */
-    update(on: boolean, bumpKey = false) {
+    update(on: boolean, bumpKey = false, nextOptions: PollWhileOptions | undefined = options) {
       if (bumpKey) restartKey++;
       act(() => {
-        root.render(createElement(Probe, { on, k: restartKey }));
+        root.render(createElement(Probe, { on, k: restartKey, opts: nextOptions }));
       });
     },
   };
@@ -151,5 +151,153 @@ describe("usePollWhile", () => {
     expect(probe.ticks.count).toBe(1);
     act(() => void vi.advanceTimersByTime(1));
     expect(probe.ticks.count).toBe(2); // back to the 3s opening delay
+  });
+
+  it("honours custom initialDelayMs, backoff, maxDelayMs and giveUpAfterMs", () => {
+    const probe = mount(true, {
+      initialDelayMs: 4_000,
+      backoff: 1.6,
+      maxDelayMs: 7_000,
+      giveUpAfterMs: 20_000,
+    });
+
+    act(() => void vi.advanceTimersByTime(3_999));
+    expect(probe.ticks.count).toBe(0);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(probe.ticks.count).toBe(1);
+
+    // 4_000 × 1.6 = 6_400
+    probe.update(true, true);
+    act(() => void vi.advanceTimersByTime(6_399));
+    expect(probe.ticks.count).toBe(1);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(probe.ticks.count).toBe(2);
+
+    // 6_400 × 1.6 = 10_240, clamped to 7_000
+    probe.update(true, true);
+    act(() => void vi.advanceTimersByTime(6_999));
+    expect(probe.ticks.count).toBe(2);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(probe.ticks.count).toBe(3);
+
+    // Elapsed is now 17_400; another 7_000ms timer is scheduled before deadline,
+    // fires at 24_400 which is past giveUpAfterMs (20_000), so it does not tick.
+    probe.update(true, true);
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(probe.ticks.count).toBe(3);
+  });
+
+  it("stops after maxAttempts across restartKey bumps and resets when inactive", () => {
+    const probe = mount(true, { maxAttempts: 2 });
+
+    act(() => void vi.advanceTimersByTime(3_000));
+    expect(probe.ticks.count).toBe(1);
+
+    probe.update(true, true);
+    act(() => void vi.advanceTimersByTime(4_500));
+    expect(probe.ticks.count).toBe(2);
+
+    // Third restartKey bump must not reset the attempt counter.
+    probe.update(true, true);
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(probe.ticks.count).toBe(2);
+
+    // Ending the episode and starting a new one restores the full budget.
+    probe.update(false);
+    probe.update(true);
+    act(() => void vi.advanceTimersByTime(3_000));
+    expect(probe.ticks.count).toBe(3);
+  });
+
+  it("clears the pending timer and ticks immediately when resumeOnVisible is true", () => {
+    const probe = mount(true, {
+      initialDelayMs: 4_000,
+      resumeOnVisible: true,
+      maxAttempts: 2,
+    });
+
+    // Hiding cancels the pending timer.
+    hidden = true;
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    act(() => void vi.advanceTimersByTime(10_000));
+    expect(probe.ticks.count).toBe(0);
+
+    // Returning to the tab ticks immediately without waiting for the timer.
+    hidden = false;
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(probe.ticks.count).toBe(1);
+
+    // Second visibility return ticks once more, hitting maxAttempts.
+    probe.update(true, true);
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(probe.ticks.count).toBe(2);
+
+    // Beyond maxAttempts, visibilitychange no longer ticks.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(probe.ticks.count).toBe(2);
+  });
+
+  it("spends no attempt on a look away shorter than the wait when resumeOnVisible is when-due", () => {
+    const probe = mount(true, { maxAttempts: 2, resumeOnVisible: "when-due" });
+    const show = (visible: boolean) => {
+      hidden = !visible;
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    };
+
+    for (let i = 0; i < 8; i++) {
+      show(false);
+      show(true);
+    }
+    expect(probe.ticks.count).toBe(0);
+    act(() => void vi.advanceTimersByTime(3_000));
+    expect(probe.ticks.count).toBe(1);
+
+    // The wait runs out while hidden: one tick, on return.
+    probe.update(true, true);
+    show(false);
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(probe.ticks.count).toBe(1);
+    show(true);
+    expect(probe.ticks.count).toBe(2);
+  });
+
+  it("starts over with the full budget when episodeKey changes", () => {
+    const probe = mount(true, { maxAttempts: 1, episodeKey: "a" });
+    act(() => void vi.advanceTimersByTime(200_000));
+    expect(probe.ticks.count).toBe(1);
+
+    probe.update(true, false, { maxAttempts: 1, episodeKey: "b" });
+    act(() => void vi.advanceTimersByTime(2_999));
+    expect(probe.ticks.count).toBe(1);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(probe.ticks.count).toBe(2);
+  });
+
+  it("does not tick on visibilitychange when resumeOnVisible is false", () => {
+    const probe = mount(true);
+    hidden = true;
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    hidden = false;
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(probe.ticks.count).toBe(0);
+    // Still waiting for the opening 3s delay.
+    act(() => void vi.advanceTimersByTime(2_999));
+    expect(probe.ticks.count).toBe(0);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(probe.ticks.count).toBe(1);
   });
 });

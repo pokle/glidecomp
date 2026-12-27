@@ -15,7 +15,7 @@ import type { AuthedEnv, Env } from "../env";
 import { encodeId } from "../sqids";
 import { requireAuth, forwardAuthHeaders } from "../middleware/auth";
 import { updatePilotSchema, validated } from "../validators";
-import { linkExistingRegistrations } from "../pilot-linker";
+import { linkExistingRegistrations, linkSentence } from "../pilot-linker";
 import { audit } from "../audit";
 
 // ── GET /api/comp/pilot/flights row/response shapes ──
@@ -427,7 +427,7 @@ export const pilotProfileRoutes = new Hono<AuthedEnv>()
             subject_type: "pilot",
             subject_id: link.comp_pilot_id,
             subject_name: link.registered_pilot_name,
-            description: `Linked pre-registered pilot "${link.registered_pilot_name}" to GlideComp account (matched by ${link.matched_by})`,
+            description: linkSentence(link, pilotIdRow.pilot_id),
           });
         }
       }

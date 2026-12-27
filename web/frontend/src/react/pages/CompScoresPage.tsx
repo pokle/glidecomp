@@ -21,14 +21,18 @@ import { Link, useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { ActionErrorBanner } from "@/react/rac/form";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
+import type { FootActions } from "@/react/rac/page-foot";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { Tabs, TabsContent } from "@/react/rac/tabs";
 import { api } from "../../comp/api";
-import { useAdminView } from "../lib/user";
-import { compPages, underComp } from "../lib/crumbs";
-import { compUrlId, idFromSegment, compPath, compScoresPath } from "../lib/slug";
-import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
+import { COMP_ANALYSIS_LABEL, compPages, underComp } from "../lib/crumbs";
+import {
+  compAnalysisPath,
+  compPath,
+  compScoresPath,
+  idFromSegment,
+  submitTrackPath,
+} from "../lib/slug";
 import {
   ScoresEmptyState,
   useCompScores,
@@ -36,10 +40,13 @@ import {
 } from "../comp/CompScoresSection";
 import { ScoreFreshness } from "../comp/ScoreFreshness";
 import { useScoresDownload } from "../comp/ScoresDownload";
-import type { CompDetailData } from "../comp/types";
+import { submitTrackAction } from "../comp/submit-track";
+import { isPastCloseDate } from "../comp/types";
 import { useInitialData } from "../lib/initial-data";
+import { useMounted } from "../lib/use-mounted";
 import type { CompScoresLoaderData } from "../loaders";
-import { RefreshCwIcon } from "lucide-react";
+import { ChartColumnIcon, RefreshCwIcon } from "lucide-react";
+import { useCompPage } from "../lib/use-comp-page";
 
 export function CompScoresPage() {
   const { compId: compParam } = useParams<{ compId: string }>();
@@ -47,18 +54,13 @@ export function CompScoresPage() {
   // SSR seed: the server ran loadCompScores for this URL. Null on client
   // boot / SPA navigations, where the effects below fetch instead.
   const initial = useInitialData<CompScoresLoaderData>();
-  const { data: comp, notFound, current } = useSeededResource<CompDetailData>({
-    ids: [compId],
+  // `urlId` is as it goes in URLs: a hidden comp's share key rides along.
+  const { comp, urlId, notFound, isAdmin } = useCompPage({
+    compId,
     seed: initial?.comp ?? null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
     title: (c) => `GlideComp - ${c.name} scores`,
+    path: (id, c) => compScoresPath(id, c.name),
   });
-
-  // Settle the address bar on the canonical `${slug}-${id}` once the name loads
-  // (for THIS id, not the one the page was on before).
-  useCanonicalPath(
-    comp && current ? compScoresPath(compUrlId(comp, compId), comp.name) : null
-  );
 
   const { state, rescoring, rescore } = useCompScores(
     compId ?? "",
@@ -66,9 +68,6 @@ export function CompScoresPage() {
     initial?.scoresEtag ?? undefined
   );
 
-  const isAdmin = useAdminView(!!comp?.is_admin);
-  // As it goes in URLs: a hidden comp's share key rides along.
-  const urlId = compUrlId(comp, compId);
 
   const download = useScoresDownload({
     compId: urlId,
@@ -86,10 +85,13 @@ export function CompScoresPage() {
     compName: comp?.name ?? null,
     timezone: comp?.timezone ?? null,
     tasks: comp?.tasks ?? [],
+    map: comp?.map,
     defaultTaskId: null,
   });
 
-  if (notFound || !compId) {
+  const mounted = useMounted();
+
+  if (notFound) {
     return <NotFound title="Competition not found" />;
   }
 
@@ -103,11 +105,37 @@ export function CompScoresPage() {
         label: "Recompute scores",
         group: true,
         // One recompute at a time: the bar's spinner says it is under way.
-        disabled: rescoring.pending,
+        isDisabled: rescoring.pending,
         onAction: () => void rescore(),
       });
     }
   }
+
+  // The same row as in ⋯, which moves it up from the other downloads.
+  const record = download.actions.find((a) => a.id === "pdf");
+  const foot: FootActions | undefined =
+    comp && state.kind !== "loading"
+      ? [
+          // As on the competition page, whose button it is.
+          mounted &&
+            !isPastCloseDate(comp.close_date) &&
+            (!comp.test || isAdmin) &&
+            submitTrackAction(submitTrackPath(urlId)),
+          comp.tasks.length > 0 && {
+            label: COMP_ANALYSIS_LABEL,
+            icon: ChartColumnIcon,
+            to: compAnalysisPath(urlId, comp.name),
+          },
+          hasScores &&
+            !!record?.to &&
+            !!record.icon && {
+              label: record.label,
+              icon: record.icon,
+              to: record.to,
+              download: record.download,
+            },
+        ]
+      : undefined;
 
   // The Tabs wraps the page, so the tab strip can be the bar's second layer
   // and the panels the page's content. It is there (and empty) before the
@@ -126,6 +154,7 @@ export function CompScoresPage() {
             below={views.tabList ?? undefined}
           />
         }
+        foot={foot}
       >
         <TabsContent>
         <ActionErrorBanner action={rescoring} className="mb-3" />

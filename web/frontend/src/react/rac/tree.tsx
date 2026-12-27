@@ -44,7 +44,7 @@ export function Tree<T extends object>({
     <AriaTree
       keyboardNavigationBehavior="tab"
       className={cn(
-        "flex flex-col outline-none data-focus-visible:ring-2 data-focus-visible:ring-ring/50",
+        "flex flex-col outline-none data-focus-visible:focus-ring",
         className
       )}
       {...props}
@@ -60,7 +60,7 @@ export function TreeItem<T extends object>({
     <AriaTreeItem
       className={cn(
         "group/tree-item flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 outline-none transition-colors",
-        "data-hovered:bg-muted/50 data-focus-visible:ring-2 data-focus-visible:ring-inset data-focus-visible:ring-ring/50",
+        "data-hovered:bg-muted/50 data-focus-visible:focus-ring data-focus-visible:ring-inset",
         "data-[level=2]:pl-10 data-[level=3]:pl-16",
         className
       )}
@@ -81,7 +81,7 @@ export function TreeChevron({ className }: { className?: string }) {
       slot="chevron"
       className={cn(
         "-ml-1 flex size-6 shrink-0 items-center justify-center rounded outline-none",
-        "data-hovered:bg-muted data-focus-visible:ring-2 data-focus-visible:ring-ring/50",
+        "data-hovered:bg-muted data-focus-visible:focus-ring",
         className
       )}
     >

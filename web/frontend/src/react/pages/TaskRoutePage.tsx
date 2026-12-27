@@ -23,7 +23,7 @@
  * boundary is the same element on both routes, so going between them never
  * suspends or remounts it.
  */
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { underTask, underTaskRoute } from "../lib/crumbs";
@@ -31,10 +31,9 @@ import { taskRouteMapPath } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { useRouteEditor } from "../comp/use-route-editor";
 import { routeEditorGate } from "../comp/RouteEditorGate";
+import { lazyNamed } from "../lib/lazy-named";
 
-const RouteEditor = lazy(() =>
-  import("../comp/RouteEditor").then((m) => ({ default: m.RouteEditor }))
-);
+const RouteEditor = lazyNamed(() => import("../comp/RouteEditor"), "RouteEditor");
 
 export function TaskRoutePage({ view = "list" }: { view?: "list" | "map" } = {}) {
   const editor = useRouteEditor();

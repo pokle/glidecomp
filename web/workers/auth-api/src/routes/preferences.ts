@@ -39,6 +39,20 @@ function parseStoredJson(text: string | null | undefined): unknown {
   }
 }
 
+/** The preferences' identity for one account: who, and when last written. */
+export function preferencesEtag(userId: string, updatedAt: string | null): string {
+  return `"${encodeURIComponent(userId)}.${updatedAt ?? "none"}"`;
+}
+
+/** Whether an If-None-Match header names `etag` (or is `*`). */
+function ifNoneMatch(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  return header
+    .split(",")
+    .map((t) => t.trim().replace(/^W\//, ""))
+    .some((t) => t === "*" || t === etag);
+}
+
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -55,6 +69,19 @@ export function mountPreferencesRoutes(app: Hono<{ Bindings: AuthEnv }>) {
       )
       .bind(user.id)
       .first<PreferencesRow>();
+
+    // Every signed-in page load asks for this, and it rarely changes. The
+    // ETag lets the browser revalidate its copy and get a bodiless 304. It
+    // names the account as well as the write time: the browser's cache is
+    // keyed by URL alone, so a second account signed in on the same browser
+    // must never match the first one's copy.
+    const etag = preferencesEtag(user.id, row?.updated_at ?? null);
+    c.header("ETag", etag);
+    c.header("Cache-Control", "private, no-cache");
+    c.header("Vary", "Cookie");
+    if (ifNoneMatch(c.req.header("If-None-Match"), etag)) {
+      return c.body(null, 304);
+    }
 
     if (!row) {
       return c.json({ prefs: {}, theme: null, updated_at: null });

@@ -36,7 +36,9 @@ export function formatAirtimeHours(seconds: number): string {
  */
 export function fieldFact(
   basis: TaskAnalysisBasis,
-  timeZone: string | undefined
+  timeZone: string | undefined,
+  /** False before mount on the server-rendered page: see `zoneAbbrev`. */
+  enriched = true
 ): string {
   const parts = [`${basis.pilotCount} pilots`];
   const seconds = basis.airtimeSplit?.airborneSeconds;
@@ -46,10 +48,10 @@ export function fieldFact(
   if (seconds !== undefined) {
     const total = formatAirtimeHours(seconds);
     parts.push(
-      window ? `${total} (${formatTimeRange(window.from, window.to, timeZone)})` : total
+      window ? `${total} (${formatTimeRange(window.from, window.to, timeZone, enriched)})` : total
     );
   } else if (window) {
-    parts.push(formatTimeRange(window.from, window.to, timeZone));
+    parts.push(formatTimeRange(window.from, window.to, timeZone, enriched));
   }
   return parts.join(" · ");
 }

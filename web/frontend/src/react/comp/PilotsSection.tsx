@@ -46,6 +46,7 @@ import { fetchWithRetry } from "./types";
 import { exportCsvContent, pilotToRow, slugify, type CompPilot } from "./csv";
 import {
   bareCompId,
+  compNewTaskPath,
   compPilotPath,
   compPilotsCivlFillPath,
   compPilotsCopyPath,
@@ -56,11 +57,13 @@ import { groupByTeam, rosterTeams } from "./team-names";
 import { PilotList } from "./PilotList";
 import { rosterImportDraft } from "./RosterActions";
 import {
+  CalendarPlusIcon,
   CopyIcon,
   FileSpreadsheetIcon,
   FlaskConicalIcon,
   IdCardIcon,
   ImportIcon,
+  PlusIcon,
 } from "lucide-react";
 
 type SortBy = "name" | "wprs_points" | "team";
@@ -90,11 +93,49 @@ function sortPilots(pilots: CompPilot[], by: SortBy): CompPilot[] {
 }
 
 
+/**
+ * The competition's roster, fetched as soon as the page knows the id. The
+ * page calls this beside its fetch of the comp, so the two go out together
+ * rather than one after the other.
+ */
+export function useRoster(compId: string) {
+  const [pilots, setPilots] = useState<CompPilot[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+
+  const loadPilots = useCallback(async () => {
+    try {
+      // Through fetchWithRetry: a dropped request is not an empty roster
+      // (issue #481), and an empty roster is exactly what it would look like.
+      const res = await fetchWithRetry(() =>
+        api.api.comp[":comp_id"].pilot.$get({ param: { comp_id: compId } })
+      );
+      if (!res.ok) {
+        setLoadError(true);
+        return;
+      }
+      const data = await res.json();
+      setPilots(data.pilots);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+  }, [compId]);
+
+  useEffect(() => {
+    if (compId) void loadPilots();
+  }, [compId, loadPilots]);
+
+  return { pilots, setPilots, loadError };
+}
+
 export function PilotsSection({
   compId,
   comp,
+  roster,
 }: {
   compId: string;
+  /** From `useRoster`, called by the page. */
+  roster: ReturnType<typeof useRoster>;
   /** The competition: its name and classes, whether a pilot can join it by
    *  submitting a track, and what the title's menu needs (lib/crumbs.ts). */
   comp: {
@@ -107,8 +148,7 @@ export function PilotsSection({
   const compName = comp.name;
   const compClasses = comp.pilot_classes;
   const openRegistration = comp.open_registration;
-  const [pilots, setPilots] = useState<CompPilot[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const { pilots, setPilots, loadError } = roster;
   // The ⋯ menu's "Add test pilots": its refusal shows first on the page,
   // under the bar the menu hangs off, never as a toast (rac/form.tsx,
   // `useAction`).
@@ -133,28 +173,6 @@ export function PilotsSection({
   const navigate = useNavigate();
 
 
-  const loadPilots = useCallback(async () => {
-    try {
-      // Through fetchWithRetry: a dropped request is not an empty roster
-      // (issue #481), and an empty roster is exactly what it would look like.
-      const res = await fetchWithRetry(() =>
-        api.api.comp[":comp_id"].pilot.$get({ param: { comp_id: compId } })
-      );
-      if (!res.ok) {
-        setLoadError(true);
-        return;
-      }
-      const data = (await res.json()) as unknown as { pilots: CompPilot[] };
-      setPilots(data.pilots);
-      setLoadError(false);
-    } catch {
-      setLoadError(true);
-    }
-  }, [compId]);
-
-  useEffect(() => {
-    void loadPilots();
-  }, [loadPilots]);
 
   /** The whole roster changed (a bulk write answered with all of it). */
   const replaceRoster = (roster: CompPilot[]) => setPilots(roster);
@@ -217,7 +235,7 @@ export function PilotsSection({
       })
     );
     if (!res) return;
-    replaceRoster(((await res.json()) as unknown as { pilots: CompPilot[] }).pilots);
+    replaceRoster((await res.json()).pilots);
   }
 
   function exportCsv() {
@@ -226,6 +244,13 @@ export function PilotsSection({
       exportCsvContent((pilots ?? []).map(pilotToRow)),
       "text/csv;charset=utf-8"
     );
+  }
+
+  function importCsv() {
+    // "Import CSV…" always starts at choosing a file: a file chosen earlier
+    // and left unapplied is not what was asked for.
+    rosterImportDraft.clear([bareCompId(compId)]);
+    navigate(compPilotsImportPath(compId, compName));
   }
 
   // The trailing "…" marks an action that asks something before it acts
@@ -249,12 +274,7 @@ export function PilotsSection({
           icon: ImportIcon,
           label: "Import CSV…",
           group: true,
-          onAction: () => {
-            // "Import CSV…" always starts at choosing a file: a file chosen
-            // earlier and left unapplied is not what was asked for.
-            rosterImportDraft.clear([bareCompId(compId)]);
-            navigate(compPilotsImportPath(compId, compName));
-          },
+          onAction: importCsv,
         },
         { id: "export", icon: FileSpreadsheetIcon, label: "Export CSV", onAction: exportCsv },
         {
@@ -262,7 +282,7 @@ export function PilotsSection({
           icon: FlaskConicalIcon,
           label: "Add test pilots",
           group: true,
-          disabled: addTestAction.pending,
+          isDisabled: addTestAction.pending,
           onAction: () => void addTestPilots(),
         },
       ]
@@ -310,6 +330,19 @@ export function PilotsSection({
             </div>
           }
         />
+      }
+      foot={
+        add
+          ? [
+              { label: add.label, icon: PlusIcon, to: add.to },
+              { label: "Import CSV…", icon: ImportIcon, onAction: importCsv },
+              {
+                label: "New task",
+                icon: CalendarPlusIcon,
+                to: compNewTaskPath(compId, compName),
+              },
+            ]
+          : undefined
       }
     >
       <ActionErrorBanner action={addTestAction} className="mb-3" />

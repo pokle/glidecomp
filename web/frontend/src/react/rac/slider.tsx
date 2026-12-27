@@ -79,7 +79,7 @@ export function Slider({
                 "top-1/2 size-4 rounded-full border border-primary bg-background shadow-sm",
                 // A visible focus state is not optional; the thumb is the only
                 // thing a keyboard user can be on.
-                "data-focus-visible:ring-3 data-focus-visible:ring-ring/50",
+                "data-focus-visible:focus-ring",
                 "data-dragging:scale-110"
               )}
             />

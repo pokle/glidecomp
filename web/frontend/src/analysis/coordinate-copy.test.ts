@@ -10,7 +10,7 @@ import {
   LONG_PRESS_SLOP_PX,
   LongPressTracker,
 } from './coordinate-copy';
-import { parseCoords } from '../react/comp/route-editor';
+import { parseCoords } from '../react/comp/coords';
 
 describe('formatCoordinates', () => {
   it('writes latitude first, to six places', () => {

@@ -22,13 +22,16 @@
  * IGC is fetched separately, only to draw the track on the map.
  */
 import {
+  ArrowRightIcon,
   ClipboardPenIcon,
+  EarthIcon,
   FocusIcon,
   MapIcon,
+  Rotate3dIcon,
+  RouteIcon,
 } from "lucide-react";
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { useInView } from "../lib/use-in-view";
-import { Link, useParams } from "react-router-dom";
+import { lazy, useEffect, useMemo, useRef, useState } from "react";
+import { useParams } from "react-router-dom";
 import {
   parseIGC,
   type IGCFix,
@@ -39,8 +42,10 @@ import { gunzipResponse } from "../../analysis/storage";
 import { formatTaskDate, ordinal } from "../lib/format";
 import { zoneNameWithOffset } from "../lib/time";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
+import type { FootActions } from "@/react/rac/page-foot";
+import { PlaceList, type Place } from "@/react/rac/nav-list";
 import { Loading } from "@/react/rac/progress";
-import { underPilot, underTask } from "../lib/crumbs";
+import { TASK_PAGE_LABEL, underPilot, underTask } from "../lib/crumbs";
 import { retry } from "../lib/retry";
 import {
   compUrlId,
@@ -52,24 +57,28 @@ import {
   taskPilotsPath,
 } from "../lib/slug";
 import { useAdminView } from "../lib/user";
-import { LinkButton } from "@/react/rac/button";
-import { Card } from "@/react/rac/card";
+import { Button, LinkButton } from "@/react/rac/button";
+import { Tooltip, TooltipTrigger } from "@/react/rac/tooltip";
 import { useCanonicalPath } from "../lib/use-canonical-path";
+import { usePollWhile } from "../lib/use-poll-while";
 import { Timestamp } from "../components/Timestamp";
 import { NotFound } from "../components/NotFound";
 import type {
   CompDetailData,
   PilotAnalysisData,
+  PilotScoreEntry,
   TaskDetailData,
   TaskScoreData,
 } from "../comp/types";
 import {
-  FloatSlot,
   FloatingContent,
-  floatDragRow,
   useFloatingDetail,
 } from "../components/FloatingWindow";
-import { floatMapClass, inertWhenPicture } from "../comp/float-map";
+import {
+  FloatDragFooter,
+  FloatingMapBox,
+  FullMapSlot,
+} from "../comp/FloatingMapFrame";
 import { cn } from "@/react/lib/utils";
 import { TrackScrubber, nearestFixIndexByTime } from "../score-detail/TrackScrubber";
 import {
@@ -77,7 +86,7 @@ import {
   TrackQualityNote,
   TrackValidityDocLink,
 } from "../score-detail/TrackNotes";
-import { ExplanationSection } from "../score-detail/Explanation";
+import { ExplanationSection, sectionDomId } from "../score-detail/Explanation";
 import { useLeave } from "../lib/leave";
 import { ScoringGlossary } from "../components/ScoringGlossary";
 import { MasterDetail } from "../components/MasterDetail";
@@ -91,10 +100,26 @@ import {
   ScorePendingError,
   type ReportCard,
 } from "../score-detail/report-card";
+import { PointsSplitBar } from "../charts/PointsSplitBar";
+import {
+  noComparisonReason,
+  pickRival,
+  pilotRace,
+  type PilotRace,
+} from "../score-detail/flight-comparison";
+import { FlightChartsSlot } from "../score-detail/FlightChartsSlot";
+import { pointsSplit, type PointsSplit } from "../score-detail/points-split";
+import { useSelectedLeg } from "../score-detail/use-selected-leg";
 import type { PilotScoreLoaderData } from "../loaders";
+import { readJson } from "../lib/read-json";
 
-// Lazy so mapbox (and its CSS) loads only with this page's map.
-const ScoreDetailMap = lazy(() => import("../comp/ScoreDetailMap"));
+// Lazy so mapbox (and its CSS) loads only with this page's map. The map
+// provider, and mapbox-gl with it, is asked for at the same moment: left to
+// ScoreDetailMap, its download waits for that chunk to arrive and run.
+const ScoreDetailMap = lazy(() => {
+  void import("../../analysis/mapbox-provider");
+  return import("../comp/ScoreDetailMap");
+});
 
 // ---------------------------------------------------------------------------
 // Data assembly
@@ -108,7 +133,16 @@ const ScoreDetailMap = lazy(() => import("../comp/ScoreDetailMap"));
  * the title's menu, the way from one pilot's card to the next. Read off the
  * score payload the page fetched anyway, so it costs no request.
  */
-type DetailData = ReportCard & { field: Array<{ id: string; name: string }> };
+type DetailData = ReportCard & {
+  field: Array<{ id: string; name: string }>;
+  /** What was earned and lost for each part of the score. */
+  split: PointsSplit | null;
+  /** This pilot's race, start to the end of the speed section. */
+  race: PilotRace | null;
+  /** Who the flight charts compare them with, or why nobody. */
+  rival: PilotScoreEntry | null;
+  noComparison: string | null;
+};
 
 function buildDetailData(
   comp: CompDetailData,
@@ -121,9 +155,15 @@ function buildDetailData(
   const cls = score.class_scores.find((c) =>
     c.pilots.some((p) => p.comp_pilot_id === pilotId),
   );
+  const race = card.flight ? pilotRace(card.mapTask, card.flight) : null;
+  const rival = pickRival(cls?.pilots ?? [], pilotId);
   return {
     ...card,
     field: (cls?.pilots ?? []).map((p) => ({ id: p.comp_pilot_id, name: p.pilot_name })),
+    split: card.entry.track_excluded ? null : pointsSplit(card.entry, cls?.available_points),
+    race,
+    rival,
+    noComparison: noComparisonReason(card, race, rival),
   };
 }
 
@@ -132,6 +172,11 @@ type DetailState =
   | { kind: "pending" }
   | { kind: "error"; message: string; notFound?: boolean }
   | { kind: "ready"; data: DetailData };
+
+const NO_LEGS: PilotRace["legs"] = [];
+
+/** Shown for ids the held state is not for: see `held` in the page. */
+const LOADING: DetailState = { kind: "loading" };
 
 /**
  * The comp, task or pilot in the URL doesn't resolve — as opposed to the page
@@ -149,10 +194,16 @@ class DetailNotFoundError extends Error {
  * poll in comp/ScoreFreshness.tsx: quick at first, backing off, and giving up
  * rather than hammering a task whose revalidation has genuinely failed.
  */
-const PENDING_INITIAL_MS = 2_000;
-const PENDING_BACKOFF = 1.6;
-const PENDING_MAX_MS = 15_000;
 const PENDING_MAX_ATTEMPTS = 8;
+const PENDING_POLL_OPTIONS = {
+  initialDelayMs: 2_000,
+  backoff: 1.6,
+  maxDelayMs: 15_000,
+  maxAttempts: PENDING_MAX_ATTEMPTS,
+  giveUpAfterMs: Infinity,
+  // Not `true`: each look away would spend one of the attempts.
+  resumeOnVisible: "when-due",
+} as const;
 
 /** True for the statuses that mean "no such thing": a real 404, or a 400 from
  *  an id sqid that doesn't decode at all. */
@@ -191,10 +242,10 @@ async function loadDetail(
   if (!analysisRes.ok)
     throw new Error("The analysis of the pilot's track is not available");
 
-  const comp = (await compRes.json()) as unknown as CompDetailData;
-  const task = (await taskRes.json()) as unknown as TaskDetailData;
-  const score = (await scoreRes.json()) as unknown as TaskScoreData;
-  const analysis = (await analysisRes.json()) as unknown as PilotAnalysisData;
+  const comp = await readJson<CompDetailData>(compRes);
+  const task = await readJson<TaskDetailData>(taskRes);
+  const score = await readJson<TaskScoreData>(scoreRes);
+  const analysis = await analysisRes.json();
 
   return buildDetailData(comp, task, score, analysis, pilotId);
 }
@@ -210,7 +261,63 @@ async function loadDetail(
  * corner, as the window's own size buttons do (FloatingContent).
  */
 const MAP_CONTROL =
-  "absolute z-20 flex size-10 pointer-coarse:size-11 items-center justify-center rounded-md border border-black/20 bg-white text-[#333] shadow-md print:hidden";
+  "absolute z-20 flex size-10 pointer-coarse:size-11 items-center justify-center rounded-md border border-black/20 bg-white text-[#333] shadow-md print:hidden data-hovered:bg-[#f2f2f2] data-hovered:text-[#333] dark:data-hovered:bg-[#f2f2f2]";
+
+/**
+ * The facts of record behind the score: when and where it was flown, the
+ * published standing, when it was computed and under which rules. They close
+ * "This task in the competition" (owner's decision, 25 December 2026): above
+ * the result they were six lines to read past. The competition and the task
+ * are not repeated, because the bar names both.
+ */
+function ScoreFacts({ data }: { data: DetailData }) {
+  const { comp, task, entry, official } = data;
+  return (
+    <div className="space-y-2 text-sm text-muted-foreground">
+      <p>
+        {formatTaskDate(task.task_date)} · {data.pilotClass} · ranked #{entry.rank} on this task ·
+        times in{" "}
+        {zoneNameWithOffset(
+          new Date(task.task_date + "T12:00:00Z"),
+          comp.timezone ?? undefined
+        )}
+      </p>
+      {/* The officially published standing (issue #603) — display only, never a
+          GlideComp score, so it is here and not in the explanation. */}
+      {official ? (
+        <p>
+          Officially: {ordinal(official.rank)} · {Math.round(official.total)} pts (
+          {official.url ? (
+            <a
+              href={official.url}
+              target="_blank"
+              rel="noopener"
+              className="underline underline-offset-4 hover:text-foreground"
+            >
+              {official.source}
+            </a>
+          ) : (
+            official.source
+          )}
+          )
+        </p>
+      ) : null}
+      <p>
+        Scores computed{" "}
+        <Timestamp value={data.scoreComputedAt} compTimezone={comp.timezone} />
+        {data.scoreStale ? " — a re-score is in progress" : ""}
+        {" · "}
+        <RulesEditionBadge edition={data.rulesEdition} />
+      </p>
+      <HistoricalRulesNotice
+        plain
+        edition={data.rulesEdition}
+        taskDate={task.task_date}
+        officialUrl={data.officialTaskUrl}
+      />
+    </div>
+  );
+}
 
 /**
  * `view="map"` is the same page with the map alone, at full size
@@ -234,37 +341,54 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // derive the narrative synchronously and render it in the first paint (this
   // is the SEO centerpiece). The map + tracklog still load client-side.
   const initial = useInitialData<PilotScoreLoaderData>();
-  const [state, setState] = useState<DetailState>(() => {
-    if (!initial || !pilotId) return { kind: "loading" };
-    try {
-      return {
-        kind: "ready",
-        data: buildDetailData(
-          initial.comp,
-          initial.task,
-          initial.score,
-          initial.analysis,
-          pilotId,
-        ),
-      };
-    } catch (err) {
-      if (err instanceof ScorePendingError) return { kind: "pending" };
-      return {
-        kind: "error",
-        message: err instanceof Error ? err.message : "Failed to load score details",
-        notFound: err instanceof DetailNotFoundError,
-      };
-    }
+  // Which report card the address names. A link from one report card to
+  // another (site search) changes the ids without a remount, so everything
+  // loaded is held with the ids it is for, and read only for those: the old
+  // pilot's card is never shown, or used to rebuild the address, under the
+  // new pilot's ids.
+  const idsKey = `${compId}/${taskId}/${pilotId}`;
+  const [held, setHeld] = useState<{ key: string; state: DetailState }>(() => {
+    const seeded = (): DetailState => {
+      if (!initial || !pilotId) return LOADING;
+      try {
+        return {
+          kind: "ready",
+          data: buildDetailData(
+            initial.comp,
+            initial.task,
+            initial.score,
+            initial.analysis,
+            pilotId,
+          ),
+        };
+      } catch (err) {
+        if (err instanceof ScorePendingError) return { kind: "pending" };
+        return {
+          kind: "error",
+          message: err instanceof Error ? err.message : "Failed to load score details",
+          notFound: err instanceof DetailNotFoundError,
+        };
+      }
+    };
+    return { key: idsKey, state: seeded() };
   });
+  const state = held.key === idsKey ? held.state : LOADING;
+  const readyData = state.kind === "ready" ? state.data : null;
+  // The id every link carries: a hidden comp's share key rides along.
+  const urlId = readyData ? compUrlId(readyData.comp, compId) : compId;
   const seededRef = useRef(initial != null);
-  // Bumped by the pending poll below; re-runs the load effect.
-  const [pendingAttempt, setPendingAttempt] = useState(0);
+  // Bumped by the pending poll below; re-runs the load effect. Counted for
+  // one set of ids: new ids start again at 0, so their first load clears the
+  // page rather than being taken for a poll of the old pilot's.
+  const [pending, setPending] = useState({ key: idsKey, attempt: 0 });
+  const pendingAttempt = pending.key === idsKey ? pending.attempt : 0;
   const [fixes, setFixes] = useState<IGCFix[] | null>(null);
+  // False while the tracklog is on its way. The map waits for it, so it opens
+  // on the flight rather than on the task and then flies there, loading the
+  // ground twice.
+  const [trackSettled, setTrackSettled] = useState(false);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
-  // Mapbox (764 KB) waits until the map panel nears the viewport — the page's
-  // narrative is what the visitor came for. See lib/use-in-view.
-  const [mapRef, mapInView] = useInView<HTMLDivElement>();
   // On a phone the map is a floating window (see FloatingWindow.tsx). Held
   // here because the page lays the map out for it, and brings it back when
   // the reader picks a step it had been put away for.
@@ -276,6 +400,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   const leave = useLeave();
   // Time scrubber: draw the track only up to this fix (null = whole flight).
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
+  // The leg picked on the flight charts, held here for the map to read too.
+  const { leg, selectLeg } = useSelectedLeg(readyData?.race?.legs ?? NO_LEGS);
   // Deep-link into the standalone analysis viewer. `pilotId` narrows it to
   // this pilot's own track, which is what keeps the viewer's panel in
   // single-track mode with the full Events/Glides/Climbs/Sinks tooling.
@@ -285,10 +411,12 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // — so it is also static markup, identical on the server and after
   // hydration, rather than something that appears once /api/auth/me answers.
   //
-  // It is the first row of the bar's ⋯ menu (#863). It was a button over the
-  // map, where it sat on top of the map's own "Find my location".
+  // It is a row near the foot of the page (`places` below), a button at the
+  // foot and a row of ⋯. It was a button over the map, where it sat on top of
+  // the map's own "Find my location", and then in ⋯ alone, where it went
+  // unfound.
   const analysisUrl = `/analysis?compId=${encodeURIComponent(
-    compId,
+    urlId,
   )}&taskId=${encodeURIComponent(taskId)}&pilotId=${encodeURIComponent(pilotId)}`;
 
   useEffect(() => {
@@ -299,6 +427,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       return;
     }
     let cancelled = false;
+    const key = `${compId}/${taskId}/${pilotId}`;
+    const setState = (next: DetailState) => setHeld({ key, state: next });
     // A poll re-entry keeps the "scores are being recomputed" panel up rather
     // than flashing the spinner every few seconds.
     if (pendingAttempt === 0) {
@@ -307,8 +437,11 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       setSelectedItem(null);
     }
     // Retry through a transient D1 blip (the 4 concurrent reads can 404 one
-    // spuriously on a cold DB) so we don't flash a false "not found".
-    retry(() => loadDetail(compId, taskId, pilotId))
+    // spuriously on a cold DB) so we don't flash a false "not found". "Being
+    // recomputed" is an answer, not a blip: the poll below asks again, slower.
+    retry(() => loadDetail(compId, taskId, pilotId), {
+      isAnswer: (err) => err instanceof ScorePendingError,
+    })
       .then((data) => {
         if (!cancelled) setState({ kind: "ready", data });
       })
@@ -333,30 +466,12 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // Backoff and give-up match ScoreFreshness's rescore poll: a revalidation is
   // usually under a second, but it queues behind whatever else the task is
   // doing. Pauses with the tab, because nobody is reading a hidden page.
-  useEffect(() => {
-    if (state.kind !== "pending") return;
-    if (pendingAttempt >= PENDING_MAX_ATTEMPTS) return;
-    const delay = Math.min(
-      PENDING_INITIAL_MS * Math.pow(PENDING_BACKOFF, pendingAttempt),
-      PENDING_MAX_MS,
-    );
-    let onVisible: (() => void) | null = null;
-    const again = () => setPendingAttempt((n) => n + 1);
-    const timer = window.setTimeout(() => {
-      if (!document.hidden) return again();
-      // Hidden when the timer fired: wait for the reader to come back rather
-      // than dropping the poll, which would leave the page saying "recomputing"
-      // forever.
-      onVisible = () => {
-        if (!document.hidden) again();
-      };
-      document.addEventListener("visibilitychange", onVisible);
-    }, delay);
-    return () => {
-      window.clearTimeout(timer);
-      if (onVisible) document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [state.kind, pendingAttempt]);
+  usePollWhile(
+    state.kind === "pending",
+    () => setPending((p) => ({ key: idsKey, attempt: (p.key === idsKey ? p.attempt : 0) + 1 })),
+    pendingAttempt,
+    PENDING_POLL_OPTIONS,
+  );
 
   // The tracklog is only needed to draw the flight on the map — the
   // explanation renders from the analysis endpoint without it, so load it
@@ -367,6 +482,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     let cancelled = false;
     setFixes(null);
     setScrubIndex(null);
+    setTrackSettled(false);
     (async () => {
       try {
         const res = await fetch(
@@ -378,6 +494,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
         if (!cancelled && igc.fixes.length > 0) setFixes(igc.fixes);
       } catch (err) {
         console.warn("Track unavailable for the map:", err);
+      } finally {
+        if (!cancelled) setTrackSettled(true);
       }
     })();
     return () => {
@@ -393,11 +511,10 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
 
   // Settle the address bar on the canonical `${slug}-${id}` once the names are
   // known. Must run before the early returns below (hooks are unconditional).
-  const readyData = state.kind === "ready" ? state.data : null;
   useCanonicalPath(
     readyData && compId && taskId && pilotId
       ? (view === "map" ? pilotMapPath : pilotPath)(
-          compUrlId(readyData.comp, compId),
+          urlId,
           readyData.comp.name,
           taskId,
           readyData.task.name,
@@ -415,25 +532,64 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
 
   // Generic labels until the data arrives; the links work either way. The
   // bar is there in every state, so the page does not jump when it loads.
-  const ready = state.kind === "ready" ? state.data : null;
-  // The id every link carries: a hidden comp's share key rides along.
-  const urlId = ready ? compUrlId(ready.comp, compId) : compId;
-  const actions: BarAction[] = [
-    // Plain links out of the SPA, to the vanilla analysis and replay entries.
-    { id: "track", label: "Climbs and glides", icon: MapIcon, to: analysisUrl, target: "_blank" },
-    {
-      id: "replay",
-      label: "Replay the task in 3D",
+  const ready = readyData;
+  // The other views of this flight: rows near the foot of a long page, so in ⋯
+  // as well. Plain links out of the SPA, to the vanilla analysis and replay
+  // entries, and to the track as a file: Google documents no link that opens
+  // one in Google Earth. A manual flight has no track to show.
+  const flight = {
+    map: {
+      label: "Climbs and glides",
       icon: MapIcon,
-      to: `/replay?comp=${encodeURIComponent(compId)}&task=${encodeURIComponent(taskId)}`,
+      to: analysisUrl,
     },
-  ];
+    replay: {
+      label: "3D replay",
+      icon: Rotate3dIcon,
+      to: `/replay?comp=${encodeURIComponent(urlId)}&task=${encodeURIComponent(taskId)}`,
+    },
+    earth: {
+      label: "Google Earth",
+      icon: EarthIcon,
+      to: `/api/comp/${encodeURIComponent(urlId)}/task/${encodeURIComponent(taskId)}/igc/${encodeURIComponent(pilotId)}/kml`,
+      download: true,
+    },
+  };
+  const places: Place[] = ready?.hasTrack
+    ? [
+        { ...flight.map, description: "Each climb and glide, on a map" },
+        { ...flight.replay, description: "Watch the whole task over the terrain" },
+        { ...flight.earth, description: "Download this track as a KML file" },
+      ]
+    : [];
+  // The pilot after this one in the class, as they are placed.
+  const next = ready?.field[ready.field.findIndex((p) => p.id === pilotId) + 1];
+  const foot: FootActions = ready
+    ? [
+        ready.hasTrack && flight.replay,
+        ready.hasTrack && flight.map,
+        next && {
+          label: `Next pilot: ${next.name}`,
+          icon: ArrowRightIcon,
+          to: pilotPath(urlId, ready.comp.name, taskId, ready.task.name, next.id, next.name),
+        },
+        {
+          label: TASK_PAGE_LABEL,
+          icon: RouteIcon,
+          to: taskPath(urlId, ready.comp.name, taskId, ready.task.name),
+        },
+      ]
+    : [];
+
+  const actions: BarAction[] = [];
+  // The foot has the other two, and the bar takes those from there.
+  if (ready?.hasTrack && view === "card") actions.push({ id: "earth", ...flight.earth, onPage: true });
   if (isAdmin && ready) {
     actions.push({
       id: "manual",
       icon: ClipboardPenIcon,
-      label: "Record a manual flight",
       group: true,
+      label: "Record a manual flight",
       to: manualFlightPath(
         urlId,
         ready.comp.name,
@@ -462,7 +618,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     ) : (
       <PageBar
         title={ready?.entry.pilot_name ?? "Pilot"}
-        trail={underTask(compId, ready?.comp.name, taskId, ready?.task.name)}
+        trail={underTask(urlId, ready?.comp.name, taskId, ready?.task.name)}
         related={
           // One row for every other pilot, which opens a page with a search
           // field. The menu listed them all, one row each: 43 on the sample
@@ -532,7 +688,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
             </Loading>
           )}
           <p className="mt-4">
-            <LinkButton variant="outline" href={taskPath(compId, null, taskId, null)}>
+            <LinkButton variant="outline" href={taskPath(urlId, ready?.comp.name, taskId, ready?.task.name)}>
               Go to the task
             </LinkButton>
           </p>
@@ -582,26 +738,6 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     }
   };
 
-  const mapFallback = (
-    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-      Loading map…
-    </div>
-  );
-  const map = (
-    <Suspense fallback={mapFallback}>
-      <ScoreDetailMap
-        task={data.mapTask}
-        fixes={fixes}
-        events={markerEvents}
-        focus={focus}
-        scrubIndex={scrubIndex}
-        openDistanceLine={data.openDistanceLine}
-        bestProgressRoute={data.bestProgressRoute}
-        refitNonce={refitNonce}
-        onFramingChange={setMapFramed}
-      />
-    </Suspense>
-  );
   const scrubber =
     fixes && fixes.length > 1 ? (
       <TrackScrubber
@@ -638,51 +774,58 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   const docked = float.docked ? "picture" : null;
   const detail = (
     <>
-      <div
-        ref={mapRef}
-        {...inertWhenPicture(docked)}
-        className={cn(
-          mode == null
-            ? "relative h-56 overflow-hidden rounded-lg border sm:h-72 @5xl:h-[calc(100vh-8rem)]"
-            : // The window, or the page, is the frame: the map fills it.
-              "relative min-h-0 flex-1 overflow-hidden",
-          floatMapClass(mode, docked)
-        )}
+      <FloatingMapBox
+        mode={mode}
+        docked={docked}
+        flowClassName="relative h-56 overflow-hidden rounded-lg border sm:h-72 @5xl:h-[calc(100dvh-8rem)]"
+        overlay={
+          /* Off the flight: one press puts the whole of it back in view. Not
+             on the small window, whose map takes no touch. */
+          mapFramed || docked || mode === "small" || mode === "tucked" ? null : (
+            <TooltipTrigger>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Show the whole flight"
+                onPress={() => setRefitNonce((n) => n + 1)}
+                className={cn(
+                  MAP_CONTROL,
+                  mode === "large"
+                    ? // Under the window's own buttons.
+                      "top-12 right-1.5 pointer-coarse:top-14"
+                    : // In the foot's right corner, above the attribution.
+                      "right-2 bottom-8"
+                )}
+              >
+                <FocusIcon aria-hidden className="size-5" />
+              </Button>
+              <Tooltip>Show the whole flight</Tooltip>
+            </TooltipTrigger>
+          )
+        }
       >
-        {mode == null && !mapInView ? mapFallback : map}
-        {/* Off the flight: one press puts the whole of it back in view. Not
-            on the small window, whose map takes no touch. */}
-        {mapFramed || docked || mode === "small" || mode === "tucked" ? null : (
-          <button
-            type="button"
-            title="Show the whole flight"
-            aria-label="Show the whole flight"
-            onClick={() => setRefitNonce((n) => n + 1)}
-            className={cn(
-              MAP_CONTROL,
-              mode === "large"
-                ? // Under the window's own buttons.
-                  "top-12 right-1.5 pointer-coarse:top-14"
-                : // In the foot's right corner, above the attribution.
-                  "right-2 bottom-8"
-            )}
-          >
-            <FocusIcon aria-hidden className="size-5" />
-          </button>
-        )}
-      </div>
-      {!scrubber || mode === "small" || mode === "tucked" ? null : mode === "large" ? (
-        // The window can be held by its last row, as by its grabber:
-        // anywhere but the slider (FloatingContent reads the mark).
-        <div {...floatDragRow} className={cn(floatDragRow.className, "min-h-11 shrink-0 px-3")}>
+        <ScoreDetailMap
+          task={data.mapTask}
+          fixes={fixes}
+          trackPending={!trackSettled}
+          events={markerEvents}
+          focus={focus}
+          scrubIndex={scrubIndex}
+          openDistanceLine={data.openDistanceLine}
+          bestProgressRoute={data.bestProgressRoute}
+          refitNonce={refitNonce}
+          onFramingChange={setMapFramed}
+        />
+      </FloatingMapBox>
+      {scrubber ? (
+        <FloatDragFooter
+          mode={mode}
+          largeClassName="min-h-11 shrink-0 px-3"
+          className={mode === "full" ? "shrink-0 px-4 py-2" : "mt-1.5"}
+        >
           {scrubber}
-        </div>
-      ) : mode === "full" ? (
-        // The page's last row, in its flow: nothing is fixed to the bottom.
-        <div className="shrink-0 px-4 py-2">{scrubber}</div>
-      ) : (
-        <div className="mt-1.5">{scrubber}</div>
-      )}
+        </FloatDragFooter>
+      ) : null}
       {mode == null ? (
         <p className="mt-1 hidden text-xs text-muted-foreground @5xl:block">
           Click any highlighted step in the explanation to see where it
@@ -702,7 +845,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       label="map"
       ariaLabel="Track map"
       // The map's own page (#870). Opening this track in the analysis viewer
-      // is in the bar's ⋯ menu.
+      // is a row of the report card.
       fullTo={mapPath}
       // It leaves the page as the bar's Back does: the full-size map is a
       // page (guide 2.1).
@@ -718,13 +861,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
         {floatingContent}
         {/* The map under the bar, as wide and as tall as the screen. */}
         <Page fill="viewport" bar={bar}>
-          <FloatSlot
-            float={float}
-            kind="full"
-            role="region"
-            aria-label="Track map"
-            className="flex min-h-0 w-full flex-1 flex-col overflow-hidden border-t border-border"
-          />
+          <FullMapSlot float={float} ariaLabel="Track map" />
         </Page>
       </>
     );
@@ -757,53 +894,12 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   return (
     <>
     {floatingContent}
-    <Page width="wide" bar={bar}>
-      {/* The pilot's name is the bar's title, and the page's <h1>. */}
+    <Page width="wide" bar={bar} foot={foot}>
+      {/* The result comes first. The pilot's name is the bar's title, and the
+          page's <h1>; the competition and the task are its trail. The rest of
+          what identifies the score is near the foot (`ScoreFacts`). */}
       <div>
-        <p className="text-sm text-muted-foreground">
-          {data.comp.name} · {data.task.name} ({formatTaskDate(data.task.task_date)}) ·{" "}
-          {data.pilotClass} · ranked #{entry.rank} · times in{" "}
-          {zoneNameWithOffset(
-            new Date(data.task.task_date + "T12:00:00Z"),
-            data.comp.timezone ?? undefined
-          )}
-        </p>
-        {/* The officially published standing (issue #603) — display only,
-            never a GlideComp score, so it sits as an annotation under the
-            rank rather than inside the explanation. */}
-        {data.official ? (
-          <p className="text-sm text-muted-foreground">
-            Officially: {ordinal(data.official.rank)} · {Math.round(data.official.total)} pts (
-            {data.official.url ? (
-              <a
-                href={data.official.url}
-                target="_blank"
-                rel="noopener"
-                className="underline underline-offset-4 hover:text-foreground"
-              >
-                {data.official.source}
-              </a>
-            ) : (
-              data.official.source
-            )}
-            )
-          </p>
-        ) : null}
-        <p className="text-sm text-muted-foreground">
-          Scores computed{" "}
-          <Timestamp value={data.scoreComputedAt} compTimezone={data.comp.timezone} />
-          {data.scoreStale ? " — a re-score is in progress" : ""}
-          {" · "}
-          <RulesEditionBadge edition={data.rulesEdition} />
-        </p>
-        <div className="mt-2 empty:hidden">
-          <HistoricalRulesNotice
-            edition={data.rulesEdition}
-            taskDate={data.task.task_date}
-            officialUrl={data.officialTaskUrl}
-          />
-        </div>
-        <p className="mt-1 font-medium">{explanation.headline}</p>
+        <p className="text-lg font-semibold">{explanation.headline}</p>
         {/* The winner's bridging sentence — why the top score is still short
             of the points on offer. The one question the day's leader arrives
             with, answered before any scrolling. */}
@@ -811,6 +907,14 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
           <p className="mt-0.5 text-sm text-muted-foreground">
             {explanation.headlineNote}
           </p>
+        ) : null}
+        {data.split ? (
+          <PointsSplitBar
+            split={data.split}
+            sectionHref={(part) =>
+              explanation.sections.some((s) => s.id === part) ? `#${sectionDomId(part)}` : null
+            }
+          />
         ) : null}
       </div>
 
@@ -858,6 +962,28 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
                 inExplanation={data.entry.track_excluded != null}
               />
               {mapSections.map(renderSection)}
+              {/* Beside the map, which draws the same flight and moment. */}
+              {data.hasTrack && !entry.track_excluded ? (
+                <FlightChartsSlot
+                  key={idsKey}
+                  compId={compId}
+                  taskId={taskId}
+                  pilotClass={data.pilotClass}
+                  task={data.mapTask}
+                  timezone={data.comp.timezone}
+                  entry={entry}
+                  flight={data.flight}
+                  race={data.race}
+                  rival={data.rival}
+                  noComparison={data.noComparison}
+                  fixes={fixes}
+                  trackPending={!trackSettled}
+                  scrubIndex={scrubIndex}
+                  onScrub={setScrubIndex}
+                  leg={leg}
+                  onSelectLeg={selectLeg}
+                />
+              ) : null}
             </div>
           }
           // Read on from the explanation, but nothing here moves the map: on
@@ -866,20 +992,25 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
             <div className="mt-4 space-y-4">
               {restSections.map(renderSection)}
               {data.entry.track_excluded ? <TrackValidityDocLink /> : null}
-              {/* Closes the loop from this task back to the competition. Loads
-                  after hydration — see TaskInCompScores for why it is not in the
-                  SSR payload. */}
-              <TaskInCompScores
-                compId={compId}
-                compName={data.comp.name}
-                taskId={taskId}
-                compPilotId={pilotId}
-              />
               <TrackDataCleaningNote
                 cleaning={data.altitudeCleaning}
                 timezone={data.comp.timezone}
                 fixes={fixes}
               />
+              {/* Where to go next, for a reader who has been through the page.
+                  Only the facts of record and the terms follow it. */}
+              <PlaceList label="See this flight" places={places} className="pt-2" />
+              {/* Closes the loop from this task back to the competition. Its
+                  competition total loads after hydration — see TaskInCompScores
+                  for why it is not in the SSR payload. */}
+              <TaskInCompScores
+                compId={compId}
+                compName={data.comp.name}
+                taskId={taskId}
+                compPilotId={pilotId}
+              >
+                <ScoreFacts data={data} />
+              </TaskInCompScores>
               {/* Last on the page: a reader who needed a definition has met every
                   term by now, and one who didn't never has to see it. */}
               <ScoringGlossary />

@@ -10,12 +10,14 @@
  */
 import { CloudUploadIcon } from "lucide-react";
 import type { BarPrimary } from "@/react/rac/page-bar";
+import type { SubmitResponse } from "@/react/rac/form";
 import {
   formatAltitude,
   formatDistance,
   type FlightSummaryWire,
   type UnitPreferences,
 } from "@glidecomp/engine";
+import { countOf } from "../lib/format";
 
 /** How the submitter names themselves. Mirrors the worker's kind union. */
 export type IdentifierKind =
@@ -329,6 +331,8 @@ export type SubmitErrorCode =
   | "bad_identifier"
   | "anonymous_not_permitted"
   | "registration_closed"
+  /** Not on the roster, and the competition holds as many pilots as it can. */
+  | "comp_full"
   | "comp_closed"
   | "comp_not_found"
   | "task_not_found"
@@ -340,6 +344,19 @@ export type SubmitErrorCode =
   | "logger_mismatch"
   | "task_pilot_limit"
   | "rate_limited"
+  /** Two days after a task, a track for it takes a sign-in. */
+  | "anonymous_too_late"
+  /** And one for another pilot takes that pilot, or an organiser. */
+  | "others_too_late"
+  /** Somebody else entered this pilot's result, and an organiser has not
+   *  confirmed that the account is the pilot's. */
+  | "link_not_confirmed"
+  /** The track on file is not one a submission without signing in may replace. */
+  | "replace_needs_sign_in"
+  /** The file has no flight in it, and the track on file has one. */
+  | "no_flight_in_file"
+  /** Replaced tracks are kept, so there is a limit to how many. */
+  | "replaced_too_often"
   /** The organiser closed this one task (migration 0028). */
   | "submissions_closed"
   /** The task's day has not come: nobody has flown it yet. */
@@ -398,7 +415,8 @@ export type RegistrationState =
       may_register: boolean;
       candidates: RegistrationCandidate[];
     }
-  | { state: "new"; may_register: boolean; candidates: [] };
+  /** `full`: the competition has as many pilots as one can hold. */
+  | { state: "new"; may_register: boolean; full?: true; candidates: [] };
 
 /** The header value meaning "none of these — register me as a new pilot". */
 export const NEW_PILOT_SENTINEL = "new-pilot";
@@ -538,6 +556,32 @@ export function resultFromAccepted(
 export const SUBMIT_REFUSED_MESSAGE = "We could not accept that track.";
 
 /**
+ * A refusal's response, read once: what it says, and the response again,
+ * still readable, for the kit form to place (rac/form.tsx reads it a second
+ * time).
+ */
+export async function readRefusalBody(
+  res: SubmitResponse
+): Promise<{ failure: SubmitError; again: SubmitResponse }> {
+  const text = await res.text().catch(() => "");
+  let body: unknown = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Not JSON: a refusal with no words of its own.
+  }
+  return {
+    failure: submitErrorFrom(body),
+    again: {
+      ok: false,
+      status: res.status,
+      text: async () => text,
+      json: async () => JSON.parse(text) as unknown,
+    },
+  };
+}
+
+/**
  * A refusal's body as the flow reads it. Guarded: a body that is not JSON, or
  * says nothing, still becomes a sentence rather than being reported as a
  * network error — which is what hid the real message before.
@@ -656,6 +700,7 @@ export function repairStepFor(code: SubmitErrorCode | undefined): SubmitStep | n
       return "identity";
     case "invalid_file":
     case "no_flight_date":
+    case "no_flight_in_file":
     case "on_another_task":
       return "file";
     case "comp_not_found":
@@ -715,7 +760,11 @@ export function refusalField(failure: SubmitError, signedIn: boolean): string | 
 
 /** True when the pilot's own answer is to sign in rather than to edit a field. */
 export function needsSignIn(code: SubmitErrorCode | undefined): boolean {
-  return code === "anonymous_not_permitted";
+  return (
+    code === "anonymous_not_permitted" ||
+    code === "anonymous_too_late" ||
+    code === "replace_needs_sign_in"
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -739,7 +788,7 @@ export function formatRetryAfter(seconds: number): string {
   const minutes = Math.ceil(seconds / 60);
   if (minutes < 90) return `in about ${minutes} minutes`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `in about ${hours} hour${hours === 1 ? "" : "s"}`;
+  if (hours < 24) return `in about ${countOf(hours, "hour")}`;
   return "tomorrow";
 }
 

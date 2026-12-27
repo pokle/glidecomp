@@ -37,9 +37,9 @@ import { suggestCopyName } from "../comp/comp-copy";
 import type { CompDetailData } from "../comp/types";
 import { underComp } from "../lib/crumbs";
 import { compCopyPath, compPath, compUrlId, idFromSegment } from "../lib/slug";
-import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
-import { useAdminView, useUser } from "../lib/user";
+import { useUser } from "../lib/user";
+import { useCompPage } from "../lib/use-comp-page";
+import { countOf } from "../lib/format";
 
 /** The bar has one line: the short name there, the sentence in its menu. */
 const TITLE = "Copy competition";
@@ -50,17 +50,13 @@ export function CompCopyPage() {
   const compId = idFromSegment(compParam ?? "");
   const { loading } = useUser();
 
-  const { data: comp, notFound, current } = useSeededResource<CompDetailData>({
-    ids: [compId],
-    seed: null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
+  const { comp, urlId, notFound, isAdmin } = useCompPage({
+    compId,
     title: (c) => `GlideComp - Copy ${c.name}`,
+    path: (id, c) => compCopyPath(id, c.name),
   });
-  const urlId = comp ? compUrlId(comp, compId) : compId;
-  useCanonicalPath(comp && current ? compCopyPath(urlId, comp.name) : null);
-  const isAdmin = useAdminView(!!comp?.is_admin);
 
-  if (notFound || !compId) return <NotFound title="Competition not found" />;
+  if (notFound) return <NotFound title="Competition not found" />;
   if (!comp || loading) {
     // The bar is there before the data, so the page does not jump.
     return (
@@ -77,10 +73,6 @@ export function CompCopyPage() {
 }
 
 /** "1 pilot", "80 pilots". */
-function count(n: number, noun: string): string {
-  return `${n} ${noun}${n === 1 ? "" : "s"}`;
-}
-
 function CopyForm({ compId, comp }: { compId: string; comp: CompDetailData }) {
   const navigate = useNavigate();
   const { user } = useUser();
@@ -101,7 +93,7 @@ function CopyForm({ compId, comp }: { compId: string; comp: CompDetailData }) {
       value: "waypoints",
       label: "Waypoints",
       description: [
-        comp.waypoint_count > 0 ? count(comp.waypoint_count, "waypoint") : null,
+        comp.waypoint_count > 0 ? countOf(comp.waypoint_count, "waypoint") : null,
         hazards > 0
           ? hazards === 1
             ? "1 hazard or area of interest"
@@ -116,7 +108,7 @@ function CopyForm({ compId, comp }: { compId: string; comp: CompDetailData }) {
     options.push({
       value: "pilots",
       label: "Pilots",
-      description: `${count(comp.pilot_count, "pilot")}, without their WPRS points or start order`,
+      description: `${countOf(comp.pilot_count, "pilot")}, without their WPRS points or start order`,
     });
   }
   if (others.length > 0) {
@@ -154,11 +146,7 @@ function CopyForm({ compId, comp }: { compId: string; comp: CompDetailData }) {
         })
       }
       onSuccess={async (res) => {
-        const created = (await res!.json()) as {
-          comp_id: string;
-          name: string;
-          share_key: string | null;
-        };
+        const created = await res.json();
         // Hidden: open it on the URL that carries its share key, so the
         // address bar is the link to share from the first page. Replace:
         // see the note at the top.

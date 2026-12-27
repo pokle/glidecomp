@@ -590,7 +590,7 @@ function throughTheAir(
   if (!wind) return null;
 
   const exit = p.fixes[thermal.endIndex];
-  const seconds = (end.ms - exit.time.getTime()) / 1000;
+  const seconds = (end.ms - exit.time) / 1000;
   if (seconds < MIN_FINAL_GLIDE_SECONDS) return null;
   // In goal, the pilot flew the route; landed out, only as far as the field.
   const made = end.inGoal
@@ -694,7 +694,7 @@ const finalGlideInit: MetricComputer = {
             inGoal: true,
           }
         : landing
-          ? { ms: landing.time.getTime(), lat: landing.latitude, lon: landing.longitude, inGoal: false }
+          ? { ms: landing.time, lat: landing.latitude, lon: landing.longitude, inGoal: false }
           : null;
       if (!end) {
         perPilot.push(na(p));
@@ -705,7 +705,7 @@ const finalGlideInit: MetricComputer = {
       for (const t of p.thermals) {
         const exitFix = p.fixes[t.endIndex];
         if (!exitFix) continue;
-        const exitMs = exitFix.time.getTime();
+        const exitMs = exitFix.time;
         if (exitMs < p.sssMs) continue;
         if (exitMs > end.ms) continue;
         if (!last || exitMs > last.exitMs) last = { exitMs, thermal: t };

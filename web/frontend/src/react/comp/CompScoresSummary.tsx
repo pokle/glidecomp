@@ -22,7 +22,7 @@ import { LinkButton } from "@/react/rac/button";
 import { navRowClass } from "@/react/rac/nav-list";
 import { Card } from "@/react/rac/card";
 import { SectionHeader } from "../components/SectionHeader";
-import { ordinal } from "../lib/format";
+import { countOf, ordinal } from "../lib/format";
 import { compPilotScoresPath, compScoresPath } from "../lib/slug";
 import { Points, ScoreLinkRow, ScoreList } from "./score-rows";
 import { ScoreFreshness } from "./ScoreFreshness";
@@ -121,7 +121,7 @@ export function CompScoresSummary({
                             className={navRowClass}
                           >
                             <span className="min-w-0 flex-1 pl-13 text-muted-foreground">
-                              + {more} more pilot{more === 1 ? "" : "s"}
+                              + {countOf(more, "more pilot")}
                             </span>
                             <ChevronRightIcon
                               aria-hidden="true"

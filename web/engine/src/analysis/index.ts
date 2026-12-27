@@ -35,6 +35,9 @@ export type {
   TaskAnalysisReport,
   FieldThermalsSummary,
   FieldThermalShape,
+  FieldPilotClimbs,
+  PilotClimbs,
+  PilotClimb,
   CompTaskResult,
   CompAnalysisOptions,
   CompMetricAggregate,
@@ -43,6 +46,9 @@ export type {
   SignConsistency,
 } from './types';
 export { buildFieldContext, airborneSeconds, type BuildFieldContextOptions } from './context';
+export { analyseAirborne, type AirborneFlight } from './airborne';
+export { buildPilotClimbs } from './pilot-climbs';
+export { THERMAL_EDGE_MAX_INTERVAL_S } from './metrics/util';
 export { buildTimeGrid, sampleAt, stepFor, type ResampledSample, type ResampledTrack, type TimeGrid } from './resample';
 export { clusterSharedThermals, DEFAULT_SHARED_THERMAL_OPTIONS, type SharedThermal, type SharedThermalOptions, type ThermalUse } from './shared-thermals';
 export { partitionPhases, DEFAULT_PHASE_OPTIONS, type FlightPhase, type PhaseInterval, type PhasePartitionOptions } from './phase-partition';

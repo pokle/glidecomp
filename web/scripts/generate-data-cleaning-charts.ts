@@ -119,7 +119,7 @@ const SYNTH_BASE_MS = Date.UTC(2026, 0, 10, 3, 0, 0);
 
 function synthFix(t: number, gnss: number, baro: number): IGCFix {
   return {
-    time: new Date(SYNTH_BASE_MS + t * 1000),
+    time: SYNTH_BASE_MS + t * 1000,
     latitude: -36.5 + t * 1e-5,
     longitude: 148.2 + t * 1e-5,
     pressureAltitude: Math.round(baro),
@@ -282,8 +282,8 @@ interface FigureData {
 
 function renderFigure(d: FigureData): string {
   const { fixes } = d;
-  const t0 = fixes[0].time.getTime();
-  const t1 = fixes[fixes.length - 1].time.getTime();
+  const t0 = fixes[0].time;
+  const t1 = fixes[fixes.length - 1].time;
 
   // Domain covers every raw value — a glitch can plunge kilometres BELOW
   // zero, and clipping it off-frame would hide exactly what the figure is
@@ -297,9 +297,9 @@ function renderFigure(d: FigureData): string {
   const x = scale([t0, t1], [M.left, W - M.right]);
   const y = scale([yMin, yMax], [H - M.bottom, M.top]);
 
-  const gpsPts = fixes.map((f): [number, number] => [x(f.time.getTime()), y(f.gnssAltitude)]);
-  const baroPts = fixes.map((f): [number, number] => [x(f.time.getTime()), y(f.pressureAltitude)]);
-  const cleanPts = fixes.map((f): [number, number] => [x(f.time.getTime()), y(fixAltitude(f))]);
+  const gpsPts = fixes.map((f): [number, number] => [x(f.time), y(f.gnssAltitude)]);
+  const baroPts = fixes.map((f): [number, number] => [x(f.time), y(f.pressureAltitude)]);
+  const cleanPts = fixes.map((f): [number, number] => [x(f.time), y(fixAltitude(f))]);
 
   const ticks = yTicks(yMin, yMax);
   const xTickMs = [t0, (t0 + t1) / 2, t1];
@@ -378,7 +378,7 @@ function buildReal(ex: RealExample): string {
   const t0 = range.startTimeMs - ex.contextSeconds * 1000;
   const t1 = range.endTimeMs + ex.contextSeconds * 1000;
   const fixes = igc.fixes.filter((f) => {
-    const t = f.time.getTime();
+    const t = f.time;
     return t >= t0 && t <= t1;
   });
 

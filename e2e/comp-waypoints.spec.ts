@@ -99,11 +99,12 @@ async function expectBigEnoughToTap(target: Locator): Promise<void> {
 }
 
 /**
- * The first device row of ⋯. Its LABEL depends on the pointer: a coarse
- * pointer gets hosted links to open in a flight app, a fine one gets
- * client-side downloads (WaypointDeviceExport).
+ * The first device row of ⋯. It says "Download" on every device; what its
+ * format rows do depends on the pointer: a coarse pointer gets hosted links
+ * to open in a flight app, a fine one gets client-side downloads
+ * (WaypointDeviceExport).
  */
-const DEVICE_FILES = /^(Download|Open in a flight app)$/;
+const DEVICE_FILES = /^Download$/;
 
 const saveButton = (page: Page) => page.getByRole("button", { name: "Save", exact: true });
 
@@ -476,6 +477,50 @@ test("device export: the QR section carries the swap toggle", async ({ page }) =
   expect(mutated()).toBe(false);
 });
 
+test("device export: Download → Use in SkySight shows the steps on the page", async ({ page }) => {
+  // Runs in BOTH projects: SkySight takes the .cup as a file the pilot
+  // uploads, on a phone as on a desktop.
+  const mutated = trackMutations(page);
+  const steps = page.getByRole("region", { name: "Use in SkySight" });
+  await expect(steps).toHaveCount(0);
+
+  await barAction(page, "Download");
+  await page.getByRole("menuitem", { name: "Use in SkySight", exact: true }).click();
+  await expect(steps).toBeVisible();
+  await expect(steps.getByRole("link", { name: "Open SkySight" })).toHaveAttribute(
+    "href",
+    "https://skysight.io/"
+  );
+  // The .cup itself: a link to the hosted file on a coarse pointer, a
+  // client-side download on a fine one.
+  const cup = steps.getByRole("button", { name: "SeeYou (.cup)" }).or(
+    steps.getByRole("link", { name: "SeeYou (.cup)" })
+  );
+  await expect(cup).toBeVisible();
+  if ((await steps.getByRole("link", { name: "SeeYou (.cup)" }).count()) > 0) {
+    await expect(cup).toHaveAttribute("href", `/api/comp/${compId}/waypoints/seeyou-cup`);
+  } else {
+    const [download] = await Promise.all([page.waitForEvent("download"), cup.click()]);
+    expect(download.suggestedFilename()).toMatch(/-waypoints\.cup$/);
+  }
+  await expectNoSidewaysScroll(page);
+
+  // One panel at a time: the QR replaces the steps.
+  await barAction(page, "QR code");
+  await expect(steps).toHaveCount(0);
+  await expect(page.getByText(/Scan with XCTrack, Flyskyhy/)).toBeVisible();
+  await barAction(page, "Hide QR");
+
+  await barAction(page, "Download");
+  await page.getByRole("menuitem", { name: "Use in SkySight", exact: true }).click();
+  await expect(steps).toBeVisible();
+  await barAction(page, "Download");
+  await page.getByRole("menuitem", { name: "Hide SkySight steps", exact: true }).click();
+  await expect(steps).toHaveCount(0);
+
+  expect(mutated()).toBe(false);
+});
+
 /** Choose a row of the floating map's menu as a finger does. Playwright's
  * click scrolls the row into view first, minding the page's scroll padding,
  * which is the window: under a window at the top it would scroll the page,
@@ -679,8 +724,8 @@ test("nothing sticks to the bottom, and Enter in the filter is not Save", async 
   expect(mutated()).toBe(false);
 });
 
-// DESKTOP_ONLY: a coarse pointer gets "Open in a flight app" with hosted
-// links instead of client-side downloads (WaypointDeviceExport).
+// DESKTOP_ONLY: a coarse pointer gets hosted links instead of client-side
+// downloads (WaypointDeviceExport).
 test("device export: the Download row lists every format", { tag: DESKTOP_ONLY }, async ({ page }) => {
   const mutated = trackMutations(page);
   await barAction(page, "Download");
@@ -689,8 +734,10 @@ test("device export: the Download row lists every format", { tag: DESKTOP_ONLY }
     .getByRole("menu")
     .filter({ has: page.getByRole("menuitem", { name: "SeeYou (.cup)" }) });
   await expect(formats).toBeVisible();
-  // The swap row, then all 8 engine export formats (WAYPOINT_EXPORT_FORMATS).
-  await expect(formats.getByRole("menuitem")).toHaveCount(9);
+  // The swap row, all 8 engine export formats (WAYPOINT_EXPORT_FORMATS), then
+  // the SkySight steps.
+  await expect(formats.getByRole("menuitem")).toHaveCount(10);
+  await expect(formats.getByRole("menuitem").last()).toHaveText("Use in SkySight");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -987,6 +1034,56 @@ test("the map's own page gives a point's coordinates: a long press on a phone, a
   await expect(popup.getByRole("button", { name: /^Copy coordinates/ })).toBeVisible();
   await expect(popup.getByRole("link", { name: "Open in Google Maps (new tab)" })).toBeVisible();
   await expect(popup.getByRole("link", { name: "Open in Apple Maps (new tab)" })).toBeVisible();
+
+  // An organiser can add the point to this comp's waypoints. Inside the
+  // editor, Add goes back the way it came (no `from=map`), as Add from map does.
+  const point = (await popup.locator(".coord-copy-text").textContent())!;
+  const add = popup.getByRole("link", { name: `Add waypoint to ${COMP_NAME}`, exact: true });
+  await expect(add).toBeVisible({ timeout: 15_000 });
+  // Dispatched, not clicked: the map fits itself to the waypoints once they
+  // load, which can carry a point pressed before then out of the view.
+  await add.dispatchEvent("click");
+  await expect(page).toHaveURL(/\/waypoints\/new\?/);
+  expect(new URL(page.url()).searchParams.get("from")).toBeNull();
+  await expect(h1(page, "Add waypoint")).toBeVisible();
+  const [lat, lon] = point.split(", ");
+  const coords = coordsFields(page);
+  await expect(coords.lat).toHaveValue(lat);
+  await expect(coords.lon).toHaveValue(lon);
+});
+
+test("a point from a map outside the editor: choose the comp, and Add lands on the list, unsaved", async ({
+  page,
+}) => {
+  // Where the point popup on a personal track sends an organiser who manages
+  // more than one competition (analysis/map-add-waypoint.ts).
+  const at = "-36.181000, 147.969000";
+  const pick = JSON.stringify({ elevation: 712, placeName: "Popup Point" });
+  await page.goto(`/add-waypoint?at=${encodeURIComponent(at)}&pick=${encodeURIComponent(pick)}`);
+  await expect(h1(page, "Add waypoint")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Popup Point").first()).toBeVisible();
+
+  // The super admin manages every comp, this one among them.
+  const row = page.locator(`a[href*="-${compId}/waypoints/new?"]`).first();
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await row.click();
+
+  // The comp's Add waypoint page, filled from what the map said.
+  await expect(page).toHaveURL(/\/waypoints\/new\?.*from=map/);
+  await expect(h1(page, "Add waypoint")).toBeVisible({ timeout: 20_000 });
+  const coords = coordsFields(page);
+  await expect(coords.lat).toHaveValue("-36.181000");
+  await expect(coords.lon).toHaveValue("147.969000");
+  await expect(page.getByRole("textbox", { name: /^Name/ })).toHaveValue("Popup Point");
+
+  // Add goes on to the list, where Save is, rather than back to the map.
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+  await onEditorList(page, waypoints.length + 1);
+  await expect(page.getByText(/^Added .*\. Save to keep it\.$/)).toBeVisible();
+  await expect(saveButton(page)).toBeEnabled();
+  // Nothing is sent: the server still has the set as it was.
+  const saved = await page.request.get(`/api/comp/${compId}/waypoints`);
+  expect(((await saved.json()) as { waypoints: unknown[] }).waypoints).toHaveLength(waypoints.length);
 });
 
 test("anonymous visitors get the same list, read-only, and no editor pages", async ({
@@ -1016,13 +1113,13 @@ test("anonymous visitors get the same list, read-only, and no editor pages", asy
 
   await expectNoSidewaysScroll(page);
 
-  // No admin chrome, no Tabulator: ⋯ holds the device rows and the map to
-  // print, which are for everyone, and nothing else; and there is no Save.
+  // No admin chrome, no Tabulator: ⋯ holds what is at the foot of the page,
+  // then the device rows, all for everyone, and nothing else; and there is no
+  // Save.
   const labels = await barActionLabels(page);
-  expect(labels).toHaveLength(3);
-  expect(labels[0]).toMatch(DEVICE_FILES);
-  expect(labels[1]).toBe("QR code");
-  expect(labels[2]).toBe("Area map (PDF)");
+  expect(labels).toHaveLength(4);
+  expect(labels.slice(0, 3)).toEqual(["QR code", "Area map (PDF)", "Scores"]);
+  expect(labels[3]).toMatch(DEVICE_FILES);
   // The map to print is public like the waypoints (results-record/waypoints-map.ts).
   const pdf = await page.request.get(`/comp/${compId}/waypoints.pdf`);
   expect(pdf.status()).toBe(200);

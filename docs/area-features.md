@@ -75,8 +75,8 @@ under it.
 | A KML document | 20 MB | `MAX_KML_BYTES` |
 | A map fetched from Google | 8 MB | in `routes/area-features.ts` |
 
-A club's map can hold a layer that is much larger than these limits. The
-Corryong map has two layers of council boundaries with 46,000 vertices.
+A club's map can hold a layer much larger than these limits: the Corryong
+map has two layers of council boundaries with 46,000 vertices.
 `prepareAreaFeatures()` handles this in two steps:
 
 1. The organiser chooses which layers to import.
@@ -131,10 +131,9 @@ Each layer is a tick box that says what is in it ("8 points, 1 line,
 GlideComp holds a copy of the map as it was at the time of the import. A
 change to the Google map does not show in GlideComp until an organiser
 imports again. The import page says so, and puts the last link in the field
-to make the next import short.
-
-This is deliberate. A scheduled fetch would change what pilots see with no
-person to look at it, and with no line in the audit log.
+to make the next import short. This is deliberate: a scheduled fetch would
+change what pilots see with no person to look at it, and with no line in the
+audit log.
 
 **Remove hazards**, on the same page, deletes the set. It asks first.
 
@@ -150,14 +149,14 @@ the waypoints page.
 - The shape, the layer and the colour are not edited here. They are the
   map's: change them on the map and import again. The page says so.
 - **An import replaces every edit.** The set is a copy of the map, and an
-  import is a new copy (see above).
+  import is a new copy.
 - **Remove this hazard** and **Remove the layer "…"** are at the foot of the
   form. Each asks first, then sends
   `POST /api/comp/:comp_id/area-features/remove` with the ids to remove.
   The layer button is there only when the layer has more than one feature.
-  A club's map can hold a layer that does not belong on a competition's (the
-  districts on the Corryong map). Removing it here is the same as importing
-  again with that layer unticked.
+  It is for a layer of a club's map that does not belong on a competition's
+  (the districts on the Corryong map), and is the same as importing again
+  with that layer unticked.
 - The page sends the ids it showed. If one of them has gone since (another
   organiser, a new import), the server refuses all of them (409), and the
   page says to reload.
@@ -197,12 +196,11 @@ Any reader can hide the hazards, a layer at a time or all at once:
   them again.
 
 This changes the reader's view only, not the competition. It is in the URL,
-as the guide says a view is (`?hide=Districts&hide=Power%20lines`,
-`HIDDEN_LAYER_PARAM`), and is written with a replace. So a reload, Back and
-a shared link keep it. The links to the full-size map and to
-`waypoints.pdf` carry it, and the PDF leaves those layers out. The features
-in no layer are `hide=` (empty). An organiser who wants a layer gone for
-everyone removes it (above).
+as the interaction guide says a view is (`?hide=Districts&hide=Power%20lines`,
+`HIDDEN_LAYER_PARAM`), written with a replace, so a reload, Back and a shared
+link keep it. The links to the full-size map and to `waypoints.pdf` carry it,
+and the PDF leaves those layers out. The features in no layer are `hide=`
+(empty). An organiser who wants a layer gone for everyone removes it (above).
 
 The page is server-rendered, and the list is in the HTML
 (`loadCompWaypoints()` in `loaders.ts`).
@@ -215,8 +213,7 @@ fetches through `fetchWithRetry` and shows an error if no answer came
 ## The printed map
 
 `waypoints.pdf` draws the set on the map, in colour, and names each feature.
-It leaves out the layers named by `?hide=`, which the waypoints page puts
-on its link. See [waypoints-map.md](waypoints-map.md#hazards-and-areas-of-interest).
+See [waypoints-map.md](waypoints-map.md#hazards-and-areas-of-interest).
 
 ## Downloads
 
@@ -226,6 +223,11 @@ on its link. See [waypoints-map.md](waypoints-map.md#hazards-and-areas-of-intere
 |---|---|
 | `kml` | One `Folder` for each layer. Google Earth, Google My Maps and most map apps open it |
 | `geojson` | The set, with [simplestyle](https://github.com/mapbox/simplestyle-spec) colour properties |
+
+The Google Earth file of a pilot's track holds the set too, in a folder of its
+own (`web/engine/src/track-export.ts`). On the analysis page, a set that did not
+load is named in a message, for the reason above: the file has no hazards in it,
+and the reader must not take that for a competition with none.
 
 There is no download for a flight instrument yet. OpenAir is the format to
 add for the areas (XCTrack, Flyskyhy and XCSoar read it), and a waypoint
@@ -249,7 +251,7 @@ file for the points. No instrument reads lines from a file.
 - **The set is not a scoring input.** It takes no
   `bumpAndRevalidateScores()`, as team names do not.
 - **A hidden competition's set is hidden.** Each read route goes through
-  `loadVisibleComp()`, and so through `hiddenFromViewer()`.
+  `readVisibleComp()`, and so through `hiddenFromViewer()`.
 - **The set is not in the search index**, and an assistant cannot read or
   change it: no route here is in `MCP_ROUTES`.
 - **The set goes where the waypoints go.** A copy of a competition takes it

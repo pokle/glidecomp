@@ -952,8 +952,15 @@ async function seed(store: SeedStore, where: string, ref: CompRef): Promise<void
     // any upload, so a crashed seed also can't leave a stale hash behind —
     // the next run finds no rows and re-uploads everything.)
     const oldTrackRows = await store.rows(
+      // With the tracks that were replaced (task_track_version): their files
+      // are nobody's once the rows below are wiped.
       `SELECT tt.igc_filename AS k, tt.igc_sha256 AS h, tt.file_size AS s
          FROM task_track tt
+         JOIN task t ON tt.task_id = t.task_id WHERE t.comp_id = ${compId}
+       UNION ALL
+       SELECT v.igc_filename, v.igc_sha256, v.file_size
+         FROM task_track_version v
+         JOIN task_track tt ON tt.task_track_id = v.task_track_id
          JOIN task t ON tt.task_id = t.task_id WHERE t.comp_id = ${compId};`,
     );
     for (const r of oldTrackRows) {
@@ -978,6 +985,8 @@ async function seed(store: SeedStore, where: string, ref: CompRef): Promise<void
       // route and date rather than by a revision, so an unchanged task keeps
       // the answer it already has and a moved one re-fetches by itself.
       `DELETE FROM track_analysis WHERE task_track_id IN
+         (SELECT tt.task_track_id FROM task_track tt JOIN task t ON tt.task_id = t.task_id WHERE t.comp_id = ${compId});`,
+      `DELETE FROM task_track_version WHERE task_track_id IN
          (SELECT tt.task_track_id FROM task_track tt JOIN task t ON tt.task_id = t.task_id WHERE t.comp_id = ${compId});`,
       `DELETE FROM task_scores WHERE task_id IN (SELECT task_id FROM task WHERE comp_id = ${compId});`,
       `DELETE FROM task_analysis WHERE task_id IN (SELECT task_id FROM task WHERE comp_id = ${compId});`,
@@ -1220,7 +1229,7 @@ async function seed(store: SeedStore, where: string, ref: CompRef): Promise<void
       }
     }
     // Track-less published pilots (see TrackLessPilot): DNF rows become a
-    // DNF status (launch validity, S7F §9.1); flown rows become a manual
+    // DNF status (launch validity, S7F §10.1); flown rows become a manual
     // flight landed at the published distance along the optimised route
     // (+ a landed status), so the seeded field — and with it every pilot's
     // validity-scaled points — matches the field AirScore scored.

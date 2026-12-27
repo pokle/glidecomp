@@ -33,7 +33,7 @@
  * tables below the page remain the full data equivalent. A readout line above
  * the plot names the selected dot for sighted users.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { cn } from "@/react/lib/utils";
 import { Checkbox } from "@/react/rac/checkbox";
 import {
@@ -46,22 +46,18 @@ import { usePilotHighlight } from "../PilotHighlightContext";
 import { PilotHighlightMark } from "../PilotHighlightMark";
 import {
   axisTitleFor,
-  extent,
-  linearScale,
   loessTrend,
-  niceTicks,
   polylineExtent,
-  spreadLabels,
 } from "./chart-utils";
-// Re-exported where it grew up, so RankScatter's own tests and any reader
-// that knows it from here are unchanged by the move to chart-utils.
-export { axisTitleFor };
 import { notableExcludedRanks, notableRanksPhrase } from "../exclusions";
 import { XAxisTitle, YAxisTitle } from "@/react/charts/AxisTitle";
+import { CHART_LABEL_PX, useChartLabelSize } from "@/react/charts/use-chart-label-size";
 import { ChartReadout } from "@/react/charts/ChartReadout";
 import { approxTextWidth, truncateToWidth } from "@/react/charts/text-width";
 import { nearestPoint } from "@/react/charts/nearest";
 import { focusMark, nearestPointerProps } from "@/react/charts/use-nearest-pointer";
+import { extent, linearScale, niceTicks, spreadLabels } from "@/react/charts/scale";
+import { countOf } from "../../lib/format";
 
 const W = 560;
 /** The plot's viewBox width — the unit `minHeight` is expressed in, so a
@@ -73,39 +69,6 @@ const BASE_H = 316;
 // ticks and the x-axis title beneath them. Both grew when the axes were
 // titled — BASE_H grew with them so the plot itself did not shrink.
 const MARGIN = { top: 10, right: 16, bottom: 42, left: 52 };
-
-/**
- * ViewBox font-size that renders at the document's body size (1rem) once the
- * SVG is scaled to its CSS width. `text-[10px]` is 10 viewBox units, so on a
- * 360px-wide pane it paints at ~6px — unreadable, which is why the names
- * looked like a smudge on both phone and desktop. Measuring the drawn width
- * and asking for `bodyPx * W / cssWidth` is the same conversion minHeight
- * uses for the rank axis.
- */
-function useBodySizedLabel(viewBoxWidth: number): {
-  svgRef: (el: SVGSVGElement | null) => void;
-  fontSize: number;
-} {
-  const [svgEl, setSvgEl] = useState<SVGSVGElement | null>(null);
-  const [fontSize, setFontSize] = useState(16);
-  useEffect(() => {
-    if (!svgEl || typeof ResizeObserver === "undefined") return;
-    const update = () => {
-      const w = svgEl.getBoundingClientRect().width;
-      if (w <= 0) return;
-      const body =
-        typeof window !== "undefined"
-          ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-          : 16;
-      setFontSize((body * viewBoxWidth) / w);
-    };
-    const observer = new ResizeObserver(update);
-    observer.observe(svgEl);
-    update();
-    return () => observer.disconnect();
-  }, [svgEl, viewBoxWidth]);
-  return { svgRef: setSvgEl, fontSize };
-}
 
 interface ScatterPoint {
   trackFile: string;
@@ -142,7 +105,7 @@ export function captionText(
     // with doing well (units.ts, shownRho). The sentences below still decide
     // on the engine's sign.
     parts.push(
-      `Strength ${formatShownRho(c.rho)} (${verdictWords(c.verdict)}, ${c.n} pilot${c.n === 1 ? "" : "s"}).`
+      `Strength ${formatShownRho(c.rho)} (${verdictWords(c.verdict)}, ${countOf(c.n, "pilot")}).`
     );
     if (metric.direction === "neutral") {
       parts.push(
@@ -273,7 +236,9 @@ export function RankScatter({
   // Page-wide pilot highlight (no-op outside the provider): selecting a dot
   // lights the pilot up in the heatmap and tables, and vice versa.
   const { highlight, setHighlight } = usePilotHighlight();
-  const { svgRef, fontSize } = useBodySizedLabel(W);
+  // Body size (the chart is the point of its section), with the shared hook's
+  // cap on a chart measured while it is drawn a pixel wide.
+  const { svgRef, fontSize } = useChartLabelSize(W, CHART_LABEL_PX.body);
   const labelGap = fontSize + 4;
   const xAxisTitle = axisTitleFor(metric).replace(/ \(([^)]+)\)$/, "\n($1)");
   const xTitleLines = xAxisTitle.includes("\n") ? 2 : 1;

@@ -27,10 +27,10 @@
 import type { WeatherHour, WeatherSource } from "@/react/weather/types";
 import { flyingHeightLevel } from "@/react/weather/types";
 import { formatTimeRange } from "@/react/lib/time";
+import { useMounted } from "@/react/lib/use-mounted";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
-import { linearScale, niceTicks } from "../chart-utils";
 import type { TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
 import { TimeGridColumns, TimeTickLabels } from "./TimeAxisParts";
@@ -39,6 +39,8 @@ import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
 import { flyingHeightLabel, windReading } from "./met-readout";
 import { degToCompass, windArrowPath, windArrowTransform } from "./shared";
+import { linearScale, niceTicks } from "@/react/charts/scale";
+import { countOf } from "../../../lib/format";
 
 const HOUR_MS = 3_600_000;
 
@@ -84,6 +86,8 @@ export function MetWindChart({
   selectedMs: number | null;
   onSelect: (tMs: number | null) => void;
 }) {
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   // Same conversion boundary as the pilot-derived wind chart: the engine and
   // every provider work in km/h, and the viewer's preference applies here.
   const wind = unitDisplay("km/h", useUnits());
@@ -101,7 +105,7 @@ export function MetWindChart({
 
   const columns: HourColumn[] = hours.map((h) => {
     const tMs = new Date(h.t).getTime();
-    const when = formatTimeRange(h.t, new Date(tMs + HOUR_MS).toISOString(), timeZone);
+    const when = formatTimeRange(h.t, new Date(tMs + HOUR_MS).toISOString(), timeZone, mounted);
     const reading = windReading(h, terrainM, wind, levelLabel);
     return { tMs, label: reading ? `${when} — ${reading}` : `${when} — no wind figures` };
   });
@@ -227,7 +231,7 @@ export function MetWindChart({
         className="h-auto w-full select-none"
         role="group"
         aria-label={
-          `Modelled wind by hour across ${points.length} hour${points.length === 1 ? "" : "s"}: ` +
+          `Modelled wind by hour across ${countOf(points.length, "hour")}: ` +
           (hasLevels
             ? `wind at flying height (${levelLabel}) with the 10 metre surface wind beneath it. `
             : `10 metre surface wind only — this dataset carries no upper-level wind. `) +

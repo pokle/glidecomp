@@ -126,6 +126,7 @@ export {
   XCTSK_QR_MAX_BYTES,
   type WaypointExportFormat,
 } from './waypoint-export';
+export { KML_MIME_TYPE, trackKmlFilename, trackToKML, type TrackKmlOptions } from './track-export';
 export {
   AREA_FEATURE_EXPORT_FORMATS,
   EMPTY_AREA_FEATURES,
@@ -320,6 +321,8 @@ export {
   diagramTrackMetres,
   diagramTrackResolution,
   diagramTracks,
+  flightSpan,
+  overviewTracks,
   tracesReach,
   readTraces,
   simplifyLine,
@@ -477,6 +480,8 @@ export {
   DEFAULT_SHARED_THERMAL_OPTIONS,
   DEFAULT_THERMAL_SHAPE_OPTIONS,
   estimateWorkingBand,
+  analyseAirborne,
+  THERMAL_EDGE_MAX_INTERVAL_S,
   evaluateField,
   extractThermalShapes,
   FAMILY_LABELS,
@@ -524,6 +529,10 @@ export {
   type FieldContext,
   type FieldThermalsSummary,
   type FieldThermalShape,
+  type FieldPilotClimbs,
+  type PilotClimbs,
+  type PilotClimb,
+  type AirborneFlight,
   type ThermalPlace,
   type PlaceLandmark,
   type FlightPhase,

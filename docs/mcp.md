@@ -12,21 +12,23 @@ copies an API key into a config file, and you can disconnect it at any time.
 
 The same guide, for organisers, is on the site at
 [glidecomp.com/assistant](https://glidecomp.com/assistant) (linked from the
-footer's Resources column and from Settings). Assistants that look can find
-the endpoint by themselves: `/llms.txt` names it, and the MCP Server Card at
-`/mcp/server-card` is listed in both `/.well-known/ai-catalog.json` (the AI
-Catalog spec) and `/.well-known/ard.json` (Agentic Resource Discovery), two
-related specs whose clients look in different places. Each file is checked
-against its spec in `web/workers/mcp-api/test/discovery.test.ts`.
+footer's Resources column and from Settings).
 
-Both files name the server `urn:air:glidecomp.com:glidecomp:mcp`, in the
-AI Catalog's `urn:air:{publisher}:{name}[:{kind}]` grammar, which ARD also
-uses. The identifier was `urn:air:glidecomp.com:mcp:glidecomp` until December
-2026, when the AI Catalog's v0.9 release candidate reversed the last two
-segments (#920). `ai-catalog.json` keeps `"specVersion": "1.0"`, although
-the release candidate asks for `"0.9"`, because MCP's server-card discovery
-doc still shows `"1.0"`. Change it when the AI Catalog reaches final 1.0 or
-MCP's doc moves.
+Assistants can find the endpoint by themselves: `/llms.txt` names it, and the
+MCP Server Card at `/mcp/server-card` is listed in both
+`/.well-known/ai-catalog.json` (the AI Catalog spec) and
+`/.well-known/ard.json` (Agentic Resource Discovery), two related specs whose
+clients look in different places. `web/workers/mcp-api/test/discovery.test.ts`
+checks each file against its spec.
+
+Both files name the server `urn:air:glidecomp.com:glidecomp:mcp`, in the AI
+Catalog's `urn:air:{publisher}:{name}[:{kind}]` grammar, which ARD also uses.
+(It was `urn:air:glidecomp.com:mcp:glidecomp` until the AI Catalog's v0.9
+release candidate reversed the last two segments in December 2026, #920.)
+`ai-catalog.json` keeps `"specVersion": "1.0"`, although the release
+candidate asks for `"0.9"`, because MCP's server-card discovery doc still
+shows `"1.0"`. Change it when the AI Catalog reaches final 1.0 or MCP's doc
+moves.
 
 The endpoint speaks MCP **2026-07-28** (stateless: no `initialize`, the
 revision rides in each request's `_meta`) and, beside it, the 2025 revisions
@@ -96,27 +98,26 @@ to it rather than retell it. Competitions and tasks also go out as
 `resource_link` blocks after the text, so a client that shows them gives you
 the links even when the model leaves them out.
 
-The QR code is a PNG, not an SVG: many clients pass an image to the model's
-vision input, which takes raster images only. `mcp-api/src/qr-png.ts` writes
-it from the `uqr` module matrix, with the runtime's `CompressionStream` doing
-the zlib. Neither tool needed a new row in the fence: both read the task
-through the `GET` task route the other tools already use.
-
 Every answer gives its data twice: as `structuredContent`, and as the same
 JSON in a text block after a one-line summary (`answer()` in
-`mcp-api/src/tools.ts`). The text copy is not redundant. Claude, ChatGPT and
-Gemini all give the model only the text blocks, and while the text was only
-the summary line they said "8 competitions matched" and could name none of
-them. A test in `mcp-api.test.ts` calls every tool and fails if its text lacks
-the JSON.
+`mcp-api/src/tools.ts`). Claude, ChatGPT and Gemini give the model only the
+text blocks; with only the summary line there, they said "8 competitions
+matched" and could name none of them. A test in `mcp-api.test.ts` calls every
+tool and fails if its text lacks the JSON.
+
+The QR code is a PNG, not an SVG, because many clients pass an image to the
+model's vision input, which takes raster images only. `mcp-api/src/qr-png.ts`
+writes it from the `uqr` module matrix, with the runtime's
+`CompressionStream` doing the zlib. `get_task_qr` and `get_task_file` need no
+fence row of their own: both read the task through the `GET` task route the
+other tools use.
 
 `get_task_tracks` is the one reading tool with a fence row of its own:
-`GET /api/comp/:comp_id/task/:task_id/diagram-tracks`, the thinned tracks
-the task page draws ([open-distance-diagram.md](open-distance-diagram.md#tracklogs)),
+`GET /api/comp/:comp_id/task/:task_id/diagram-tracks`, the thinned tracks the
+task page draws ([open-distance-diagram.md](open-distance-diagram.md#tracklogs)),
 under `comp:read`. The raw 3D replay bundle stays out of reach. The route
-gives each point as grid steps from the take-off, and the tool turns them
-into latitude and longitude (engine `diagramTrackLatLon()`), so the model
-gets places, not an encoding.
+gives each point as grid steps from the take-off, and the tool converts them
+to latitude and longitude (engine `diagramTrackLatLon()`).
 
 ### Tasks and routes
 
@@ -133,15 +134,16 @@ A route is written as one line, the same line the route editor's **Quick
 entry** reads: `ELLIOT 400m to, ELLIOT 5k sss exit 13:30, TOWONG 400m, CORRY
 400m goal`. Waypoint codes in flying order, a radius after a code, the role
 words `to`, `sss`, `ess` and `goal`, and the start's direction and gates
-(in the competition's time zone) after `sss`. The assistant and the editor read
-a line with the same code, so they can't read it two ways.
+(in the competition's time zone) after `sss`. The assistant and the editor
+read a line with the same code, so they cannot read it two ways.
 
-**A guess is never saved.** Quick entry forgives typing — `ell` finds ELLIOT,
-and the editor shows its guess for you to correct with one tap. An assistant
-has no tap. So `preview_route` shows how each name was read, marks the ones
-that aren't exactly a waypoint code, and lists the other waypoints each could
-mean; `set_task_route` refuses a line until every name is exact. If two
-waypoints could be the one meant, the assistant has to ask you.
+**A guess is never saved.** Quick entry forgives typing (`ell` finds
+ELLIOT) because the editor shows its guess for you to correct. An assistant
+cannot be corrected that way. So `preview_route` shows how each name was
+read, marks the ones that aren't exactly a waypoint code, and lists the other
+waypoints each could mean; `set_task_route` refuses a line until every name
+is exact. If two waypoints could be the one meant, the assistant has to ask
+you.
 
 **A route you changed isn't overwritten.** The assistant reads the route
 before it changes it, and the save carries that reading (`route_rev`). If the

@@ -20,12 +20,9 @@ import { OrganisersOnly } from "@/react/components/OrganisersOnly";
 import { SettingsPage } from "@/react/components/SettingsPage";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
-import { useAdminView, useUser } from "../lib/user";
+import { useUser } from "../lib/user";
 import { compPages, underComp, underCompSettings } from "../lib/crumbs";
-import { compPath, compUrlId, idFromSegment, compSettingsPath } from "../lib/slug";
-import { useCanonicalPath } from "../lib/use-canonical-path";
-import { useSeededResource } from "../lib/use-seeded-resource";
-import type { CompDetailData } from "../comp/types";
+import { compPath, idFromSegment, compSettingsPath } from "../lib/slug";
 import {
   CompSettingsIndex,
   SETTINGS_GROUPS,
@@ -34,6 +31,7 @@ import {
   type SettingsGroup,
 } from "../comp/settings/CompSettingsIndex";
 import { useLeave } from "../lib/leave";
+import { useCompPage } from "../lib/use-comp-page";
 
 export function CompSettingsPage() {
   const { compId: compParam, group } = useParams<{
@@ -46,24 +44,18 @@ export function CompSettingsPage() {
   // Bumped after a sub-page save so the index re-reads the stored values
   // rather than showing the seed it loaded before the edit.
   const [refresh, setRefresh] = useState(0);
-  const { data: comp, notFound, current } = useSeededResource<CompDetailData>({
-    ids: [compId],
-    seed: null,
-    load: ([comp_id]) => api.api.comp[":comp_id"].$get({ param: { comp_id } }),
-    title: (c) => `GlideComp - ${c.name} settings`,
-    refresh,
-  });
-  // Settle the address bar on the canonical `${slug}-${id}/settings[/group]`.
-  // Not until the comp is the one this URL names: "Reset link" moves the page
+  // The address bar settles on the canonical `${slug}-${id}/settings[/group]`
+  // only once the comp is the one this URL names: "Reset link" moves the page
   // onto the new key while it still holds the comp loaded under the old one,
   // and a path built from that comp is the dead link.
-  useCanonicalPath(
-    comp && current ? compSettingsPath(compUrlId(comp, compId), comp.name, group) : null
-  );
+  const { comp, urlId, notFound, isAdmin } = useCompPage({
+    compId,
+    title: (c) => `GlideComp - ${c.name} settings`,
+    path: (id, c) => compSettingsPath(id, c.name, group),
+    refresh,
+  });
 
-  const isAdmin = useAdminView(!!comp?.is_admin);
-
-  if (notFound || !compId) {
+  if (notFound) {
     return <NotFound title="Competition not found" />;
   }
   if (group !== undefined && !SETTINGS_GROUPS.includes(group as SettingsGroup)) {
@@ -96,7 +88,7 @@ export function CompSettingsPage() {
     );
   }
 
-  if (!isAdmin) return <OrganisersOnly to={compPath(compUrlId(comp, compId), comp.name)} />;
+  if (!isAdmin) return <OrganisersOnly to={compPath(urlId, comp.name)} />;
 
   if (group === undefined) {
     return <CompSettingsIndex compId={compId} comp={comp} />;

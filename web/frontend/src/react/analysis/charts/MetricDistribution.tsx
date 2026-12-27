@@ -36,6 +36,7 @@ import { axisTitleFor, formatTickValue } from "./chart-utils";
 import { XAxisTitle } from "@/react/charts/AxisTitle";
 import { useChartBox } from "@/react/charts/use-chart-box";
 import { approxTextWidth, wrapToWidth } from "@/react/charts/text-width";
+import { countOf } from "../../lib/format";
 
 const MARGIN = { left: 14, right: 14 };
 /** Dot radius, matching charts/DistributionStrip and the takeoff lane. */
@@ -133,7 +134,7 @@ export function captionText(a: CaptionArgs): string {
         ? " 1 pilot had no reading for this behaviour and is not shown."
         : ` ${a.missing} pilots had no reading for this behaviour and are not shown.`;
 
-  return `${a.metricLabel} for ${a.n} pilot${a.n === 1 ? "" : "s"}. ${placing} ${band}${missing}`;
+  return `${a.metricLabel} for ${countOf(a.n, "pilot")}. ${placing} ${band}${missing}`;
 }
 
 export interface MetricDistributionProps {

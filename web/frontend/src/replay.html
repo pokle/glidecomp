@@ -211,26 +211,27 @@
            leading   Back to the task (the page above), or Home for the sample
            centre    "3D replay" over a menu of where this page is
            trailing  ⋯, which opens the control drawer
-         The links are filled by main.ts (setupPageBar) from ?comp=&task=; the
+         The links are filled by main.ts (setupPageBar) from ?comp=&task=, with
+         the analysis page's analysis/page-bar.ts, so the ids are its ids; the
          markup is the sample's, so the bar works before any fetch. The header
          takes no pointer events, so the scene stays reachable between pills. -->
     <header id="pageBar"
       class="pointer-events-none absolute inset-x-0 top-0 z-50 flex items-center gap-2 px-3 py-2"
       style="padding-top: max(0.5rem, env(safe-area-inset-top)); padding-left: max(0.75rem, env(safe-area-inset-left)); padding-right: max(0.75rem, env(safe-area-inset-right));">
-      <a id="barBack" href="/" aria-label="Back to Home"
+      <a id="bar-back" href="/" aria-label="Back to Home"
         class="pointer-events-auto grid size-11 shrink-0 place-items-center rounded-full panel shadow-xl hover:bg-slate-700/50 transition-colors focus-visible:outline-2 focus-visible:outline-lime-400">
         <!-- lucide chevron-left -->
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>
       </a>
 
-      <details id="barMenu" class="pointer-events-auto relative mx-auto min-w-0 max-w-md flex-1">
-        <summary id="barTitle" aria-label="3D replay: go to another page"
+      <details id="bar-title-menu" data-bar-menu class="pointer-events-auto relative mx-auto min-w-0 max-w-md flex-1">
+        <summary id="bar-title" aria-label="3D replay: go to another page"
           class="flex h-11 cursor-pointer select-none list-none flex-col justify-center rounded-full panel px-4 text-center shadow-xl [&::-webkit-details-marker]:hidden focus-visible:outline-2 focus-visible:outline-lime-400">
           <!-- Spans, not paragraphs: a <summary> holds phrasing content. -->
           <span class="block truncate text-[0.9375rem] leading-5 font-semibold">3D replay</span>
           <span aria-hidden="true" class="flex min-w-0 items-center justify-center gap-0.5 text-xs leading-4 text-slate-400">
-            <span id="barTrail" class="truncate">Home</span>
+            <span id="bar-trail" class="truncate">Home</span>
             <!-- lucide chevron-down -->
             <svg class="shrink-0" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
@@ -240,9 +241,9 @@
           class="absolute left-1/2 top-full z-50 mt-1 max-h-[calc(100dvh-5rem)] w-max min-w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 overflow-y-auto rounded-xl panel p-1 text-left shadow-xl">
           <p class="px-3 pt-2 pb-1 text-xs font-medium text-slate-400">You are here</p>
           <!-- the trail's rows (main.ts), then this page -->
-          <ul id="barHere">
+          <ul id="bar-here">
             <li><a href="/" class="bar-row" style="padding-left: 12px;">Home</a></li>
-            <li id="barCurrent">
+            <li id="bar-current">
               <span aria-current="page" class="bar-row font-semibold" style="padding-left: 26px;">
                 <span class="min-w-0 flex-1">3D replay</span>
                 <!-- lucide check -->
@@ -254,7 +255,7 @@
           <div class="-mx-1 my-1 h-px bg-slate-700/60"></div>
           <p class="px-3 pt-2 pb-1 text-xs font-medium text-slate-400">Elsewhere</p>
           <ul>
-            <li id="barElsewhereComps"><a href="/comp" class="bar-row">Competitions</a></li>
+            <li data-bar-elsewhere="/comp"><a href="/comp" class="bar-row">Competitions</a></li>
             <li><a href="/u/me" class="bar-row">My Flights</a></li>
             <li><a href="/submit" class="bar-row">Submit track</a></li>
           </ul>
@@ -275,7 +276,7 @@
          way to them by keyboard. main.ts fills both from ?comp=&task=. -->
     <h1 id="pageTitle" class="sr-only">3D replay</h1>
     <nav aria-label="Breadcrumb" class="sr-only">
-      <ol id="crumbs">
+      <ol id="breadcrumbs">
         <li><a href="/" tabindex="-1">Home</a></li>
         <li><span aria-current="page">3D replay</span></li>
       </ol>

@@ -103,7 +103,7 @@ function collectCircleWinds(field: FieldContext): CircleWindSample[] {
       const start = pilot.fixes[c.startIndex];
       const end = pilot.fixes[c.endIndex];
       if (!start || !end) continue;
-      const tMs = (start.time.getTime() + end.time.getTime()) / 2;
+      const tMs = (start.time + end.time) / 2;
       out.push({ sample: { speed: est.speed, direction: est.direction }, tMs, pilot });
     }
   }
@@ -539,7 +539,7 @@ function launchTiming(
 
   const takeoffs = field.pilots
     .filter((p) => p.fixes.length > 0 && p.fixes[p.takeoffIndex] !== undefined)
-    .map((p) => p.fixes[p.takeoffIndex].time.getTime())
+    .map((p) => p.fixes[p.takeoffIndex].time)
     .sort((a, b) => a - b);
 
   const rows: ReportCell[][] = [];
@@ -560,7 +560,7 @@ function launchTiming(
   const refStart = takeoffs[0] ?? best!.hourMs;
   const landings = field.pilots
     .filter((p) => p.fixes.length > 0 && p.fixes[p.landingIndex] !== undefined)
-    .map((p) => p.fixes[p.landingIndex].time.getTime());
+    .map((p) => p.fixes[p.landingIndex].time);
   const refEnd = landings.length > 0 ? Math.max(...landings) : refStart;
   const gates = resolveStartGates(field.task, refStart) ?? [];
   const launchOpen = resolveLaunchWindowOpen(field.task, refStart);

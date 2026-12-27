@@ -18,6 +18,7 @@ import type {
 import type {
   CompAnalysisData,
   TaskAnalysisData,
+  TaskThermalsData,
 } from "./analysis/types";
 import {
   readTraces,
@@ -71,34 +72,22 @@ export type { CompScores } from "./comp/types";
 import type { CompScores } from "./comp/types";
 
 
-export interface CompDetailLoaderData {
-  comp: CompDetailData;
-  /** null when scores are unavailable (no scored tasks yet, or a transient error). */
-  scores: CompScores | null;
-  scoresEtag: string | null;
+export interface CompDetailLoaderData extends CompScoresLoaderData {
   /** "today" as YYYY-MM-DD in the comp timezone, computed server-side so that
    *  "has this comp finished flying?" — which decides whether the scores or
    *  the tasks lead the page — is deterministic across server and client. */
   today: string;
 }
 
+/** The scores page's data, and "today" for the hub. */
 export async function loadCompDetail(
   f: FetchFn,
   compId: string
 ): Promise<CompDetailLoaderData> {
-  const [comp, scoresRes] = await Promise.all([
-    getJson<CompDetailData>(f, `/api/comp/${encodeURIComponent(compId)}`),
-    f(`/api/comp/${encodeURIComponent(compId)}/scores`),
-  ]);
-  let scores: CompScores | null = null;
-  let scoresEtag: string | null = null;
-  if (scoresRes.ok) {
-    scores = (await scoresRes.json()) as CompScores;
-    scoresEtag = scoresRes.headers.get("ETag");
-  }
+  const data = await loadCompScores(f, compId);
   // Compute "today" here (it needs the comp's own timezone) so it is a single
   // value baked into the SSR HTML and reused by the client on hydration.
-  return { comp, scores, scoresEtag, today: todayInZone(comp.timezone) };
+  return { ...data, today: todayInZone(data.comp.timezone) };
 }
 
 // ── /comp/:compId/scores ─────────────────────────────────────────────────────
@@ -158,7 +147,7 @@ export async function loadCompPilotScores(
 // ── /comp/:compId/scores.pdf ─────────────────────────────────────────────────
 
 /** One task as the results record shows it: its route and its scores. */
-export interface ResultsRecordTask {
+interface ResultsRecordTask {
   task: TaskDetailData;
   /** null when the task has no route, so nothing was scored. */
   score: TaskScoreData | null;
@@ -458,6 +447,12 @@ export interface TaskAnalysisLoaderData {
    *  `error` body (422: the task has no route to analyse). */
   analysis: TaskAnalysisData;
   analysisEtag: string | null;
+  /** GET …/analysis/thermals: the thermal shapes, which the report leaves
+   *  out. Only the Thermals section asks for them (its server-rendered HTML
+   *  draws them); every other page leaves this out, and the page fetches
+   *  them itself if it needs them (use-task-thermals.ts). Null when the
+   *  fetch fails: the page then fetches them as if it had not been asked. */
+  thermals?: TaskThermalsData | null;
   /** null when the fetch fails (cosmetic — heading + breadcrumb names). */
   task: TaskDetailData | null;
   comp: CompDetailData | null;
@@ -466,14 +461,18 @@ export interface TaskAnalysisLoaderData {
 export async function loadTaskAnalysis(
   f: FetchFn,
   compId: string,
-  taskId: string
+  taskId: string,
+  opts: { thermals?: boolean } = {}
 ): Promise<TaskAnalysisLoaderData> {
   const cid = encodeURIComponent(compId);
   const tid = encodeURIComponent(taskId);
-  const [analysisRes, taskRes, compRes] = await Promise.all([
+  const [analysisRes, taskRes, compRes, thermalsRes] = await Promise.all([
     f(`/api/comp/${cid}/task/${tid}/analysis`),
     f(`/api/comp/${cid}/task/${tid}`),
     f(`/api/comp/${cid}`),
+    // In parallel with the report, not after it: the same stored row, so
+    // asking before knowing whether there are shapes costs no extra wait.
+    opts.thermals ? f(`/api/comp/${cid}/task/${tid}/analysis/thermals`) : null,
   ]);
   if (analysisRes.status === 404 || analysisRes.status === 400)
     throw new NotFoundError(`/api/comp/${cid}/task/${tid}/analysis`);
@@ -499,5 +498,9 @@ export async function loadTaskAnalysis(
   const analysisEtag = analysisRes.headers.get("ETag");
   const task = taskRes.ok ? ((await taskRes.json()) as TaskDetailData) : null;
   const comp = compRes.ok ? ((await compRes.json()) as CompDetailData) : null;
-  return { analysis, analysisEtag, task, comp };
+  if (!thermalsRes) return { analysis, analysisEtag, task, comp };
+  const thermals = thermalsRes.ok
+    ? ((await thermalsRes.json()) as TaskThermalsData)
+    : null;
+  return { analysis, analysisEtag, thermals, task, comp };
 }

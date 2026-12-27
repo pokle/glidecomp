@@ -51,7 +51,9 @@ import {
 } from './turnpoint-sequence-crossings';
 import {
   buildForwardPath,
+  qualifyingCrossings,
   buildRemainingPath,
+  approxRemainingFrom,
   computeBestProgress,
 } from './turnpoint-sequence-path';
 import type {
@@ -212,12 +214,12 @@ export function resolveTurnpointSequence(
  * landing on one of the last two) is judged by where it ends, as before.
  */
 function isFlyingAtStop(fixes: IGCFix[], windowEndMs: number): boolean {
-  if (fixes.length === 0 || fixes[fixes.length - 1].time.getTime() < windowEndMs) {
+  if (fixes.length === 0 || fixes[fixes.length - 1].time < windowEndMs) {
     return false;
   }
   const landingIdx = detectLandingIndex(fixes, DEFAULT_THRESHOLDS);
   if (landingIdx === null || landingIdx >= fixes.length - 2) return true;
-  return fixes[landingIdx].time.getTime() >= windowEndMs;
+  return fixes[landingIdx].time >= windowEndMs;
 }
 
 /**
@@ -282,6 +284,7 @@ function resolveSequenceOnce(
     : allCrossings.filter(c => c.time.getTime() <= clipMs);
   const deadlineInfo = describeTaskDeadline(deadlineMs, allCrossings, fixes);
   const crossingsByTP = groupCrossingsByTurnpoint(scoredCrossings);
+  const qualifyingByTP = qualifyingCrossings(crossingsByTP, geometry.directions);
 
   const { sssCrossings, preGateCrossings, launchWindowInfo, startSelectionReason } = resolveStartCrossings({
     task, fixes, anchors, allSSSCrossings, timing,
@@ -339,13 +342,13 @@ function resolveSequenceOnce(
   const singleGateMs = gates?.length === 1 ? gates[0] : null;
   let sequence = singleGateMs !== null && sssCrossings[0].time.getTime() >= singleGateMs
     ? buildForwardPath({
-        sssCrossing: sssCrossings[0], crossingsByTP,
+        sssCrossing: sssCrossings[0], crossingsByTP, qualifyingByTP,
         sssIdx: anchors.sssIdx, essIdx: anchors.essIdx, goalIdx: anchors.goalIdx,
         startedInsideTP, directions: geometry.directions, altitudeLimits: geometry.altitudeLimits,
         startSelectionReason: 'first_after_gate',
       })
     : chooseBestSequence({
-        sssCrossings, crossingsByTP, anchors, geometry,
+        sssCrossings, crossingsByTP, qualifyingByTP, anchors, geometry,
         startedInsideTP, startSelectionReason, scan,
       });
   // A crossing after the gate that leads nowhere — on an out-and-return,
@@ -357,7 +360,7 @@ function resolveSequenceOnce(
   // crossing at all.
   if (sequence.length <= 1 && preGateCrossings.length > 0) {
     const early = chooseBestSequence({
-      sssCrossings: preGateCrossings, crossingsByTP, anchors, geometry,
+      sssCrossings: preGateCrossings, crossingsByTP, qualifyingByTP, anchors, geometry,
       startedInsideTP, startSelectionReason, scan,
     });
     if (early.length > sequence.length) sequence = early;
@@ -469,7 +472,7 @@ interface TaskGeometry {
 
 /**
  * Optimized task line (one tag point per turnpoint), computed once. The
- * tag points feed best-progress's cheap 'approx' measure (candidate-start
+ * tag points feed best-progress's cheap measure (candidate-start
  * ranking and the exact search's seed — the scored remaining distance is
  * the §9.3 per-fix route optimisation). It also determines each
  * turnpoint's crossing direction: a cylinder containing the previous tag
@@ -630,7 +633,7 @@ function resolveTimingWindow(params: TimingWindowParams): TimingWindow {
   // mode.
   const gateReferenceMs = allSSSCrossings.length > 0
     ? allSSSCrossings[0].time.getTime()
-    : (fixes.length > 0 ? fixes[0].time.getTime() : null);
+    : (fixes.length > 0 ? fixes[0].time : null);
   const gates = !sssIsFallback && gateReferenceMs !== null
     ? resolveStartGates(task, gateReferenceMs)
     : null;
@@ -646,7 +649,7 @@ function resolveTimingWindow(params: TimingWindowParams): TimingWindow {
   // task-setting mistake (nobody could score anything) and is ignored, in
   // the same spirit as the SSS/ESS fallbacks for mis-set tasks.
   let deadlineMs = fixes.length > 0
-    ? resolveTaskDeadline(task, fixes[fixes.length - 1].time.getTime())
+    ? resolveTaskDeadline(task, fixes[fixes.length - 1].time)
     : null;
   if (deadlineMs !== null && startOpenMs !== null && deadlineMs <= startOpenMs) deadlineMs = null;
 
@@ -657,7 +660,7 @@ function resolveTimingWindow(params: TimingWindowParams): TimingWindow {
   // mode; an open time at/after the deadline or after the first gate is a
   // task-setting mistake and is ignored.
   let windowOpenMs = !sssIsFallback && fixes.length > 0
-    ? resolveLaunchWindowOpen(task, fixes[0].time.getTime())
+    ? resolveLaunchWindowOpen(task, fixes[0].time)
     : null;
   if (windowOpenMs !== null && deadlineMs !== null && windowOpenMs >= deadlineMs) {
     windowOpenMs = null;
@@ -697,7 +700,7 @@ function describeTaskDeadline(
     time: new Date(deadlineMs),
     crossingsAfter,
     trackContinuesPastDeadline:
-      fixes.length > 0 && fixes[fixes.length - 1].time.getTime() > deadlineMs,
+      fixes.length > 0 && fixes[fixes.length - 1].time > deadlineMs,
   };
 }
 
@@ -797,7 +800,7 @@ function resolveStartCrossings(params: StartCrossingsParams): StartCrossings {
       sssCrossings = [{
         taskIndex: sssIdx,
         fixIndex: 0,
-        time: first.time,
+        time: new Date(first.time),
         latitude: first.latitude,
         longitude: first.longitude,
         altitude: fixAltitude(first),
@@ -816,7 +819,7 @@ function resolveStartCrossings(params: StartCrossingsParams): StartCrossings {
 }
 
 /**
- * How best-progress's cheap 'approx' mode measures the fix→next-turnpoint
+ * How best-progress's cheap measure takes the fix→next-turnpoint
  * distance for a pilot whose last reached turnpoint is lastReachedIdx —
  * see NextTPMeasure (the scored measurement is the §9.3 per-fix route
  * optimisation; this ranks candidate starts and seeds the exact search).
@@ -866,17 +869,13 @@ interface ProgressScan {
  * least remaining distance to goal — and gets that fix returned for the
  * explanation. A pilot with no reaching flew no scored distance.
  *
- * `mode` selects the remaining-distance measurement (see
- * {@link computeBestProgress}): 'exact' — the §9.3 per-fix shortest-path
- * optimisation — for the sequence that scores; 'approx' — the cheap
- * tag/edge measure — for ranking candidate start choices against each
- * other, where hundreds of exact optimisations per pilot would buy
- * nothing (candidates differ by whole turnpoints, not metres).
+ * This is the measurement that scores, the §9.3 per-fix shortest-path
+ * optimisation ({@link computeBestProgress}). Candidate starts are ranked
+ * against each other by {@link approxFlownDistances} instead.
  */
 function measureSequenceDistance(
   scan: ProgressScan,
   sequence: TurnpointReaching[],
-  mode: 'approx' | 'exact' = 'exact',
 ): { bestProgress: BestProgress | null; flownDistance: number } {
   const { task, fixes, geometry, goalIdx, nextMeasureFor, clipMs, altitudeBonus } = scan;
   const madeGoal = sequence.length > 0 &&
@@ -897,7 +896,7 @@ function measureSequenceDistance(
     nextMeasure: nextMeasureFor(lastReaching.taskIndex),
     deadlineMs: clipMs,
     altitudeBonus,
-  }, mode);
+  });
   return {
     bestProgress,
     flownDistance: bestProgress
@@ -906,10 +905,46 @@ function measureSequenceDistance(
   };
 }
 
+/**
+ * How far along the task each candidate sequence flew, by the cheap tag/edge
+ * measure: for ranking candidate start choices against each other, where
+ * hundreds of exact optimisations per pilot would buy nothing (candidates
+ * differ by whole turnpoints, not metres). The fixes are measured once per
+ * turnpoint last reached, however many candidates share it.
+ *
+ * @param earliestMs - The earliest candidate's start.
+ */
+function approxFlownDistances(
+  scan: ProgressScan,
+  earliestMs: number,
+): (sequence: TurnpointReaching[]) => number {
+  const { task, fixes, geometry, goalIdx, nextMeasureFor, clipMs, altitudeBonus } = scan;
+  const remainingAfter = new Map<number, (lastReachingMs: number) => number | null>();
+  return (sequence) => {
+    const { taskIndex, time } = sequence[sequence.length - 1];
+    if (taskIndex === goalIdx) return geometry.taskDistance;
+    let remainingFrom = remainingAfter.get(taskIndex);
+    if (!remainingFrom) {
+      remainingFrom = approxRemainingFrom({
+        ...buildRemainingPath(task, taskIndex, geometry.segmentDistances),
+        fixes,
+        earliestMs,
+        nextMeasure: nextMeasureFor(taskIndex),
+        deadlineMs: clipMs,
+        altitudeBonus,
+      });
+      remainingAfter.set(taskIndex, remainingFrom);
+    }
+    const remaining = remainingFrom(time.getTime());
+    return remaining === null ? 0 : geometry.taskDistance - remaining;
+  };
+}
+
 interface BestSequenceParams {
   /** Non-empty: the caller returns the no-start result before getting here. */
   sssCrossings: CylinderCrossing[];
   crossingsByTP: Map<number, CylinderCrossing[]>;
+  qualifyingByTP: Map<number, CylinderCrossing[]>;
   anchors: TaskAnchors;
   geometry: TaskGeometry;
   startedInsideTP: boolean[];
@@ -926,7 +961,7 @@ interface BestSequenceParams {
  */
 function chooseBestSequence(params: BestSequenceParams): TurnpointReaching[] {
   const {
-    sssCrossings, crossingsByTP, anchors, geometry,
+    sssCrossings, crossingsByTP, qualifyingByTP, anchors, geometry,
     startedInsideTP, startSelectionReason, scan,
   } = params;
   const { sssIdx, essIdx, goalIdx } = anchors;
@@ -936,19 +971,19 @@ function chooseBestSequence(params: BestSequenceParams): TurnpointReaching[] {
   let bestTPs = 0;
   let bestFlownDist = 0;
   let bestSSSTime = 0;
+  // Ranking only — the winner is re-measured with the exact §9.3 measurement
+  // by the caller (measureSequenceDistance).
+  const flownDistanceOf = approxFlownDistances(scan, sssCrossings[0].time.getTime());
 
   for (let i = sssCrossings.length - 1; i >= 0; i--) {
     const sssCrossing = sssCrossings[i];
     const candidateSequence = buildForwardPath({
-      sssCrossing, crossingsByTP, sssIdx, essIdx, goalIdx,
+      sssCrossing, crossingsByTP, qualifyingByTP, sssIdx, essIdx, goalIdx,
       startedInsideTP, directions: geometry.directions, altitudeLimits: geometry.altitudeLimits, startSelectionReason,
     });
 
     const tpsReached = candidateSequence.length;
-    // Ranking only — the winner is re-measured with the exact §9.3
-    // measurement by the caller (see measureSequenceDistance's mode).
-    const { flownDistance: candidateFlownDist } =
-      measureSequenceDistance(scan, candidateSequence, 'approx');
+    const candidateFlownDist = flownDistanceOf(candidateSequence);
     const candidateSSSTime = sssCrossing.time.getTime();
 
     // Compare: most TPs → most distance → latest SSS

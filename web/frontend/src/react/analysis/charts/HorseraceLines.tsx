@@ -35,7 +35,7 @@ import {
   type TaskAnalysisReport,
 } from "../types";
 import { usePilotHighlight } from "../PilotHighlightContext";
-import { linearScale, niceTicks, spreadLabels, staggerRows } from "./chart-utils";
+import { staggerRows } from "./chart-utils";
 import { XAxisTitle, YAxisTitle } from "@/react/charts/AxisTitle";
 import { useChartBox } from "@/react/charts/use-chart-box";
 import { approxTextWidth } from "@/react/charts/text-width";
@@ -45,6 +45,7 @@ import { ChartReadout } from "@/react/charts/ChartReadout";
 import { MetLegend } from "./day-profile/MetLegend";
 import { seriesDistanceLabels, unitWords } from "../units";
 import { useUnits } from "@/react/lib/units";
+import { linearScale, niceTicks, spreadLabels } from "@/react/charts/scale";
 
 /** Fixed rank-order palette for the coloured leaders. */
 const LINE_COLORS = [

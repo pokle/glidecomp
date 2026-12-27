@@ -184,7 +184,7 @@ describe("naming yourself another way", () => {
   });
 
   test("never offers a registration somebody else has claimed", async () => {
-    // ensureCompPilot refuses a claimed row, so offering one would be a button
+    // findEntry refuses a claimed row, so offering one would be a button
     // that cannot work.
     const compId = await createComp();
     const taskId = await createTask(compId);

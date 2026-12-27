@@ -605,7 +605,7 @@ function forgeOpenDistance(
       longitude: f.lon,
       pressureAltitude: f.alt,
       gnssAltitude: f.alt,
-      time: new Date(f.t * 1000),
+      time: f.t * 1000,
       valid: true,
     })),
   });

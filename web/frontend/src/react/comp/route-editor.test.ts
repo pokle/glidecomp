@@ -5,10 +5,8 @@ import {
   addMinutes,
   buildRoute,
   editableGates,
-  formatCoords,
   formatSnapDistance,
   gateToHHMM,
-  parseCoords,
   peakSnapMode,
   startConfigSummary,
   suggestWaypointCode,
@@ -33,51 +31,6 @@ function row(overrides: Partial<RouteRow> = {}): RouteRow {
     ...overrides,
   };
 }
-
-describe("parseCoords", () => {
-  it("parses Google Maps format", () => {
-    expect(parseCoords("-38.232923, 144.399782")).toEqual({
-      lat: -38.232923,
-      lon: 144.399782,
-    });
-  });
-
-  it("accepts whitespace-only separation and extra spaces", () => {
-    expect(parseCoords("  -38.2   144.4 ")).toEqual({ lat: -38.2, lon: 144.4 });
-    expect(parseCoords("-38.2,144.4")).toEqual({ lat: -38.2, lon: 144.4 });
-  });
-
-  it("accepts the pair in parentheses, as Google Maps now copies it", () => {
-    expect(parseCoords("(-38.232923,144.399782)")).toEqual({ lat: -38.232923, lon: 144.399782 });
-    expect(parseCoords(" ( -38.2, 144.4 ) ")).toEqual({ lat: -38.2, lon: 144.4 });
-  });
-
-  it("removes only parentheses that wrap the whole pair", () => {
-    expect(parseCoords("(-38.2, 144.4")).toBeNull();
-    expect(parseCoords("-38.2, 144.4)")).toBeNull();
-    expect(parseCoords("((-38.2, 144.4))")).toBeNull();
-    expect(parseCoords("(-38.2), (144.4)")).toBeNull();
-    // Still range-checked: latitude first, as Google writes it.
-    expect(parseCoords("(144.4,-38.2)")).toBeNull();
-  });
-
-  it("rejects out-of-range, non-numeric, and wrong-arity input", () => {
-    expect(parseCoords("91, 0")).toBeNull();
-    expect(parseCoords("0, 181")).toBeNull();
-    expect(parseCoords("-38.2")).toBeNull();
-    expect(parseCoords("-38.2, 144.4, 12")).toBeNull();
-    expect(parseCoords("abc, def")).toBeNull();
-    expect(parseCoords("36°33'S, 147°53'E")).toBeNull();
-    expect(parseCoords("")).toBeNull();
-  });
-
-  it("round-trips through formatCoords", () => {
-    expect(parseCoords(formatCoords(-36.550979, 147.890395))).toEqual({
-      lat: -36.550979,
-      lon: 147.890395,
-    });
-  });
-});
 
 describe("turnpointToRow", () => {
   it("converts a turnpoint to an editable row", () => {

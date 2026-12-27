@@ -50,6 +50,7 @@ import {
   demoteOtherGoals,
   draftFromRecord,
   inferAddedType,
+  missingAltitude,
   moveRowToEnd,
   reconcileGoalPosition,
   type TurnpointDraft,
@@ -392,3 +393,23 @@ export const routeDraft = defineDraft<RouteDraft>({
   version: 1,
   isValid: isRouteDraft,
 });
+
+/**
+ * Ground elevations (turnpoint row id → metres) put into the turnpoints whose
+ * altitude is still missing, and how many that was. Applied to the draft as
+ * it is when they arrive, so an altitude typed while the terrain downloaded
+ * is never overwritten.
+ */
+export function applyElevations(
+  draft: RouteDraft,
+  byId: ReadonlyMap<number, number>
+): { draft: RouteDraft; filled: number } {
+  let filled = 0;
+  const rows = draft.rows.map((r) => {
+    const alt = byId.get(r.id);
+    if (alt === undefined || !missingAltitude(r.altitude)) return r;
+    filled += 1;
+    return { ...r, altitude: alt };
+  });
+  return { draft: { ...draft, rows }, filled };
+}

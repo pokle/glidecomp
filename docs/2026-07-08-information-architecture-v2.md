@@ -156,11 +156,11 @@ Maximum depth anywhere: 3. No page exists whose only purpose is navigation
 About · Scoring · Privacy & Terms · GitHub · YouTube · build sha.
 
 **Exempt from tabs/footer** (full-screen tools + focused flows):
-- `/analysis.html` and `/replay` — instead each carries a **top-center
+- `/analysis.html` and `/replay` — instead each carries a **top-centre
   breadcrumb bar** (`GlideComp › comp › task` when task-scoped, bare
   `GlideComp` otherwise). Real links, so a shared link opened in a fresh
   tab — where the browser back button is useless — still leads into the
-  app; centered because both tools keep their controls in the corners.
+  app; centred because both tools keep their controls in the corners.
 - `/onboarding` — stays chrome-free as today.
 
 ## 4. Page-by-page
@@ -200,10 +200,8 @@ scores forever after:
    **Download .xctsk** (see §8) · **Submit track** (signed-in, comp open;
    admins get the existing on-behalf picker) · **3D replay**.
    Omitted entirely when the comp has no tasks.
-   *(2026-08-02: the hero itself is gone — see the update at the top — and
-   #535 dropped the session gate. Submitting is open to anyone the comp's
-   roster knows, so the surviving buttons on the comp and task pages are
-   gated on `mounted && !isClosed` and nothing else.)*
+   *(2026-08-02: the hero itself is gone (see the update at the top), and
+   #535 dropped the session gate (see the update after this list).)*
 3. **All tasks**: compact date-grouped list (existing rows: status badges,
    3D replay, Submit track). Default tap → task workroom. Admin: **New task**
    button, date pre-filled with today (J4's "day by day").
@@ -251,7 +249,7 @@ Everything about one task, role-aware (mostly a reorder of today's page):
 
 ### `/comp/:id/task/:tid/pilot/:pid` — score explainer
 
-Unchanged. Becomes SSR per the SSR plan (it is the SEO centerpiece and the
+Unchanged. Becomes SSR per the SSR plan (it is the SEO centrepiece and the
 J3 "understand my score" surface).
 
 ### `/scores`
@@ -297,30 +295,18 @@ already carry those on every page, this one included.)*
 
 ## 5. What this changes, page by page (all navigation/presentation)
 
-| Surface | Change |
-|---|---|
-| Shell | Tab order Competitions→My Flights; user menu right (Settings, Sign out); Sign out leaves the footer |
-| Static pages | Gain header tabs; footers unified |
-| Home | Adds prominent Browse competitions link |
-| `/comp` | Drops H1/subtitle; rows gain format/classes + task date range; button renamed "Start a new competition" |
-| `/comp/:id` | Adds Today's-task hero; scores move inline; section order fixed; dispute-path line |
-| Task page | Reordered (route → tracks → status → scores); gains Download .xctsk |
-| `/scores` | 301 → `/comp/:id#scores` |
-| My Flights | #277 changes (list first, confirm on remove, add-button + hint, storage last) |
-| Analysis, replay | Gain a top-center breadcrumb bar (GlideComp › comp › task) |
-
-Explicitly **not** changing: any permission or API behaviour, the comp/task
-settings dialogs, route editor, penalties, pilot editor, pilot status rules,
-test-comp visibility, audit-log visibility, admin-list visibility, the
-explainer page, onboarding, admin pages.
+The changes are those listed in §3 and §4; every one is navigation or
+presentation. Explicitly **not** changing: any permission or API behaviour,
+the comp/task settings dialogs, route editor, penalties, pilot editor, pilot
+status rules, test-comp visibility, audit-log visibility, admin-list
+visibility, the explainer page, onboarding, admin pages.
 
 ## 6. SSR alignment (J8)
 
 Identical to the SSR plan's four routes: `/`(already static), `/comp`,
 `/comp/:id`, explainer — plus the task workroom's public half if cheap.
-(Shipped wider than this: eight `/comp` routes are server-rendered today —
-see the 2026-07-23 update at the top for the list.) This
-IA makes the plan's Phase-2 "scores move onto the comp page" flow change
+(Shipped wider than this: see the 2026-07-23 update at the top for the list.)
+This IA makes the plan's Phase-2 "scores move onto the comp page" flow change
 official. Sitemap/robots/meta per the plan's Phase 0. Test comps keep
 404-ing anonymously (SSR loaders forward cookies, per the plan).
 

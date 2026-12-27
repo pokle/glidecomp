@@ -38,7 +38,7 @@ import { NumberField, SearchField, TextField } from "@/react/rac/field";
 import { DangerCard, Form, FormErrorBanner, SubmitButton } from "@/react/rac/form";
 import { ListBox, ListBoxItem } from "@/react/rac/list-box";
 import { Page, PageBar, commitClass } from "@/react/rac/page-bar";
-import { AltitudeField, CoordsField, coordsProblems } from "../comp/fields";
+import { AltitudeField, CoordsField } from "../comp/fields";
 import { underTaskRoute } from "../lib/crumbs";
 import { compWaypointsPath, taskRouteTurnpointPath } from "../lib/slug";
 import { useCanonicalPath } from "../lib/use-canonical-path";
@@ -55,6 +55,7 @@ import {
 import { ADDING_TYPE, useRouteEditor, type RouteEditorState } from "../comp/use-route-editor";
 import { routeEditorGate } from "../comp/RouteEditorGate";
 import { RouteGoalSettings, RouteStartSettings } from "../comp/RouteSettings";
+import { coordsProblems } from "../comp/coords";
 
 
 export function TaskRouteTurnpointPage() {

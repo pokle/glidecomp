@@ -105,8 +105,8 @@ function makeInterval(
   startIndex: number,
   endIndex: number,
 ): PhaseInterval {
-  const startMs = fixes[startIndex].time.getTime();
-  const endMs = fixes[endIndex].time.getTime();
+  const startMs = fixes[startIndex].time;
+  const endMs = fixes[endIndex].time;
   return { phase, startIndex, endIndex, startMs, endMs, durationSeconds: (endMs - startMs) / 1000 };
 }
 
@@ -122,10 +122,10 @@ function classifyGap(
 ): void {
   let w0 = start;
   while (w0 < end) {
-    const windowEndMs = fixes[w0].time.getTime() + windowSeconds * 1000;
+    const windowEndMs = fixes[w0].time + windowSeconds * 1000;
     let w1 = w0 + 1;
-    while (w1 < end && fixes[w1].time.getTime() < windowEndMs) w1++;
-    const dt = (fixes[w1].time.getTime() - fixes[w0].time.getTime()) / 1000;
+    while (w1 < end && fixes[w1].time < windowEndMs) w1++;
+    const dt = (fixes[w1].time - fixes[w0].time) / 1000;
     const dist = ellipsoidDistance(
       fixes[w0].latitude,
       fixes[w0].longitude,

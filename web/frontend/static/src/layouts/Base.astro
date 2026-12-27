@@ -83,5 +83,13 @@ const metaDescription =
       <slot />
     </main>
     <SiteFooter />
+    <!-- Errors in these pages' scripts go to our logs, as the app's do
+         (src/browser-errors.ts). Astro bundles this into a file of its own:
+         the CSP allows no inline script. -->
+    <script>
+      import { installBrowserErrorReporting } from "../../../src/browser-errors";
+      declare const __GIT_SHA__: string;
+      installBrowserErrorReporting({ entry: "content", build: __GIT_SHA__.slice(0, 7) });
+    </script>
   </body>
 </html>

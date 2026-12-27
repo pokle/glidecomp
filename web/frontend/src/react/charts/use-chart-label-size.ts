@@ -19,10 +19,9 @@
  * — a viewBox size that renders at `targetPx` whatever the chart's width, and
  * that still grows when the reader has asked their browser for larger text.
  *
- * `RankScatter` worked this out first and kept it to itself (its copy already
- * carried the "~6px — unreadable" note); this is that hook promoted, with a
- * target instead of a hardcoded 1rem, so the other fourteen charts can stop
- * being unreadable too.
+ * `RankScatter` worked this out first (its copy carried the "~6px —
+ * unreadable" note); this is that hook promoted, with a target instead of a
+ * hardcoded 1rem, and every chart, `RankScatter` included, now uses it.
  *
  * **SSR-safe by construction.** The initial value is computed with no
  * measurement at all, so the server's markup and the browser's first render
@@ -57,16 +56,39 @@ export const CHART_LABEL_PX = {
 } as const;
 
 /**
- * The widest a label may get, as a fraction of the chart's viewBox width.
+ * The narrowest drawn width, in CSS px, that is taken as the chart's layout.
  *
- * Without it, a chart briefly drawn 1px wide — a collapsed flex parent, a
+ * A chart briefly drawn a few px wide — a collapsed flex parent, a
  * `display: none` ancestor being measured on the way in, a sheet mid-open —
- * asks for a font size in the thousands and paints one enormous glyph before
- * the next frame corrects it. 6% of the width is far above anything a real
- * layout produces (a 560-unit chart at 393px asks for 4%) and well below
- * absurd.
+ * asks for a font size in the thousands, and paints one enormous glyph when
+ * it widens before the next measurement. A measurement this narrow is
+ * ignored, and the label keeps the size it had. No chart is laid out this
+ * narrow.
+ *
+ * This is a floor on the width, not a cap on the size: a cap on the label
+ * (it was 6% of the viewBox width) shrank the labels of a reader who has
+ * asked for larger text, below the size of the text around the chart
+ * (WCAG 1.4.4). With a 24 px root font, a 360 px chart capped a body label
+ * at 21.6 px.
  */
-const MAX_FONT_FRACTION = 0.06;
+const MIN_DRAWN_PX = 64;
+
+/**
+ * The label size in viewBox units that paints at `targetPx`, scaled by the
+ * root font, on a chart `viewBoxWidth` units wide drawn `drawnPx` CSS px
+ * wide. Null when the drawn width is too narrow to be the chart's layout
+ * ({@link MIN_DRAWN_PX}). A `body` label therefore always paints at the root
+ * font size.
+ */
+export function chartLabelFontSize(
+  targetPx: number,
+  rootPx: number,
+  viewBoxWidth: number,
+  drawnPx: number
+): number | null {
+  if (!(drawnPx >= MIN_DRAWN_PX)) return null;
+  return (targetPx * (rootPx / 16) * viewBoxWidth) / drawnPx;
+}
 
 export interface ChartLabelSize {
   /** Attach to the `<svg>` whose `viewBox` width was passed in. */
@@ -88,12 +110,15 @@ export function useChartLabelSize(
   useEffect(() => {
     if (!svgEl || typeof ResizeObserver === "undefined") return;
     const update = () => {
-      const width = svgEl.getBoundingClientRect().width;
-      if (width <= 0) return;
       const rootPx =
         parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const wanted = (targetPx * (rootPx / 16) * viewBoxWidth) / width;
-      setFontSize(Math.min(wanted, viewBoxWidth * MAX_FONT_FRACTION));
+      const size = chartLabelFontSize(
+        targetPx,
+        rootPx,
+        viewBoxWidth,
+        svgEl.getBoundingClientRect().width
+      );
+      if (size != null) setFontSize(size);
     };
     const observer = new ResizeObserver(update);
     observer.observe(svgEl);

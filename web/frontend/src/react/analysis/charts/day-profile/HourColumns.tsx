@@ -38,12 +38,14 @@ export function columnAt<T extends { tMs: number }>(
   return columns.find((c) => ms >= c.tMs && ms < c.tMs + HOUR_MS) ?? null;
 }
 
-/** "14:00–15:00 AEDT" for the hour starting at `tMs`. */
-export function hourRange(tMs: number, timeZone: string | undefined): string {
+/** "14:00–15:00 AEDT" for the hour starting at `tMs`. `enriched` as for
+ * `zoneAbbrev`: false before mount on a server-rendered page. */
+export function hourRange(tMs: number, timeZone: string | undefined, enriched = true): string {
   return formatTimeRange(
     new Date(tMs).toISOString(),
     new Date(tMs + HOUR_MS).toISOString(),
-    timeZone
+    timeZone,
+    enriched
   );
 }
 

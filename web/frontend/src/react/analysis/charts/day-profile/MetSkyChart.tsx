@@ -21,6 +21,7 @@
  */
 import type { WeatherHour, WeatherSource } from "@/react/weather/types";
 import { formatTimeRange } from "@/react/lib/time";
+import { useMounted } from "@/react/lib/use-mounted";
 import type { TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
 import { TimeTickLabels } from "./TimeAxisParts";
@@ -29,6 +30,7 @@ import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
 import { cloudReading } from "./met-readout";
 import { coverOpacity } from "./met-shared";
+import { countOf } from "../../../lib/format";
 
 const HOUR_MS = 3_600_000;
 
@@ -61,6 +63,8 @@ export function MetSkyChart({
   selectedMs: number | null;
   onSelect: (tMs: number | null) => void;
 }) {
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   const cells = hours.map((h) => ({
     tMs: new Date(h.t).getTime(),
     cloud: h.cloud,
@@ -68,7 +72,7 @@ export function MetSkyChart({
   }));
   const columns: HourColumn[] = hours.map((h) => {
     const tMs = new Date(h.t).getTime();
-    const when = formatTimeRange(h.t, new Date(tMs + HOUR_MS).toISOString(), timeZone);
+    const when = formatTimeRange(h.t, new Date(tMs + HOUR_MS).toISOString(), timeZone, mounted);
     const reading = cloudReading(h);
     return {
       tMs,
@@ -129,7 +133,7 @@ export function MetSkyChart({
         role="group"
         aria-label={
           `Cloud cover by hour in three layers — high, mid and low, top to bottom — across ` +
-          `${cells.length} hour${cells.length === 1 ? "" : "s"}; darker means more cover. ` +
+          `${countOf(cells.length, "hour")}; darker means more cover. ` +
           `Low cloud peaks at ${Math.round(peakLow)} percent. ` +
           sourceSentence(source)
         }

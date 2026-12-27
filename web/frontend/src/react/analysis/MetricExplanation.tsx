@@ -90,7 +90,7 @@ export function MetricExplanation({
   return (
     <Explain
       label={label}
-      ariaLabel={`How ${label} is measured`}
+      aria-label={`How ${label} is measured`}
       sublabel={
         <>
           {/* unitWords, matching MetricMethod above: "Measured in pct" was

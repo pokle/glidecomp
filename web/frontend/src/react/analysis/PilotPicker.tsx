@@ -41,6 +41,7 @@ import { ComboBox, ComboBoxItem } from "@/react/rac/combo-box";
 import { Button } from "@/react/rac/button";
 import { usePilotHighlight } from "./PilotHighlightContext";
 import { PilotHighlightLegend } from "./PilotHighlightMark";
+import { useSetSearchParam } from "../lib/use-set-search-param";
 
 interface PickerPilot {
   trackFile: string;
@@ -53,7 +54,8 @@ export const PILOT_PARAM = "pilot";
 
 export function PilotPicker({ pilots }: { pilots: PickerPilot[] }) {
   const { pinned, setPinned } = usePilotHighlight();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const setParams = useSetSearchParam();
   const [query, setQuery] = useState("");
 
   const pinnedPilot = pilots.find((p) => p.trackFile === pinned) ?? null;
@@ -66,10 +68,7 @@ export function PilotPicker({ pilots }: { pilots: PickerPilot[] }) {
 
   /** Write the pin's one source of truth; the effect below applies it. */
   function writeParam(name: string | null) {
-    const next = new URLSearchParams(searchParams);
-    if (name) next.set(PILOT_PARAM, name);
-    else next.delete(PILOT_PARAM);
-    setSearchParams(next, { replace: true });
+    setParams({ [PILOT_PARAM]: name || null });
   }
 
   // Parameter → pin, the only writer of the context's pinned value. Also
@@ -83,9 +82,7 @@ export function PilotPicker({ pilots }: { pilots: PickerPilot[] }) {
     if (wanted && !match) {
       // A name this report doesn't hold must not stay in the address bar
       // looking like it did something.
-      const next = new URLSearchParams(searchParams);
-      next.delete(PILOT_PARAM);
-      setSearchParams(next, { replace: true });
+      setParams({ [PILOT_PARAM]: null });
       return;
     }
     const target = match?.trackFile ?? null;
@@ -93,7 +90,7 @@ export function PilotPicker({ pilots }: { pilots: PickerPilot[] }) {
       setPinned(target);
       setQuery(match?.pilotName ?? "");
     }
-    // setSearchParams/setPinned are stable; pinned converges (guarded set).
+    // setParams follows searchParams and setPinned is stable; pinned converges (guarded set).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pilots, searchParams, pinned]);
 

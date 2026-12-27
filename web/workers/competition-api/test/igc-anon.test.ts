@@ -6,6 +6,7 @@ import {
   clearCompData,
   createComp,
   createTask,
+  onTheTaskDay,
   replacementIgcPayload,
   uploadRequest,
 } from "./helpers";
@@ -66,6 +67,8 @@ async function submitAgain(
 ) {
   return anonUploadRequest(compId, taskId, await replacementIgcPayload(n), identifier);
 }
+
+onTheTaskDay();
 
 beforeEach(async () => {
   await clearCompData();
@@ -378,8 +381,8 @@ describe("POST .../igc/open-submit — replacing a track", () => {
 
   test("records in the audit log when there is nobody to advise", async () => {
     const { compId, taskId } = await openCompWithPilot();
-    await submit(compId, taskId, { kind: "civl_id", value: "12345" });
-    const res = await submitAgain(compId, taskId, { kind: "civl_id", value: "12345" });
+    const res = await submit(compId, taskId, { kind: "civl_id", value: "12345" });
+    expect(res.status).toBe(201);
 
     const data = (await res.json()) as Record<string, any>;
     expect(data.notified).toEqual({
@@ -387,9 +390,10 @@ describe("POST .../igc/open-submit — replacing a track", () => {
       reason: "no_registered_email",
     });
 
-    // The replacement still stands — refusing it would punish the pilots
+    // The first track still stands — refusing it would punish the pilots
     // whose organiser did the least data entry — so the log is now the only
-    // record and has to say so.
+    // record and has to say so. Replacing it needs a sign-in
+    // (track-restore.test.ts).
     const rows = await env.DB.prepare(
       "SELECT description FROM audit_log"
     ).all<{ description: string }>();
@@ -463,7 +467,9 @@ describe("POST .../igc/open-submit — the rest of the error taxonomy", () => {
 
 describe("POST .../igc/open-submit — budgets", () => {
   test("stops rewriting one pilot's track after the daily allowance", async () => {
-    const { compId, taskId } = await openCompWithPilot();
+    const { compId, taskId } = await openCompWithPilot({
+      registered_pilot_email: "jane@example.com",
+    });
 
     // ANON_SUBMIT_PER_PILOT is 6 a day: enough for a pilot to fix a genuinely
     // wrong upload several times, not enough to sit there overwriting.

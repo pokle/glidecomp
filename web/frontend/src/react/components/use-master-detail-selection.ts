@@ -85,7 +85,7 @@ export function shouldSeedSelection<T extends string | number>({
   );
 }
 
-export interface MasterDetailSelection<T extends string | number> {
+interface MasterDetailSelection<T extends string | number> {
   /** Stacked: is the detail the current view? Pass to `navigation`. */
   showingDetail: boolean;
   /** Is the layout side by side? For behaviour only — never for rendering. */

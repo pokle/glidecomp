@@ -3,6 +3,7 @@
  * Local IGC/XCTSK library backed by the same IndexedDB storage module the
  * (vanilla, imperative-map) analysis page uses.
  */
+import { CloudUploadIcon, ListIcon, PlusIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Tabs, TabList, Tab, TabPanel, TabsContent } from "@/react/rac/tabs";
@@ -11,6 +12,8 @@ import { Button, buttonVariants } from "@/react/rac/button";
 import { Card } from "@/react/rac/card";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
+import { Alert, AlertDescription } from "@/react/rac/alert";
+import { UNREACHABLE } from "@/react/rac/form";
 import { Tooltip, TooltipTrigger } from "@/react/rac/tooltip";
 import { parseIGC, parseXCTask } from "@glidecomp/engine";
 import {
@@ -25,9 +28,24 @@ import { useGoToSignIn, useUser } from "../lib/user";
 import { downloadFile, formatTaskDate, ordinal, relativeTime } from "../lib/format";
 import { compPath, taskPath, pilotPath } from "../lib/slug";
 import { api } from "../../comp/api";
+import { fetchWithRetry } from "../lib/retry";
 import { needsOnboarding } from "../../auth/client";
 import { Tree, TreeItem, TreeItemContent, TreeChevron } from "../rac/tree";
 import { storageUsage } from "../../auth/account";
+import { useDocumentTitle } from "../lib/use-document-title";
+
+/**
+ * How to add a file, under each list, or in its place while it is empty.
+ * The + in the bar is the way in on every device. A phone has no drag and
+ * drop, and while the page named only that, a pilot on a phone could not
+ * tell how to add a track. Dragging is an extra a computer has.
+ */
+const ADD_HINT = {
+  tracks:
+    "Press + at the top of the page to add .igc files. On a computer, you can also drag them onto this page.",
+  tasks:
+    "Press + at the top of the page to add .xctsk files. On a computer, you can also drag them onto this page.",
+};
 
 export function Dashboard() {
   const { username } = useParams<{ username: string }>();
@@ -39,6 +57,10 @@ export function Dashboard() {
   const [tracks, setTracks] = useState<StoredTrack[]>([]);
   const [tasks, setTasks] = useState<StoredTask[]>([]);
   const [ready, setReady] = useState(false);
+  // The library did not load. Said, rather than "Loading…" for good.
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Bumped to load again once the browser is back online.
+  const [loadRound, setLoadRound] = useState(0);
   const [tab, setTab] = useState<"tracks" | "tasks">("tracks");
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -52,8 +74,8 @@ export function Dashboard() {
   // Auth guards mirror the vanilla dashboard: anonymous → sign-in redirect,
   // not yet onboarded → onboarding, /u/me → the user's own page. A superadmin
   // previewing the signed-out view gets the sign-in card instead of OAuth.
+  useDocumentTitle("My Flights");
   useEffect(() => {
-    document.title = "GlideComp - My Flights";
     if (loading) return;
     if (!user) {
       if (!previewingSignedOut) goToSignIn(window.location.pathname);
@@ -68,11 +90,23 @@ export function Dashboard() {
       return;
     }
     (async () => {
-      await storage.init();
-      await refreshLists();
-      setReady(true);
+      try {
+        await storage.init();
+        await refreshLists();
+        setLoadFailed(false);
+        setReady(true);
+      } catch {
+        setLoadFailed(true);
+      }
     })();
-  }, [user, loading, previewingSignedOut, username, navigate, refreshLists, goToSignIn]);
+  }, [user, loading, previewingSignedOut, username, navigate, refreshLists, goToSignIn, loadRound]);
+
+  useEffect(() => {
+    if (!loadFailed) return;
+    const again = () => setLoadRound((n) => n + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [loadFailed]);
 
   const handleFiles = useCallback(
     async (files: FileList | File[]) => {
@@ -161,7 +195,13 @@ export function Dashboard() {
   if (!ready) {
     return (
       <Page bar={<PageBar title="My Flights" />}>
-        <Loading>Loading…</Loading>
+        {loadFailed ? (
+          <Alert variant="destructive">
+            <AlertDescription>{UNREACHABLE}</AlertDescription>
+          </Alert>
+        ) : (
+          <Loading>Loading…</Loading>
+        )}
       </Page>
     );
   }
@@ -197,6 +237,12 @@ export function Dashboard() {
             }
           />
         }
+        foot={[
+          { label: "Submit your track", icon: CloudUploadIcon, to: "/submit" },
+          // The + again, in the same words.
+          { label: adding.label, icon: PlusIcon, onAction: () => fileInput.current?.click() },
+          { label: "Browse competitions", icon: ListIcon, to: "/comp" },
+        ]}
         // A stack of panels, like every other page.
         className="flex flex-col gap-6"
       >
@@ -229,7 +275,7 @@ export function Dashboard() {
             {tracks.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground">
                 <p className="font-medium">No flight tracks yet</p>
-                <p className="text-sm">Upload IGC files or open tracks in the analysis page</p>
+                <p className="text-sm">{ADD_HINT.tracks}</p>
               </div>
             ) : (
               <ul className="mt-3 divide-y rounded-lg border">
@@ -301,16 +347,16 @@ export function Dashboard() {
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-sm text-muted-foreground">
-              Or drag and drop .igc files anywhere.
-            </p>
+            {tracks.length > 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">{ADD_HINT.tracks}</p>
+            ) : null}
           </TabPanel>
 
           <TabPanel id="tasks">
             {tasks.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground">
                 <p className="font-medium">No competition tasks yet</p>
-                <p className="text-sm">Upload XCTSK files or load tasks in the analysis page</p>
+                <p className="text-sm">{ADD_HINT.tasks}</p>
               </div>
             ) : (
               <ul className="mt-3 divide-y rounded-lg border">
@@ -323,8 +369,9 @@ export function Dashboard() {
                       {task.name}
                     </a>
                     <span className="text-sm text-muted-foreground">
-                      {task.task.turnpoints.length} turnpoint
-                      {task.task.turnpoints.length !== 1 ? "s" : ""} · {task.id}
+                      {task.turnpointCount === null
+                        ? task.id
+                        : `${task.turnpointCount} turnpoint${task.turnpointCount !== 1 ? "s" : ""} · ${task.id}`}
                     </span>
                     <span className="text-sm text-muted-foreground">
                       {relativeTime(task.lastAccessedAt)}
@@ -383,9 +430,9 @@ export function Dashboard() {
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-sm text-muted-foreground">
-              Or drag and drop .xctsk files anywhere.
-            </p>
+            {tasks.length > 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">{ADD_HINT.tasks}</p>
+            ) : null}
           </TabPanel>
         </Card>
 
@@ -424,18 +471,27 @@ type CompFlight = Awaited<
  */
 function CompetitionFlightsSection() {
   const [flights, setFlights] = useState<CompFlight[]>([]);
+  // The flights did not load. Hiding the section then looked the same as
+  // having none.
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await api.api.comp.pilot.flights.$get();
+        const res = await fetchWithRetry(() => api.api.comp.pilot.flights.$get());
+        if (cancelled) return;
+        // A 4xx is an answer: nothing to list here.
+        if (res.status >= 500) {
+          setFailed(true);
+          return;
+        }
         if (!res.ok) return;
         const data = await res.json();
         if (!cancelled) setFlights(data.flights);
       } catch {
-        // Network hiccup — the section just stays hidden; the local library
-        // below is unaffected.
+        // Every retry dropped. The library below is unaffected.
+        if (!cancelled) setFailed(true);
       }
     })();
     return () => {
@@ -461,6 +517,16 @@ function CompetitionFlightsSection() {
     return [...byComp.values()];
   }, [flights]);
 
+  if (failed) {
+    return (
+      <Card>
+        <h2 className="text-lg font-bold">Competition flights</h2>
+        <Alert variant="destructive">
+          <AlertDescription>{UNREACHABLE}</AlertDescription>
+        </Alert>
+      </Card>
+    );
+  }
   if (flights.length === 0) return null;
 
   return (

@@ -72,6 +72,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { Form as AriaForm } from "react-aria-components";
@@ -95,6 +96,20 @@ export interface SubmitResponse {
   text(): Promise<string>;
   json(): Promise<unknown>;
 }
+
+/**
+ * What `onSuccess` and an action's `run` are handed for what `onSubmit` or
+ * `send` returned: the API client's response narrowed to its ok statuses, so
+ * `json()` is the route's own body and needs no cast; any other response as
+ * it is; nothing for nothing sent.
+ */
+export type Answer<S> = S extends { ok: true }
+  ? S
+  : S extends { ok: false }
+    ? never
+    : S extends SubmitResponse
+      ? S
+      : undefined;
 
 /** Why the server would not do it, and which field that was about. */
 export interface Refusal {
@@ -409,7 +424,7 @@ async function formRefusal(
   );
 }
 
-export function Form({
+export function Form<S extends SubmitResponse | undefined | void = SubmitResponse | undefined | void>({
   onSubmit,
   onSuccess,
   validate,
@@ -427,14 +442,15 @@ export function Form({
    * request never got an answer. Left out, the form sends nothing: a page
    * whose Done only checks its fields and keeps them (a draft's own pages).
    */
-  onSubmit?: () => Promise<SubmitResponse | undefined | void>;
+  onSubmit?: () => Promise<S>;
   /**
    * After an ok response (or nothing sent). The submit is still in flight
    * until this settles, so the button stays busy while it reads the answer
    * or reloads, and a second press cannot send the same thing again.
-   * Throwing here is a bug, not a refusal.
+   * Throwing here is a bug, not a refusal. Typed by what `onSubmit` returns
+   * ({@link Answer}): a page that always sends is handed its response.
    */
-  onSuccess?: (res: SubmitResponse | undefined) => void | Promise<void>;
+  onSuccess?: (res: Answer<S>) => void | Promise<void>;
   /**
    * The form's own checks, run before anything is sent: field name → message,
    * with a falsy value meaning that field is fine.
@@ -539,7 +555,7 @@ export function Form({
     try {
       let res: SubmitResponse | undefined;
       try {
-        res = (await onSubmit?.()) ?? undefined;
+        res = ((await onSubmit?.()) ?? undefined) as SubmitResponse | undefined;
       } catch {
         refuse(UNREACHABLE);
         return;
@@ -557,7 +573,8 @@ export function Form({
         } else refuse(shown.message, shown.help);
         return;
       }
-      await onSuccess?.(res);
+      // Not refused: an ok response, or nothing sent — `Answer<S>` exactly.
+      await onSuccess?.(res as Answer<S>);
     } finally {
       inFlight.current = false;
       setPending(false);
@@ -605,12 +622,15 @@ export function Form({
 export function SubmitButton({
   children,
   pendingLabel = "Saving",
+  variant,
   className,
   autoFocus,
   isDisabled,
 }: {
   children: ReactNode;
   pendingLabel?: string;
+  /** Filled by default; sign-in's code button is outline beside Google's. */
+  variant?: ComponentProps<typeof Button>["variant"];
   className?: string;
   autoFocus?: boolean;
   /** Nothing to submit yet — the waypoints page's Save with no changes. */
@@ -620,6 +640,7 @@ export function SubmitButton({
   return (
     <Button
       type="submit"
+      variant={variant}
       isDisabled={isDisabled}
       isPending={pending}
       pendingLabel={pendingLabel}
@@ -772,10 +793,10 @@ export function FormErrorBanner({
  * list it changed — goes inside `send`, after the response is ok: the press
  * is busy until `send` resolves, so a second press cannot repeat it.
  */
-export type RunAction = (
-  send: () => Promise<SubmitResponse>,
+export type RunAction = <S extends SubmitResponse>(
+  send: () => Promise<S>,
   options?: { fallback?: string; key?: string }
-) => Promise<SubmitResponse | null>;
+) => Promise<Answer<S> | null>;
 
 /**
  * One press at a time, a refusal read in the reader's words, and a request
@@ -803,7 +824,8 @@ function useRun(show: (message: string | null) => void): {
         show((await readRefusal(res, options?.fallback)).message);
         return null;
       }
-      return res;
+      // An ok response: `Answer<S>` exactly.
+      return res as Answer<typeof res>;
     } catch {
       show(UNREACHABLE);
       return null;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { bunCacheMB, median, parseListLine, percentile, shardOfJob, weekOf } from "./ci-timings";
+import { bunCacheMB, jobsThatRan, median, parseListLine, percentile, shardOfJob, weekOf } from "./ci-timings";
 
 describe("ci-timings", () => {
   test("reads a list-reporter line from a job log", () => {
@@ -46,5 +46,17 @@ describe("ci-timings", () => {
     expect(median([4, 1, 2, 3])).toBe(2.5);
     expect(Number.isNaN(median([]))).toBe(true);
     expect(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9)).toBe(9);
+  });
+});
+
+describe("jobsThatRan", () => {
+  test("leaves out the deploy job the branch skipped, and nothing else", () => {
+    const jobs = [
+      { name: "Test", conclusion: "success" },
+      { name: "Deploy", conclusion: "success" },
+      { name: "Deploy (production)", conclusion: "skipped" },
+      { name: "E2E Tests (SSR)", conclusion: "failure" },
+    ];
+    expect(jobsThatRan(jobs).map((j) => j.name)).toEqual(["Test", "Deploy", "E2E Tests (SSR)"]);
   });
 });

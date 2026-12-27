@@ -15,14 +15,13 @@
  * here through use-similarity.ts, so a reload and a shared link open the
  * same page. Client-only, as the results page is.
  */
-import { useEffect } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/react/rac/alert";
 import { Card } from "@/react/rac/card";
 import { LinkButton } from "@/react/rac/button";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { READING_AXIS_INSET, ReadingRows } from "@/react/rac/reading-list";
-import { formatSigned } from "@/react/rac/meter";
+import { formatSigned } from "@/react/lib/format";
 import { NotFound } from "../components/NotFound";
 import {
   PairAxis,
@@ -35,8 +34,10 @@ import {
   SIMILARITY_WITH_PARAM,
   useSimilarity,
 } from "../analysis/use-similarity";
+import { taskAnalysisFoot } from "../analysis/TaskAnalysisFrame";
 import { underTaskAnalysis } from "../lib/crumbs";
-import { taskSimilarityPath } from "../lib/slug";
+import { compUrlId, taskSimilarityPairPath, taskSimilarityPath } from "../lib/slug";
+import { useDocumentTitle } from "../lib/use-document-title";
 
 export function TaskPilotSimilarityPair() {
   const { compId, taskId, searchParams, status, task, comp, report, subject, similarity } =
@@ -47,11 +48,7 @@ export function TaskPilotSimilarityPair() {
     ? (similarity?.neighbours.find((n) => n.pilotName === withName) ?? null)
     : null;
 
-  useEffect(() => {
-    if (subject && other) {
-      document.title = `GlideComp - ${subject.pilotName} and ${other.pilotName}`;
-    }
-  }, [subject, other]);
+  useDocumentTitle(subject && other ? `${subject.pilotName} and ${other.pilotName}` : null);
 
   // Back to the results as they were: the same subject, class and behaviours.
   const resultsSearch = new URLSearchParams(searchParams);
@@ -114,8 +111,34 @@ export function TaskPilotSimilarityPair() {
   const byGap = similarity.ranking === "gap";
   const count = other.sharedMetrics;
 
+  // The next pilot of the results this page is opened from, against the same
+  // subject, on the same behaviours.
+  const nextOther = similarity.neighbours[similarity.neighbours.indexOf(other) + 1];
+  const nextSearch = new URLSearchParams(searchParams);
+  if (nextOther) nextSearch.set(SIMILARITY_WITH_PARAM, nextOther.pilotName);
+
   return (
-    <Page width="wide" bar={bar} className="flex flex-col gap-6">
+    <Page
+      width="wide"
+      bar={bar}
+      foot={taskAnalysisFoot({
+        next: nextOther && {
+          label: nextOther.pilotName,
+          to: taskSimilarityPairPath(
+            compUrlId(comp, compId),
+            comp?.name,
+            taskId,
+            task?.name,
+            `?${nextSearch.toString()}`
+          ),
+        },
+        compUrlId: compUrlId(comp, compId),
+        compName: comp?.name,
+        taskId,
+        taskName: task?.name,
+      })}
+      className="flex flex-col gap-6"
+    >
       <Card aria-labelledby="pair-heading" className="gap-3">
         <h2 id="pair-heading" className="text-lg font-semibold">
           {subject.pilotName} and {other.pilotName}

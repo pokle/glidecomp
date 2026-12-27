@@ -3,19 +3,27 @@
 /**
  * A long press (touch) or a right-click (mouse) on a map opens a popup with
  * that point's coordinates, a Copy button, links to Google Maps and Apple
- * Maps and, when the terrain tile is loaded, the ground elevation.
+ * Maps and the ground elevation, when it can be found.
  *
  * On every map in the app: the analysis page and the maps the shared provider
  * draws (`mapbox-provider.ts`: route, waypoints, report card) attach it, and
  * so does the thermal rose's backdrop (`ThermalRoseMap.tsx`), which is raw
  * mapbox-gl. See docs/mapbox-interactions-spec.md, "Copying a point's
  * coordinates".
+ *
+ * For an organiser it also offers to add the point to a competition's
+ * waypoints (`map-add-waypoint.ts`), pre-filled with what the map knows about
+ * it: the ground elevation, the nearest place name and a peak close by — the
+ * same as Add from map on the waypoints editor.
  */
 
 import * as mapboxgl from 'mapbox-gl';
 import { html, nothing, renderInto } from '../render-html';
 import { createCoordinateCopyRow, LongPressTracker } from './coordinate-copy';
 import { formatAltitude } from './units-browser';
+import { createAddWaypointLinks, managedComps, type AddWaypointContext } from './map-add-waypoint';
+import { findNearbyLabels } from './map-labels';
+import type { MapPickDetails } from './map-provider';
 
 /**
  * After a long press lifts, a click on the map surface within this long is
@@ -26,6 +34,23 @@ const SWALLOW_CLICK_MS = 600;
 /** A right-drag rotates the map; more than this and it was not a click. */
 const RIGHT_CLICK_SLOP_PX = 4;
 
+/**
+ * The ground's height at a point, in metres AMSL, un-exaggerated; null when
+ * it cannot be found, so the popup says nothing rather than 0. A map with 3D
+ * terrain answers from the elevation tile it has loaded. One without (the
+ * report card's) fetches that point's zoom-13 tile (`elevation.ts`).
+ */
+async function groundElevation(map: mapboxgl.Map, at: mapboxgl.LngLat): Promise<number | null> {
+  try {
+    if (map.getTerrain()) return map.queryTerrainElevation(at, { exaggerated: false }) ?? null;
+    const { fetchElevations } = await import('./elevation');
+    const [metres] = await fetchElevations([{ lat: at.lat, lon: at.lng }]);
+    return metres;
+  } catch {
+    return null;
+  }
+}
+
 export interface PointCoordinatesOptions {
   /**
    * Whether a press may open the popup now. The provider says no outside
@@ -33,6 +58,11 @@ export interface PointCoordinatesOptions {
    * placing a waypoint or drawing a stroke.
    */
   canPick?: () => boolean;
+  /**
+   * Where this map is, asked each time the popup opens, for its Add waypoint
+   * links. Left out, the popup offers no Add waypoint at all.
+   */
+  addWaypoint?: () => AddWaypointContext;
 }
 
 /**
@@ -49,20 +79,39 @@ export function attachPointCoordinates(
 
   const open = (lngLat: mapboxgl.LngLat) => {
     pointPopup?.remove();
-    // Metres AMSL from the DEM, un-exaggerated; null when the map has no
-    // terrain or the tile isn't loaded — then say nothing rather than 0.
-    let elevation: number | null = null;
-    try {
-      elevation = map.queryTerrainElevation(lngLat, { exaggerated: false }) ?? null;
-    } catch {
-      elevation = null;
-    }
+    // This popup, for what arrives after it opened (never a later one). The
+    // elevation and the links can: place the popup again when they do, so
+    // the taller popup is not cut off by the map's edge.
+    let thisPopup: mapboxgl.Popup | null = null;
+    const placeAgain = () => {
+      if (thisPopup?.isOpen()) thisPopup.setLngLat(lngLat);
+    };
+    const elevation = groundElevation(map, lngLat);
     const body = document.createDocumentFragment();
-    renderInto(body, html`${elevation != null
-      ? html`<strong>Ground ${formatAltitude(elevation).withUnit}</strong>`
-      : nothing}`);
+    const ground = document.createElement('strong');
+    body.appendChild(ground);
+    void elevation.then((metres) => {
+      renderInto(ground, html`${metres != null ? html`Ground ${formatAltitude(metres).withUnit}` : nothing}`);
+      if (metres != null) placeAgain();
+    });
     body.appendChild(createCoordinateCopyRow(lngLat.lat, lngLat.lng));
-    pointPopup = new mapboxgl.Popup({ offset: 6, maxWidth: 'none', className: 'point-popup' })
+    if (options.addWaypoint) {
+      const { placeName, peak } = findNearbyLabels(map, map.project(lngLat), lngLat);
+      const details: MapPickDetails = {
+        ...(placeName ? { placeName } : {}),
+        ...(peak ? { peak } : {}),
+      };
+      // The elevation goes into the links' address, so they wait for it.
+      const comps = Promise.all([
+        managedComps(),
+        elevation.then((metres) => {
+          if (metres != null) details.elevation = metres;
+        }),
+      ]).then(([list]) => list);
+      const ctx = options.addWaypoint();
+      body.appendChild(createAddWaypointLinks(lngLat.lat, lngLat.lng, details, ctx, comps, placeAgain));
+    }
+    pointPopup = thisPopup = new mapboxgl.Popup({ offset: 6, maxWidth: 'none', className: 'point-popup' })
       .setLngLat(lngLat)
       .setDOMContent(body)
       .addTo(map);

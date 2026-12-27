@@ -13,7 +13,7 @@
  * open`, both false during server render), so a lazy picker never reaches
  * renderToString and the impl chunk is never needed on the server.
  */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 
 import { cn } from "@/react/lib/utils";
 import type {
@@ -21,6 +21,7 @@ import type {
   DateTimePickerProps,
   TimePickerProps,
 } from "./date-picker.impl";
+import { lazyNamed } from "../lib/lazy-named";
 
 export type {
   DatePickerProps,
@@ -30,15 +31,9 @@ export type {
 
 // All three resolve the same chunk; the first picker to render loads it and the
 // rest reuse it.
-const LazyDatePicker = lazy(() =>
-  import("./date-picker.impl").then((m) => ({ default: m.DatePicker }))
-);
-const LazyDateTimePicker = lazy(() =>
-  import("./date-picker.impl").then((m) => ({ default: m.DateTimePicker }))
-);
-const LazyTimePicker = lazy(() =>
-  import("./date-picker.impl").then((m) => ({ default: m.TimePicker }))
-);
+const LazyDatePicker = lazyNamed(() => import("./date-picker.impl"), "DatePicker");
+const LazyDateTimePicker = lazyNamed(() => import("./date-picker.impl"), "DateTimePicker");
+const LazyTimePicker = lazyNamed(() => import("./date-picker.impl"), "TimePicker");
 
 /** Placeholder matching the picker's field box (see impl `fieldBox`) so the
  * skeleton → real-field swap doesn't jump. */

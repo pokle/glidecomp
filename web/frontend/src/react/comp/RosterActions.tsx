@@ -53,7 +53,7 @@ import {
   fillRankings,
   formatRankingMonth,
   listLabel,
-  lookupRankings,
+  lookupRankingsForFill,
 } from "./civl-rankings";
 import {
   COLUMNS,
@@ -70,6 +70,7 @@ import {
   type ImportPlan,
   type ProblemRows,
 } from "./roster-import";
+import { countOf } from "../lib/format";
 
 /**
  * A CSV file chosen for import and not yet applied: what the review page
@@ -158,7 +159,7 @@ export function ImportCsvPicker({
 
 /** "3 tracks", for a pilot about to be removed. Nothing for none. */
 function tracksNote(n: number): string | null {
-  return n > 0 ? `${n} track${n === 1 ? "" : "s"}` : null;
+  return n > 0 ? countOf(n, "track") : null;
 }
 
 export function ImportReview({
@@ -473,15 +474,15 @@ interface FillPlan {
 
 /**
  * Work the whole fill out in memory: IDs by exact name first, then scores by
- * ID — asking the rankings again in between, because the scores are matched
- * by ID ONLY and the rows that just gained one have to be asked about by it.
+ * ID. The scores are matched by ID ONLY, so the rows that just gained one
+ * have to be asked about by it: the server runs both passes over the stored
+ * roster and answers both in one request (lookupRankingsForFill).
  * Nothing is written; the result is what Fill would send.
  */
 async function planCivlFill(compId: string, roster: CompPilot[]): Promise<FillPlan> {
   const rows = roster.map(pilotToRow);
-  const first = await lookupRankings(compId, rows);
+  const { first, second } = await lookupRankingsForFill(compId, roster);
   const ids = fillCivlIds(rows, first);
-  const second = await lookupRankings(compId, ids.rows);
   const ranks = fillRankings(ids.rows, second);
 
   const changes: FillChange[] = [];
@@ -504,8 +505,8 @@ async function planCivlFill(compId: string, roster: CompPilot[]): Promise<FillPl
 
   const noId = ranks.rows.filter((r) => !r.civl_id).length;
   const outcome =
-    `${ids.filled} CIVL ID${ids.filled === 1 ? "" : "s"} and ` +
-    `${ranks.filled} WPRS score${ranks.filled === 1 ? "" : "s"} filled in.` +
+    `${countOf(ids.filled, "CIVL ID")} and ` +
+    `${countOf(ranks.filled, "WPRS score")} filled in.` +
     (ranks.already_set > 0
       ? ` ${ranks.already_set} already had a score and ` +
         `${ranks.already_set === 1 ? "was" : "were"} left alone — clear one ` +

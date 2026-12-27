@@ -16,6 +16,7 @@ import {
   createTask,
   flightIgcPayload,
   gzipIgc,
+  onTheTaskDay,
   request,
   uploadRequest,
 } from "./helpers";
@@ -65,6 +66,9 @@ async function expectWrongDay(res: Response): Promise<void> {
   ).first<{ n: number }>();
   expect(audit!.n).toBe(0);
 }
+
+// The evening of Day 4, when Day 1's file is still on the pilot's phone.
+onTheTaskDay("2026-01-08T06:00:00Z");
 
 beforeEach(async () => {
   await clearCompData();

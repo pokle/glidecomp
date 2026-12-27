@@ -109,23 +109,37 @@ export const AUDIT_SUBJECT_REFS: Record<string, TransferRef> = {
 
 /**
  * Tables that name a competition's rows and deliberately do not travel, each
- * with the reason. All four are rebuilt by the instance that receives the
- * competition, from the rows that do travel.
+ * with the reason. The derived ones are rebuilt by the instance that receives
+ * the competition, from the rows that do travel.
  */
 export const NOT_TRANSFERRED: Record<string, string> = {
   task_scores: "derived: the receiving instance scores the task itself",
   task_analysis: "derived: the receiving instance analyses the task itself",
   track_analysis: "derived: a per-track cache keyed by a track id that changes",
+  task_track_version: "temporary: the tracks that were replaced, kept 30 days so the source can undo it",
+  comp_pilot_unlinked: "the accounts it names are linked to nothing here, so they do not travel",
   search_doc: "derived: the search index maintains itself from triggers",
+  comp_map: "derived: the receiving instance paints its own picture",
+  comp_map_dirty: "derived: triggers queue the received competition's picture",
+  task_reach: "derived: measured from the tracks when they are first drawn",
+  comp_deletion: "private: the record of deleted competitions, which have nothing left to export",
 };
 
 /** A database row as SQLite returns it. No transferred table holds a BLOB. */
 export type TransferRow = Record<string, string | number | null>;
 
+/**
+ * What stands in the export for the address of an account whose own the
+ * organisers do not hold. `.invalid` can never be a real domain (RFC 2606), so
+ * the importer makes a bare account that no mail reaches.
+ */
+export const withheldEmail = (userId: string): string => `${userId.toLowerCase()}@withheld.invalid`;
+
 /** An account a transferred row points at: an organiser, or a pilot who claimed a registration. */
 export interface TransferUser {
   id: string;
   name: string;
+  /** The account's address, or `withheldEmail()`. */
   email: string;
   username: string | null;
 }

@@ -199,17 +199,54 @@ function iconUses(): { icon: string; label: string; file: string }[] {
 // Filled in below, so the meanings read as one table.
 Object.assign(ICON_MEANINGS, {
   MapIcon: {
-    means: "Opens tracks on a map, the 3D replay included",
-    labels: ["Climbs and glides", "All tracks", "Replay the task in 3D"],
+    means: "Opens tracks on a map",
+    labels: ["Climbs and glides", "All tracks"],
   },
+  Rotate3dIcon: { means: "The 3D replay", labels: ["3D replay"] },
+  EarthIcon: { means: "A track for Google Earth", labels: ["Google Earth"] },
+  // The competition page's rows.
+  UsersIcon: { means: "The competition's pilots", labels: ["Pilots"] },
+  CalendarDaysIcon: { means: "The competition's tasks", labels: ["Tasks"] },
+  TrophyIcon: { means: "The competition's scores", labels: ["Scores"] },
+  MapPinIcon: { means: "The competition's waypoints", labels: ["Waypoints"] },
   ChartColumnIcon: {
     means: "Task analysis and comp analysis, and nothing else",
-    labels: ["COMP_ANALYSIS_LABEL", "TASK_ANALYSIS_LABEL"],
+    labels: ["COMP_ANALYSIS_LABEL", "TASK_ANALYSIS_LABEL", "`${TASK_ANALYSIS_LABEL}: ${lastTask.name}`"],
   },
   ShareIcon: { means: "Sharing", labels: ["Share task"] },
   QrCodeIcon: { means: "Sharing, as a QR code", labels: ["QR code", 'showQR ? "Hide QR" : "QR code"'] },
-  // The bar's own button on an open competition and its tasks, not a ⋯ row.
-  CloudUploadIcon: { means: "Submit your track", labels: ["Submit your track"] },
+  // The bar's own button on an open competition and its tasks; a ⋯ row on a
+  // page whose foot has it and whose bar does not.
+  CloudUploadIcon: {
+    means: "Submit a track",
+    labels: ["Submit your track", "Submit another track"],
+  },
+  // Buttons at the foot of a page, which are rows of its ⋯ too (5.4).
+  ArrowRightIcon: {
+    means: "The next one of these",
+    labels: [
+      "`Next: ${next.label}`",
+      "`Next pilot: ${next.label}`",
+      "`Next pilot: ${next.name}`",
+    ],
+  },
+  ReceiptTextIcon: {
+    means: "A pilot's score card",
+    labels: ["Score card", "See the score card", "SCORE_CARD_LABEL"],
+  },
+  CalendarPlusIcon: { means: "A new task", labels: ["New task"] },
+  BookOpenIcon: {
+    means: "How something works",
+    labels: ["How scoring works", "How to connect your assistant"],
+  },
+  ListIcon: { means: "Every competition", labels: ["Browse competitions"] },
+  HouseIcon: { means: "The home page", labels: ["Home page"] },
+  UserIcon: { means: "The reader's own flights", labels: ["My Flights"] },
+  // The bar's own + on these pages, so never a ⋯ row.
+  PlusIcon: {
+    means: "Add one",
+    labels: ["Start a new competition", "adding.label", "Create API key", "add.label"],
+  },
   CopyIcon: {
     means: "Copy between competitions",
     labels: ["Copy from another competition…", "Copy to a new competition…"],
@@ -220,7 +257,10 @@ Object.assign(ICON_MEANINGS, {
     means: "Bring a file in",
     labels: ["Import CSV…", "Import .xctsk…", "Upload file", "Import hazards"],
   },
-  DownloadIcon: { means: "Take a file out", labels: ["Export .xctsk", "Area map (PDF)", "Hazards (KML)"] },
+  DownloadIcon: {
+    means: "Take a file out",
+    labels: ["Download", "Export .xctsk", "Area map (PDF)", "Hazards (KML)", "Task file (.xctsk)"],
+  },
   FileSpreadsheetIcon: {
     means: "Take a CSV out",
     labels: ["Export CSV", "Export .csv", "CSV spreadsheet"],
@@ -244,7 +284,10 @@ Object.assign(ICON_MEANINGS, {
   Undo2Icon: { means: "Discard changes", labels: ["Discard changes"] },
   RotateCcwIcon: { means: "Reset to defaults", labels: ["Reset to defaults"] },
   // One row each. They were not in the guide's table before 2026-11-24.
-  RouteIcon: { means: "The task's route", labels: ['hasRoute ? "Edit route" : "Create route"'] },
+  RouteIcon: {
+    means: "The task's route, and the page that shows it",
+    labels: ['hasRoute ? "Edit route" : "Create route"', "TASK_PAGE_LABEL"],
+  },
   NotebookPenIcon: {
     means: "The task's weather notes",
     labels: ['task.weather_notes.trim().length > 0 ? "Edit notes" : "Add notes"'],
@@ -362,6 +405,7 @@ describe("5.7: lists", () => {
 const PAGE_BUTTONS: Record<string, { count: number; why: string }> = {};
 
 Object.assign(PAGE_BUTTONS, {
+  "pages/AddWaypointChooser.tsx": { count: 1, why: "Sign in to add a waypoint, for a signed-out reader" },
   "pages/CompHazardPage.tsx": { count: 2, why: "The destructive actions at the foot of the form: this hazard, and its whole layer" },
   "pages/CompAltitudeReviewPage.tsx": { count: 1, why: "Check altitudes, where the review has not been run: the page's one act" },
   "pages/CompWaypointPage.tsx": { count: 2, why: "The radius chips, and the destructive action at the foot of the form" },
@@ -370,9 +414,11 @@ Object.assign(PAGE_BUTTONS, {
   "pages/DevImportCompPage.tsx": { count: 1, why: "Sign in to import a competition, for a signed-out reader (a development-only page)" },
   "pages/NewCompPage.tsx": { count: 1, why: "Sign in to start a competition, for a signed-out reader" },
   "pages/OAuthConsent.tsx": { count: 2, why: "No bar: Allow and Deny" },
-  "pages/Onboarding.tsx": { count: 1, why: "No bar: Continue" },
-  "pages/Settings.tsx": { count: 4, why: "Revoke and Disconnect on a row, and Copy beside a key and the MCP address" },
-  "pages/SignIn.tsx": { count: 5, why: "No bar: the ways to sign in" },
+  "pages/PilotScoreDetail.tsx": { count: 1, why: "Show the whole flight, on the map itself when it is panned off the flight (converted from a raw button to RAC Button + TooltipTrigger)" },
+  "pages/settings/ApiKeysPage.tsx": { count: 2, why: "Revoke on a row, and Copy beside a new key" },
+  "pages/settings/ConnectedAssistantsPage.tsx": { count: 2, why: "Disconnect on a row, and Copy beside the MCP address" },
+  "pages/RestoreTrackPage.tsx": { count: 2, why: "Restore this track, under the facts of the track it restores, and Try again where the tracks could not be fetched" },
+  "pages/SignIn.tsx": { count: 4, why: "No bar: the ways to sign in" },
   "pages/TaskPilotPenaltyPage.tsx": { count: 1, why: "The destructive action at the foot of the form: Remove penalty (or Remove bonus)" },
   "pages/TaskPilotSimilarity.tsx": { count: 3, why: "Select all and Clear on the behaviour picker, and Show all pilots under the list" },
   "pages/TaskRouteTurnpointPage.tsx": { count: 1, why: "The destructive action at the foot of the form" },
@@ -390,5 +436,109 @@ describe("5.4: a page's actions go in the bar", () => {
       Object.entries(PAGE_BUTTONS).map(([path, { count }]) => [path, count])
     );
     expect(drawn).toEqual(recorded);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5.4 The buttons at the foot of a page
+// ---------------------------------------------------------------------------
+
+/**
+ * The pages with no buttons at the foot, and why (owner's decision,
+ * 25 December 2026; the guide's 5.4). A page people read ends in what its
+ * reader most likely wants next. A new page has a `foot`, or a line here.
+ */
+const FORM = "A form: it ends in its commit button";
+const CHOICE = "Its rows are the choice the page asks for";
+const NO_BAR = "No bar and no way on but its own";
+const SITE_ADMIN = "A site admin's or developer's tool";
+const NO_FOOT: Record<string, string> = {
+  "pages/AddWaypointChooser.tsx": CHOICE,
+  "pages/AdminCache.tsx": SITE_ADMIN,
+  "pages/AdminUsers.tsx": SITE_ADMIN,
+  "pages/CompAltitudeReviewPage.tsx": FORM,
+  "pages/CompCivlFillPage.tsx": FORM,
+  "pages/CompCopyPage.tsx": FORM,
+  "pages/CompHazardPage.tsx": FORM,
+  "pages/CompHazardsImportPage.tsx": FORM,
+  "pages/CompNewTaskPage.tsx": FORM,
+  "pages/CompPilotPage.tsx": FORM,
+  "pages/CompPilotsCopyPage.tsx": FORM,
+  "pages/CompRosterImportPage.tsx": FORM,
+  "pages/CompSettingsPage.tsx": "The index's rows are the choice, and each group is a form",
+  "pages/CompWaypointNewPage.tsx": FORM,
+  "pages/CompWaypointPage.tsx": FORM,
+  "pages/DevImportCompPage.tsx": SITE_ADMIN,
+  "pages/KitFormFixture.tsx": SITE_ADMIN,
+  "pages/ManualFlightPage.tsx": FORM,
+  "pages/NewCompPage.tsx": FORM,
+  "pages/OAuthConsent.tsx": NO_BAR,
+  "pages/Onboarding.tsx": NO_BAR,
+  "pages/Scores.tsx": "A redirect",
+  "pages/Settings.tsx": "The index's rows are the choice, and Delete account is last",
+  "pages/SignIn.tsx": NO_BAR,
+  "pages/TaskPilotPenaltyPage.tsx": FORM,
+  "pages/TaskPilotsPage.tsx": CHOICE,
+  "pages/TaskRouteAddWaypointPage.tsx": FORM,
+  "pages/TaskRouteCopyPage.tsx": FORM,
+  "pages/TaskRoutePage.tsx": FORM,
+  "pages/TaskRouteQuickPage.tsx": FORM,
+  "pages/TaskRouteTurnpointPage.tsx": FORM,
+  "pages/TaskRouteXContestPage.tsx": FORM,
+  "pages/TaskSettingsPage.tsx": FORM,
+  "pages/TaskTestIgcPage.tsx": FORM,
+  "pages/TaskThermalMap.tsx": "A map with the screen to itself",
+  "pages/TaskWeatherPage.tsx": FORM,
+  "pages/settings/AccountPage.tsx": FORM,
+  "pages/settings/AppearancePage.tsx": FORM,
+  "pages/settings/DangerZone.tsx": "Part of the settings index, not a page",
+  "pages/settings/GroupLoading.tsx": "A page while it loads",
+  "pages/settings/ProfilePage.tsx": FORM,
+  "pages/settings/SavedFlash.tsx": "Part of a form, not a page",
+  "pages/settings/UnitsPage.tsx": FORM,
+};
+
+/** Where a page that hands its body on draws the foot. */
+const FOOT_IN: Record<string, string> = {
+  "pages/CompPilotsPage.tsx": "comp/PilotsSection.tsx",
+  "pages/SubmitTrack.tsx": "comp/SubmitTrackForm.tsx",
+  "pages/TaskAnalysis.tsx": "analysis/TaskAnalysisFrame.tsx",
+  "pages/TaskAnalysisFurthestPilot.tsx": "analysis/TaskAnalysisFrame.tsx",
+  "pages/TaskAnalysisMetricChart.tsx": "analysis/TaskAnalysisFrame.tsx",
+  "pages/TaskAnalysisSection.tsx": "analysis/TaskAnalysisFrame.tsx",
+};
+
+describe("5.4: a page people read ends in buttons for what comes next", () => {
+  const pages = FILES.filter(({ path }) => /^pages\/.*\.tsx$/.test(path)).map((f) => f.path);
+  const draws = (path: string) =>
+    /\bfoot=\{/.test(code(FILES.find((f) => f.path === path)?.src ?? ""));
+
+  it("every page has a foot, or a recorded reason for none", () => {
+    expect(pages.filter((p) => !draws(FOOT_IN[p] ?? p) && !(p in NO_FOOT))).toEqual([]);
+  });
+
+  it("no page on the list has gained one, and none is gone", () => {
+    const stale = Object.keys(NO_FOOT).filter((p) => !pages.includes(p) || draws(p));
+    expect(stale).toEqual([]);
+  });
+
+  it("only Page draws the row, so it is in the same place everywhere", () => {
+    const own = FILES.filter(
+      ({ path, src }) => path !== "rac/page-bar.tsx" && /<PageFoot\b/.test(code(src))
+    ).map((f) => f.path);
+    expect(own).toEqual([]);
+  });
+
+  it("every content page has one, and the home page's is its own", () => {
+    const dir = join(FRONTEND, "static", "src", "pages");
+    const astro = (d: string): string[] =>
+      readdirSync(d).flatMap((entry) => {
+        const full = join(d, entry);
+        return statSync(full).isDirectory() ? astro(full) : entry.endsWith(".astro") ? [full] : [];
+      });
+    const without = astro(dir)
+      .filter((path) => !/<PageFoot\b/.test(readFileSync(path, "utf8")))
+      .map((path) => relative(dir, path));
+    expect(without).toEqual(["index.astro"]);
   });
 });

@@ -47,8 +47,8 @@ import { MapPinIcon } from "lucide-react";
 import { Button } from "@/react/rac/button";
 import { GridList, GridListItem, RowContent } from "@/react/rac/grid-list";
 import { formatAltitude, radiusLabel, useUnits } from "@/react/lib/units";
-import { parseCoords } from "./route-editor";
 import { cn } from "@/react/lib/utils";
+import { parseCoords } from "./coords";
 
 /**
  * The locate pin's target: the row's whole left-hand strip.

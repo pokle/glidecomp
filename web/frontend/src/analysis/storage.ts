@@ -17,6 +17,23 @@
 import type { XCTask, IGCFile } from '@glidecomp/engine';
 import { parseXCTask } from '@glidecomp/engine';
 import { getCurrentUserOnce } from '../auth/client';
+import { gunzipResponse } from './gunzip';
+import { fetchWithRetry } from '../react/lib/retry';
+
+/**
+ * A list of the reader's own files, through fetchWithRetry. A 4xx is an
+ * answer and comes back for the caller to read; a 5xx after the retries
+ * throws, like a request that never landed, rather than reading as an empty
+ * library (CLAUDE.md, "A failure to ask is not an answer").
+ */
+async function listing(url: string): Promise<Response> {
+  const res = await fetchWithRetry(() => fetch(url, { credentials: 'include' }));
+  if (res.status >= 500) throw new Error(`${url} answered ${res.status}`);
+  return res;
+}
+
+// Tracklog responses are read through gunzip.ts; re-exported for existing callers.
+export { gunzipResponse };
 
 export class AuthRequiredError extends Error {
   constructor() {
@@ -44,8 +61,12 @@ export interface StoredTask {
   id: string;
   /** Display name for command menu / dashboard cards. */
   name: string;
-  /** The parsed XCTask object. */
+  /** The parsed XCTask object. Empty of turnpoints in a list, which carries
+   * no route: read `turnpointCount` there. */
   task: XCTask;
+  /** The route's turnpoint count, from the server; null if it could not
+   * read the stored task. */
+  turnpointCount: number | null;
   /** Original JSON source. */
   rawJson: string;
   /** ISO timestamp. */
@@ -105,6 +126,7 @@ interface ApiTask {
   task_code: string;
   display_name: string;
   xctsk?: unknown;
+  turnpoint_count?: number | null;
   stored_at: string;
   last_accessed_at: string;
 }
@@ -154,6 +176,7 @@ function apiTaskToStored(t: ApiTask): StoredTask {
     name: t.display_name,
     task,
     rawJson,
+    turnpointCount: t.turnpoint_count ?? (xctsk ? task.turnpoints.length : null),
     storedAt: parseIso(t.stored_at),
     lastAccessedAt: parseIso(t.last_accessed_at),
   };
@@ -164,19 +187,6 @@ async function gzipString(text: string): Promise<Blob> {
     new CompressionStream('gzip')
   );
   return new Response(stream).blob();
-}
-
-export async function gunzipResponse(res: Response): Promise<string> {
-  // The /api/user endpoints return gzipped bodies with Content-Encoding: gzip;
-  // most browsers auto-decompress when fetch sees that header. But some
-  // dev-server proxies strip it, so we decompress defensively if the header
-  // is still present after fetch resolves.
-  const ce = res.headers.get('Content-Encoding');
-  if (ce && ce.toLowerCase().includes('gzip')) {
-    const stream = res.body!.pipeThrough(new DecompressionStream('gzip'));
-    return new Response(stream).text();
-  }
-  return res.text();
 }
 
 async function readError(res: Response): Promise<string> {
@@ -350,7 +360,7 @@ class StorageService {
   async listTasks(): Promise<StoredTask[]> {
     await this.init();
     if (!this.session?.signedIn || this.publicUsername) return [];
-    const res = await fetch('/api/user/tasks', { credentials: 'include' });
+    const res = await listing('/api/user/tasks');
     if (!res.ok) return [];
     const body = (await res.json()) as { tasks: ApiTask[] };
     return body.tasks.map(apiTaskToStored);
@@ -456,7 +466,7 @@ class StorageService {
   async listTracks(): Promise<StoredTrack[]> {
     await this.init();
     if (!this.session?.signedIn || this.publicUsername) return [];
-    const res = await fetch('/api/user/tracks', { credentials: 'include' });
+    const res = await listing('/api/user/tracks');
     if (!res.ok) return [];
     const body = (await res.json()) as { tracks: ApiTrack[] };
     return body.tracks.map((t) => apiTrackToStored(t));

@@ -10,6 +10,7 @@ import { Button } from "@/react/rac/button";
 import { ChoiceList } from "@/react/rac/choice-list";
 import { NumberField } from "@/react/rac/field";
 import { TimePicker } from "@/react/rac/date-picker";
+import { useRowKeys } from "../lib/row-keys";
 
 export function StartSettings({
   sssType,
@@ -49,6 +50,9 @@ export function StartSettings({
   missingSssWarning?: boolean;
 }) {
   const isRace = sssType === "RACE";
+  // Gates are bare times: a removed row must not hand its key (and its
+  // picker's state) to the gate after it.
+  const rowKeys = useRowKeys(gates.length);
 
   return (
     <>
@@ -98,7 +102,7 @@ export function StartSettings({
       </p>
       <ul className="mt-2 flex flex-col gap-2">
         {gates.map((g, i) => (
-          <li key={i} className="flex items-center gap-2">
+          <li key={rowKeys.keys[i]} className="flex items-center gap-2">
             <TimePicker
               className="w-32"
               required
@@ -110,7 +114,10 @@ export function StartSettings({
               variant="outline"
               size="sm"
               className="ml-auto"
-              onPress={() => onRemoveGate(i)}
+              onPress={() => {
+                rowKeys.remove(i);
+                onRemoveGate(i);
+              }}
             >
               Remove
             </Button>

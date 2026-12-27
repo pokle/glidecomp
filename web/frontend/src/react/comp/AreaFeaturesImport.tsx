@@ -47,6 +47,7 @@ import { useLeave } from "../lib/leave";
 import { compWaypointsPath } from "../lib/slug";
 import { toast } from "../lib/toast";
 import type { AreaFeaturesData } from "../loaders";
+import { countOf } from "../lib/format";
 
 const TITLE = "Import hazards";
 const FULL_TITLE = "Import hazards and areas of interest";
@@ -68,7 +69,7 @@ interface Loaded {
 
 /** "1 feature", "29 features". */
 export function featureCount(n: number): string {
-  return `${n} feature${n === 1 ? "" : "s"}`;
+  return countOf(n, "feature");
 }
 
 /** "12 points, 3 lines, 2 areas", leaving out what a layer has none of. */

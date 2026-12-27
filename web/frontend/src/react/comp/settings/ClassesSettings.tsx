@@ -22,6 +22,7 @@ import {
   canSaveSettings,
   type SettingsGroupProps,
 } from "./CompSettingsIndex";
+import { splitPilotClasses } from "../comp-fields";
 
 export function ClassesSettings({ compId, comp, onSaved }: SettingsGroupProps) {
   const confirm = useConfirm();
@@ -30,10 +31,7 @@ export function ClassesSettings({ compId, comp, onSaved }: SettingsGroupProps) {
   const [defaultClass, setDefaultClass] = useState(comp.default_pilot_class);
 
   // Live class list for the default-class dropdown.
-  const classes = pilotClassesText
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
+  const classes = splitPilotClasses(pilotClassesText);
   // When the chosen default disappears from the class list, fall back to the
   // first option.
   const effectiveDefault = classes.includes(defaultClass)

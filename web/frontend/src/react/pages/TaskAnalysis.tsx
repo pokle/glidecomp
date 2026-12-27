@@ -2,9 +2,10 @@
  * Task analysis — the behavioural metrics for one task's field, and
  * which of them actually separated the leaderboard.
  *
- * PUBLIC (admin-only only for a hidden `test` comp — see canViewAnalysis
- * in the worker's routes/analysis.ts; the API 404s a hidden comp for
- * non-admins, and this page reflects that rather than second-guessing it).
+ * PUBLIC (a hidden `test` comp opens only for its admins and holders of its
+ * share link — `readVisibleComp()` in the worker's routes/analysis.ts; the
+ * API 404s it for anyone else, and this page reflects that rather than
+ * second-guessing it).
  *
  * Its own page rather than a section on the task page: it is a long,
  * exploratory read that shouldn't compete with the official scores.
@@ -70,6 +71,7 @@ import { fieldFact, thermalsFact, windFact } from "../analysis/basis-facts";
 import { benchmarkPilot, stretchDistance } from "../analysis/benchmark-view";
 import { useUnits } from "../lib/units";
 import type { MetricReport } from "../analysis/types";
+import { useMounted } from "../lib/use-mounted";
 
 /** How many behaviours the strategies box names. The same top-3 the metric
  *  families use for what to open by default. */
@@ -81,6 +83,8 @@ export function TaskAnalysis() {
   // The box facts are altitudes and wind speeds, so they convert at the edge
   // like every other reading (the metric values in `report` already have).
   const units = useUnits();
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
 
   // Settle the address bar on the canonical `${slug}-${id}` once both names
   // load (the analysis body carries neither, so wait for the name fetches).
@@ -135,7 +139,7 @@ export function TaskAnalysis() {
               )}
               {/* What the correlations rest on, beside the correlations: a
                   thin day is exactly when a reader should distrust them. */}
-              <Facts>{fieldFact(report.basis, comp?.timezone ?? undefined)}</Facts>
+              <Facts>{fieldFact(report.basis, comp?.timezone ?? undefined, mounted)}</Facts>
             </>
           ),
           weather: weather ? (
@@ -278,7 +282,7 @@ function SectionBox({
       to={href}
       // `block`: an `<a>` is inline by default, and vertical margin does
       // nothing to an inline box, so the stack's spacing collapsed to ~2 px.
-      className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="block rounded-xl outline-none focus-visible:focus-ring"
     >
       {/* The chevron says what every other row that opens a page says
           (NavRow, the task list): this goes somewhere. Without it the boxes
