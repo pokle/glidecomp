@@ -228,7 +228,7 @@ const Track = memo(function Track({
   return (
     <>
       {emphasis ? (
-        <path data-rest="" d={whole} stroke="var(--map-ink)" strokeOpacity={0.45} strokeWidth={1.25} />
+        <path data-rest="" d={whole} stroke="var(--map-ink)" strokeOpacity={0.5} strokeWidth={1.25} />
       ) : null}
       <path d={out} stroke="var(--map-halo)" strokeWidth={5} />
       <path data-track={emphasis?.leg ? "leg" : emphasis ? "until" : "whole"} d={out} stroke="var(--map-1)" strokeWidth={2.25} />
