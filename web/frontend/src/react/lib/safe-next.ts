@@ -16,6 +16,9 @@
  * Resolve `raw` against a throwaway origin using the same parser the browser
  * uses; reject anything that lands off that origin, and return only the
  * normalised path so a caller can never be handed a full absolute URL.
+ *
+ * What is returned must be a path on its own too, so it never begins with two
+ * slashes.
  */
 export function safeNext(
   raw: string | null | undefined,
@@ -30,6 +33,7 @@ export function safeNext(
     // Off-origin: absolute URL, protocol-relative "//host", backslash
     // "/\\host", or a non-http scheme like "javascript:" (origin "null").
     if (u.origin !== base) return fallback;
+    if (/^[/\\]{2}/.test(u.pathname)) return fallback;
     return u.pathname + u.search + u.hash;
   } catch {
     return fallback;

@@ -386,6 +386,10 @@ broke on an iPhone.
 - The app runs edge to edge. A surface that touches an edge keeps its content
   clear of the notch with the `pt-safe`, `pb-safe` and `px-gutter-safe`
   utilities in `react/globals.css`.
+- What is sized to the screen uses `dvh`, never `h-screen` or `100vh`: a page
+  that fills it, and a pane beside a list. On an iPhone `100vh` is the height
+  without Safari's toolbar, so the foot of the page is behind it
+  (`src/screen-height.test.ts`).
 
 ### 2.9 The pointer
 
@@ -1212,6 +1216,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | Submit track: nothing has gone until Submit is pressed: the commit at the foot too, Not sent on each card, leaving asks ([5.6](#56-forms)) | `comp/SubmitTrackForm.tsx`, `FootCommit` in `rac/form.tsx` for the second Submit, `useUnsavedChangesGuard` in `lib/use-unsaved-changes-guard.ts` for leaving | `e2e/submit-file-first.spec.ts` ("until Submit is pressed") |
 | A choice too long to leave open: a row that holds the value and opens in flow ([5.6](#56-forms)) | `ChoiceRow` and `SearchableChoiceList` in `rac/choice-list.tsx` | `e2e/track-submission.spec.ts` for the row's name and for focus when it opens. `e2e/comp-detail.spec.ts` for the timezone |
 | A track kept to send later ([5.6](#56-forms)) | `src/outbox.ts` for what is kept and when, `comp/SubmitOutbox.tsx` for the list, `lib/outbox-sender.ts` for the sending | `src/outbox.test.ts`, `e2e/submit-outbox.spec.ts` on a phone and a desktop |
+| A page opened from an emailed link: opening it changes nothing, and the act is a button on it. The key is in the fragment, so a reload works and no server is sent it ([2.5](#25-reload-a-shared-link-and-drafts)) | `pages/RestoreTrackPage.tsx` | `e2e/track-restore.spec.ts` on a phone and a desktop |
 | One kit ([3.12](#312-name-role-value-and-status)) | `src/react/rac/` | `src/react/one-kit.test.ts` |
 | A row's body ([5.7](#57-lists)) | `RowContent` in `rac/grid-list.tsx` | `src/react/interaction-guide.test.ts` |
 | One row for each task ([5.7](#57-lists)) | `comp/task-list.ts` | `comp/task-list.test.ts`, `e2e/comp-settings-pages.spec.ts` |

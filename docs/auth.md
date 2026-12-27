@@ -216,7 +216,7 @@ new migration in `web/db/migrations/`.
 | `src/auth.ts` | Better Auth config: Kysely D1 dialect, Google social provider, `emailOTP` + `apiKey` + `jwt` plugins, session cookie cache, rate limits, 60-day rolling sessions, username field, auto-derive-username create hook, pilot bootstrap on sign-in |
 | `src/otp-email.ts` | Builds the sign-in OTP email (subject/HTML/text) for the Cloudflare Email Sending binding |
 | `src/rate-limit.ts` | Single source of truth for the API-key and email-OTP limits; the per-email send throttle and wrong-code budget over the `rateLimit` table |
-| `src/pilot-bootstrap.ts` | On every sign-in, ensures the account's `pilot` row exists and claims email-matching unlinked pre-registrations |
+| `src/pilot-bootstrap.ts` | On every sign-in, ensures the account's `pilot` row exists and links the roster entries that carry its address: unlinked ones, and ones whose account is not confirmed ([track-submission.md](track-submission.md#whose-account-is-it)) |
 | `src/username.ts` | Slugify + derive a unique, format-valid username at sign-up |
 | `src/routes/preferences.ts` | `GET`/`PUT /api/auth/preferences` (per-user UI preferences) |
 | `web/db/migrations/` | D1 schema (shared with competition-api — see `migrations_dir` in `wrangler.toml`): `user`, `session`, `account`, `verification`, `apikey`, `rateLimit`, `jwks`, … |

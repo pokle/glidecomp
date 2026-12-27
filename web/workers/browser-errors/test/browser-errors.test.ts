@@ -244,6 +244,35 @@ describe("logTitle", () => {
     const [a] = readBody(JSON.stringify({ reports: [{ ...report, message: "x".repeat(500) }] }))!;
     expect(logTitle(a).length).toBeLessThan(260);
   });
+
+  const titleOf = (message: string) => {
+    const [r] = readBody(JSON.stringify({ reports: [{ kind: "resource", name: "ResourceError", message }] }))!;
+    return logTitle(r);
+  };
+
+  test("leaves out a built file's hash, so a new build is not a new Issue", () => {
+    const title = "[browser-error] resource ResourceError: Failed to load link /assets/app-*.css";
+    expect(titleOf("Failed to load link /assets/app-BFrp-HbB.css")).toBe(title);
+    expect(titleOf("Failed to load link /assets/app--x_9ZkQa.css")).toBe(title);
+    expect(titleOf("Failed to load link /_astro/Base.CvppkQhU.css")).toContain("/_astro/Base.*.css");
+    expect(
+      titleOf("Failed to fetch dynamically imported module: https://glidecomp.com/assets/pilot-score-DltMy06e.js"),
+    ).toContain("https://glidecomp.com/assets/pilot-score-*.js");
+  });
+
+  test("keeps different files apart, and leaves other paths alone", () => {
+    expect(titleOf("Failed to load script /assets/app-DltMy06e.js")).not.toBe(
+      titleOf("Failed to load script /assets/replay-DltMy06e.js"),
+    );
+    expect(titleOf("Failed to load script /vendor/app-DltMy06e.js")).toContain("/vendor/app-DltMy06e.js");
+  });
+
+  test("the log line's JSON keeps the full file name", () => {
+    const message = "Failed to load link /assets/app-BFrp-HbB.css";
+    const [r] = readBody(JSON.stringify({ reports: [{ kind: "resource", message }] }))!;
+    logTitle(r);
+    expect(r.message).toBe(message);
+  });
 });
 
 describe("readCapped", () => {

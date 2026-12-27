@@ -6,8 +6,8 @@
  * does to a pilot on a task is here: their status, uploading or replacing
  * their track, recording a manual flight, their penalty (a page of its own,
  * TaskPilotPenaltyPage.tsx), the ruling on a track a data-quality check
- * withheld (FAI S7A §4.4.6, #799), restoring a superseded track, and the way
- * to their score card. The list had all of it as buttons in every
+ * withheld (FAI S7A §4.4.6, #799), restoring a superseded or replaced track,
+ * and the way to their score card. The list had all of it as buttons in every
  * row, which made each row 180px of a phone.
  *
  * Its actions are ON the page, not in the bar's ⋯: they are what the page is
@@ -44,6 +44,7 @@ import type { RowPilot } from "../comp/task-pilot-rows";
 import {
   compressIgc,
   isPastCloseDate,
+  type EarlierTrack,
   type PilotStatusEntry,
 } from "../comp/types";
 import { underTask } from "../lib/crumbs";
@@ -57,6 +58,9 @@ import {
 } from "../lib/slug";
 import { RULING_STRINGS } from "../comp/ruling-strings";
 import { penaltyRowWords, trackRuling } from "../comp/track-ruling";
+import { submittedBy } from "../comp/submitted-by";
+import { formatDate } from "../lib/format";
+import { formatInstant } from "../lib/time";
 import { toast } from "../lib/toast";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { useAdminView, useUser } from "../lib/user";
@@ -158,6 +162,7 @@ export function TaskPilotPage() {
           taskName={task.name}
           isOpenDistance={isOpenDistance}
           isClosed={isPastCloseDate(comp.close_date ?? null)}
+          timezone={comp.timezone ?? null}
           hasRoute={!!task.xctsk && task.xctsk.turnpoints.length > 0}
           statuses={pilots.statuses}
           onMutated={pilots.afterMutation}
@@ -180,6 +185,7 @@ function PilotActions({
   taskName,
   isOpenDistance,
   isClosed,
+  timezone,
   hasRoute,
   statuses,
   onMutated,
@@ -193,6 +199,8 @@ function PilotActions({
   isOpenDistance: boolean;
   /** Past the competition's close date: nothing here changes any more. */
   isClosed: boolean;
+  /** The competition's zone, for when a track was filed. */
+  timezone: string | null;
   /** A manual flight needs a route to measure against. */
   hasRoute: boolean;
   statuses: Map<string, PilotStatusEntry>;
@@ -270,16 +278,24 @@ function PilotActions({
     if (res) onMutated(["statuses"]);
   }
 
-  async function restoreTrack() {
+  /** The track that no longer counts or, with `earlier`, one that was replaced. */
+  async function restoreTrack(earlier?: EarlierTrack) {
     const res = await action.run(
       () =>
         fetch(
           `/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}/igc/${encodeURIComponent(row.compPilotId)}/restore`,
-          { method: "POST", credentials: "include" }
+          {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(earlier ? { version_id: earlier.version_id } : {}),
+          }
         ),
-      { key: "restore" }
+      { key: earlier?.version_id ?? "restore" }
     );
-    if (res) onMutated();
+    if (!res) return;
+    if (earlier) toast.success(`Earlier track restored for ${row.name}`);
+    onMutated();
   }
 
   // The organiser's ruling on a track a data-quality check withheld (FAI
@@ -310,12 +326,19 @@ function PilotActions({
             method: "PATCH",
             credentials: "include",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ quality_override: scoreIt }),
+            body: JSON.stringify({
+              quality_override: scoreIt,
+              uploaded_at: row.activeTrack?.uploaded_at,
+            }),
           }
         ),
       { key: "ruling" }
     );
-    if (!res) return;
+    if (!res) {
+      // It may be refused because another track is on file now: show that one.
+      onMutated(["tracks"]);
+      return;
+    }
     setJustWithheld(!scoreIt);
     onMutated(["tracks"]);
   }
@@ -413,6 +436,27 @@ function PilotActions({
               isDisabled={busy && action.pendingKey !== "restore"}
             />
           ) : null}
+        </NavList>
+      )}
+
+      {/* Restoring one puts the track on file in its place in this list, so it
+          is undone the same way, and nothing asks first. */}
+      {isClosed || row.earlierTracks.length === 0 ? null : (
+        <NavList label="Earlier tracks" labelAs="h2">
+          {row.earlierTracks.map((t) => {
+            const when = (iso: string) => formatInstant(new Date(iso), timezone ?? undefined);
+            return (
+              <NavActionRow
+                key={t.version_id}
+                onPress={() => void restoreTrack(t)}
+                label={`Restore the track submitted ${when(t.uploaded_at)}`}
+                description={`${submittedBy(t.uploaded_by_name)}. Replaced ${when(t.replaced_at)}. Kept until ${formatDate(t.kept_until, timezone ?? undefined)}.`}
+                isPending={action.pendingKey === t.version_id}
+                pendingLabel={`Restoring ${row.name}'s earlier track`}
+                isDisabled={busy && action.pendingKey !== t.version_id}
+              />
+            );
+          })}
         </NavList>
       )}
 

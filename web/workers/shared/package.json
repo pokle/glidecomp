@@ -37,6 +37,10 @@
       "types": "./src/address-bucket.ts",
       "default": "./src/address-bucket.ts"
     },
+    "./entry-links": {
+      "types": "./src/entry-links.ts",
+      "default": "./src/entry-links.ts"
+    },
     "./redact": {
       "types": "./src/redact.ts",
       "default": "./src/redact.ts"

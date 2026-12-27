@@ -762,7 +762,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             // Side by side the column starts lower than MasterDetail assumes.
             // Stacked it is the map's place, which sizes itself, so it needs
             // neither the pane's cap nor a scrollbar of its own.
-            paneClassName="max-h-none overflow-y-visible @5xl:max-h-[calc(100vh-9.5rem)] @5xl:overflow-y-auto"
+            paneClassName="max-h-none overflow-y-visible @5xl:max-h-[calc(100dvh-9.5rem)] @5xl:overflow-y-auto"
             // The map and its count line, on a phone (see `detail`).
             floatPlaceClassName="min-h-[18rem] sm:min-h-[22rem] @5xl:min-h-0"
             // No `detail`: the pane is the map's place, side by side. The map

@@ -163,15 +163,16 @@ export async function disconnectAssistant(
 
 /**
  * Whether another client may register: fewer than
- * OAUTH_REGISTRATION_LIMITS.maxPendingClients self-registered clients from the
- * last day are still waiting for anyone to consent to them.
+ * OAUTH_REGISTRATION_LIMITS.maxPendingClients clients registered in the last day
+ * are still waiting for anyone to consent to them. Every such client counts,
+ * whether or not its row names an account.
  */
 export async function registrationAllowed(db: D1Database, now: Date = new Date()): Promise<boolean> {
   const since = new Date(now.getTime() - OAUTH_REGISTRATION_LIMITS.pendingWindowMs).toISOString();
   const row = await db
     .prepare(
       `SELECT COUNT(*) AS n FROM "oauthClient"
-        WHERE "userId" IS NULL AND "createdAt" > ?
+        WHERE "createdAt" > ?
           AND "clientId" NOT IN (SELECT "clientId" FROM "oauthConsent")`
     )
     .bind(since)

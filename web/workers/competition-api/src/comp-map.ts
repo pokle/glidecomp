@@ -3,7 +3,7 @@
  * it is read (docs/comp-map.md; the painting is @glidecomp/base-map).
  *
  * Painting reads some sixty map tiles and takes seconds, so no reader ever
- * waits for one. Triggers (migration 0046) queue a competition when its
+ * waits for one. Triggers (migration 0048) queue a competition when its
  * waypoints or a route change, and every competition there was when the
  * feature arrived. The queue is worked off
  *

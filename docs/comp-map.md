@@ -14,7 +14,7 @@ On it now: **Where the days went**, on the competition page
 |---|---|
 | Where a picture lies on the earth, and which part of it to show | `web/base-map/src/frame.ts`, `ground.ts` |
 | Painting it from open data | `web/base-map/src/picture.ts`, `tiles.ts` |
-| When it is painted, where it is kept, how it is served | `competition-api/src/comp-map.ts`, `routes/comp-map.ts`, migration `0046` |
+| When it is painted, where it is kept, how it is served | `competition-api/src/comp-map.ts`, `routes/comp-map.ts`, migration `0048` |
 | Placing things on it, with no React | `web/frontend/src/comp-map/layout.ts`, `comp-map.css` |
 | The React component | `src/react/components/TerrainMap.tsx` |
 | A task's route on it | `src/react/comp/RouteLines.tsx` |

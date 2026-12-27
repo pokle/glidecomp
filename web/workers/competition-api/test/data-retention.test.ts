@@ -135,7 +135,7 @@ describe("purgeExpiredAuthData", () => {
       expect(await ids("oauthRefreshToken")).toEqual(["live", "revoked-just-now"]);
     });
 
-    test("deletes self-registered clients nobody consented to after a day, and nothing else", async () => {
+    test("deletes clients nobody consented to after a day, whoever they name, and nothing else", async () => {
       const old = iso(-UNUSED_CLIENT_GRACE_MS - HOUR);
       await env.DB.batch([
         client("abandoned", old),
@@ -152,11 +152,11 @@ describe("purgeExpiredAuthData", () => {
 
       const counts = await purgeExpiredAuthData(env.DB, NOW);
 
-      expect(counts.oauthClients).toBe(1);
+      expect(counts.oauthClients).toBe(2);
       const left = await env.DB.prepare(`SELECT "clientId" FROM "oauthClient" ORDER BY "clientId"`).all<{
         clientId: string;
       }>();
-      expect(left.results.map((r) => r.clientId)).toEqual(["consented", "live-token", "owned", "too-new"]);
+      expect(left.results.map((r) => r.clientId)).toEqual(["consented", "live-token", "too-new"]);
     });
   });
 });

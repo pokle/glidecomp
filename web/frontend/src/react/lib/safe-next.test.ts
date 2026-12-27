@@ -6,6 +6,7 @@ describe("safeNext (post-sign-in redirect target)", () => {
     expect(safeNext("/comp")).toBe("/comp");
     expect(safeNext("/comp/abc/task/def")).toBe("/comp/abc/task/def");
     expect(safeNext("/comp?x=1#y")).toBe("/comp?x=1#y");
+    expect(safeNext("/comp//abc?next=//x")).toBe("/comp//abc?next=//x");
   });
 
   it("falls back when next is empty or missing", () => {
