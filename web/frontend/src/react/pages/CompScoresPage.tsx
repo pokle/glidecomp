@@ -21,11 +21,18 @@ import { Link, useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { ActionErrorBanner } from "@/react/rac/form";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
+import type { FootActions } from "@/react/rac/page-foot";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { Tabs, TabsContent } from "@/react/rac/tabs";
 import { api } from "../../comp/api";
-import { compPages, underComp } from "../lib/crumbs";
-import { idFromSegment, compPath, compScoresPath } from "../lib/slug";
+import { COMP_ANALYSIS_LABEL, compPages, underComp } from "../lib/crumbs";
+import {
+  compAnalysisPath,
+  compPath,
+  compScoresPath,
+  idFromSegment,
+  submitTrackPath,
+} from "../lib/slug";
 import {
   ScoresEmptyState,
   useCompScores,
@@ -33,9 +40,12 @@ import {
 } from "../comp/CompScoresSection";
 import { ScoreFreshness } from "../comp/ScoreFreshness";
 import { useScoresDownload } from "../comp/ScoresDownload";
+import { submitTrackAction } from "../comp/submit-track";
+import { isPastCloseDate } from "../comp/types";
 import { useInitialData } from "../lib/initial-data";
+import { useMounted } from "../lib/use-mounted";
 import type { CompScoresLoaderData } from "../loaders";
-import { RefreshCwIcon } from "lucide-react";
+import { ChartColumnIcon, RefreshCwIcon } from "lucide-react";
 import { useCompPage } from "../lib/use-comp-page";
 
 export function CompScoresPage() {
@@ -79,6 +89,8 @@ export function CompScoresPage() {
     defaultTaskId: null,
   });
 
+  const mounted = useMounted();
+
   if (notFound) {
     return <NotFound title="Competition not found" />;
   }
@@ -99,6 +111,32 @@ export function CompScoresPage() {
     }
   }
 
+  // The same row as in ⋯, which moves it up from the other downloads.
+  const record = download.actions.find((a) => a.id === "pdf");
+  const foot: FootActions | undefined =
+    comp && state.kind !== "loading"
+      ? [
+          // As on the competition page, whose button it is.
+          mounted &&
+            !isPastCloseDate(comp.close_date) &&
+            (!comp.test || isAdmin) &&
+            submitTrackAction(submitTrackPath(urlId)),
+          comp.tasks.length > 0 && {
+            label: COMP_ANALYSIS_LABEL,
+            icon: ChartColumnIcon,
+            to: compAnalysisPath(urlId, comp.name),
+          },
+          hasScores &&
+            !!record?.to &&
+            !!record.icon && {
+              label: record.label,
+              icon: record.icon,
+              to: record.to,
+              download: record.download,
+            },
+        ]
+      : undefined;
+
   // The Tabs wraps the page, so the tab strip can be the bar's second layer
   // and the panels the page's content. It is there (and empty) before the
   // scores are, so the bar is never remounted.
@@ -116,6 +154,7 @@ export function CompScoresPage() {
             below={views.tabList ?? undefined}
           />
         }
+        foot={foot}
       >
         <TabsContent>
         <ActionErrorBanner action={rescoring} className="mb-3" />

@@ -26,6 +26,7 @@ import { isOpenDistanceTask, type XCTask } from "@glidecomp/engine";
 import { Badge } from "@/react/rac/badge";
 import { Loading } from "@/react/rac/progress";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
+import type { FootActions } from "@/react/rac/page-foot";
 import { ActionErrorBanner, useAction } from "@/react/rac/form";
 import { Tag, TagGroup } from "@/react/rac/tag-group";
 import { api } from "../../comp/api";
@@ -72,10 +73,12 @@ import {
   RouteIcon,
   SettingsIcon,
   ShareIcon,
+  TrophyIcon,
 } from "lucide-react";
 import { submitTrackAction } from "../comp/submit-track";
+import { useTaskFileAction } from "../comp/use-task-file-action";
 import { underComp, taskSiblings, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
-import { idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
+import { compScoresPath, idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
 import { useTaskPage } from "../lib/use-task-page";
 import { Card } from "@/react/rac/card";
 import { PlaceList, type Place } from "@/react/rac/nav-list";
@@ -207,6 +210,8 @@ export function TaskDetail() {
     // Pushed, so Back returns to the task it was cloned from.
     navigate(taskPath(urlId, comp.name, made.task_id, made.name));
   }
+
+  const taskFile = useTaskFileAction(urlId, taskId ?? "");
 
   if (notFound || !compId || !taskId) {
     return <NotFound title="Task not found" />;
@@ -340,6 +345,25 @@ export function TaskDetail() {
     );
   }
 
+  // What comes next, at the foot and in ⋯. "Submit your track" is the bar's
+  // button already, so ⋯ leaves it out.
+  const foot: FootActions = task
+    ? [
+        canSubmit && submitTrackAction(submitHref),
+        hasRoute && {
+          label: "QR code",
+          icon: QrCodeIcon,
+          to: taskQrPath(urlId, comp?.name, taskId, task.name),
+        },
+        hasRoute && taskFile,
+        {
+          label: "Scores",
+          icon: TrophyIcon,
+          to: `${compScoresPath(urlId, comp?.name)}?task=${encodeURIComponent(taskId)}`,
+        },
+      ]
+    : [];
+
   // The bar is there before the task is, under the trail's fallback names, so
   // the page does not jump when the task arrives. The other tasks are in the
   // title's menu: the way from one task to the next.
@@ -362,7 +386,7 @@ export function TaskDetail() {
   }
 
   return (
-    <Page width="wide" bar={bar}>
+    <Page width="wide" bar={bar} foot={foot}>
       <ActionErrorBanner action={cloning} className="mb-3" />
       {/* What the task is: its day, its state, its classes. The name is the
           bar's title. */}

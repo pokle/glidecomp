@@ -30,7 +30,7 @@ Each line is a rule. The number is the section that explains it.
 
 - One bar on every page: the way out on the left, the title in the centre, the action on the right. ([5.3](#53-one-bar-no-tab-bar))
 - A page's actions go in ⋯, each with its icon from the table. The pages to look at from here are large rows on the page. ([5.4](#54-actions-go-in-), [5.5](#55-every--row-has-an-icon))
-- A page people read ends in one to four buttons for what they most likely want next. They are in the page's flow, and they may repeat a row of ⋯. ([5.4](#54-actions-go-in-))
+- A page people read ends in one to four buttons for what they most likely want next. They are in the page's flow, and ⋯ has them too. ([5.4](#54-actions-go-in-))
 - "Submit your track" is a labelled button of the bar on an open competition and its tasks. ([5.4](#54-actions-go-in-))
 - A form's commit button is in the bar, and again at the foot of the form. It is live only when there is something to commit, and says Save, Create, Add or Done. A commit that sends, imports or fetches is named for that act. ([5.6](#56-forms))
 
@@ -569,7 +569,7 @@ WCAG 1.3.1, 2.4.1, 2.4.2, 3.2.3.
   assistive technology, crawlers and structured data. Its links are out of
   the Tab order, because a hidden link must not take focus.
 - **Every ⋯ row that opens a page is also a link** in a hidden
-  `<nav aria-label="Page actions">`.
+  `<nav aria-label="Page actions">`, unless the page itself has that link.
 - Each route sets a unique `<title>`. The active tab carries
   `aria-current="page"`.
 
@@ -783,9 +783,8 @@ can do. (Owner's decision, 15 November 2026, #863.) A place to look is not
 an action: it is on the page ([5.4](#54-actions-go-in-)).
 
 Two things are drawn twice. A form's commit is in the bar and at the foot of
-the form ([5.6](#56-forms)). The buttons at the foot of a page may repeat
-what is above them ([5.4](#54-actions-go-in-)). The bar still has every
-action.
+the form ([5.6](#56-forms)). The buttons at the foot of a page are in ⋯ as
+well ([5.4](#54-actions-go-in-)).
 
 | Slot | Holds |
 |---|---|
@@ -825,17 +824,19 @@ action.
 **HIG**: "Try to include all actions in the toolbar if possible, and only add
 this [More] menu if you really need it."
 
-**Here**: a page's actions go in ⋯, so there is one place to look.
+**Here**: a page's actions go in ⋯, so there is one place to look. What is at
+the foot of the page is there too.
 
-- **A page the reader opens to see something is a row on the page, not a row
-  of ⋯** (owner's decision, 22 December 2026). The test is what they go there
+- **A page the reader opens to see something is a row on the page, and never
+  in ⋯ alone** (owner's decision, 22 December 2026). The test is what they go there
   for, not whether a page opens: the 3D replay is to see, and "Edit route" is
-  to do, so it stays in ⋯. In ⋯ the replay went unfound. The rows are
+  to do, so it stays in ⋯. In ⋯ alone the replay went unfound. The rows are
   `PlaceList` (`rac/nav-list.tsx`): a large icon, the name, and one line that
   says what is there. The task page, the report card and the competition page
   have them.
-  - A row is never in ⋯ as well. It may be a button at the foot of the page
-    as well (the next rule).
+  - A row near the top of its page is not in ⋯ as well, unless it is a button
+    at the foot (the next rule). A row a long way down is: "See this flight"
+    on the report card is under the whole score.
   - A `PlaceList` is never the last thing on a page. There it is the foot's
     buttons. The task analysis pages' row to the comp analysis became one.
   - On the task page they are above the route, once the task has a track. A
@@ -855,13 +856,22 @@ this [More] menu if you really need it."
   (`rac/page-foot.tsx`), and `PageFoot.astro` on the content pages.
   - One main button, then up to three outlined ones. On a phone each is the
     full width of the page; on a wider screen they are a row.
-  - **A foot button may repeat a row of ⋯, a button of the bar or a row of
-    the page**, with the same destination and the same words. So this changes
-    "one place to look" to: ⋯ has every action, and the foot has the few that
-    come next. An action is never at the foot alone, with one exception: the
-    page that shows a submission's result has no ⋯, and "Submit another
-    track" is at its foot. A page to go to may be there alone: "Next pilot:
-    Ada Lovelace" is nowhere else as a button.
+  - **What is at the foot is in ⋯ as well** (owner's decision, 27 December
+    2026). A long page takes a lot of scrolling to end, and the bar is always
+    there. The foot is for the reader who has read the page; ⋯ is for the one
+    who already knows what they want. `Page` gives the bar its `foot`, so a
+    page states the list once and the two cannot disagree.
+    - In ⋯ they are the first group, in the foot's order, with a rule under
+      them.
+    - An action of the page's own that is at the foot comes up into that
+      group. One that is a button of the bar ("Submit your track", +) is not a
+      row of ⋯.
+    - A foot button may repeat a row of the page. Wherever an action is drawn
+      twice it has the same words and the same destination.
+    - A top-level page (Competitions, My Flights, the result of a submission)
+      does not do this. Its ☰ has the places the app starts from, and a
+      phone's bar has no room for ⋯ beside + and Sign in. The content pages
+      have no ⋯: the title's menu is the way on from the middle of one.
   - Say what it does: "Next: Thermals", not "Next".
   - Pass only the buttons this reader may use. The first one left is the main
     one.
@@ -902,7 +912,7 @@ this [More] menu if you really need it."
   tasks" is under the task warnings that name those tasks
   (`comp/RemoveDroppedClasses.tsx`; owner's decision, 5 December 2026).
 - **A page whose content is its actions keeps them on the page**, as rows
-  with a line each (`rac/nav-list.tsx`), and its bar has no ⋯. One pilot on
+  with a line each (`rac/nav-list.tsx`), and not in ⋯. One pilot on
   one task, for the organiser, is the example (`pages/TaskPilotPage.tsx`).
   (Owner's decision, 20 November 2026.)
 - Every Submit-track entry point links to the one form on `/submit`, with
@@ -924,7 +934,11 @@ from Lucide, and one icon means one thing everywhere.
 | `ChartColumnIcon` | Task analysis and comp analysis, and nothing else |
 | `UsersIcon`, `CalendarDaysIcon`, `TrophyIcon`, `MapPinIcon` | A competition's pilots, tasks, scores and waypoints: the rows of its page |
 | `ShareIcon`, `QrCodeIcon` | Sharing |
-| `CloudUploadIcon` | Submit your track: the bar's button, not a ⋯ row |
+| `CloudUploadIcon` | Submit your track: the bar's button, or a ⋯ row where the bar has no such button |
+| `ArrowRightIcon` | The next one of these: a pilot, a section, a chart |
+| `ReceiptTextIcon` | A pilot's score card |
+| `RouteIcon` | The task's route, and the page that shows it |
+| `BookOpenIcon` | How something works |
 | `CopyIcon` | Copy between competitions |
 | `CopyPlusIcon` | A copy inside this competition (Clone task) |
 | `SettingsIcon` | Settings |
@@ -941,8 +955,8 @@ from Lucide, and one icon means one thing everywhere.
 
 - Every icon, with each row that carries it, is in
   `src/react/interaction-guide.test.ts`, which fails when an icon is put on a
-  row it does not list. Ten more icons, with one row each, are listed only
-  there (the route, weather notes, a manual flight, Quick entry, Reorder and
+  row it does not list. The icons with one row each are listed only
+  there (weather notes, a manual flight, Quick entry, Reorder and
   others). An add button's `glyph` (5.4) is not a row, and the test does not
   read it.
 - A destructive row's icon is red with its label.
@@ -1258,7 +1272,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | The trail ([5.3](#53-one-bar-no-tab-bar)) | `lib/crumbs.ts` | `src/react/interaction-guide.test.ts`: no page starts a trail by hand |
 | Actions in ⋯ ([5.4](#54-actions-go-in-)) | `rac/page-bar.tsx` | `src/react/interaction-guide.test.ts`, for the files in `pages/`: it records every button a page draws for itself. A component under `comp/` is found only in review |
 | Places to look are rows on the page ([5.4](#54-actions-go-in-)) | `PlaceList` in `rac/nav-list.tsx` | `e2e/report-card.spec.ts`, `e2e/comp-detail.spec.ts`, `e2e/ssr.spec.ts` |
-| Buttons at the foot of a page ([5.4](#54-actions-go-in-)) | `foot` on `Page`, drawn by `rac/page-foot.tsx`; `static/src/components/PageFoot.astro` on the content pages | `rac/page-foot.test.ts`, `e2e/page-foot.spec.ts` on a phone and a desktop. `src/react/interaction-guide.test.ts`: every page has a foot, or a recorded reason for none |
+| Buttons at the foot of a page ([5.4](#54-actions-go-in-)) | `foot` on `Page`, drawn by `rac/page-foot.tsx`, and as rows of ⋯ by `rac/page-bar.tsx`; `static/src/components/PageFoot.astro` on the content pages | `rac/page-foot.test.ts`, `e2e/page-foot.spec.ts` on a phone and a desktop. `src/react/interaction-guide.test.ts`: every page has a foot, or a recorded reason for none |
 | One icon, one meaning ([5.5](#55-every--row-has-an-icon)) | The table of icons, labels and meanings in `src/react/interaction-guide.test.ts` | `src/react/interaction-guide.test.ts` |
 | The commit button and its words ([5.6](#56-forms)) | `FormPage` in `rac/form-page.tsx` | `e2e/comp-settings-pages.spec.ts` for "live only when changed". `src/react/interaction-guide.test.ts` for the words, and for the pages whose commit is in the bar only |
 | The destructive action, last on the page in its own card ([5.6](#56-forms)) | `DangerCard` in `rac/form.tsx`, `danger` on `rac/form-page.tsx` | `e2e/forms.spec.ts`: it is under the foot's commit and apart from it. No test finds a Remove drawn outside the card |
@@ -1291,7 +1305,7 @@ Interaction (docs/interaction-guide.md)
 - [ ] Back: nothing catches it; the page leaves through useLeave(); a save leaves, a delete and a create replace
 - [ ] URL: what the reader chose to look at is in it
 - [ ] Bar: the page's actions are in ⋯ with an icon from the table; a page to look at is a row on the page; the commit button is in the right slot and says Save, Create, Add or Done (or Submit, Import, Fill, Load for those acts)
-- [ ] Foot: a page people read ends in one to four buttons for what comes next, main one first, each one this reader may use; an action there is also in the bar or ⋯
+- [ ] Foot: a page people read ends in one to four buttons for what comes next, main one first, each one this reader may use, each with an icon for its row of ⋯
 - [ ] Forms: built on rac/form.tsx; a refusal lands under its field or in the banner, never in a toast; the commit is at the foot too; a destructive action is in the danger card
 - [ ] Phone: designed at phone width first; no sideways scroll; one layout at every width
 - [ ] Keyboard: every new control is reachable and operable; no focus trap; focus returns when a dialog closes

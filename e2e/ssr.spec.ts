@@ -328,14 +328,18 @@ test.describe("SSR — content is in the server HTML (no JS)", () => {
     expect(html).toContain('id="__SSR_DATA__"');
     // Turnpoints table / route content renders server-side.
     expect(html.toLowerCase()).toMatch(/turnpoint|start|goal/);
-    // The bar (issue #863): one <h1>, the way back to the competition as a
-    // real link, and the ⋯ rows that open a page as real links too — the
-    // task's QR code among them. The previous/next task links are gone: the
-    // other tasks are in the title's menu.
+    // The bar (issue #863): one <h1>, and the way back to the competition as
+    // a real link. The previous/next task links are gone: the other tasks are
+    // in the title's menu.
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Breadcrumb"');
-    expect(html).toContain('aria-label="Page actions"');
-    expect(html).toMatch(new RegExp(`href="/comp/[a-z0-9-]+-${compId}/task/[a-z0-9-]+-${taskId}/qr"`));
+    // The buttons the page ends in are links in the server's HTML. The QR
+    // code is one, and a row of ⋯: it is there once, not in the hidden list of
+    // ⋯'s links as well.
+    expect(html).toContain('aria-label="Next steps"');
+    expect(
+      html.match(new RegExp(`href="/comp/[a-z0-9-]+-${compId}/task/[a-z0-9-]+-${taskId}/qr"`, "g"))
+    ).toHaveLength(1);
     expect(html).not.toContain('aria-label="Task navigation"');
     // The other views of a flown task are rows on the page, in the server's
     // HTML, so they do not push the route down when the browser takes over.

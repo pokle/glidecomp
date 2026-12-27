@@ -57,11 +57,13 @@ import { groupByTeam, rosterTeams } from "./team-names";
 import { PilotList } from "./PilotList";
 import { rosterImportDraft } from "./RosterActions";
 import {
+  CalendarPlusIcon,
   CopyIcon,
   FileSpreadsheetIcon,
   FlaskConicalIcon,
   IdCardIcon,
   ImportIcon,
+  PlusIcon,
 } from "lucide-react";
 
 type SortBy = "name" | "wprs_points" | "team";
@@ -332,9 +334,13 @@ export function PilotsSection({
       foot={
         add
           ? [
-              add,
-              { label: "Import CSV…", onAction: importCsv },
-              { label: "New task", to: compNewTaskPath(compId, compName) },
+              { label: add.label, icon: PlusIcon, to: add.to },
+              { label: "Import CSV…", icon: ImportIcon, onAction: importCsv },
+              {
+                label: "New task",
+                icon: CalendarPlusIcon,
+                to: compNewTaskPath(compId, compName),
+              },
             ]
           : undefined
       }
