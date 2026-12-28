@@ -16,7 +16,7 @@
  * bundle cannot load those (see resultsRecordDev in vite.config.ts).
  */
 import { buildScoresCsv, scoresCsvFilename, type ScoresCsvInput } from "./scores-csv";
-import { homeCompsOr, loadHomeComps, splitHomePage } from "./home-comps";
+import { cutAtHomeMap, HOME_TRACKS_PATH, homeCompsOr, loadHomeComps, splitHomePage } from "./home-comps";
 import { compUrlId, idFromSegment } from "./react/lib/slug";
 
 /**
@@ -140,12 +140,35 @@ export async function scoresCsvResponse(opts: {
 
 /**
  * Local stand-in for functions/index.ts: the built (or Astro-served) home page
- * with its list of competitions put in. No cache and no streaming, but the
- * same list from the same code, and the same page when the API is down.
+ * with its list of competitions and its map put in. No cache and no streaming,
+ * but the same parts from the same code, and the same page when the API is
+ * down. `loadMap` is home-map.ts `loadHomeMap()`, handed in because it needs
+ * the engine, which this module must not import.
  */
-export async function fillHomePage(html: string, apiOrigin: string): Promise<string> {
+export async function fillHomePage(
+  html: string,
+  apiOrigin: string,
+  loadMap: (f: (path: string) => Promise<Response>, compId: string) => Promise<string>
+): Promise<string> {
   const page = splitHomePage(html);
   if (!page) return html;
-  const comps = await loadHomeComps((path) => fetch(apiOrigin + path)).catch(() => null);
-  return page.before + homeCompsOr(page.placeholder, comps) + page.after;
+  const f = (path: string) => fetch(apiOrigin + path);
+  const [comps, band] = await Promise.all([
+    loadHomeComps(f).catch(() => null),
+    localHomeMapComp(apiOrigin).then((id) => (id ? loadMap(f, id) : "")).catch(() => ""),
+  ]);
+  const { before, after } = cutAtHomeMap(page.after);
+  return page.before + homeCompsOr(page.placeholder, comps) + before + (after === null ? "" : band + after);
+}
+
+/** Both local servers answer it with home-map.ts `homeTracksResponse()`. */
+export { HOME_TRACKS_PATH };
+
+/** The seeded sample that is on the home page's map. Its id is different in
+ * every local database, so here it is found by its name. */
+export async function localHomeMapComp(apiOrigin: string): Promise<string | undefined> {
+  const res = await fetch(`${apiOrigin}/api/comp`);
+  if (!res.ok) return undefined;
+  const { comps } = (await res.json()) as { comps: Array<{ comp_id: string; name: string }> };
+  return comps.find((c) => c.name === "Corryong Cup 2026")?.comp_id;
 }
