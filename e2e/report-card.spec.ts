@@ -223,9 +223,9 @@ test.describe("the pilot report card", () => {
    * These run in the desktop project at a phone's width, with a mouse: the
    * window is driven by pointer events, which a mouse and a finger both are.
    *
-   * The map is ONE instance in the report card's column, in the window and
-   * on its full-size page: the reader's view, and what they drew on it, go
-   * with them.
+   * The report card has the pre-rendered map, in its column and in the
+   * window (docs/comp-map.md). The full-size page has the Mapbox map, which
+   * opens on whatever was chosen on the card.
    */
   const win = (page: Page) => page.locator("[data-floating]");
   const settled = async (page: Page) => {
@@ -262,13 +262,13 @@ test.describe("the pilot report card", () => {
     // In the page, the width of the page.
     const inPage = (await map.boundingBox())!;
     expect(inPage.width).toBeGreaterThan(340);
-    // Its slider is live there; the map is a picture.
+    // Its slider is live there.
     await expect(page.getByRole("slider", { name: "Flight time" })).toBeVisible({
       timeout: 30_000,
     });
     const mark = () =>
       page.evaluate(() => {
-        const c = document.querySelector(".mapboxgl-canvas") as
+        const c = document.querySelector("[data-flight-map]") as
           | (HTMLElement & { __mark?: string })
           | null;
         if (!c) return null;
@@ -278,15 +278,13 @@ test.describe("the pilot report card", () => {
     await expect.poll(mark, { timeout: 30_000 }).not.toBeNull();
     const before = await mark();
 
-    // A picture: a finger on the map in the page lands on the page, not on
-    // the map, so it scrolls the page (owner's decision, 2 December 2026: a
-    // live map there caught the thumb).
-    const box = (await map.boundingBox())!;
-    const onMap = await page.evaluate(
-      ({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".mapboxgl-map"),
-      { x: box.x + box.width / 2, y: box.y + box.height / 3 }
+    // A finger that moves on it scrolls the page: nothing here holds the
+    // touch (owner's decision, 2 December 2026: a live map there caught the
+    // thumb).
+    const held = await page.locator("[data-flight-map]").evaluate((el) =>
+      [el, ...el.querySelectorAll("*")].filter((e) => getComputedStyle(e).touchAction !== "auto").length
     );
-    expect(onMap, "a touch on the map in the page is not the map's").toBe(false);
+    expect(held, "nothing on the map takes a finger from the page").toBe(0);
 
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
 
@@ -334,7 +332,7 @@ test.describe("the pilot report card", () => {
       "in the middle of the screen"
     ).toBeLessThan(2);
     // The way to the full-size page is on the large window.
-    await expect(page.getByRole("link", { name: "Expand map" })).toBeHidden();
+    await expect(page.getByRole("link", { name: "Open full map" })).toBeHidden();
 
     // Small, it is a picture: a press anywhere on it makes it large.
     await page.mouse.click(small.x + 50, small.y + 120);
@@ -357,7 +355,7 @@ test.describe("the pilot report card", () => {
     // the same corner. The larger one, the way to the full-size page, has
     // the corner itself, where "Enlarge" was.
     const shrink = (await page.getByRole("button", { name: "Make map smaller" }).boundingBox())!;
-    const expandAt = (await page.getByRole("link", { name: "Expand map" }).boundingBox())!;
+    const expandAt = (await page.getByRole("link", { name: "Open full map" }).boundingBox())!;
     expect(large.x + large.width - (expandAt.x + expandAt.width)).toBeLessThan(12);
     expect(expandAt.y - large.y).toBeLessThan(12);
     expect(shrink.x + shrink.width, "smaller is left of larger").toBeLessThanOrEqual(expandAt.x);
@@ -517,7 +515,7 @@ test.describe("the pilot report card", () => {
 
   // #870: the map at full size was a fixed layer over the report card. It is
   // a page (docs/interaction-guide.md 2.1), reached by a link and left by Back.
-  test("Expand map opens the map's own page with the SAME map; a reload stands on it, and Back returns", async ({
+  test("Open full map opens the map's own page at the moment chosen; a reload stands on it, and Back returns", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 780 });
@@ -526,28 +524,28 @@ test.describe("the pilot report card", () => {
     await scrollPastMap(page);
     // The way to the full-size page is on the large window.
     await page.getByRole("button", { name: "Enlarge map" }).click({ timeout: 30_000 });
-    const expand = page.getByRole("link", { name: "Expand map" });
+    const expand = page.getByRole("link", { name: "Open full map" });
     await expect(expand).toBeVisible({ timeout: 30_000 });
-    // Mark the map's element: the page that opens must show THIS map, with
-    // its camera and whatever was drawn on it, not a new one.
-    const mark = () =>
-      page.evaluate(() => {
-        const c = document.querySelector(".mapboxgl-canvas") as
-          | (HTMLElement & { __mark?: string })
-          | null;
-        if (!c) return null;
-        c.__mark ??= String(Math.random());
-        return c.__mark;
-      });
-    await expect.poll(mark, { timeout: 30_000 }).not.toBeNull();
-    const before = await mark();
+    // Mapbox is not asked for until the page that shows it.
+    const asked: string[] = [];
+    page.on("request", (r) => {
+      if (/mapbox-(gl|provider)/.test(r.url())) asked.push(r.url());
+    });
+    await expect(page.locator(".mapboxgl-map")).toHaveCount(0);
+    const slider = page.getByRole("slider", { name: "Flight time" });
+    await slider.fill("40");
+    const moment = (await slider.getAttribute("aria-valuetext"))!;
+    expect(moment).not.toBe("Whole flight");
+    expect(asked).toEqual([]);
     await expand.click();
 
     await expect(page).toHaveURL(/\/pilot\/[^/]+\/map$/);
     await expect(page.getByRole("heading", { level: 1, name: "Map" })).toBeVisible();
     const map = page.getByRole("region", { name: "Track map" });
     await expect(map).toBeVisible();
-    expect(await mark(), "the same map element").toBe(before);
+    await expect(page.locator(".mapboxgl-map")).toBeVisible({ timeout: 30_000 });
+    expect(asked.length).toBeGreaterThan(0);
+    await expect(slider, "the moment chosen on the card").toHaveAttribute("aria-valuetext", moment);
     // The page is the map: it fills what the bar leaves, edge to edge, and
     // nothing scrolls.
     const box = await map.boundingBox();
@@ -556,8 +554,8 @@ test.describe("the pilot report card", () => {
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(1);
     await expect(page.getByRole("link", { name: `Back to ${cardPilot.pilot_name}` })).toBeVisible();
 
-    // The map's own way back, in the same top right corner: the same map
-    // again, in the window it left.
+    // The map's own way back, in the same top right corner: the report card
+    // again, with the window as it was left.
     const back = page.getByRole("button", { name: "Shrink map" });
     const backAt = (await back.boundingBox())!;
     expect(390 - (backAt.x + backAt.width), "against the right edge").toBeLessThan(12);
@@ -568,9 +566,10 @@ test.describe("the pilot report card", () => {
       "data-floating",
       "large"
     );
-    expect(await mark(), "still the same map element").toBe(before);
+    await expect(page.locator("[data-flight-map]")).toBeVisible();
+    await expect(slider).toHaveAttribute("aria-valuetext", moment);
 
-    await page.getByRole("link", { name: "Expand map" }).click();
+    await page.getByRole("link", { name: "Open full map" }).click();
     await expect(page).toHaveURL(/\/pilot\/[^/]+\/map$/);
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Map" })).toBeVisible({ timeout: 30_000 });
@@ -584,7 +583,7 @@ test.describe("the pilot report card", () => {
   test("side by side, the full-size map is as wide as the window", async ({ page }) => {
     await page.setViewportSize({ width: 1500, height: 900 });
     await page.goto(cardUrl);
-    await page.getByRole("link", { name: "Expand map" }).click({ timeout: 30_000 });
+    await page.getByRole("link", { name: "Open full map" }).click({ timeout: 30_000 });
     await expect(page).toHaveURL(/\/pilot\/[^/]+\/map$/);
     await expect(page.getByRole("heading", { level: 1, name: "Map" })).toBeVisible();
     const map = page.getByRole("region", { name: "Track map" });
@@ -597,7 +596,7 @@ test.describe("the pilot report card", () => {
       .toBe(1500);
     await page.getByRole("button", { name: "Shrink map" }).click();
     await expect(page).toHaveURL(/\/pilot\/[^/]+$/);
-    await expect(page.getByRole("link", { name: "Expand map" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open full map" })).toBeVisible();
   });
 
   // #870: the title's menu listed every pilot of the class, one row each. It
@@ -670,16 +669,7 @@ test.describe("the pilot report card", () => {
       const mapbox = await installMapbox(context);
       // The card's cross-section reads the ground under the flight.
       await stubTerrainElevations(context, 200);
-      // The card's own map asks for its style (Outdoors) as soon as the page
-      // loads. Let it finish before the test leaves the card, so its requests
-      // are the same on every run and all of them are recorded. Left to race
-      // the navigation below, a faster build sends them and a slower one
-      // does not.
-      const cardMapStyle = page.waitForResponse((r) =>
-        r.url().includes("/styles/v1/mapbox/outdoors-v12")
-      );
       await page.goto(cardUrl);
-      await cardMapStyle;
       await page.waitForLoadState("networkidle");
 
       // A row on the page, for a reader with no session too, and not a

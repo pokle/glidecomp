@@ -14,6 +14,7 @@ import type { TrackStanding } from './field-scores';
 import { trackLineFeatures } from './map-geometry';
 import type {
   BestProgressRoute,
+  FixRange,
   LoadedTrack,
   MapWaypoint,
   OpenDistanceLine,
@@ -105,6 +106,27 @@ export function buildTrackFeatures(
   minAlt: number,
 ): GeoJSON.Feature[] {
   return trackLineFeatures(fixes, { minAlt, maxAlt: minAlt + altRange, altRange });
+}
+
+/**
+ * The track in one colour, and over it each climb, marked `climb`: the
+ * pre-rendered map's track, for a map in its colours. `fixes` may be the
+ * flight cut at a moment.
+ */
+export function buildClimbTrackFeatures(fixes: IGCFix[], climbs: readonly FixRange[]): GeoJSON.Feature[] {
+  const last = fixes.length - 1;
+  const line = (from: number, to: number, climb: boolean): GeoJSON.Feature => ({
+    type: 'Feature',
+    properties: { climb },
+    geometry: {
+      type: 'LineString',
+      coordinates: fixes.slice(from, to + 1).map((f) => [f.longitude, f.latitude]),
+    },
+  });
+  return [
+    line(0, last, false),
+    ...climbs.filter((c) => c.startIndex < last).map((c) => line(c.startIndex, Math.min(c.endIndex, last), true)),
+  ];
 }
 
 export interface MultiTrackFeatureSet {

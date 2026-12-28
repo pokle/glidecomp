@@ -340,7 +340,8 @@ broke on an iPhone.
     size. Two glyphs walk it, in the top right corner of the map at every
     size: arrows inward for one step smaller, arrows outward for one step
     larger, in that order. The top rung has no "larger" and the bottom no
-    "smaller". The column, side by side, has the same "larger". The scores
+    "smaller". Where the page at the top shows another kind of map, the link
+    says so: "Open full map" on the report card. The column, side by side, has the same "larger". The scores
     page's map has no page of its own, so its ladder is small and large.
   - Small, it is a picture of the map alone: a finger anywhere on it
     carries the window, and a tap, or two fingers spread on it, makes it
@@ -348,7 +349,7 @@ broke on an iPhone.
     meant to scroll the page moved it.) Large, the map is live. It keeps
     the map's style and drawing controls, and its last row holds the window
     too, anywhere but a control.
-  - The large window links to the map's own page, which shows the same map
+  - The large window links to the map's own page, which shows the map
     at full size ([2.1](#21-a-screen-is-a-page)), edge to edge under the
     bar. Its "smaller" leaves that page as the bar's back does.
   - It puts itself away while the reader types, and comes back afterwards.
@@ -383,9 +384,11 @@ broke on an iPhone.
     they scroll down to it. The map of where each pilot landed, beside one
     task's scores, floats too (owner's decision, December 2026). Nothing else
     floats without the owner's decision.
-  - That map is the pre-rendered one, which has nothing to pan. So in its
-    place in the page a tap on it chooses a pilot, and a finger that moves
-    still scrolls the page. Small, it is a picture like the others.
+  - That map and the report card's are the pre-rendered one, which has
+    nothing to pan. So in its place in the page a tap on it chooses (a
+    pilot, a step, a moment), and a finger that moves still scrolls the
+    page. Small, it is a picture like the others. The report card's Mapbox
+    map is on its full-size page alone, and opens on what was chosen.
   - The waypoints map's full-size page is for everyone, read-only for a
     visitor (owner's decision, 28 November 2026). The route map's is the
     organisers', as the route editor is.
@@ -694,6 +697,22 @@ WCAG 4.1.2, 4.1.3.
   the mark on the map is. Choosing on the map brings the row into view, except
   on a phone with the map in its place in the page: there the line above the
   map says what the row says, and the page stays still under the finger.
+- **On the report card, the map, the explanation and the flight charts are one
+  choice.** The controls are the steps of the explanation (toggle buttons),
+  the list of legs and the slider under the map. A press on the map or on a
+  chart is a shortcut to them.
+  - The map says what is chosen in a label beside it: the step and its time,
+    the moment and the height, or the leg and how long it took. What is not
+    chosen fades. It does not go, and the map does not move.
+  - A step or the slider brings out the flight up to that moment. A leg
+    brings out the leg, and a moment picked on a chart then moves only the
+    mark. "Show the whole flight", beside the slider, undoes any of them. It
+    is there only when there is something to undo, and its space is held.
+  - A mouse over the track or over a chart shows that moment on both, and
+    takes nothing away from what is chosen. No instruction mentions it.
+  - What the map cannot show is said in the slider's place, at the slider's
+    height: no track, a track still loading, one that failed (with "Try
+    again"), or one that is nowhere near the task.
 - **Marks that would touch are one mark**, which says how many it holds and
   lists them when pressed. The marks on a map are one stop for Tab, and the
   arrow keys go between them.
@@ -1270,6 +1289,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | A map to look at, with no map library ([3.13](#313-charts-maps-and-the-3d-scene)) | `components/TerrainMap.tsx`, `comp-map/layout.ts` | `comp-map/layout.test.ts`, `e2e/comp-map.spec.ts` on a phone and a desktop |
 | Marks on a map that is looked at, and the list beside it ([3.13](#313-charts-maps-and-the-3d-scene)) | `comp/LandingMap.tsx`, `comp-map/pins.ts`, `ScoreMapRow` in `comp/score-rows.tsx` | `comp-map/pins.test.ts`, `e2e/scores-map.spec.ts` on a phone and a desktop |
 | One choice of more than five, that wraps ([3.12](#312-name-role-value-and-status)) | `rac/chip-choice.tsx` | `e2e/comp-map.spec.ts` |
+| One choice across a map, an explanation and charts ([3.13](#313-charts-maps-and-the-3d-scene)) | `score-detail/FlightMap.tsx`, `flight-map.ts`, `pointed-moment.ts` | `score-detail/flight-map.test.ts`, `e2e/flight-charts.spec.ts` on a phone and a desktop |
 | One choice across several charts: the list that states it is the control, tapping a chart is a shortcut to it, and it is in the URL ([3.13](#313-charts-maps-and-the-3d-scene)) | `score-detail/use-selected-leg.ts`, `score-detail/LegComparison.tsx` | `e2e/flight-charts.spec.ts` |
 | One bar, three slots ([5.3](#53-one-bar-no-tab-bar)) | `rac/page-bar.tsx`, `SiteHeader.astro` | `e2e/page-bar.spec.ts` |
 | The trail ([5.3](#53-one-bar-no-tab-bar)) | `lib/crumbs.ts` | `src/react/interaction-guide.test.ts`: no page starts a trail by hand |

@@ -11,6 +11,8 @@ On it now:
   (`src/react/comp/WhereTheDaysWent.tsx`).
 - **Where each pilot landed**, beside one task's scores: the By task view of
   the scores page (`src/react/comp/ScoresSection.tsx`, `LandingMap.tsx`).
+- **One pilot's flight**, on the report card
+  (`src/react/score-detail/FlightMap.tsx`).
 - **How the winner flew it**, on the home page: Task 1 of Corryong Cup 2026,
   with the winner's track picked out (`src/home-map.ts`). See [On the home page](#on-the-home-page).
 
@@ -24,6 +26,7 @@ On it now:
 | Placing things on it, with no React | `web/frontend/src/comp-map/layout.ts`, `comp-map.css` |
 | The React component | `src/react/components/TerrainMap.tsx` |
 | A task's route on it | `src/react/comp/RouteLines.tsx` |
+| One track as a line that can be cut at any fix, and the fix nearest a press | `web/frontend/src/comp-map/flight-line.ts` |
 | Which pins join, and which one a tap is for | `web/frontend/src/comp-map/pins.ts` |
 
 `@glidecomp/base-map` is also what the results record's PDF maps are drawn
@@ -104,7 +107,8 @@ const fit = fitMap(comp.map, bounds);         // bounds: groundOf(tasks)
 - `compUrlId` is `compUrlId(comp, id)`, so a hidden competition's key goes
   with the picture's address.
 - **It takes no drag.** A finger on it scrolls the page. Marks passed as
-  `children` may take a tap.
+  `children` may take a tap. HTML that is only to be read, such as a label,
+  is `overlay`.
 - **A static Astro page can use it too.** `layout.ts` and `comp-map.css` have
   no React: write `.map-box`, `.map-plane` (with `mapStyle()`),
   `.map-picture` and `.map-lines` as `TerrainMap.tsx` does.
@@ -150,6 +154,31 @@ beside the scores of the one that replaced it.
 - The pins answer `click` and not the kit's press. A phone's browser gives a
   tap that just misses a button to that button; the kit then sees a finger
   that was outside it, and drops the tap.
+
+## One pilot's flight
+
+- **The ground is the task's**, as far as anybody flew it, so it is the same
+  for every pilot and does not move when the track arrives. A flight that
+  leaves it widens it. A flight more than three times its size away does not
+  (a withheld track is often another day's or another place's): the map keeps
+  the task and says so, and the full map shows the track where it is
+  (`flightGround()`).
+- **The track is the page's own tracklog**, which the cross-section needs in
+  any case. `flightLine()` writes it as one path string, thinned to half a
+  pixel, and cuts that string at two fixes for a leg or for "until". Climbs
+  are heavier, as they are in the cross-section.
+- **What the score is measured by is dotted**, because nobody flew it: the
+  open-distance line, and the way left to goal.
+- **With no track** (a manual flight, or a download that failed) the route and
+  the steps with a known place are still drawn.
+- **What a mouse points at is not page state** (`pointed-moment.ts`). It
+  changes with every pixel, and only the mark and the cross-section draw it.
+- What is chosen, and how the map says it:
+  [interaction-guide.md](interaction-guide.md) 3.13.
+- **Mapbox is on `/pilot/:id/map` alone.** It has this map's colours
+  ([mapbox-interactions-spec.md](mapbox-interactions-spec.md#the-pre-rendered-maps-colours)). The report card does not ask for
+  it. The cross-section does ask Mapbox's elevation service for the height of
+  the ground, which is a tile or two and no library.
 
 ## Local development
 

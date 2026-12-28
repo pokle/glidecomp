@@ -12,6 +12,26 @@ import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/react/lib/utils";
 import { isCloseView, mapStyle, pictureUrls, placeStyle, type MapFit, type MapName } from "../../comp-map/layout";
 
+/** Up to this width a screen is sent the smaller of the two sizes. */
+const SMALL = "(max-width: 640px)";
+
+/**
+ * Asks for the map's picture from the server's HTML, for a page where the map
+ * itself is drawn only in the browser (the floating window is). Without it
+ * the picture waits for the page's script.
+ */
+export function PreloadTerrain({ fit, compUrlId }: { fit: MapFit; compUrlId: string }) {
+  if (!fit.picture) return null;
+  const { small, large } = pictureUrls(compUrlId, fit.picture.picture);
+  if (isCloseView(fit)) return <link rel="preload" as="image" href={large} />;
+  return (
+    <>
+      <link rel="preload" as="image" href={small} media={SMALL} />
+      <link rel="preload" as="image" href={large} media={`not all and ${SMALL}`} />
+    </>
+  );
+}
+
 export function TerrainMap({
   fit,
   compUrlId,
@@ -19,6 +39,7 @@ export function TerrainMap({
   lines,
   names = [],
   towns = [],
+  overlay,
   children,
   pad = 14,
   eager = false,
@@ -37,6 +58,9 @@ export function TerrainMap({
   names?: MapName[];
   /** The names of the ground, drawn quieter. */
   towns?: MapName[];
+  /** HTML that is part of the picture, such as a label: nothing to press. */
+  overlay?: ReactNode;
+  /** Marks a reader can press. */
   children?: ReactNode;
   /** Least room between what is shown and the box's edge, in pixels. */
   pad?: number;
@@ -62,7 +86,7 @@ export function TerrainMap({
       <div role={children ? "group" : "img"} aria-label={label} className="map-plane" data-plain={picture ? undefined : ""} style={mapStyle(fit, pad) as CSSProperties}>
         {urls ? (
           <picture>
-            {isCloseView(fit) ? null : <source media="(max-width: 640px)" srcSet={urls.small} />}
+            {isCloseView(fit) ? null : <source media={SMALL} srcSet={urls.small} />}
             <img
               src={urls.large}
               alt=""
@@ -85,6 +109,7 @@ export function TerrainMap({
         {/* Over the lines, or a busy map hides the names it needs most. */}
         {towns.map((n) => letter(n, "text-muted-foreground"))}
         {names.map((n) => letter(n, "font-semibold text-(--map-ink)"))}
+        {overlay}
         {children}
       </div>
       {picture ? (

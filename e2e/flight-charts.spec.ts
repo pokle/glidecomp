@@ -7,7 +7,8 @@
  * What only a browser can show is here: that the page's figures are the
  * published ones, that they add up as PRINTED, that a leg picked in one
  * place is the leg in all of them and in the address, and that a keyboard and
- * a finger can do what a mouse can.
+ * a finger can do what a mouse can. And that the map beside them is the same
+ * choice, both ways.
  */
 import { test, expect, type APIRequestContext, type Page } from "./fixtures/test";
 import { FRONTEND_URL, SUPER_ADMIN } from "./fixtures/stack";
@@ -186,5 +187,117 @@ test.describe("the report card's flight charts", () => {
     await expect(
       profile.getByRole("slider", { name: "Moment on the height chart" }),
     ).not.toHaveAttribute("aria-valuetext", /above the ground/);
+  });
+
+  test.describe("the map, the charts and the explanation are one choice", () => {
+    const map = (page: Page) => page.locator("[data-flight-map]");
+    const mark = (page: Page) => map(page).locator("[data-mark-label]");
+    const track = (page: Page) => map(page).locator("[data-track]");
+    const steps = (page: Page) => page.locator("[data-step-line]");
+    /** The next picture of the map is where it is, not where it is going. */
+    const settle = (page: Page) =>
+      page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+
+    test("no map library is asked for when the card opens", async ({ page }) => {
+      const asked: string[] = [];
+      page.on("request", (r) => {
+        if (/mapbox-(gl|provider)|api\.mapbox\.com\/styles/.test(r.url())) asked.push(r.url());
+      });
+      await openCharts(page, card(pilots[1]));
+      await expect(track(page)).toHaveAttribute("data-track", "whole");
+      await page.waitForLoadState("networkidle");
+      expect(asked).toEqual([]);
+    });
+
+    test("a step marks its place, and the map does not move", async ({ page }) => {
+      await page.goto(card(pilots[0]));
+      await expect(track(page)).toHaveAttribute("data-track", "whole", { timeout: 30_000 });
+      // The small window has a narrower margin: the ground shown is the same.
+      const view = async () =>
+        (await map(page).locator(".map-plane").getAttribute("style"))!.replace(/--m-pad:[^;]*;/, "");
+      const before = await view();
+      const goal = steps(page).filter({ hasText: /^Goal/ }).first();
+      await goal.click();
+      await expect(goal).toHaveAttribute("aria-pressed", "true");
+      await expect(mark(page)).toContainText("Goal");
+      await expect(track(page)).toHaveAttribute("data-track", "until");
+      expect(await view()).toBe(before);
+
+      // The whole flight again, from the slider's own button. A phone's small
+      // window has no slider.
+      const whole = page.getByRole("button", { name: "Show the whole flight" });
+      if (await whole.isVisible()) {
+        await whole.click();
+        await expect(track(page)).toHaveAttribute("data-track", "whole");
+        await expect(goal).toHaveAttribute("aria-pressed", "false");
+        await expect(whole).toBeHidden();
+      }
+    });
+
+    test("a press on a place chooses its step, and on the track its moment", async ({ page }) => {
+      await page.goto(card(pilots[0]));
+      await expect(track(page)).toHaveAttribute("data-track", "whole", { timeout: 30_000 });
+      const placeOf = async (selector: string) =>
+        map(page)
+          .locator(selector)
+          .first()
+          .evaluate((el) => {
+            el.scrollIntoView({ block: "center" });
+            const b = el.getBoundingClientRect();
+            return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+          });
+      const at = await placeOf('[data-step^="reaching-"]');
+      await page.mouse.click(at.x, at.y);
+      await expect(steps(page).and(page.locator('[aria-pressed="true"]'))).toHaveCount(1);
+      await expect(mark(page)).toHaveCount(1);
+
+      // On the slider, and so on the cross-section.
+      const slider = page.getByRole("slider", { name: "Flight time" });
+      await expect(slider).not.toHaveAttribute("aria-valuetext", "Whole flight");
+    });
+
+    test("a picked leg is brought out on the map, and a moment on the chart moves the mark", async ({
+      page,
+      isMobile,
+    }) => {
+      await openCharts(page, card(pilots[1]));
+      await expect(track(page)).toHaveAttribute("data-track", "whole", { timeout: 30_000 });
+      await legs(page).getByRole("radio").first().click();
+      await expect(track(page)).toHaveAttribute("data-track", "leg");
+      await expect(mark(page)).toContainText("Leg 1");
+
+      const drawing = page.locator('[data-chart="profile"]').getByRole("img");
+      await drawing.scrollIntoViewIfNeeded();
+      await settle(page);
+      const box = (await drawing.boundingBox())!;
+      if (!isMobile) {
+        // A mouse over the chart shows the moment on the map, and takes it
+        // away again.
+        await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.6);
+        await expect(mark(page)).toHaveText(/^\d\d:\d\d:\d\d · /);
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height + 120);
+        await expect(mark(page)).toContainText("Leg 1");
+      }
+      await drawing.click({ position: { x: box.width * 0.7, y: box.height * 0.6 } });
+      await expect(mark(page)).toHaveText(/^\d\d:\d\d:\d\d/);
+      await expect(track(page), "the leg is still the one brought out").toHaveAttribute(
+        "data-track",
+        "leg",
+      );
+    });
+
+    test("a track that will not load is said, and can be asked for again", async ({ page }) => {
+      let refuse = true;
+      await page.route(/\/igc\/[^/]+\/download/, (route) =>
+        refuse ? route.fulfill({ status: 500, json: { error: "no" } }) : route.continue(),
+      );
+      await page.goto(card(pilots[0]));
+      await expect(page.getByText("The track could not be loaded.")).toBeVisible({ timeout: 30_000 });
+      // The route and the places are still there.
+      await expect(map(page).locator("[data-step]").first()).toBeAttached();
+      refuse = false;
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expect(track(page)).toHaveAttribute("data-track", "whole", { timeout: 30_000 });
+    });
   });
 });

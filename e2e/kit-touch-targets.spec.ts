@@ -156,9 +156,9 @@ test("the report card's map button, time slider and flight steps", { tag: PHONE_
   });
   // On a phone the map starts in the page (docs/interaction-guide.md 2.8),
   // where the way to its full-size page is in its corner.
-  const inPage = page.getByRole("link", { name: "Expand map" });
+  const inPage = page.getByRole("link", { name: "Open full map" });
   await inPage.waitFor({ timeout: 60_000 });
-  await expectTarget(inPage, "the map's expand button, in the page");
+  await expectTarget(inPage, "the full map's link, in the page");
   // Scrolled past, it is a floating window. Its button and its grabber
   // are a finger wide at both sizes; the slider and the way to the
   // full-size page are on the large one.
@@ -178,9 +178,9 @@ test("the report card's map button, time slider and flight steps", { tag: PHONE_
   await expectTarget(page.getByRole("button", { name: "Make map smaller" }), "the window's smaller button");
 
   // A link: the map at full size is a page of its own (#870).
-  const expand = page.getByRole("link", { name: "Expand map" });
+  const expand = page.getByRole("link", { name: "Open full map" });
   await expand.waitFor({ timeout: 60_000 });
-  await expectTarget(expand, "the map's expand button");
+  await expectTarget(expand, "the full map's link");
 
   // The slider arrives with the tracklog.
   const slider = page.getByRole("slider", { name: "Flight time" });

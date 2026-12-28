@@ -3,15 +3,16 @@
  * under the pilot.
  *
  * Climbs are a heavy line and everything between them a thin one, so the two
- * are told apart by weight as well as colour. The chart is tied to the slider
- * under the map: they are one moment, `scrubIndex`, and pointing at the chart
- * sets it. The range input under the plot is the same choice for a keyboard,
+ * are told apart by weight as well as colour. The chart is tied to the map and
+ * the slider under it: they are one moment, `scrubIndex`, and pressing the
+ * chart sets it. A mouse over either shows the moment under it on both
+ * (`pointed`). The range input under the plot is the same choice for a keyboard,
  * and says the height, which the map's slider does not.
  *
  * Client-only, as the track cleaning chart is: it draws the tracklog the page
  * downloads for the map. Without the ground it still draws the flight.
  */
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { fixAltitude, type IGCFix } from "@glidecomp/engine";
 import { formatTimeInZone } from "../lib/time";
 import { formatAltitude, unitDisplay, type UnitPreferences } from "../lib/units";
@@ -22,6 +23,7 @@ import {
   heights,
   type FlightProfile as Profile,
 } from "../score-detail/flight-profile";
+import { usePointedMoment, type PointedMoment } from "../score-detail/pointed-moment";
 import { nearestFixIndexByTime } from "../score-detail/TrackScrubber";
 import { AxisUnit } from "./AxisTitle";
 import { ChartReadout } from "./ChartReadout";
@@ -85,6 +87,7 @@ export function FlightProfile({
   shade,
   scrubIndex,
   onScrub,
+  pointed,
   timezone,
   units,
   summary,
@@ -99,6 +102,8 @@ export function FlightProfile({
   shade: { fromMs: number; toMs: number } | null;
   scrubIndex: number | null;
   onScrub: (index: number | null) => void;
+  /** What a mouse is over, here or on the map. */
+  pointed: PointedMoment;
   timezone: string | null;
   units: UnitPreferences;
   /** The reading in a sentence: the drawing's name. */
@@ -106,7 +111,7 @@ export function FlightProfile({
 }) {
   const { ref, box } = useChartBox();
   const { width: W, fontSize: em } = box;
-  const [hovered, setHovered] = useState<number | null>(null);
+  const hovered = usePointedMoment(pointed);
   const { fromIndex, toIndex } = profile;
 
   const runs = useMemo(
@@ -207,9 +212,9 @@ export function FlightProfile({
         {...nearestPointerProps({
           viewBoxWidth: W,
           nearest,
-          onHover: setHovered,
+          onHover: pointed.set,
           onPick: (i) => {
-            setHovered(null);
+            pointed.set(null);
             pick(i);
           },
         })}

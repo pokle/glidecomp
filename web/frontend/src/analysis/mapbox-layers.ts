@@ -3,6 +3,7 @@
  * the task, waypoints, hazards and the multi-track view, in drawing order.
  */
 import type * as mapboxgl from 'mapbox-gl';
+import type { MapColours } from '../comp-map/colours';
 
 /** A hazard or area of interest drawn with no colour of its own: amber. */
 const AREA_FEATURE_COLOUR = '#b45309';
@@ -14,8 +15,9 @@ export const AREA_FEATURE_HIT_LAYERS = ['area-points', 'area-line', 'area-fill']
 /**
  * Add the sources and layers the map draws its tracks, task, waypoints and
  * hazards in. Run on every style load: a new style drops them all.
+ * `colours`: draw the task and the flight as the pre-rendered map does.
  */
-export function addCustomLayers(map: mapboxgl.Map): void {
+export function addCustomLayers(map: mapboxgl.Map, colours?: MapColours): void {
   // Remove existing custom layers to ensure correct ordering
   const customLayers = [
     'waypoint-labels',
@@ -74,11 +76,17 @@ export function addCustomLayers(map: mapboxgl.Map): void {
     }
   }
 
+  // Its paint is given as the layer is added, never changed after: Mapbox
+  // fails in the middle of a change from a colour by height to one colour.
+  const paint = colours ? preRenderedPaint(colours) : {};
+  const addLayer = (layer: mapboxgl.LayerSpecification) =>
+    map.addLayer({ ...layer, paint: { ...layer.paint, ...paint[layer.id] } } as mapboxgl.LayerSpecification);
+
   // Add layers in order from bottom to top
   const width_mul = 0.7;
 
   // 1. Task line (dashed route with directional arrows)
-  map.addLayer({
+  addLayer({
     id: 'task-line',
     type: 'line',
     source: 'task-line',
@@ -101,20 +109,20 @@ export function addCustomLayers(map: mapboxgl.Map): void {
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d')!;
-    // Orange arrow matching the optimized route line color
+    // The optimized route line's colour
     ctx.beginPath();
     ctx.moveTo(size, size / 2);     // right tip
     ctx.lineTo(1, 1);               // top-left
     ctx.lineTo(1, size - 1);        // bottom-left
     ctx.closePath();
-    ctx.fillStyle = '#f97316';
+    ctx.fillStyle = colours?.ink ?? '#f97316';
     ctx.globalAlpha = 0.8;
     ctx.fill();
     const imageData = ctx.getImageData(0, 0, size, size);
     map.addImage('task-arrow', { width: size, height: size, data: new Uint8Array(imageData.data.buffer) });
   }
 
-  map.addLayer({
+  addLayer({
     id: 'task-line-arrows',
     type: 'symbol',
     source: 'task-line',
@@ -129,7 +137,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 2. Task cylinders fill
-  map.addLayer({
+  addLayer({
     id: 'task-cylinders-fill',
     type: 'fill',
     source: 'task-cylinders',
@@ -146,7 +154,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 3. Task cylinders stroke
-  map.addLayer({
+  addLayer({
     id: 'task-cylinders-stroke',
     type: 'line',
     source: 'task-cylinders',
@@ -166,7 +174,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   // 3a-bis. Exit-turnpoint arrowheads: solid outward-pointing
   // triangles on the rings of inferred exit cylinders (see
   // exitTurnpointArrowFeatures / mapbox-interactions-spec.md).
-  map.addLayer({
+  addLayer({
     id: 'task-exit-arrows',
     type: 'fill',
     source: 'task-exit-arrows',
@@ -179,7 +187,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   // 3b. Goal line (LINE goals only): the line the pilot must cross,
   // drawn heavier than a cylinder stroke; its control semicircle is a
   // regular task-cylinders feature behind it.
-  map.addLayer({
+  addLayer({
     id: 'task-goal-line',
     type: 'line',
     source: 'task-goal-line',
@@ -194,7 +202,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 4. Track outline (shadow for visibility)
-  map.addLayer({
+  addLayer({
     id: 'track-line-outline',
     type: 'line',
     source: 'track',
@@ -216,7 +224,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 5. Track line with altitude-based colors and width
-  map.addLayer({
+  addLayer({
     id: 'track-line',
     type: 'line',
     source: 'track',
@@ -245,7 +253,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 5a-multi. Multi-track outline layer
-  map.addLayer({
+  addLayer({
     id: 'multi-track-outline',
     type: 'line',
     source: 'multi-track',
@@ -262,7 +270,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 5a-multi. Multi-track colored line layer
-  map.addLayer({
+  addLayer({
     id: 'multi-track-line',
     type: 'line',
     source: 'multi-track',
@@ -279,7 +287,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 5b. Highlight segment (for selected events)
-  map.addLayer({
+  addLayer({
     id: 'highlight-segment',
     type: 'line',
     source: 'highlight-segment',
@@ -295,7 +303,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 5c. Speed fastest segment (red overlay for fastest speed segment)
-  map.addLayer({
+  addLayer({
     id: 'speed-fastest-segment',
     type: 'line',
     source: 'speed-fastest-segment',
@@ -311,7 +319,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 6. Task points (turnpoint circles)
-  map.addLayer({
+  addLayer({
     id: 'task-points',
     type: 'circle',
     source: 'task-points',
@@ -330,7 +338,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 7. Task point labels
-  map.addLayer({
+  addLayer({
     id: 'task-labels',
     type: 'symbol',
     source: 'task-points',
@@ -353,14 +361,14 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   // every layer here, so a line down a hill is drawn down the hill.
   // Under the waypoints: a waypoint inside a paddock stays visible.
   const areaColour: mapboxgl.ExpressionSpecification = ['coalesce', ['get', 'colour'], AREA_FEATURE_COLOUR];
-  map.addLayer({
+  addLayer({
     id: 'area-fill',
     type: 'fill',
     source: 'area-features',
     filter: ['==', ['geometry-type'], 'Polygon'],
     paint: { 'fill-color': areaColour, 'fill-opacity': 0.22 },
   });
-  map.addLayer({
+  addLayer({
     id: 'area-outline',
     type: 'line',
     source: 'area-features',
@@ -368,7 +376,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
     layout: { 'line-join': 'round' },
     paint: { 'line-color': areaColour, 'line-width': 2 },
   });
-  map.addLayer({
+  addLayer({
     id: 'area-line-casing',
     type: 'line',
     source: 'area-features',
@@ -376,7 +384,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.9 },
   });
-  map.addLayer({
+  addLayer({
     id: 'area-line',
     type: 'line',
     source: 'area-features',
@@ -384,7 +392,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: { 'line-color': areaColour, 'line-width': 3.5 },
   });
-  map.addLayer({
+  addLayer({
     id: 'area-points',
     type: 'circle',
     source: 'area-features',
@@ -398,7 +406,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
   // Names, once there is room for them. One label a feature, at its
   // anchor (a source of points: a symbol on a line would repeat).
-  map.addLayer({
+  addLayer({
     id: 'area-labels',
     type: 'symbol',
     source: 'area-feature-labels',
@@ -422,7 +430,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   // waypoint file, drawn as secondary slate dots the user can click to
   // add as turnpoints. Labels appear only when zoomed in, to avoid
   // clutter when a whole regional database is on screen.
-  map.addLayer({
+  addLayer({
     id: 'waypoints',
     type: 'circle',
     source: 'waypoints',
@@ -434,7 +442,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
       'circle-opacity': 0.9,
     },
   });
-  map.addLayer({
+  addLayer({
     id: 'waypoint-labels',
     type: 'symbol',
     source: 'waypoints',
@@ -454,7 +462,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 8. Task segment distance labels
-  map.addLayer({
+  addLayer({
     id: 'task-segment-labels',
     type: 'symbol',
     source: 'task-segment-labels',
@@ -474,7 +482,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 9. Open-distance scored lines (take-off exit → furthest fix, per pilot)
-  map.addLayer({
+  addLayer({
     id: 'open-distance-line',
     type: 'line',
     source: 'open-distance-lines',
@@ -491,7 +499,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 9b. Distance label riding along each open-distance line
-  map.addLayer({
+  addLayer({
     id: 'open-distance-labels',
     type: 'symbol',
     source: 'open-distance-lines',
@@ -511,7 +519,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   // 9c. Landed-out routed distance-to-goal line (best-progress point →
   // un-reached turnpoints → goal). Solid amber so it reads as distinct
   // from the dashed orange task line it runs alongside.
-  map.addLayer({
+  addLayer({
     id: 'best-progress-route-line',
     type: 'line',
     source: 'best-progress-route',
@@ -527,7 +535,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
   });
 
   // 9d. Remaining-distance label riding along the best-progress route
-  map.addLayer({
+  addLayer({
     id: 'best-progress-route-label',
     type: 'symbol',
     source: 'best-progress-route',
@@ -546,7 +554,7 @@ export function addCustomLayers(map: mapboxgl.Map): void {
 
   // 10. Pilot name at each track's landing point (multi-track mode) so
   // tracks are attributable when the whole field is on screen
-  map.addLayer({
+  addLayer({
     id: 'multi-track-name-labels',
     type: 'symbol',
     source: 'multi-track-names',
@@ -562,4 +570,56 @@ export function addCustomLayers(map: mapboxgl.Map): void {
       'text-halo-width': 2,
     },
   });
+
+  if (colours) {
+    for (const [line, source] of MEASURED) {
+      map.addLayer(
+        {
+          id: `${line}-halo`,
+          type: 'line',
+          source,
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': colours.halo, 'line-width': 5 },
+        },
+        line,
+      );
+    }
+  }
+}
+
+/** An SVG dash, in pixels, as Mapbox counts one: in widths of the line. */
+const dash = (width: number, ...px: number[]) => px.map((v) => v / width);
+
+/** Their lines are of a distance nobody flew. */
+const MEASURED = [
+  ['open-distance-line', 'open-distance-lines'],
+  ['best-progress-route-line', 'best-progress-route'],
+] as const;
+
+/**
+ * What the task and the flight are painted with, by layer, on the map a
+ * reader opens from a pre-rendered one: that map's colours and weights
+ * (comp/RouteLines.tsx and score-detail/FlightMap.tsx), so that little
+ * changes under them. The cylinders are one colour, whatever their type.
+ */
+function preRenderedPaint({ ink, halo, track, measured }: MapColours): Record<string, object> {
+  const text = { 'text-color': ink, 'text-halo-color': halo };
+  const measuredLine = { 'line-color': measured, 'line-width': 2.25, 'line-opacity': 1, 'line-dasharray': dash(2.25, 1, 5) };
+  return {
+    'task-cylinders-fill': { 'fill-color': ink, 'fill-opacity': 0.05 },
+    'task-cylinders-stroke': { 'line-color': ink, 'line-width': 1.25, 'line-opacity': 0.7 },
+    'task-line': { 'line-color': ink, 'line-width': 1.25, 'line-opacity': 0.7, 'line-dasharray': dash(1.25, 5, 4) },
+    'task-exit-arrows': { 'fill-color': ink },
+    'task-goal-line': { 'line-color': ink },
+    'task-points': { 'circle-color': ink, 'circle-radius': 2.5, 'circle-stroke-width': 0 },
+    'task-labels': text,
+    'task-segment-labels': text,
+    'track-line-outline': { 'line-color': halo, 'line-width': 5, 'line-opacity': 1 },
+    // The climbs heavier (buildClimbTrackFeatures).
+    'track-line': { 'line-color': track, 'line-width': ['case', ['get', 'climb'], 4.5, 2.25], 'line-opacity': 1 },
+    'open-distance-line': measuredLine,
+    'open-distance-labels': text,
+    'best-progress-route-line': measuredLine,
+    'best-progress-route-label': text,
+  };
 }

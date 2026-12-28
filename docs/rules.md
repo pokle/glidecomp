@@ -305,9 +305,12 @@ The writing rules (Australian English, never respelling code) are in
     | Withheld track | no | no | no | no |
 
   - The picked leg is page state, in the address (`?leg=5`), read through
-    `score-detail/use-selected-leg.ts`. A map draws it from the leg's
-    `fromTaskIndex`/`toTaskIndex` and `fromMs`/`toMs`; it does not keep a
-    leg of its own.
+    `score-detail/use-selected-leg.ts`. The map draws it from the leg's
+    `fromMs`/`toMs` (`emphasisOf()` in `score-detail/flight-map.ts`); it does
+    not keep a leg of its own.
+  - The map on the report card is the pre-rendered one
+    ([comp-map.md](comp-map.md#one-pilots-flight)). Do not load Mapbox there:
+    it is on the map's own page.
 - **(f) The result is the first thing on the page** (owner's decision,
   25 December 2026). Put nothing above the headline ("Made goal in …"). The
   bar names the pilot, the task and the competition, so the page does not

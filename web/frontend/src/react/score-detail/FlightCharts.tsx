@@ -36,9 +36,11 @@ import {
   type RaceComparison,
   pilotRace,
 } from "./flight-comparison";
-import { flightProfile } from "./flight-profile";
+import type { FlightProfile as Profile } from "./flight-profile";
 import { GapBreakdown } from "./GapBreakdown";
 import { LegComparison } from "./LegComparison";
+import type { PointedMoment } from "./pointed-moment";
+import { nearestFixIndexByTime } from "./TrackScrubber";
 import { useRivalFlight, useTaskClimbs, type PilotClimbsRow } from "./use-rival-flight";
 
 export interface FlightChartsProps {
@@ -56,10 +58,14 @@ export interface FlightChartsProps {
   /** Why there is no comparison, when that is known from the scores. */
   noComparison: string | null;
   fixes: IGCFix[] | null;
+  /** What the cross-section draws; null with no track, or one too short. */
+  profile: Profile | null;
   /** The tracklog is still on its way. */
   trackPending: boolean;
   scrubIndex: number | null;
   onScrub: (index: number | null) => void;
+  /** What a mouse is over, on the map or on a chart. */
+  pointed: PointedMoment;
   /** The leg the reader picked; null for none yet. */
   leg: FlightLeg | null;
   onSelectLeg: (number: number) => void;
@@ -215,16 +221,17 @@ function useGround(points: Array<{ lat: number; lon: number }> | null) {
 
 function ProfileCard({
   fixes,
+  profile,
   trackPending,
   flight,
   race,
   shade,
   scrubIndex,
   onScrub,
+  pointed,
   timezone,
 }: FlightChartsProps & { shade: FlightLeg | null }) {
   const units = useUnits();
-  const profile = useMemo(() => (fixes ? flightProfile(fixes) : null), [fixes]);
   const ground = useGround(profile?.ground ?? null);
   const marks = useMemo((): ProfileMark[] => {
     if (!race) return [];
@@ -276,6 +283,7 @@ function ProfileCard({
           shade={shade}
           scrubIndex={scrubIndex}
           onScrub={onScrub}
+          pointed={pointed}
           timezone={timezone}
           units={units}
           summary={`Height from take-off at ${at(fixes[profile.fromIndex].time)} to landing at ${at(
@@ -331,6 +339,9 @@ function ClimbCards({
   theirName,
   selected,
   timezone,
+  fixes,
+  onScrub,
+  pointed,
 }: FlightChartsProps & {
   rival: PilotScoreEntry;
   comparison: RaceComparison;
@@ -386,6 +397,9 @@ function ClimbCards({
         names={[mineName, theirName]}
         selected={selected}
         timezone={timezone}
+        fixes={fixes}
+        onScrub={onScrub}
+        pointed={pointed}
       />
       <GapBreakdown
         comparison={comparison}
@@ -402,7 +416,10 @@ function ClimbComparison({
   names: pilots,
   selected,
   timezone,
-}: {
+  fixes,
+  onScrub,
+  pointed,
+}: Pick<FlightChartsProps, "fixes" | "onScrub" | "pointed"> & {
   comparison: RaceComparison;
   climbs: [RaceClimb[], RaceClimb[]];
   names: [string, string];
@@ -412,6 +429,10 @@ function ClimbComparison({
   const units = useUnits();
   const rate = (v: number) => formatClimbRate(v, { prefs: units, showSign: false }).withUnit;
   const at = (ms: number) => formatTimeInZone(ms, timezone ?? undefined);
+  /** This pilot's climb as a moment of the flight, for the map: where it
+   * began. The other pilot's track is not on the page. */
+  const momentOf = ({ row, climb }: { row: number; climb: number }) =>
+    row === 0 && fixes ? nearestFixIndexByTime(fixes, climbs[0][climb].fromMs) : null;
   const legNumber = (who: 0 | 1, c: RaceClimb) =>
     comparison.legs.find((l) => climbOnLeg(c, who === 0 ? l.mine : l.theirs))?.number;
   const lines = climbs.map((list, i) => {
@@ -442,6 +463,12 @@ function ClimbComparison({
           { name: pilots[1], climbs: climbs[1], leg: selected.theirs },
         ]}
         units={units}
+        onPoint={(at) => pointed.set(at && momentOf(at))}
+        onPick={(at) => {
+          pointed.set(null);
+          const index = momentOf(at);
+          if (index !== null) onScrub(index);
+        }}
         summary={`Climbs side by side. ${lines.join(" ")}`}
         describe={(row, i) => {
           const c = climbs[row][i];
