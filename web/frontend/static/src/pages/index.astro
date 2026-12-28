@@ -2,8 +2,9 @@
 /**
  * Landing page — Apple-style marketing layout inspired by get-inscribe.com:
  * glass nav (Base/SiteHeader), big hero with accent line, the competitions on
- * now, framed screenshot with a blue glow, trust strip, FAQ, CTA band, full
- * footer (Base/SiteFooter).
+ * now, "What is GlideComp?" over the sections that answer it (the map, framed
+ * screenshot with a blue glow, trust strip, analysis, organisers), FAQ, CTA
+ * band, full footer (Base/SiteFooter).
  *
  * Two parts of this page are not in the built file: the list of competitions,
  * which changes by the day, and the map of one task. The server that sends
@@ -102,6 +103,16 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     </div></div>
   </section>
 
+  <!-- ===================== What is GlideComp? ===================== -->
+  <!-- The question the sections from here to the FAQ answer. Each one's heading
+       is an answer ("It explains every score"), one level under this. It is
+       here and not in the map's band, because the band can be left out. -->
+  <div class="what-is" id="what-is-glidecomp">
+    <div class="container"><div class="comps-column">
+      <h2>What is GlideComp?</h2>
+    </div></div>
+  </div>
+
   <!-- ===================== The map of one task ===================== -->
   <!-- The whole band is put in as the page is sent (src/home-map.ts), or left
        out while the picture of its ground is not painted. The two comments are
@@ -114,7 +125,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
       <div class="hero-glow"></div>
       <div class="stage-split">
         <div class="stage-caption">
-          <h2 class="eyebrow">Every score explained</h2>
+          <h3>It explains every score</h3>
           <p>
             Each pilot gets a report card that shows why they scored what they
             did, with every part of the score explained in plain English.
@@ -189,7 +200,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     <div class="container">
       <div class="section-header fade-in">
         <span class="eyebrow">For pilots</span>
-        <h2>Everyone flew the same air. Why were they faster?</h2>
+        <h3>It shows what the top pilots did differently</h3>
         <p>
           The scores tell you who won. GlideComp's analysis tells you what
           separated the field — by measuring every track flown on the task
@@ -358,7 +369,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
 
       <div class="feature-grid fade-in">
         <article class="feature-card">
-          <h3>Climbing</h3>
+          <h4>Climbing</h4>
           <p>
             Whether you out-climbed the pilots sharing your thermal, how long
             you took to find the core, how high in the day's band you topped
@@ -366,7 +377,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
           </p>
         </article>
         <article class="feature-card">
-          <h3>Gliding</h3>
+          <h4>Gliding</h4>
           <p>
             Speed between climbs, glide angle against the rest of the field,
             how far you drifted off the course line, and whether you pushed
@@ -374,7 +385,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
           </p>
         </article>
         <article class="feature-card">
-          <h3>Decision-making</h3>
+          <h4>Decision-making</h4>
           <p>
             How low you were willing to go before committing to the next
             climb, the low saves you dug out, distance covered between
@@ -382,14 +393,14 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
           </p>
         </article>
         <article class="feature-card">
-          <h3>Gaggle</h3>
+          <h4>Gaggle</h4>
           <p>
             Time spent flying with others, climbs you joined on someone else's
             marker, and how often going it alone actually paid off.
           </p>
         </article>
         <article class="feature-card">
-          <h3>Race craft</h3>
+          <h4>Race craft</h4>
           <p>
             How long after the gate opened you started, where race time went
             leg by leg, how far behind the leader you reached ESS, and what
@@ -397,7 +408,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
           </p>
         </article>
         <article class="feature-card">
-          <h3>The day itself</h3>
+          <h4>The day itself</h4>
           <p>
             Wind and climb strength hour by hour, drawn from the field's own
             tracks and read against the weather model — because half of what
@@ -426,7 +437,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     <div class="container">
       <div class="section-header fade-in">
         <span class="eyebrow">For organisers &amp; scorers</span>
-        <h2>The scoring runs itself</h2>
+        <h3>It scores the competition as tracks come in</h3>
         <p>
           No software to install, no spreadsheet to babysit, and nobody
           waiting on the scorer at the end of the day.
@@ -434,7 +445,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
       </div>
       <div class="feature-grid fade-in">
         <article class="feature-card">
-          <h3>Set the task</h3>
+          <h4>Set the task</h4>
           <p>
             Import or build the task in the browser, then share it — pilots
             scan a QR code to load it straight into XCTrack, Flyskyhy or
@@ -442,7 +453,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
           </p>
         </article>
         <article class="feature-card">
-          <h3>Pilots upload their own tracks</h3>
+          <h4>Pilots upload their own tracks</h4>
           <p>
             IGC from any instrument, submitted by the pilot or by you on their
             behalf. Scores recompute as tracks land, and every task page is
@@ -450,7 +461,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
           </p>
         </article>
         <article class="feature-card">
-          <h3>Every point explained</h3>
+          <h4>Every change is public</h4>
           <p>
             GAP to the CIVL formulas or a simple open-distance format, with
             penalties, corrections and task edits all recorded in a public
@@ -466,7 +477,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     <div class="container">
       <div class="section-header fade-in">
         <span class="eyebrow">?</span>
-        <h2>Questions?</h2>
+        <h2>More questions</h2>
       </div>
       <div class="faq-grid fade-in">
         <div class="faq-item">
@@ -597,7 +608,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
   <section class="cta-section bg-soft" id="start">
     <div class="container">
       <div class="fade-in">
-        <h2>Fly it, score it, learn from it</h2>
+        <h2>Use it at your next competition</h2>
         <p>
           Pilots submit their tracks. Organisers set the tasks and send pilots
           the link. GlideComp does the scoring.
@@ -689,11 +700,12 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     color: var(--link);
     margin-bottom: 12px;
   }
-  .section-header h2 {
+  .section-header :is(h2, h3) {
     font-size: clamp(34px, 5vw, 52px);
     font-weight: 700;
     line-height: 1.06;
     letter-spacing: -0.03em;
+    text-wrap: balance;
   }
   .section-header p {
     margin-top: 18px;
@@ -846,11 +858,24 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     color: var(--muted-foreground);
   }
 
+  /* ---- What is GlideComp? ---- */
+  .what-is {
+    padding: 96px 0 0;
+  }
+  /* Between the hero's size and the sections' under it. */
+  .what-is h2 {
+    font-size: clamp(36px, 5.6vw, 60px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+
   /* ---- The map of one task (src/home-map.ts) ---- */
   .home-map {
-    padding: 64px 0 0;
+    padding: 40px 0 0;
   }
-  .home-map h2 {
+  .home-map h3,
+  .stage-caption h3 {
     font-size: clamp(26px, 3.4vw, 34px);
     font-weight: 700;
     line-height: 1.1;
@@ -952,8 +977,11 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     border-top: 2px dashed var(--map-ink);
   }
   @media (max-width: 640px) {
+    .what-is {
+      padding-top: 64px;
+    }
     .home-map {
-      padding-top: 48px;
+      padding-top: 28px;
     }
     .home-map .map-box {
       aspect-ratio: 5 / 4;
@@ -986,7 +1014,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     max-width: 440px;
   }
   .stage-caption p {
-    margin-top: 4px;
+    margin-top: 12px;
     font-size: clamp(16px, 2vw, 19px);
     line-height: 1.45;
     color: var(--muted-foreground);
@@ -1047,7 +1075,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     transform: translateX(3px);
   }
   /* Scoped past `.stage-caption p` above, which would otherwise win on
-     specificity and hand this its 19px size and 4px top margin. */
+     specificity and hand this its 19px size and 12px top margin. */
   .stage-caption .stage-hint {
     margin-top: 8px;
     font-size: 15px;
@@ -1136,7 +1164,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     border-radius: 16px;
     padding: 26px 24px;
   }
-  .feature-card h3 {
+  .feature-card h4 {
     font-size: 20px;
     font-weight: 600;
     letter-spacing: -0.015em;

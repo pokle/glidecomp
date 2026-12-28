@@ -155,7 +155,7 @@ export async function loadHomeMap(f: Fetch, compId = HOME_MAP_COMP_ID): Promise<
   const key = (line: string, text: string) => `<li><i class="home-map-${line}" aria-hidden="true"></i>${text}</li>`;
   return (
     `<section class="home-map" id="map" aria-labelledby="home-map-title"><div class="container"><div class="comps-column">` +
-    `<h2 id="home-map-title">How the winner flew it</h2>` +
+    `<h3 id="home-map-title">It draws every pilot’s track on one map</h3>` +
     `<p class="home-map-words">${name} of ${escapeHtml(comp.name)}, on ${escapeHtml(day)}.${time}</p>` +
     `<div class="home-map-figure"><div class="map-box">` +
     `<div class="map-plane" role="img" aria-label="${escapeAttr(`Map of ${task.name}: its route and every track, with the winner’s picked out.`)}" style="${style(mapStyle(fit, 14))}">` +
