@@ -187,7 +187,7 @@ it("the page has one place for the band, between the list and the report card", 
     "<h2>What is GlideComp?</h2>",
     HOME_MAP_START,
     HOME_MAP_END,
-    "<h3>It explains every score</h3>",
+    "<h3>See why you got every point</h3>",
   ].map((s) => page.indexOf(s));
   expect(at).not.toContain(-1);
   expect(at).toEqual([...at].sort((a, b) => a - b));
