@@ -5,11 +5,22 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onRequestGet } from "../../../functions/index";
-import { HOME_COMPS_END, HOME_COMPS_START, HOME_MAP_END, HOME_MAP_START } from "./home-comps";
+import {
+  HOME_COMPS_END,
+  HOME_COMPS_START,
+  HOME_MAP_COMING,
+  HOME_MAP_END,
+  HOME_MAP_GROUND,
+  HOME_MAP_NONE,
+  HOME_MAP_START,
+} from "./home-comps";
 
 const PAGE =
-  `<main><h1>Hero</h1>${HOME_COMPS_START}<p>All of them</p>${HOME_COMPS_END}` +
-  `<a href="/comp">All competitions</a>${HOME_MAP_START}${HOME_MAP_END}</main>`;
+  `<main>${HOME_MAP_GROUND}<h1>Hero</h1>${HOME_MAP_START}${HOME_MAP_END}<hr>` +
+  `${HOME_COMPS_START}<p>All of them</p>${HOME_COMPS_END}<a href="/comp">All competitions</a></main>`;
+/** The headline when a map is on its way, and when it is known that none is. */
+const OVER_A_MAP = `<main>${HOME_MAP_COMING}<h1>Hero</h1>`;
+const BY_ITSELF = `<main>${HOME_MAP_GROUND}<h1>Hero</h1>`;
 
 /** The same competition as `GET /api/comp/:id` has it, with a picture. */
 const DETAIL = {
@@ -101,7 +112,8 @@ describe("the home page's Function", () => {
     expect(html).not.toContain("All of them");
     expect(html).toContain("All competitions</a></main>");
 
-    expect(await (await get()).text()).toBe(html);
+    const again = await (await get()).text();
+    expect(again.slice(again.indexOf("<hr>"))).toBe(html.slice(html.indexOf("<hr>")));
     // One for the list and one for the map.
     expect(api).toHaveBeenCalledTimes(2);
   });
@@ -119,17 +131,22 @@ describe("the home page's Function", () => {
     expect(res.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
   });
 
-  it("sends the headline without waiting for the list, and gives a slow one up", async () => {
+  it("sends the headline without waiting for the map or the list, and gives slow ones up", async () => {
     vi.useFakeTimers();
     api.mockImplementation(() => new Promise(() => {}));
     const reader = (await get()).body!.getReader();
     const text = new TextDecoder();
-    const first = text.decode((await reader.read()).value);
-    expect(first).toBe("<main><h1>Hero</h1>");
+    // Laid out for a map from the first byte, so that it does not move.
+    expect(text.decode((await reader.read()).value)).toBe(OVER_A_MAP);
 
-    const rest = reader.read();
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(text.decode((await rest).value)).toContain("<p>All of them</p>");
+    // The map first, and sooner, because the list is under it.
+    const map = reader.read();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(text.decode((await map).value)).toBe(`${HOME_MAP_NONE}<hr>`);
+
+    const list = reader.read();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(text.decode((await list).value)).toContain("<p>All of them</p>");
   });
 
   it("sends the whole page when the list fails, and does not keep the failure", async () => {
@@ -138,30 +155,26 @@ describe("the home page's Function", () => {
     const body = get().then((res) => res.text());
     await vi.advanceTimersByTimeAsync(3000);
     expect(await body).toBe(
-      `<main><h1>Hero</h1><p>All of them</p><a href="/comp">All competitions</a></main>`
+      `${OVER_A_MAP}${HOME_MAP_NONE}<hr><p>All of them</p><a href="/comp">All competitions</a></main>`
     );
     expect(stored.size).toBe(0);
   });
 
-  it("puts the map after the list, and keeps it", async () => {
+  it("puts the map after the headline, and keeps it", async () => {
     detail = async () => Response.json(DETAIL);
     const html = await (await get()).text();
-    expect(html).toMatch(/All competitions<\/a><section class="home-map".*<\/section><\/main>$/);
+    expect(html.startsWith(`${OVER_A_MAP}<section class="home-map"`)).toBe(true);
+    expect(html).toMatch(/<\/section><hr><ul class="comp-list"/);
+    expect(html).not.toContain(HOME_MAP_NONE);
     expect(await (await get()).text()).toBe(html);
     // The list, the competition and the task's scores, once each.
     expect(api).toHaveBeenCalledTimes(3);
   });
 
-  it("sends the list without waiting for the map, and gives a slow one up", async () => {
-    vi.useFakeTimers();
-    detail = () => new Promise(() => {});
+  it("keeps the answer that there is no map, so the next headline stands by itself from the start", async () => {
+    expect(await (await get()).text()).toContain(`${OVER_A_MAP}${HOME_MAP_NONE}<hr>`);
     const reader = (await get()).body!.getReader();
-    const text = new TextDecoder();
-    await reader.read();
-    expect(text.decode((await reader.read()).value)).toMatch(/voqc.*All competitions<\/a>$/);
-    const rest = reader.read();
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(text.decode((await rest).value)).toBe("</main>");
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe(`${BY_ITSELF}<hr>`);
   });
 
   it("sends the page without the map when it fails, and does not keep the failure", async () => {
@@ -169,7 +182,7 @@ describe("the home page's Function", () => {
     detail = async () => new Response("", { status: 500 });
     const body = get().then((res) => res.text());
     await vi.advanceTimersByTimeAsync(3000);
-    expect(await body).toMatch(/All competitions<\/a><\/main>$/);
+    expect(await body).toMatch(/voqc.*All competitions<\/a><\/main>$/);
     expect([...stored.keys()].some((k) => k.includes("home-map"))).toBe(false);
   });
 });

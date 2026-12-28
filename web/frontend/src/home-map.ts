@@ -3,17 +3,18 @@
  * map (docs/comp-map.md), with its route, every track flown on it and the
  * winner's picked out, and a link to the task.
  *
- * It is put into the prerendered page as the page is sent, as the list of
- * competitions above it is (home-comps.ts): the band is between two comments
- * in static/src/pages/index.astro, where the built page has nothing. So it is
- * in the HTML with JavaScript off, it uses no map library, and a competition
- * with no painted picture leaves no gap.
+ * It is the ground the headline's card stands on. It is put into the
+ * prerendered page as the page is sent, as the list of competitions under it is
+ * (home-comps.ts): it goes between two comments in
+ * static/src/pages/index.astro, after the headline, where the built page has
+ * nothing. So it is in the HTML with JavaScript off, it uses no map library,
+ * and with no painted picture the headline stands on the page by itself.
  *
  * The tracks are an image of their own (`homeTracksSvg()`, served at
  * HOME_TRACKS_PATH). In the HTML everything under the map would wait for them.
- * As an image they are fetched when the reader comes near.
  *
- * The page's own stylesheet styles the band (`.home-map` in index.astro).
+ * The page's own stylesheet styles it, and places the picture clear of the
+ * card (`.home-map` in index.astro).
  */
 import { calculateOptimizedTaskLine, diagramTrackLatLon, type XCTask } from "@glidecomp/engine";
 import { groundOf } from "@glidecomp/base-map/ground";
@@ -87,7 +88,7 @@ async function drawable(f: Fetch, compId: string): Promise<Drawable | null> {
 const taskApi = (comp: CompDetailData, task: TaskSummary) =>
   `/api/comp/${encodeURIComponent(comp.comp_id)}/task/${encodeURIComponent(task.task_id)}`;
 
-// ── The band ────────────────────────────────────────────────────────────────
+// ── The map and its caption ─────────────────────────────────────────────────
 
 /** The route as the app draws it (react/comp/RouteLines.tsx), but dashed: the
  * tracks are what this map is about, and they are along it. */
@@ -105,9 +106,9 @@ function routeSvg({ frame }: MapFit, route: XCTask): string {
   );
 }
 
-/** The band as HTML, or "" when there is no map to show. Every name in it is
- * somebody's own text, or OpenStreetMap's, so it is escaped. No pilot is
- * named: the home page names none in its screenshots either. */
+/** The map and its caption as HTML, or "" when there is no map to show. Every
+ * name in it is somebody's own text, or OpenStreetMap's, so it is escaped. No
+ * pilot is named: the home page names none in its screenshots either. */
 export async function loadHomeMap(f: Fetch, compId = HOME_MAP_COMP_ID): Promise<string> {
   const found = await drawable(f, compId);
   if (!found) return "";
@@ -123,10 +124,12 @@ export async function loadHomeMap(f: Fetch, compId = HOME_MAP_COMP_ID): Promise<
   const style = (of: Record<string, string>) =>
     escapeAttr(Object.entries(of).map(([k, v]) => `${k}:${v}`).join(";"));
   const urls = pictureUrls(comp.comp_id, picture);
-  const size = `width="${Math.round(frame.width)}" height="${Math.round(frame.height)}" alt="" loading="lazy" decoding="async"`;
+  const size = `width="${Math.round(frame.width)}" height="${Math.round(frame.height)}" alt="" decoding="async"`;
+  // Lazy though they are on screen at once: it is what keeps a browser from
+  // fetching the tracks of the theme that is not shown.
   const tracks = SCHEMES.map((scheme) => {
     const src = `${HOME_TRACKS_PATH}?map=${picture}&winner=${encodeURIComponent(winner.comp_pilot_id)}&scheme=${scheme}`;
-    return `<img class="home-map-tracks home-map-${scheme}" src="${escapeAttr(src)}" ${size}>`;
+    return `<img class="home-map-tracks home-map-${scheme}" src="${escapeAttr(src)}" ${size} loading="lazy">`;
   }).join("");
 
   // Where it began and ended, not the turnpoints' codes: a visitor here has
@@ -151,25 +154,24 @@ export async function loadHomeMap(f: Fetch, compId = HOME_MAP_COMP_ID): Promise<
   const name = escapeHtml(task.name);
   const others = pilots.length - 1;
   const time = winner.made_goal && winner.speed_section_time !== null ? ` The winner took ${formatDuration(winner.speed_section_time)}.` : "";
-  const day = formatTaskDate(task.task_date, { day: "numeric", month: "long" });
+  const day = formatTaskDate(task.task_date, { day: "numeric", month: "long" }).replace(" ", "\u00a0");
   const key = (line: string, text: string) => `<li><i class="home-map-${line}" aria-hidden="true"></i>${text}</li>`;
   return (
-    `<section class="home-map" id="map" aria-labelledby="home-map-title"><div class="container"><div class="comps-column">` +
+    `<section class="home-map" id="map" aria-labelledby="home-map-title"><div class="home-map-caption">` +
     `<h2 id="home-map-title">How the winner flew it</h2>` +
     `<p class="home-map-words">${name} of ${escapeHtml(comp.name)}, on ${escapeHtml(day)}.${time}</p>` +
-    `<div class="home-map-figure"><div class="map-box">` +
-    `<div class="map-plane" role="img" aria-label="${escapeAttr(`Map of ${task.name}: its route and every track, with the winner’s picked out.`)}" style="${style(mapStyle(fit, 14))}">` +
-    `<picture>${isCloseView(fit) ? "" : `<source media="(max-width: 640px)" srcset="${escapeAttr(urls.small)}">`}` +
-    `<img class="map-picture" src="${escapeAttr(urls.large)}" ${size}></picture>` +
-    `${routeSvg(fit, task.route)}${tracks}${towns}${points}</div>` +
-    `<a class="home-map-credit" href="/about#map-data">© OpenStreetMap and others</a>` +
-    `</div><ul class="home-map-key" role="list">` +
+    `<ul class="home-map-key" role="list">` +
     key("winner", "Winner") +
     (others > 0 ? key("others", others === 1 ? "The other pilot" : `The other ${others} pilots`) : "") +
     key("route", "The route") +
     `</ul>` +
     `<a class="stage-link" href="${escapeAttr(taskPath(comp.comp_id, comp.name, task.task_id, task.name))}">See ${name} <span aria-hidden="true">→</span></a>` +
-    `</div></div></div></section>`
+    `</div><div class="map-box">` +
+    `<div class="map-plane" role="img" aria-label="${escapeAttr(`Map of ${task.name}: its route and every track, with the winner’s picked out.`)}" style="${style(mapStyle(fit, 14))}">` +
+    `<picture>${isCloseView(fit) ? "" : `<source media="(max-width: 640px)" srcset="${escapeAttr(urls.small)}">`}` +
+    `<img class="map-picture" src="${escapeAttr(urls.large)}" ${size}></picture>` +
+    `${routeSvg(fit, task.route)}${tracks}${towns}${points}</div></div>` +
+    `<a class="home-map-credit" href="/about#map-data">© OpenStreetMap and others</a></section>`
   );
 }
 

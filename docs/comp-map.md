@@ -13,8 +13,8 @@ On it now:
   the scores page (`src/react/comp/ScoresSection.tsx`, `LandingMap.tsx`).
 - **One pilot's flight**, on the report card
   (`src/react/score-detail/FlightMap.tsx`).
-- **How the winner flew it**, on the home page: Task 1 of Corryong Cup 2026,
-  with the winner's track picked out (`src/home-map.ts`). See [On the home page](#on-the-home-page).
+- **How the winner flew it**, behind the headline of the home page: Task 1 of
+  Corryong Cup 2026, with the winner's track picked out (`src/home-map.ts`). See [On the home page](#on-the-home-page).
 
 ## The parts
 
@@ -194,8 +194,9 @@ Then open a competition, and reload it some seconds later.
 
 ## On the home page
 
-The band shows the first task with tracks of one competition,
-`HOME_MAP_COMP_ID` in `src/home-map.ts`: its route, every track, and the
+The map is the ground the headline's card stands on. It runs from edge to edge
+under the page's bar, with a caption at its bottom left. It shows the first
+task with tracks of one competition, `HOME_MAP_COMP_ID` in `src/home-map.ts`: its route, every track, and the
 winner's track picked out. The competition is fixed by id and never found by
 name, because anybody can give a competition the same name. To show another,
 change the id.
@@ -209,22 +210,38 @@ change the id.
   decision, December 2026).
 - **Start and Goal are the only places on the route with a name.** A visitor
   has not flown the task, and the turnpoints' codes hide the tracks.
+- **The task stands clear of the card.** `.home-map .map-plane` in
+  `index.astro` fits it into the part of the hero that nothing stands on:
+  beside the card from 940px, and in a strip under it, beside the caption,
+  below that. The rest of the picture runs on behind both.
+- **On a phone the picture is not as tall as the hero.** At a size that filled
+  it, the task would be behind the card. So it begins behind the card and the
+  caption, and fades there into `--map-ground`, the colour it gives flat land.
+  Only Start and Goal have names there.
+- **The picture is drawn larger than it is**, by half on a wide screen (1600
+  px over about 2450). The relief is a little soft. The routes and the tracks
+  are lines and stay sharp. A phone gets the small picture, drawn smaller than
+  it is.
+- **The headline does not wait for the map, or move when it arrives.** See
+  [ssr.md](ssr.md#the-home-pages-map).
 - **It is in the HTML.** `functions/index.ts` puts it in as it sends the page
   ([ssr.md](ssr.md#the-home-pages-map)). It works with JavaScript off and
   loads no map library.
 - **The tracks are an image**, `/home-tracks.svg` (`functions/home-tracks.svg.ts`),
   laid over the picture. In the HTML everything under the map would wait for
-  them. An image is fetched when the reader comes near, like the picture. There
-  is one for each theme, because an image cannot read the page's colours:
+  them. There is one for each theme, because an image cannot read the page's
+  colours. They are `loading="lazy"` although they are on screen at once: that
+  is what keeps a browser from fetching the one that is not shown.
   `TRACK_COLOURS` repeats three from `comp-map.css`, and a test holds the two
   together. It is kept for ten minutes.
 - **The address of the image names the picture** it lies on (`?map=`). When a
   new picture is painted the old address answers 404, so tracks are never laid
   on ground they were not drawn for. It names the winner too (`?winner=`), so
   the line picked out is the pilot the words name.
-- **The band is left out** when the picture is not painted, the competition is
-  hidden or gone, there are no scores, or the answer takes more than three seconds.
+- **The map is left out** when the picture is not painted, the competition is
+  hidden or gone, there are no scores, or the answer takes more than a second.
+  The headline then stands on the page by itself, centred.
 - Local ids are different, so the local servers find the seeded competition by
   name (`localHomeMapComp()`), and `wrangler pages dev` takes
   `--binding HOME_MAP_COMP_ID=<id>`. The local stack paints no pictures, so
-  there is no band until one is painted.
+  there is no map until one is painted.

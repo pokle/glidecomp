@@ -1,9 +1,9 @@
 ---
 /**
  * Landing page — Apple-style marketing layout inspired by get-inscribe.com:
- * glass nav (Base/SiteHeader), big hero with accent line, the competitions on
- * now, framed screenshot with a blue glow, trust strip, FAQ, CTA band, full
- * footer (Base/SiteFooter).
+ * glass nav (Base/SiteHeader), the headline on a card over a map of one task,
+ * the competitions on now, framed screenshot with a blue glow, trust strip,
+ * FAQ, CTA band, full footer (Base/SiteFooter).
  *
  * Two parts of this page are not in the built file: the list of competitions,
  * which changes by the day, and the map of one task. The server that sends
@@ -56,8 +56,14 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
   description="GlideComp scores hang gliding and paragliding competitions from the pilots' tracks, with GAP or open distance, and shows where each point came from."
 >
   <!-- ===================== Hero ===================== -->
+  <!-- The map of one task is put in as the page is sent (src/home-map.ts), and
+       the headline is then a card over it. The first comment is where the
+       server says that a map is coming, so that the headline is sent at once
+       and does not move when the map arrives. With no map there is nothing
+       between the comments, and the headline stands on the page by itself. -->
   <section class="hero">
-    <div class="container">
+    <!--home-map-ground-->
+    <div class="container hero-card">
       <h1 class="hero-title fade-in">
           Same air. Same task.
           <span class="accent">See where the race was won.</span>
@@ -82,6 +88,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
         Free · Submit a track and read the scores without an account
       </p>
     </div>
+    <!--home-map--><!--/home-map-->
   </section>
 
   <!-- ===================== Competitions ===================== -->
@@ -101,12 +108,6 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
       </a>
     </div></div>
   </section>
-
-  <!-- ===================== The map of one task ===================== -->
-  <!-- The whole band is put in as the page is sent (src/home-map.ts), or left
-       out while the picture of its ground is not painted. The two comments are
-       a string because Astro drops a comment that no element is around. -->
-  <Fragment set:html="<!--home-map--><!--/home-map-->" />
 
   <!-- ===================== Report card ===================== -->
   <section class="stage">
@@ -846,43 +847,191 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     color: var(--muted-foreground);
   }
 
-  /* ---- The map of one task (src/home-map.ts) ---- */
-  .home-map {
-    padding: 64px 0 0;
-  }
-  .home-map h2 {
-    font-size: clamp(26px, 3.4vw, 34px);
-    font-weight: 700;
-    line-height: 1.1;
-    letter-spacing: -0.025em;
-  }
-  .home-map-words {
-    margin-top: 12px;
-    font-size: 17px;
-    line-height: 1.5;
-    color: var(--muted-foreground);
-    text-wrap: pretty;
-  }
-  /* The whole figure opens the task. */
-  .home-map-figure {
+  /* ---- The headline over the map of one task (src/home-map.ts) ----
+     Only while there is a map, or one is on its way. The server puts
+     .home-map-ground in before the headline, and .home-map-none after it when
+     the map did not come: the hero is then the one above. */
+  .hero:has(> .home-map-ground):not(:has(> .home-map-none)) {
+    --edge-left: max(var(--edge), env(safe-area-inset-left, 0px));
+    --edge-right: max(var(--edge), env(safe-area-inset-right, 0px));
+    /* A phone first: the card, and under it a strip with the caption at the
+       left and the task at the right. The strip has its height before the map
+       is here. */
+    --edge: 12px;
+    --caption: clamp(160px, 48vw, 186px);
+    --strip: 204px;
     position: relative;
-    margin-top: 20px;
+    isolation: isolate;
+    display: grid;
+    grid-template-rows: auto minmax(var(--strip), auto);
+    padding: var(--edge) 0 0;
+    text-align: left;
+    background: var(--map-ground);
+
+    & + .comps {
+      margin-top: 0;
+    }
+    /* Over the link that covers the map, so nothing on the card opens it. */
+    .hero-card {
+      position: relative;
+      z-index: 1;
+      width: auto;
+      max-width: none;
+      margin: 0 var(--edge-right) 0 var(--edge-left);
+      padding: 14px 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+    .hero-title {
+      font-size: clamp(30px, 6vw, 44px);
+      line-height: 1.05;
+    }
+    .hero-description {
+      max-width: none;
+      margin-top: 10px;
+      font-size: 15px;
+      line-height: 1.4;
+    }
+    .hero-cta {
+      margin-top: 14px;
+      justify-content: flex-start;
+    }
+    .hero-note {
+      margin-top: 10px;
+      font-size: 13px;
+      line-height: 1.35;
+    }
+    @media (min-width: 641px) {
+      --edge: 24px;
+      --caption: 290px;
+      --strip: 340px;
+      .hero-card {
+        padding: 26px 32px;
+      }
+      .hero-description {
+        margin-top: 16px;
+        font-size: 17px;
+      }
+      .hero-cta {
+        margin-top: 20px;
+      }
+      .hero-note {
+        margin-top: 14px;
+        font-size: 14px;
+      }
+    }
+    /* Where the task has room beside the card. As tall as the screen leaves
+       it with the Competitions heading still in view, up to 780px; and on a
+       very wide screen tall enough for all of the task, because the picture is
+       then as wide as the screen. */
+    @media (min-width: 940px) {
+      --edge: min(32px, 4vw);
+      --caption: 340px;
+      --beside: calc(var(--edge-left) + 440px);
+      min-height: max(clamp(560px, 100svh - 160px, 780px), 32vw);
+      grid-template-rows: auto 1fr;
+      .hero-card {
+        width: 440px;
+      }
+    }
   }
-  .home-map-figure .stage-link::after {
-    content: "";
+  .hero > .home-map-ground,
+  .hero > .home-map-none {
+    display: none;
+  }
+
+  /* The ground is behind everything in the hero. The task is fitted into the
+     part of it that nothing stands on: --at-x and --at-y are the middle of
+     that part, --in-w and --in-h its size. */
+  .home-map .map-box {
     position: absolute;
     inset: 0;
+    z-index: -1;
   }
-  .home-map .map-box {
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    border: 1px solid var(--border);
-    border-radius: 16px;
+  .home-map .map-plane {
+    /* The credit's line. */
+    --foot: 28px;
+    --free-left: calc(var(--edge-left) + var(--caption) + 4px);
+    /* The word "Start" stands out past the task at the right. */
+    --in-w: calc(100cqw - var(--free-left) - 18px);
+    --in-h: calc(var(--strip) - var(--foot) - 8px);
+    --at-x: calc(var(--free-left) + var(--in-w) / 2);
+    --at-y: calc(100cqh - var(--foot) - var(--in-h) / 2);
+    --m-s: min(calc(var(--in-w) / var(--m-w)), calc(var(--in-h) / var(--m-h)));
+    /* The picture need not reach the top of the hero, nor its left edge: it
+       begins behind the card and the caption, and fades there into the colour
+       it gives flat land. */
+    left: max(
+      calc(100cqw - var(--m-s) * var(--m-fw)),
+      calc(var(--at-x) - var(--m-s) * (var(--m-x) + var(--m-w) / 2))
+    );
+    top: max(
+      calc(100cqh - var(--m-s) * var(--m-fh)),
+      calc(var(--at-y) - var(--m-s) * (var(--m-y) + var(--m-h) / 2))
+    );
+  }
+  .home-map .map-picture {
+    mask-image: linear-gradient(transparent, #000 48px),
+      linear-gradient(90deg, transparent, #000 48px);
+    mask-composite: intersect;
+  }
+  /* No room for them beside Start and Goal. */
+  .home-map .home-map-town {
+    display: none;
+  }
+  @media (min-width: 641px) {
+    .home-map .map-plane {
+      --m-s: max(
+        min(calc(var(--in-w) / var(--m-w)), calc(var(--in-h) / var(--m-h))),
+        calc(100cqw / var(--m-fw))
+      );
+      left: min(
+        0px,
+        max(
+          calc(100cqw - var(--m-s) * var(--m-fw)),
+          calc(var(--at-x) - var(--m-s) * (var(--m-x) + var(--m-w) / 2))
+        )
+      );
+    }
+    .home-map .map-picture {
+      mask-image: linear-gradient(transparent, #000 48px);
+    }
+    .home-map .home-map-town {
+      display: block;
+    }
+  }
+  @media (min-width: 940px) {
+    .home-map .map-plane {
+      --free-left: calc(var(--beside) + 24px);
+      --in-w: calc(100cqw - var(--free-left) - 24px);
+      --in-h: calc(100cqh - 2 * var(--foot));
+      --at-y: 50cqh;
+      --m-s: max(
+        min(calc(var(--in-w) / var(--m-w)), calc(var(--in-h) / var(--m-h))),
+        calc(100cqw / var(--m-fw)),
+        calc(100cqh / var(--m-fh))
+      );
+      top: min(
+        0px,
+        max(
+          calc(100cqh - var(--m-s) * var(--m-fh)),
+          calc(var(--at-y) - var(--m-s) * (var(--m-y) + var(--m-h) / 2))
+        )
+      );
+    }
+    .home-map .map-picture {
+      mask-image: none;
+    }
   }
   .home-map .map-name {
     font-size: 12px;
     line-height: 1;
     color: var(--muted-foreground);
+  }
+  .home-map .home-map-point {
+    font-weight: 600;
+    color: var(--map-ink);
   }
   .home-map-tracks {
     position: absolute;
@@ -901,45 +1050,49 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
   .dark .home-map-dark {
     display: block;
   }
-  .home-map-credit {
-    z-index: 1;
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    min-height: 24px;
-    padding: 0 6px;
-    border-top-left-radius: 6px;
-    background: color-mix(in srgb, var(--card) 80%, transparent);
-    font-size: 11px;
-    line-height: 1;
-    color: var(--muted-foreground);
-    text-decoration: none;
+
+  .home-map {
+    align-self: end;
+    padding: 10px var(--edge-right) 10px var(--edge-left);
   }
-  .home-map .home-map-point {
+  .home-map-caption {
+    box-sizing: border-box;
+    width: var(--caption);
+    max-width: 100%;
+    padding: 8px 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .home-map h2 {
+    font-size: 14px;
     font-weight: 600;
-    color: var(--map-ink);
+    line-height: 1.3;
+  }
+  .home-map-words {
+    margin-top: 2px;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
   }
   /* The lines told apart by weight and dashes as well as colour. */
   .home-map-key {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 18px;
-    margin: 14px 0 0;
+    gap: 0 12px;
+    margin: 6px 0 0;
     padding: 0;
     list-style: none;
-    font-size: 15px;
-    line-height: 1.4;
   }
   .home-map-key li {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
   }
   .home-map-key i {
     flex-shrink: 0;
-    width: 20px;
+    width: 18px;
     border-top: 1px solid var(--map-ink);
   }
   .home-map-key .home-map-winner {
@@ -951,12 +1104,53 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
   .home-map-key .home-map-route {
     border-top: 2px dashed var(--map-ink);
   }
-  @media (max-width: 640px) {
+  /* The caption's link covers the whole map: all of it opens the task. */
+  .home-map .stage-link {
+    margin: 6px 0 0;
+    min-height: 24px;
+    font-size: 14px;
+  }
+  .home-map .stage-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .home-map a:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .home-map .home-map-credit:focus-visible {
+    outline-offset: -2px;
+  }
+  .home-map-credit {
+    z-index: 1;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 max(6px, env(safe-area-inset-right, 0px)) 0 6px;
+    border-top-left-radius: 6px;
+    background: var(--card);
+    font-size: 11px;
+    line-height: 1;
+    color: var(--muted-foreground);
+    text-decoration: none;
+  }
+  @media (min-width: 641px) {
     .home-map {
-      padding-top: 48px;
+      padding-top: 16px;
+      padding-bottom: 16px;
     }
-    .home-map .map-box {
-      aspect-ratio: 5 / 4;
+    .home-map-caption {
+      padding: 12px 16px;
+    }
+    .home-map-words {
+      font-size: 14px;
+    }
+    .home-map h2 {
+      font-size: 16px;
     }
   }
 

@@ -28,11 +28,20 @@ import { escapeAttr, escapeHtml } from "./ssr-inject";
 export const HOME_COMP_COUNT = 6;
 
 /** The comments in index.astro that the list goes between. The map of one task
- * has a place of its own further down (home-map.ts). */
+ * has a place of its own above it, in the hero (home-map.ts). */
 export const HOME_COMPS_START = "<!--home-comps-->";
 export const HOME_COMPS_END = "<!--/home-comps-->";
 export const HOME_MAP_START = "<!--home-map-->";
 export const HOME_MAP_END = "<!--/home-map-->";
+
+/** The comment before the headline that a map, or the promise of one, turns
+ * into HOME_MAP_COMING. */
+export const HOME_MAP_GROUND = "<!--home-map-ground-->";
+/** Lays the hero out for a map (the `.hero:has()` rules in index.astro), so the
+ * headline does not move when the map arrives after it. */
+export const HOME_MAP_COMING = `<div class="home-map-ground"></div>`;
+/** Takes that back, where a map that was promised did not come. */
+export const HOME_MAP_NONE = `<div class="home-map-none"></div>`;
 
 /** The image of the tracks on that map, with `?map=`, `?winner=` and `?scheme=`:
  * functions/home-tracks.svg.ts. */
@@ -155,11 +164,16 @@ export function homeCompsOr(placeholder: string, comps: readonly HomeComp[] | nu
   return comps && comps.length > 0 ? renderHomeComps(comps) : placeholder;
 }
 
-/** What follows the list, cut where the map's band goes. `after` is null for a
- * page with no place for one. */
-export function cutAtHomeMap(html: string): { before: string; after: string | null } {
+/** What comes before the list, cut where the map goes: the headline, and the
+ * rest of it. Null for a page with no place for a map. */
+export function cutAtHomeMap(html: string): { headline: string; after: string } | null {
   const start = html.indexOf(HOME_MAP_START);
   const end = html.indexOf(HOME_MAP_END);
-  if (start === -1 || end < start) return { before: html, after: null };
-  return { before: html.slice(0, start), after: html.slice(end + HOME_MAP_END.length) };
+  if (start === -1 || end < start) return null;
+  return { headline: html.slice(0, start), after: html.slice(end + HOME_MAP_END.length) };
+}
+
+/** The headline as a card over a map, which has to follow it. */
+export function overHomeMap(headline: string): string {
+  return headline.replace(HOME_MAP_GROUND, HOME_MAP_COMING);
 }
