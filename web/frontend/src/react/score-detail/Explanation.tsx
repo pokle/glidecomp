@@ -148,6 +148,8 @@ export function ExplanationItem({
   return (
     <button
       type="button"
+      data-step-line={item.id}
+      aria-pressed={selected}
       onClick={(e) => onClick(e.currentTarget)}
       title="Show on map"
       className={`block w-full rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted/60 pointer-coarse:min-h-11 ${

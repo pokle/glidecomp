@@ -14,13 +14,14 @@ import { createCompassControl } from './map-compass';
 import { installFraming } from './map-framing';
 import { addCustomLayers, AREA_FEATURE_HIT_LAYERS } from './mapbox-layers';
 import { taskMapFeatures } from './map-geometry';
+import { MAP_COLOURS } from '../comp-map/colours';
 import { PRESET_EASE_MS, trackBearingAt } from './map-camera';
 import {
   getBoundingBox, getEventStyle, calculateGlideMarkers, calculateGlidePositions, getSegmentLengthMeters,
   type IGCFix, type XCTask, type FlightEvent, type GlideContext, type TurnpointSequenceResult, type AreaFeatureCollection,
 } from '@glidecomp/engine';
 import type { TrackStanding } from './field-scores';
-import type { MapProvider, MapBounds, MapCamera, MapPickDetails, LoadedTrack, OpenDistanceLine, BestProgressRoute } from './map-provider';
+import type { MapProvider, MapBounds, MapCamera, MapPickDetails, LoadedTrack, OpenDistanceLine, BestProgressRoute, FixRange } from './map-provider';
 import { config } from './config';
 import { createCameraSaver } from './camera-saver';
 import {
@@ -53,6 +54,7 @@ import {
 import {
   buildAreaFeaturePopupContent,
   buildEventPopupContent,
+  createEventDotElement,
   createEventMarkerElement,
   createTrackScrubDotElement,
   createHudCrosshairMarker,
@@ -70,6 +72,7 @@ import {
   clearGeoJSONSources,
   setLayersVisibility,
   buildTrackFeatures,
+  buildClimbTrackFeatures,
   buildMultiTrackFeatures,
   buildOpenDistanceLineFeatures,
   computeOpenDistanceBounds,
@@ -98,6 +101,11 @@ export function createMapBoxProvider(
     try {
       // Get saved or default style
       const initialStyle = resolveInitialMapboxStyle(config.getPreferences().mapStyle);
+      let mapStyle = initialStyle;
+      /** The pre-rendered map's colours for the ground on show; undefined:
+       * this map's own. */
+      const colours = () =>
+        options.preRenderedColours ? MAP_COLOURS[mapStyle.dark ? 'dark' : 'light'] : undefined;
 
       // A camera handed over from another instance of this map (see
       // MapCamera) beats everything: the persisted location is debounced by
@@ -140,6 +148,7 @@ export function createMapBoxProvider(
       // State
       let boundsChangeCallback: (() => void) | null = null;
       let currentFixes: IGCFix[] = [];
+      let currentClimbs: readonly FixRange[] = [];
       let currentTask: XCTask | null = null;
       let currentEvents: FlightEvent[] = [];
       const eventMarkers: mapboxgl.Marker[] = [];
@@ -397,7 +406,7 @@ export function createMapBoxProvider(
           // provider knows) — re-apply it so a style change doesn't lose
           // the scrubbed view.
           const scrub = trackScrubIndex;
-          renderer.setTrack(currentFixes);
+          renderer.setTrack(currentFixes, currentClimbs);
           if (scrub != null) renderer.setTrackScrub(scrub);
         }
         if (currentTask) {
@@ -430,17 +439,26 @@ export function createMapBoxProvider(
        */
       function renderTrackScrubClip(index: number | null): void {
         if (currentFixes.length < 2) return;
-        const { minAlt, altRange } = calculateAltitudeRange(currentFixes);
         const upTo = index == null ? currentFixes.length : Math.max(2, index + 1);
         const fixes = upTo >= currentFixes.length ? currentFixes : currentFixes.slice(0, upTo);
-        updateGeoJSONSource(map, 'track', buildTrackFeatures(fixes, altRange, minAlt));
+        drawTrack(fixes);
+      }
+
+      /** The current track, or the start of it, into the 'track' source. */
+      function drawTrack(fixes: IGCFix[]): void {
+        const { minAlt, altRange } = calculateAltitudeRange(currentFixes);
+        updateGeoJSONSource(
+          map,
+          'track',
+          colours() ? buildClimbTrackFeatures(fixes, currentClimbs) : buildTrackFeatures(fixes, altRange, minAlt),
+        );
       }
 
       function updateTrackScrubMarker(index: number): void {
         const fix = currentFixes[index];
         if (!fix) return;
         if (!trackScrubMarker) {
-          trackScrubMarker = new mapboxgl.Marker({ element: createTrackScrubDotElement() })
+          trackScrubMarker = new mapboxgl.Marker({ element: createTrackScrubDotElement(colours()?.track) })
             .setLngLat([fix.longitude, fix.latitude])
             .addTo(map);
         } else {
@@ -508,6 +526,7 @@ export function createMapBoxProvider(
 
       map.addControl(
         new MapBoxStyleControl(initialStyle.id, (selectedStyle) => {
+          mapStyle = selectedStyle;
           map.setStyle(resolveMapboxStyleUrl(selectedStyle, terrain));
           config.setPreferences({ mapStyle: selectedStyle.id });
         }),
@@ -527,7 +546,7 @@ export function createMapBoxProvider(
         if (terrain) addTerrainAndSky(map);
         else map.setTerrain(null);
 
-        addCustomLayers(map);
+        addCustomLayers(map, colours());
 
         // setStyle() removes every layer, Threebox's too: a fresh instance
         // (see recreate()), and the old one's objects are gone with it.
@@ -978,10 +997,11 @@ export function createMapBoxProvider(
           }
         },
 
-        setTrack(fixes: IGCFix[]) {
+        setTrack(fixes: IGCFix[], climbs: readonly FixRange[] = []) {
           clearEventHighlights();
           clearTrackScrub();
           currentFixes = fixes;
+          currentClimbs = climbs;
           cachedSequenceResult = null;
           cachedOptimizedPath = null;
 
@@ -990,10 +1010,7 @@ export function createMapBoxProvider(
             return;
           }
 
-          // Calculate altitude range for normalization
-          const { minAlt, altRange } = calculateAltitudeRange(fixes);
-
-          updateGeoJSONSource(map, 'track', buildTrackFeatures(fixes, altRange, minAlt));
+          drawTrack(fixes);
 
           // Fit map to track bounds. Re-measure first: if the map initialized
           // during iOS layout churn its cached size can be stale, which would
@@ -1118,8 +1135,11 @@ export function createMapBoxProvider(
           for (const event of events) {
             if (!KEY_EVENT_TYPES.has(event.type)) continue;
 
-            const style = getEventStyle(event.type);
-            const marker = new mapboxgl.Marker({ element: createEventMarkerElement(style.color) })
+            const preRendered = colours();
+            const element = preRendered
+              ? createEventDotElement(preRendered)
+              : createEventMarkerElement(getEventStyle(event.type).color);
+            const marker = new mapboxgl.Marker({ element })
               .setLngLat([event.longitude, event.latitude])
               .setPopup(new mapboxgl.Popup({ offset: 25 }).setDOMContent(buildEventPopupContent(event)))
               .addTo(map);
@@ -1197,7 +1217,7 @@ export function createMapBoxProvider(
             updateGeoJSONSource(map, 'highlight-segment', []);
           }
 
-          const style = getEventStyle(event.type);
+          const color = colours()?.track ?? getEventStyle(event.type).color;
           ensureThrobAnimationStyle();
 
           // Determine which marker should throb based on event type
@@ -1209,21 +1229,21 @@ export function createMapBoxProvider(
             const endFix = currentFixes[event.segment.endIndex];
 
             const startMarker = new mapboxgl.Marker({
-              element: createEventEndpointMarkerElement(style.color, 'ring', isStartEvent),
+              element: createEventEndpointMarkerElement(color, 'ring', isStartEvent),
             })
               .setLngLat([startFix.longitude, startFix.latitude])
               .addTo(map);
             activeMarkers.push(startMarker);
 
             const endMarker = new mapboxgl.Marker({
-              element: createEventEndpointMarkerElement(style.color, 'filled', !isStartEvent),
+              element: createEventEndpointMarkerElement(color, 'filled', !isStartEvent),
             })
               .setLngLat([endFix.longitude, endFix.latitude])
               .addTo(map);
             activeMarkers.push(endMarker);
           } else {
             const marker = new mapboxgl.Marker({
-              element: createEventEndpointMarkerElement(style.color, 'point', true),
+              element: createEventEndpointMarkerElement(color, 'point', true),
             })
               .setLngLat([event.longitude, event.latitude])
               .addTo(map);

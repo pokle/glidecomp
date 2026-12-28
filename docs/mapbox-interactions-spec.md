@@ -214,11 +214,35 @@ Shown for open-distance tasks (single TAKEOFF turnpoint): one line per visible p
 
 ## Best-Progress Route (landed-out distance to goal)
 
-A landed-out pilot's routed remaining distance, drawn on the report card's map (`ScoreDetailMap`) so the "measured along the task, X km short of goal" wording is visible rather than implied by a lone pin. The polyline runs from the pilot's best-progress point, through each un-reached turnpoint's optimal tag point, to goal.
+A landed-out pilot's routed remaining distance, drawn on the full-size map of a report card (`ScoreDetailMap`) so the "measured along the task, X km short of goal" wording is visible rather than implied by a lone pin. The polyline runs from the pilot's best-progress point, through each un-reached turnpoint's optimal tag point, to goal.
 
 - Set via `setBestProgressRoute(route)` / cleared via `clearBestProgressRoute()`; `BestProgressRoute` carries `coords` (ordered `{ lat, lon }` vertices) and `distanceToGoal` (metres). Fewer than two vertices renders nothing. Re-applied on style reload
 - **Line** (`best-progress-route-line` layer): solid amber `#f59e0b`, width 2.5, opacity 0.9, round join/cap — solid and amber so it reads as distinct from the dashed orange task line it runs alongside
 - **Label** (`best-progress-route-label` layer): `"X.X km short of goal"`, placed along the line (`symbol-placement: line-center`, offset `[0, -0.8]`), text size 15, colour `#b45309`, white halo 2px
+
+## The Pre-Rendered Map's Colours
+
+The full-size map of a report card (`ScoreDetailMap`) opens from the
+pre-rendered map ([comp-map.md](comp-map.md)). It draws the task and the flight
+in that map's colours and weights, so that going from one to the other changes
+little (`preRenderedColours`, a provider option; owner's decision, December
+2026). The other maps keep the colours in this document.
+
+- **The colours** are `MAP_COLOURS` (`src/comp-map/colours.ts`), which a test
+  holds to `comp-map.css`. They go by the ground and not by the app's theme:
+  the light ones on Outdoors, Streets and Light, the dark ones on Satellite and
+  Dark. The values below are the light ones.
+- **Route**: cylinders, dashed line, arrows, dots, names and leg distances in
+  ink `#1d1d1f`, whatever the type of turnpoint. Cylinders have a 1.25px
+  outline at 0.7 and a 0.05 fill.
+- **Track**: blue `#005bbf`, 2.25px, and 4.5px in a climb, on a 5px halo. It
+  has no colours by height.
+- **Best-progress route and open-distance line**: red `#d33e25`, dotted, on a
+  5px halo.
+- **Event markers**: a 9px dot in ink, in an element of 24px to press.
+- **The moment chosen**: the track's blue.
+- The colours are given as a layer is added. Changing the paint of
+  `track-line` afterwards made Mapbox fail when the reader changed the style.
 
 ## Event Markers
 
@@ -505,7 +529,7 @@ On style change, all custom sources/layers are re-added and current track/task/e
 
 ## Resizing an embedded map
 
-The report card's map keeps the same ground in view when its box changes
+A report card's full-size map keeps the same ground in view when its box changes
 size (`invalidateSize({ keepView: true })`): the zoom is scaled by the box's
 shorter side. Mapbox alone keeps the zoom, so a box that shrinks shows a crop.
 The analysis page does not pass the option, and behaves as Mapbox does.
@@ -519,7 +543,7 @@ straight down.
 Without it a map opens on the last map's view, or on the whole world, then
 flies to the data, and downloads every tile of the view it leaves.
 
-The report card's map waits for the tracklog and opens on the flight, so its
+A report card's full-size map waits for the tracklog and opens on the flight, so its
 first fit does not move it. Without a tracklog (none uploaded, or the download
 failed) it opens on the task's turnpoints. Until then the box says "Loading
 map…". Once made, the map stays: another pilot's track moves it with the

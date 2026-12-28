@@ -13,6 +13,8 @@ import {
   SCORES_CSV_PATTERN,
   STATIC_PAGE_ROUTES,
   fillHomePage,
+  HOME_TRACKS_PATH,
+  localHomeMapComp,
   isSpaRoute,
   scoresCsvResponse,
 } from './src/dev-routing';
@@ -211,9 +213,8 @@ function copySampleComps(): Plugin {
   };
 }
 
-// GIT_SHA env wins so builds that run without the .git directory — the
-// container preview stages source over a read-only mount — can still stamp the
-// real commit rather than falling back to 'unknown'.
+// GIT_SHA env wins so builds that run without the .git directory can
+// still stamp the real commit rather than falling back to 'unknown'.
 const GIT_SHA = (() => {
   if (process.env.GIT_SHA) return process.env.GIT_SHA;
   try { return execSync('git rev-parse HEAD', { encoding: 'utf-8' }).trim(); }
@@ -375,13 +376,36 @@ export default defineConfig({
             void proxyToAstro(req, _res, req.url ?? '/');
             return;
           }
+          if (path === HOME_TRACKS_PATH) {
+            void (async () => {
+              const { homeTracksResponse } = (await server.ssrLoadModule(
+                '/home-map.ts'
+              )) as typeof import('./src/home-map');
+              const res = await homeTracksResponse(
+                (p) => fetch(DEV_API_ORIGIN + p),
+                new URL(req.url!, 'http://localhost').searchParams,
+                await localHomeMapComp(DEV_API_ORIGIN)
+              );
+              _res.statusCode = res.status;
+              res.headers.forEach((v, k) => _res.setHeader(k, v));
+              _res.end(await res.text());
+            })().catch(next);
+            return;
+          }
           // Clean static page URLs -> the same page under Astro's /_static base.
           if (STATIC_PAGE_ROUTES.has(path)) {
             void proxyToAstro(
               req,
               _res,
               ASTRO_DEV_BASE + (req.url ?? '/'),
-              path === '/' ? (html) => fillHomePage(html, DEV_API_ORIGIN) : undefined
+              path === '/'
+                ? async (html) => {
+                    const { loadHomeMap } = (await server.ssrLoadModule(
+                      '/home-map.ts'
+                    )) as typeof import('./src/home-map');
+                    return fillHomePage(html, DEV_API_ORIGIN, loadHomeMap);
+                  }
+                : undefined
             );
             return;
           }

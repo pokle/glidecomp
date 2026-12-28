@@ -229,7 +229,7 @@ These two are part of "done" for every mutating route handler.
 | Topic | Doc |
 |---|---|
 | The rules above, in full | [docs/rules.md](docs/rules.md) |
-| Local dev, e2e, container preview, tunnel, preview URLs | [docs/local-dev.md](docs/local-dev.md) |
+| Local dev, e2e, tunnel, preview URLs | [docs/local-dev.md](docs/local-dev.md) |
 | How the interface behaves (interaction + accessibility) | [docs/interaction-guide.md](docs/interaction-guide.md) |
 | How the words are written (who reads each screen) | [docs/language-guide.md](docs/language-guide.md) |
 | RAC component kit conventions | [docs/2026-07-18-rac-adoption-guide.md](docs/2026-07-18-rac-adoption-guide.md) |

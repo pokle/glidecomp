@@ -3,6 +3,7 @@
  * All markup goes through lit-html (`html` + `renderInto` from `../render-html`)
  * so no untrusted string ever reaches an HTML sink.
  */
+import type { MapColours } from '../comp-map/colours';
 import * as mapboxgl from 'mapbox-gl';
 import type { FlightEvent, GlideMarker } from '@glidecomp/engine';
 import { html, renderInto, type TemplateResult } from '../render-html';
@@ -47,6 +48,20 @@ export function buildEventPopupContent(event: FlightEvent): DocumentFragment {
   return popupBody;
 }
 
+/**
+ * A key flight event as the pre-rendered map marks a place: a small dot. The
+ * element round it is 24 px, so the dot is as easy to press as it was.
+ */
+export function createEventDotElement({ ink, halo }: MapColours): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'event-marker';
+  el.style.cssText = 'width:24px;height:24px;display:flex;align-items:center;justify-content:center;cursor:pointer;';
+  const dot = document.createElement('div');
+  dot.style.cssText = `width:9px;height:9px;border-radius:50%;background:${ink};box-shadow:0 0 0 2px ${halo};`;
+  el.appendChild(dot);
+  return el;
+}
+
 /** Circular marker element for a key flight event. */
 export function createEventMarkerElement(color: string): HTMLElement {
   const el = document.createElement('div');
@@ -62,10 +77,10 @@ export function createEventMarkerElement(color: string): HTMLElement {
 }
 
 /** GPS-style position dot shown when scrubbing a track in 2D. */
-export function createTrackScrubDotElement(): HTMLElement {
+export function createTrackScrubDotElement(color = '#3b82f6'): HTMLElement {
   const el = document.createElement('div');
   el.style.cssText =
-    'width:14px;height:14px;border-radius:50%;background:#3b82f6;' +
+    `width:14px;height:14px;border-radius:50%;background:${color};` +
     'border:2.5px solid #fff;box-shadow:0 0 4px rgba(0,0,0,0.5);';
   return el;
 }

@@ -12,14 +12,16 @@
  * Clicking a score anywhere in the app lands here. The page leads with
  * the explanation (the flight narrative and every step of the points
  * calculation) and treats the map as supporting evidence: clicking any
- * explanation item pans the map to where it happened.
+ * explanation item marks on the map where it happened. That map is the
+ * pre-rendered one (score-detail/FlightMap.tsx, docs/comp-map.md). Mapbox is
+ * on the map's own page alone, and is downloaded only there.
  *
  * The published point values come from the score API (authoritative).
  * The narrative (start crossings incl. re-entries, turnpoint reachings,
  * best progress) comes from the per-pilot analysis endpoint — computed
  * server-side by the same engine code the scorer runs, from the same
  * inputs — so the page renders without downloading the tracklog. The
- * IGC is fetched separately, only to draw the track on the map.
+ * IGC is fetched separately, to draw the track on the map and the charts.
  */
 import {
   ArrowRightIcon,
@@ -30,6 +32,7 @@ import {
   Rotate3dIcon,
   RouteIcon,
 } from "lucide-react";
+import { boundsOf } from "@glidecomp/base-map/frame";
 import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
@@ -46,7 +49,7 @@ import type { FootActions } from "@/react/rac/page-foot";
 import { PlaceList, type Place } from "@/react/rac/nav-list";
 import { Loading } from "@/react/rac/progress";
 import { TASK_PAGE_LABEL, underPilot, underTask } from "../lib/crumbs";
-import { retry } from "../lib/retry";
+import { fetchWithRetry, retry } from "../lib/retry";
 import {
   compUrlId,
   idFromSegment,
@@ -80,7 +83,8 @@ import {
   FullMapSlot,
 } from "../comp/FloatingMapFrame";
 import { cn } from "@/react/lib/utils";
-import { TrackScrubber, nearestFixIndexByTime } from "../score-detail/TrackScrubber";
+import { PreloadTerrain } from "../components/TerrainMap";
+import { TrackNote, TrackScrubber, nearestFixIndexByTime } from "../score-detail/TrackScrubber";
 import {
   TrackDataCleaningNote,
   TrackQualityNote,
@@ -108,12 +112,18 @@ import {
   type PilotRace,
 } from "../score-detail/flight-comparison";
 import { FlightChartsSlot } from "../score-detail/FlightChartsSlot";
+import { FlightMap } from "../score-detail/FlightMap";
+import { emphasisOf, flightGround, mapSteps, type MapStep } from "../score-detail/flight-map";
+import { flightProfile } from "../score-detail/flight-profile";
+import { createPointedMoment } from "../score-detail/pointed-moment";
+import { flightEnds, flightLine } from "../../comp-map/flight-line";
+import { fitMap } from "../../comp-map/layout";
 import { pointsSplit, type PointsSplit } from "../score-detail/points-split";
 import { useSelectedLeg } from "../score-detail/use-selected-leg";
 import type { PilotScoreLoaderData } from "../loaders";
 import { readJson } from "../lib/read-json";
 
-// Lazy so mapbox (and its CSS) loads only with this page's map. The map
+// Lazy so mapbox (and its CSS) loads only on the map's own page. The map
 // provider, and mapbox-gl with it, is asked for at the same moment: left to
 // ScoreDetailMap, its download waits for that chunk to arrive and run.
 const ScoreDetailMap = lazy(() => {
@@ -142,6 +152,8 @@ type DetailData = ReportCard & {
   /** Who the flight charts compare them with, or why nobody. */
   rival: PilotScoreEntry | null;
   noComparison: string | null;
+  /** The lines of the explanation that the map marks. */
+  steps: MapStep[];
 };
 
 function buildDetailData(
@@ -164,6 +176,7 @@ function buildDetailData(
     race,
     rival,
     noComparison: noComparisonReason(card, race, rival),
+    steps: mapSteps(card),
   };
 }
 
@@ -174,6 +187,17 @@ type DetailState =
   | { kind: "ready"; data: DetailData };
 
 const NO_LEGS: PilotRace["legs"] = [];
+const NO_CLIMBS: Array<{ startIndex: number; endIndex: number }> = [];
+
+/** The least step of the track worth drawing, as a share of the ground the
+ * map shows: about half a pixel of a wide one. */
+const TRACK_DETAIL = 1 / 1500;
+
+/**
+ * Where the pilot's tracklog is. `none` is an answer (a flight recorded by
+ * hand has none) and `failed` is not.
+ */
+type TrackState = "loading" | "ready" | "none" | "failed";
 
 /** Shown for ids the held state is not for: see `held` in the page. */
 const LOADING: DetailState = { kind: "loading" };
@@ -321,10 +345,11 @@ function ScoreFacts({ data }: { data: DetailData }) {
 
 /**
  * `view="map"` is the same page with the map alone, at full size
- * (`/pilot/:id/map`, #870). It is this component rather than a second one
- * because the map is drawn from what the report card loads: the task, the
- * events its steps are anchored to and the tracklog. It was a fixed layer
- * over the report card until 2026-11; a screen of its own is a page
+ * (`/pilot/:id/map`, #870), and there it is the Mapbox map, to pan and to
+ * zoom. It is this component rather than a second one because both maps are
+ * drawn from what the report card loads: the task, the events its steps are
+ * anchored to and the tracklog, and the moment chosen on one is the moment
+ * the other opens on. A screen of its own is a page
  * (docs/interaction-guide.md 2.1), left with Back.
  */
 export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = {}) {
@@ -383,10 +408,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   const [pending, setPending] = useState({ key: idsKey, attempt: 0 });
   const pendingAttempt = pending.key === idsKey ? pending.attempt : 0;
   const [fixes, setFixes] = useState<IGCFix[] | null>(null);
-  // False while the tracklog is on its way. The map waits for it, so it opens
-  // on the flight rather than on the task and then flies there, loading the
-  // ground twice.
-  const [trackSettled, setTrackSettled] = useState(false);
+  const [trackState, setTrackState] = useState<TrackState>("loading");
+  const [trackAttempt, setTrackAttempt] = useState(0);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   // On a phone the map is a floating window (see FloatingWindow.tsx). Held
@@ -401,7 +424,12 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // Time scrubber: draw the track only up to this fix (null = whole flight).
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
   // The leg picked on the flight charts, held here for the map to read too.
-  const { leg, selectLeg } = useSelectedLeg(readyData?.race?.legs ?? NO_LEGS);
+  const { leg, selectLeg, clearLeg } = useSelectedLeg(readyData?.race?.legs ?? NO_LEGS);
+  // With a leg picked and a moment chosen as well, the map brings out one of
+  // them: the flight up to the moment once the reader has gone to a step or
+  // the slider, and otherwise the leg.
+  const [tracing, setTracing] = useState(false);
+  const [pointed] = useState(createPointedMoment);
   // Deep-link into the standalone analysis viewer. `pilotId` narrows it to
   // this pilot's own track, which is what keeps the viewer's panel in
   // single-track mode with the full Events/Glides/Climbs/Sinks tooling.
@@ -473,35 +501,79 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     PENDING_POLL_OPTIONS,
   );
 
-  // The tracklog is only needed to draw the flight on the map — the
-  // explanation renders from the analysis endpoint without it, so load it
-  // independently and let the map fill in when it arrives. A failed
-  // download degrades to a map without the track (markers still work).
+  // The tracklog is only needed to draw the flight — the explanation renders
+  // from the analysis endpoint without it, so load it independently and let
+  // the map and the charts fill in when it arrives. Without it the map still
+  // has the route and the places the explanation names.
   useEffect(() => {
     if (!compId || !taskId || !pilotId) return;
-    let cancelled = false;
+    const abort = new AbortController();
     setFixes(null);
     setScrubIndex(null);
-    setTrackSettled(false);
+    setTracing(false);
+    setTrackState("loading");
     (async () => {
+      let next: TrackState = "none";
       try {
-        const res = await fetch(
-          `/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}/igc/${encodeURIComponent(pilotId)}/download`,
-          { credentials: "include" },
+        const res = await fetchWithRetry(
+          () =>
+            fetch(
+              `/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}/igc/${encodeURIComponent(pilotId)}/download`,
+              { credentials: "include", signal: abort.signal },
+            ),
+          { signal: abort.signal },
         );
-        if (!res.ok) return;
-        const igc = parseIGC(await gunzipResponse(res));
-        if (!cancelled && igc.fixes.length > 0) setFixes(igc.fixes);
+        if (res.ok) {
+          const igc = parseIGC(await gunzipResponse(res));
+          if (abort.signal.aborted) return;
+          if (igc.fixes.length > 0) {
+            setFixes(igc.fixes);
+            next = "ready";
+          }
+        } else if (res.status >= 500) next = "failed";
       } catch (err) {
         console.warn("Track unavailable for the map:", err);
-      } finally {
-        if (!cancelled) setTrackSettled(true);
+        next = "failed";
       }
+      if (!abort.signal.aborted) setTrackState(next);
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [compId, taskId, pilotId]);
+    return () => abort.abort();
+  }, [compId, taskId, pilotId, trackAttempt]);
+
+  // The ground, the track on it, and what is brought out of the track.
+  const ends = useMemo(() => (fixes ? flightEnds(fixes) : null), [fixes]);
+  const flown = useMemo(
+    () =>
+      fixes && ends
+        ? boundsOf(
+            fixes
+              .slice(ends[0], ends[1] + 1)
+              .map((f) => ({ lat: f.latitude, lon: f.longitude })),
+          )
+        : null,
+    [fixes, ends],
+  );
+  const ground = useMemo(() => {
+    if (!readyData) return null;
+    const reach = readyData.comp.tasks.find((t) => t.task_id === taskId)?.reach ?? null;
+    return flightGround(readyData, reach, flown);
+  }, [readyData, taskId, flown]);
+  const fit = useMemo(
+    () => (ground?.bounds ? fitMap(readyData?.comp.map, ground.bounds) : null),
+    [ground, readyData],
+  );
+  const line = useMemo(
+    () =>
+      fit && fixes && ends && !ground?.flightIsFarOff
+        ? flightLine(fit.frame, fixes, ends, Math.max(fit.view.width, fit.view.height) * TRACK_DETAIL)
+        : null,
+    [fit, fixes, ends, ground],
+  );
+  const profile = useMemo(() => (fixes ? flightProfile(fixes) : null), [fixes]);
+  const emphasis = useMemo(
+    () => emphasisOf(fixes, { leg, moment: scrubIndex, tracing }),
+    [fixes, leg, scrubIndex, tracing],
+  );
 
   const markerEvents = useMemo(
     () =>
@@ -721,21 +793,56 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   const { data } = state;
   const { entry, explanation } = data;
 
-  const onItemClick = (item: ScoreExplanationItem, pressed: Element) => {
-    const event = data.eventsByItem.get(item.id);
+  /** The step, on the map: marked, with the flight up to it. When a pilot
+   * crosses one cylinder repeatedly, the track cut at the crossing is what
+   * makes the sequence readable. A step with no time of its own (a manual
+   * flight, a point worked out from the route) leaves the slider alone. */
+  const chooseStep = (id: string) => {
+    const event = data.eventsByItem.get(id);
     if (!event) return;
-    setSelectedItem(item.id);
-    // A step is a question put to the map. If the map was put away, this is
-    // the moment it is wanted, and away from the step that was pressed.
-    float.reveal(pressed);
+    pointed.set(null);
+    setSelectedItem(id);
     setFocus((prev) => ({ event, nonce: (prev?.nonce ?? 0) + 1 }));
-    // Show the flight only up to the clicked moment — when a pilot crosses
-    // the same cylinder repeatedly, the clipped track is what makes the
-    // sequence readable. Items without a real time (manual flights, derived
-    // points) leave the scrub where it was.
+    setTracing(true);
     if (fixes && fixes.length > 1 && event.time.getTime() > 0) {
       setScrubIndex(nearestFixIndexByTime(fixes, event.time.getTime()));
     }
+  };
+  const onItemClick = (item: ScoreExplanationItem, pressed: Element) => {
+    // A step is a question put to the map. If the map was put away, this is
+    // the moment it is wanted, and away from the step that was pressed.
+    float.reveal(pressed);
+    chooseStep(item.id);
+  };
+  const onMapStep = (id: string) => {
+    chooseStep(id);
+    // Beside the explanation, or in a window over it, the step's line comes
+    // into view. With the map in its place on a phone it does not: the page
+    // would carry the map off from under the finger (guide 3.13).
+    if (!float.docked) {
+      document
+        .querySelector(`[data-step-line="${CSS.escape(id)}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    }
+  };
+  /** A moment, from the slider, a chart or the map: no longer a step. */
+  const chooseMoment = (index: number | null) => {
+    setSelectedItem(null);
+    setScrubIndex(index);
+  };
+  const chooseLeg = (number: number) => {
+    setSelectedItem(null);
+    setScrubIndex(null);
+    setTracing(false);
+    selectLeg(number);
+  };
+  const showWhole = () => {
+    setSelectedItem(null);
+    setScrubIndex(null);
+    setTracing(false);
+    clearLeg();
+    // On the full map, the camera goes back to it as well.
+    setRefitNonce((n) => n + 1);
   };
 
   const scrubber =
@@ -744,9 +851,27 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
         fixes={fixes}
         scrubIndex={scrubIndex}
         timezone={data.comp.timezone}
-        onScrub={setScrubIndex}
+        leg={view === "card" ? (emphasis?.leg?.number ?? null) : null}
+        onScrub={(index) => {
+          setTracing(true);
+          chooseMoment(index);
+        }}
+        onWhole={showWhole}
       />
     ) : null;
+  // Why the map has no track, in the slider's place.
+  const noTrack =
+    trackState === "loading"
+      ? "Loading the track…"
+      : trackState === "failed"
+        ? "The track could not be loaded."
+        : trackState === "none"
+          ? data.hasTrack
+            ? "There is no track to show."
+            : "Recorded by hand, so there is no track."
+          : ground?.flightIsFarOff
+            ? "This track is not near the task. The full map shows where it is."
+            : null;
 
   const mapPath = pilotMapPath(
     urlId,
@@ -764,75 +889,101 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     pilotId,
     entry.pilot_name
   );
-  // The map and its slider: ONE subtree for the report card's column, the
-  // floating window and the full-size page, so the map (its camera, what the
-  // reader drew on it) is the same map in all three. `float.mode` says which
-  // it is in, and the layout follows.
+  // The map and its slider: one subtree for the report card's column, the
+  // floating window and the full-size page. `float.mode` says which it is in,
+  // and the layout follows. On the full-size page the map is Mapbox's, which
+  // opens on whatever was chosen here.
   const mode = float.mode;
-  // In its place in the page on a phone, the map is a picture: a finger on
-  // it scrolls the page (FloatingWindow.tsx). Its slider stays live.
-  const docked = float.docked ? "picture" : null;
+  const small = mode === "small" || mode === "tucked";
+  const footer =
+    scrubber && !(ground?.flightIsFarOff && view === "card") ? (
+      scrubber
+    ) : (
+      <TrackNote
+        onRetry={trackState === "failed" ? () => setTrackAttempt((n) => n + 1) : undefined}
+      >
+        {noTrack}
+      </TrackNote>
+    );
   const detail = (
     <>
-      <FloatingMapBox
-        mode={mode}
-        docked={docked}
-        flowClassName="relative h-56 overflow-hidden rounded-lg border sm:h-72 @5xl:h-[calc(100dvh-8rem)]"
-        overlay={
-          /* Off the flight: one press puts the whole of it back in view. Not
-             on the small window, whose map takes no touch. */
-          mapFramed || docked || mode === "small" || mode === "tucked" ? null : (
-            <TooltipTrigger>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Show the whole flight"
-                onPress={() => setRefitNonce((n) => n + 1)}
-                className={cn(
-                  MAP_CONTROL,
-                  mode === "large"
-                    ? // Under the window's own buttons.
-                      "top-12 right-1.5 pointer-coarse:top-14"
-                    : // In the foot's right corner, above the attribution.
-                      "right-2 bottom-8"
-                )}
-              >
-                <FocusIcon aria-hidden className="size-5" />
-              </Button>
-              <Tooltip>Show the whole flight</Tooltip>
-            </TooltipTrigger>
-          )
-        }
-      >
-        <ScoreDetailMap
-          task={data.mapTask}
+      {view === "map" ? (
+        <FloatingMapBox
+          mode={mode}
+          docked={null}
+          overlay={
+            /* Off the flight: one press puts the whole of it back in view. */
+            mapFramed ? null : (
+              <TooltipTrigger>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Show the whole flight"
+                  onPress={showWhole}
+                  // In the foot's right corner, above the attribution.
+                  className={cn(MAP_CONTROL, "right-2 bottom-8")}
+                >
+                  <FocusIcon aria-hidden className="size-5" />
+                </Button>
+                <Tooltip>Show the whole flight</Tooltip>
+              </TooltipTrigger>
+            )
+          }
+        >
+          <ScoreDetailMap
+            task={data.mapTask}
+            fixes={fixes}
+            climbs={profile?.climbs ?? NO_CLIMBS}
+            trackPending={trackState === "loading"}
+            events={markerEvents}
+            focus={focus}
+            scrubIndex={scrubIndex}
+            openDistanceLine={data.openDistanceLine}
+            bestProgressRoute={data.bestProgressRoute}
+            refitNonce={refitNonce}
+            onFramingChange={setMapFramed}
+          />
+        </FloatingMapBox>
+      ) : fit ? (
+        <FlightMap
+          fit={fit}
+          compUrlId={urlId}
+          label={`Map of ${entry.pilot_name}'s flight on ${data.task.name}, over the route.`}
+          route={data.mapTask}
           fixes={fixes}
-          trackPending={!trackSettled}
-          events={markerEvents}
-          focus={focus}
-          scrubIndex={scrubIndex}
+          trackPending={trackState === "loading"}
+          line={line}
+          climbs={profile?.climbs ?? NO_CLIMBS}
+          steps={data.steps}
+          selectedStep={selectedItem}
+          emphasis={emphasis}
+          moment={scrubIndex}
+          pointed={pointed}
           openDistanceLine={data.openDistanceLine}
           bestProgressRoute={data.bestProgressRoute}
-          refitNonce={refitNonce}
-          onFramingChange={setMapFramed}
+          timezone={data.comp.timezone}
+          small={small}
+          onPickMoment={chooseMoment}
+          onPickStep={onMapStep}
+          className={
+            mode == null
+              ? "h-56 overflow-hidden rounded-lg border sm:h-72 @5xl:h-[calc(100dvh-8rem)]"
+              : "flex-1"
+          }
         />
-      </FloatingMapBox>
-      {scrubber ? (
-        <FloatDragFooter
-          mode={mode}
-          largeClassName="min-h-11 shrink-0 px-3"
-          className={mode === "full" ? "shrink-0 px-4 py-2" : "mt-1.5"}
-        >
-          {scrubber}
-        </FloatDragFooter>
       ) : null}
+      <FloatDragFooter
+        mode={mode}
+        largeClassName="min-h-11 shrink-0 px-3"
+        className={mode === "full" ? "shrink-0 px-4 py-2" : "mt-1.5"}
+      >
+        {footer}
+      </FloatDragFooter>
       {mode == null ? (
         <p className="mt-1 hidden text-xs text-muted-foreground @5xl:block">
-          Click any highlighted step in the explanation to see where it
-          happened.
-          {fixes && fixes.length > 1
-            ? " Drag the slider to trace the flight up to any moment."
-            : ""}
+          {data.steps.length > 0 ? "Select a step to see where it happened. " : ""}
+          {line ? "Select a point on the track to read the time and height. " : ""}
+          The full map zooms, and has satellite pictures.
         </p>
       ) : null}
     </>
@@ -847,6 +998,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       // The map's own page (#870). Opening this track in the analysis viewer
       // is a row of the report card.
       fullTo={mapPath}
+      fullLabel="Open full map"
       // It leaves the page as the bar's Back does: the full-size map is a
       // page (guide 2.1).
       onLeaveFull={() => leave(cardPath)}
@@ -893,6 +1045,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
 
   return (
     <>
+    {fit ? <PreloadTerrain fit={fit} compUrlId={urlId} /> : null}
     {floatingContent}
     <Page width="wide" bar={bar} foot={foot}>
       {/* The result comes first. The pilot's name is the bar's title, and the
@@ -977,11 +1130,13 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
                   rival={data.rival}
                   noComparison={data.noComparison}
                   fixes={fixes}
-                  trackPending={!trackSettled}
+                  profile={profile}
+                  trackPending={trackState === "loading"}
                   scrubIndex={scrubIndex}
-                  onScrub={setScrubIndex}
+                  onScrub={chooseMoment}
+                  pointed={pointed}
                   leg={leg}
-                  onSelectLeg={selectLeg}
+                  onSelectLeg={chooseLeg}
                 />
               ) : null}
             </div>

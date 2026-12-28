@@ -1,15 +1,17 @@
 /**
- * Read-only evidence map for the score-details page.
+ * The full-size map of a pilot's flight, `/pilot/:id/map`: read-only, to pan
+ * and to zoom. The report card itself has the pre-rendered map
+ * (score-detail/FlightMap.tsx), and this one is in its colours.
  *
  * Thin React wrapper around the shared analysis MapProvider (Mapbox — the
- * same renderer the analysis page uses, so visuals follow
- * docs/mapbox-interactions-spec.md). Loaded lazily so the map library
+ * same renderer the analysis page uses; docs/mapbox-interactions-spec.md). Loaded lazily so the map library
  * stays out of the main app bundle.
  */
 import { useEffect, useRef, useState } from "react";
 import { getBoundingBox, type FlightEvent, type IGCFix, type XCTask } from "@glidecomp/engine";
 import {
   createMapProvider,
+  type FixRange,
   type MapProvider,
   type MapProviderOptions,
   type OpenDistanceLine,
@@ -52,6 +54,7 @@ export interface MapFocus {
 export default function ScoreDetailMap({
   task,
   fixes,
+  climbs,
   trackPending = false,
   events,
   focus,
@@ -63,6 +66,8 @@ export default function ScoreDetailMap({
 }: {
   task: XCTask | null;
   fixes: IGCFix[] | null;
+  /** Drawn heavier, as on the report card. Fix numbers of each. */
+  climbs: readonly FixRange[];
   /**
    * The tracklog is still on its way. The map is not made until it arrives
    * (or fails), so it opens on the flight. Once made, the map stays.
@@ -116,6 +121,7 @@ export default function ScoreDetailMap({
       appControls: false,
       addWaypoint,
       persistCamera: false,
+      preRenderedColours: true,
       // Read from straight above, where 3D terrain shows nothing, and the
       // flat style is a quarter of the download (#1009).
       terrain: false,
@@ -155,11 +161,11 @@ export default function ScoreDetailMap({
 
   useEffect(() => {
     if (!provider || !fixes || fixes.length === 0) return;
-    provider.setTrack(fixes);
+    provider.setTrack(fixes, climbs);
     return () => {
       if (!destroyedRef.current) provider.clearTrack();
     };
-  }, [provider, fixes]);
+  }, [provider, fixes, climbs]);
 
   // Declared after the track effect so it runs later in the same commit:
   // setTrack redraws the whole line, so the clip must be re-applied whenever
@@ -167,7 +173,7 @@ export default function ScoreDetailMap({
   useEffect(() => {
     if (!provider) return;
     provider.setTrackScrub(scrubIndex ?? null);
-  }, [provider, fixes, scrubIndex]);
+  }, [provider, fixes, climbs, scrubIndex]);
 
   useEffect(() => {
     if (!provider || events.length === 0) return;

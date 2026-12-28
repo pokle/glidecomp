@@ -24,6 +24,8 @@ export function useSelectedLeg(legs: FlightLeg[]): {
    * cost the most time, which they work out for themselves. */
   leg: FlightLeg | null;
   selectLeg: (number: number) => void;
+  /** Back to none picked. */
+  clearLeg: () => void;
 } {
   const [params] = useSearchParams();
   const setParams = useSetSearchParam({ preventScrollReset: true, keepState: true });
@@ -31,6 +33,9 @@ export function useSelectedLeg(legs: FlightLeg[]): {
     leg: legFromParam(params.get(LEG_PARAM), legs),
     selectLeg: (number) => {
       if (params.get(LEG_PARAM) !== String(number)) setParams({ [LEG_PARAM]: String(number) });
+    },
+    clearLeg: () => {
+      if (params.has(LEG_PARAM)) setParams({ [LEG_PARAM]: null });
     },
   };
 }

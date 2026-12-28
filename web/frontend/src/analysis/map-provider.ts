@@ -118,6 +118,12 @@ export interface MapCamera {
     bearing: number;
 }
 
+/** Part of a flight, by fix number, both ends included. */
+export interface FixRange {
+    startIndex: number;
+    endIndex: number;
+}
+
 /**
  * The map's full surface, as one contract.
  *
@@ -133,8 +139,11 @@ export interface MapCamera {
  * `supports*` flags stay as the honest way to ask about a capability.
  */
 export interface MapProvider {
-    /** Render flight track on the map */
-    setTrack(fixes: IGCFix[]): void;
+    /**
+     * Render flight track on the map. `climbs`, by fix number, are drawn
+     * heavier on a map in the pre-rendered map's colours.
+     */
+    setTrack(fixes: IGCFix[], climbs?: readonly FixRange[]): void;
 
     /** Clear the flight track from the map */
     clearTrack(): void;
@@ -364,6 +373,15 @@ export interface MapProviderOptions {
      * moves where the analysis map opens.
      */
     persistCamera?: boolean;
+
+    /**
+     * Draw the task and the flight in the pre-rendered map's colours
+     * (`comp-map/colours.ts`), so that a map opened from one looks like it:
+     * its light colours on a light style, its dark ones on satellite pictures
+     * and the dark style. Default false: the analysis map's own colours, by
+     * height and by type of turnpoint.
+     */
+    preRenderedColours?: boolean;
 }
 
 /**
