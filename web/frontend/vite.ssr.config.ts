@@ -15,9 +15,8 @@ import { resolve } from "path";
 import { execSync } from "child_process";
 import react from "@vitejs/plugin-react";
 
-// GIT_SHA env wins so builds that run without the .git directory — the
-// container preview stages source over a read-only mount — can still stamp the
-// real commit rather than falling back to "unknown".
+// GIT_SHA env wins so builds that run without the .git directory can
+// still stamp the real commit rather than falling back to "unknown".
 const GIT_SHA = (() => {
   if (process.env.GIT_SHA) return process.env.GIT_SHA;
   try {

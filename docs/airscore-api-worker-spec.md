@@ -173,8 +173,8 @@ over a service binding.
 Pages Function proxy — there is no `functions/api/airscore/` directory and no
 `AIRSCORE_API` binding in the root `wrangler.toml`. The same-origin path is
 therefore served only where the zone route below applies, and 404s anywhere it
-doesn't: `*.glidecomp.pages.dev` branch previews and `bun run
-preview:container`. Adding the proxy file fixes both at once.
+doesn't: `*.glidecomp.pages.dev` branch previews and `bun run preview`.
+Adding the proxy file fixes both at once.
 
 ## Deployment
 
