@@ -82,6 +82,7 @@ export function workerEndpoints(): Endpoint[] {
 export const PAGES_FUNCTION_ENDPOINTS: Endpoint[] = [
   { method: 'GET', path: '/sitemap.xml', source: 'functions/sitemap.xml.ts' },
   { method: 'GET', path: '/civl-rankings.csv', source: 'functions/civl-rankings.csv.ts' },
+  { method: 'GET', path: '/home-tracks.svg', source: 'functions/home-tracks.svg.ts' },
   { method: 'GET', path: '/comp/:comp_id/scores.csv', source: 'functions/comp/[[path]].ts' },
   { method: 'GET', path: '/comp/:comp_id/scores.pdf', source: 'functions/comp/[[path]].ts' },
   { method: 'GET', path: '/comp/:comp_id/scores.zip', source: 'functions/comp/[[path]].ts' },
@@ -115,7 +116,7 @@ export function documentedEndpoints(md: string): Set<string> {
     if (!line.trimStart().startsWith('|')) continue;
     const methods = [...line.matchAll(/`(GET|POST|PUT|PATCH|DELETE|ALL)`/g)].map((m) => m[1]);
     if (methods.length === 0) continue;
-    const path = line.match(/`(\/(?:api|internal|comp|sitemap|civl|mcp)[^`]*)`/)?.[1];
+    const path = line.match(/`(\/(?:api|internal|comp|sitemap|civl|home-tracks|mcp)[^`]*)`/)?.[1];
     if (!path) continue;
     for (const m of methods) out.add(`${m} ${path}`);
   }

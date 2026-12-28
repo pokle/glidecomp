@@ -13,6 +13,8 @@ On it now:
   the scores page (`src/react/comp/ScoresSection.tsx`, `LandingMap.tsx`).
 - **One pilot's flight**, on the report card
   (`src/react/score-detail/FlightMap.tsx`).
+- **How the winner flew it**, on the home page: Task 1 of Corryong Cup 2026,
+  with the winner's track picked out (`src/home-map.ts`). See [On the home page](#on-the-home-page).
 
 ## The parts
 
@@ -188,3 +190,38 @@ COMP_MAP_PMTILES=https://build.protomaps.com/<YYYYMMDD>.pmtiles
 ```
 
 Then open a competition, and reload it some seconds later.
+
+## On the home page
+
+The band shows the first task with tracks of one competition,
+`HOME_MAP_COMP_ID` in `src/home-map.ts`: its route, every track, and the
+winner's track picked out. The competition is fixed by id and never found by
+name, because anybody can give a competition the same name. To show another,
+change the id.
+
+- **One task, never several.** The page's headline is "Same air. Same task."
+  Tracks of different days on one map say neither, and there is nothing here
+  to choose a task with (owner's decision, December 2026).
+- **The winner is who the scores say**, `rank` 1 from the task's scores. A task
+  of several classes has several winners, so it is passed over.
+- **Start and Goal are the only places on the route with a name.** A visitor
+  has not flown the task, and the turnpoints' codes hide the tracks.
+- **It is in the HTML.** `functions/index.ts` puts it in as it sends the page
+  ([ssr.md](ssr.md#the-home-pages-map)). It works with JavaScript off and
+  loads no map library.
+- **The tracks are an image**, `/home-tracks.svg` (`functions/home-tracks.svg.ts`),
+  laid over the picture. In the HTML everything under the map would wait for
+  them. An image is fetched when the reader comes near, like the picture. There
+  is one for each theme, because an image cannot read the page's colours:
+  `TRACK_COLOURS` repeats three from `comp-map.css`, and a test holds the two
+  together. It is kept for ten minutes.
+- **The address of the image names the picture** it lies on (`?map=`). When a
+  new picture is painted the old address answers 404, so tracks are never laid
+  on ground they were not drawn for. It names the winner too (`?winner=`), so
+  the line picked out is the pilot the words name.
+- **The band is left out** when the picture is not painted, the competition is
+  hidden or gone, there are no scores, or the answer takes more than three seconds.
+- Local ids are different, so the local servers find the seeded competition by
+  name (`localHomeMapComp()`), and `wrangler pages dev` takes
+  `--binding HOME_MAP_COMP_ID=<id>`. The local stack paints no pictures, so
+  there is no band until one is painted.

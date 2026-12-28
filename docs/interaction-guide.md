@@ -684,6 +684,9 @@ WCAG 4.1.2, 4.1.3.
 - **Several tasks on one map show tracks and no routes.** One task shows its
   route (owner's decision, December 2026: route lines that cross are
   confusing). The names of the tasks beside their colours are the picker.
+- **Where the map is a picture of what a link opens, all of it is the link.**
+  The home page's map has one link, under it, which covers the map as well
+  (`e2e/home-map.spec.ts`). The credit is a link of its own on top.
 - **Choosing what is drawn on a pre-rendered map does not move the map.** It
   shows the same ground for one task as for all of them, and the map and its
   picker stay where they are on the page (owner's decision, December 2026: a

@@ -27,9 +27,16 @@ import { escapeAttr, escapeHtml } from "./ssr-inject";
 /** How many competitions the home page names. */
 export const HOME_COMP_COUNT = 6;
 
-/** The comments in index.astro that the list goes between. */
+/** The comments in index.astro that the list goes between. The map of one task
+ * has a place of its own further down (home-map.ts). */
 export const HOME_COMPS_START = "<!--home-comps-->";
 export const HOME_COMPS_END = "<!--/home-comps-->";
+export const HOME_MAP_START = "<!--home-map-->";
+export const HOME_MAP_END = "<!--/home-map-->";
+
+/** The image of the tracks on that map, with `?map=`, `?winner=` and `?scheme=`:
+ * functions/home-tracks.svg.ts. */
+export const HOME_TRACKS_PATH = "/home-tracks.svg";
 
 /** One row of the list, in the words it prints. */
 export interface HomeComp {
@@ -146,4 +153,13 @@ export function splitHomePage(
 /** The list, or the page's own sentence when there is none to show. */
 export function homeCompsOr(placeholder: string, comps: readonly HomeComp[] | null): string {
   return comps && comps.length > 0 ? renderHomeComps(comps) : placeholder;
+}
+
+/** What follows the list, cut where the map's band goes. `after` is null for a
+ * page with no place for one. */
+export function cutAtHomeMap(html: string): { before: string; after: string | null } {
+  const start = html.indexOf(HOME_MAP_START);
+  const end = html.indexOf(HOME_MAP_END);
+  if (start === -1 || end < start) return { before: html, after: null };
+  return { before: html.slice(0, start), after: html.slice(end + HOME_MAP_END.length) };
 }

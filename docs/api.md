@@ -562,6 +562,7 @@ a crawler, and they are a contract all the same.
 |---|---|---|
 | `GET` | `/sitemap.xml` | Every public comp, its scores and its comp analysis |
 | `GET` | `/civl-rankings.csv` | The CIVL monthly world ranking, as CSV |
+| `GET` | `/home-tracks.svg` | The tracks on the home page's map, as an image. `?map=` is the picture they lie on, `?winner=` the `comp_pilot_id` whose track is picked out, and `?scheme=` is `light` or `dark` |
 | `GET` | `/comp/:comp_id/scores.csv` | The scores page's downloadable twin |
 | `GET` | `/comp/:comp_id/scores.pdf` | The results record: every class, team and task in one PDF, with the data attached as CSV and JSON |
 | `GET` | `/comp/:comp_id/scores.zip` | The results record's attached data on its own, as a ZIP |
