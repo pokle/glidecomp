@@ -106,7 +106,8 @@ function routeSvg({ frame }: MapFit, route: XCTask): string {
 }
 
 /** The band as HTML, or "" when there is no map to show. Every name in it is
- * somebody's own text, or OpenStreetMap's, so it is escaped. */
+ * somebody's own text, or OpenStreetMap's, so it is escaped. No pilot is
+ * named: the home page names none in its screenshots either. */
 export async function loadHomeMap(f: Fetch, compId = HOME_MAP_COMP_ID): Promise<string> {
   const found = await drawable(f, compId);
   if (!found) return "";
@@ -148,15 +149,14 @@ export async function loadHomeMap(f: Fetch, compId = HOME_MAP_COMP_ID): Promise<
   const towns = letters(placeNames(fit, fit.picture!.towns, { ...taken, max: TOWNS_SHOWN }), "home-map-town");
 
   const name = escapeHtml(task.name);
-  const first = escapeHtml(winner.pilot_name);
   const others = pilots.length - 1;
-  const time = winner.made_goal && winner.speed_section_time !== null ? ` in ${formatDuration(winner.speed_section_time)}` : "";
+  const time = winner.made_goal && winner.speed_section_time !== null ? ` The winner took ${formatDuration(winner.speed_section_time)}.` : "";
   const day = formatTaskDate(task.task_date, { day: "numeric", month: "long" });
   const key = (line: string, text: string) => `<li><i class="home-map-${line}" aria-hidden="true"></i>${text}</li>`;
   return (
     `<section class="home-map" id="map" aria-labelledby="home-map-title"><div class="container"><div class="comps-column">` +
     `<h2 id="home-map-title">How the winner flew it</h2>` +
-    `<p class="home-map-words">${name} of ${escapeHtml(comp.name)}, on ${escapeHtml(day)}. ${first} won${time}.</p>` +
+    `<p class="home-map-words">${name} of ${escapeHtml(comp.name)}, on ${escapeHtml(day)}.${time}</p>` +
     `<div class="home-map-figure"><div class="map-box">` +
     `<div class="map-plane" role="img" aria-label="${escapeAttr(`Map of ${task.name}: its route and every track, with the winner’s picked out.`)}" style="${style(mapStyle(fit, 14))}">` +
     `<picture>${isCloseView(fit) ? "" : `<source media="(max-width: 640px)" srcset="${escapeAttr(urls.small)}">`}` +
@@ -164,7 +164,7 @@ export async function loadHomeMap(f: Fetch, compId = HOME_MAP_COMP_ID): Promise<
     `${routeSvg(fit, task.route)}${tracks}${towns}${points}</div>` +
     `<a class="home-map-credit" href="/about#map-data">© OpenStreetMap and others</a>` +
     `</div><ul class="home-map-key" role="list">` +
-    key("winner", first) +
+    key("winner", "Winner") +
     (others > 0 ? key("others", others === 1 ? "The other pilot" : `The other ${others} pilots`) : "") +
     key("route", "The route") +
     `</ul>` +
