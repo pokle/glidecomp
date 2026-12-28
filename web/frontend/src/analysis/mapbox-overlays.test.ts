@@ -4,6 +4,7 @@ import type { TrackStanding } from './field-scores';
 import type { LoadedTrack } from './map-provider';
 import {
   buildBestProgressRouteFeatures,
+  buildClimbTrackFeatures,
   buildMultiTrackFeatures,
   buildOpenDistanceLineFeatures,
   buildWaypointFeatures,
@@ -21,6 +22,27 @@ function makeFix(sec: number, lat: number, lon: number, alt = 1000): IGCFix {
     valid: true,
   } as unknown as IGCFix;
 }
+
+describe('buildClimbTrackFeatures', () => {
+  const fixes = Array.from({ length: 10 }, (_, i) => makeFix(i, i, 0));
+  const climbs = [{ startIndex: 2, endIndex: 4 }, { startIndex: 7, endIndex: 9 }];
+  const drawn = (upTo: number) =>
+    buildClimbTrackFeatures(fixes.slice(0, upTo), climbs).map((f) => {
+      const lats = (f.geometry as GeoJSON.LineString).coordinates.map((c) => c[1]);
+      return [f.properties!.climb, lats[0], lats[lats.length - 1]];
+    });
+
+  it('is the whole flight, with the climbs over it', () => {
+    expect(drawn(10)).toEqual([[false, 0, 9], [true, 2, 4], [true, 7, 9]]);
+  });
+
+  it('stops at the moment the flight is cut at', () => {
+    expect(drawn(9)).toEqual([[false, 0, 8], [true, 2, 4], [true, 7, 8]]);
+    expect(drawn(4)).toEqual([[false, 0, 3], [true, 2, 3]]);
+    // One fix of a climb is not a line.
+    expect(drawn(3)).toEqual([[false, 0, 2]]);
+  });
+});
 
 describe('buildMultiTrackFeatures', () => {
   it('builds line features, landing name points, and combined bounds', () => {

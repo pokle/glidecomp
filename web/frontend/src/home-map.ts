@@ -18,6 +18,7 @@
 import { calculateOptimizedTaskLine, diagramTrackLatLon, type XCTask } from "@glidecomp/engine";
 import { groundOf } from "@glidecomp/base-map/ground";
 import { HOME_TRACKS_PATH } from "./home-comps";
+import { MAP_COLOURS, type MapColours } from "./comp-map/colours";
 import {
   fitMap,
   isCloseView,
@@ -43,11 +44,10 @@ export const HOME_MAP_COMP_ID = "voqc";
 export const SCHEMES = ["light", "dark"] as const;
 export type Scheme = (typeof SCHEMES)[number];
 
-/** `--map-1`, `--map-ink` and `--map-halo` in comp-map.css, which an image
- * cannot read. home-map.test.ts holds them to it. */
+const trackColours = ({ track, ink, halo }: MapColours) => ({ winner: track, others: ink, halo });
 export const TRACK_COLOURS: Record<Scheme, { winner: string; others: string; halo: string }> = {
-  light: { winner: "#005bbf", others: "#1d1d1f", halo: "rgba(255, 255, 255, 0.85)" },
-  dark: { winner: "#5aa9ff", others: "#f5f5f7", halo: "rgba(0, 0, 0, 0.75)" },
+  light: trackColours(MAP_COLOURS.light),
+  dark: trackColours(MAP_COLOURS.dark),
 };
 
 const TOWNS_SHOWN = 4;

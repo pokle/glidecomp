@@ -175,7 +175,8 @@ beside the scores of the one that replaced it.
   changes with every pixel, and only the mark and the cross-section draw it.
 - What is chosen, and how the map says it:
   [interaction-guide.md](interaction-guide.md) 3.13.
-- **Mapbox is on `/pilot/:id/map` alone.** The report card does not ask for
+- **Mapbox is on `/pilot/:id/map` alone.** It has this map's colours
+  ([mapbox-interactions-spec.md](mapbox-interactions-spec.md#the-pre-rendered-maps-colours)). The report card does not ask for
   it. The cross-section does ask Mapbox's elevation service for the height of
   the ground, which is a tile or two and no library.
 

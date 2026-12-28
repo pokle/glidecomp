@@ -933,6 +933,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
           <ScoreDetailMap
             task={data.mapTask}
             fixes={fixes}
+            climbs={profile?.climbs ?? NO_CLIMBS}
             trackPending={trackState === "loading"}
             events={markerEvents}
             focus={focus}

@@ -15,7 +15,8 @@ export const TERRAIN_EXAGGERATION = 1.5;
 // instead (`terrain: false`). Ours draws its hillshade from the terrain's
 // elevation tiles, about 1.8 MB for one flight's view; Mapbox's own Outdoors
 // shades relief from vector tiles and settles in a quarter of the time.
-export type MapboxStyle = { id: string; name: string; style: string; flat?: string };
+// `dark`: its ground is dark, so what is drawn on it has to be light.
+export type MapboxStyle = { id: string; name: string; style: string; flat?: string; dark?: true };
 
 export const MAPBOX_STYLES: MapboxStyle[] = [
   {
@@ -24,10 +25,10 @@ export const MAPBOX_STYLES: MapboxStyle[] = [
     style: 'mapbox://styles/poklet/cmkceyuoc00ha01svg6lb767k',
     flat: 'mapbox://styles/mapbox/outdoors-v12',
   },
-  { id: 'satellite', name: 'Satellite', style: 'mapbox://styles/mapbox/satellite-streets-v12' },
+  { id: 'satellite', name: 'Satellite', style: 'mapbox://styles/mapbox/satellite-streets-v12', dark: true },
   { id: 'streets', name: 'Streets', style: 'mapbox://styles/mapbox/streets-v12' },
   { id: 'light', name: 'Light', style: 'mapbox://styles/mapbox/light-v11' },
-  { id: 'dark', name: 'Dark', style: 'mapbox://styles/mapbox/dark-v11' },
+  { id: 'dark', name: 'Dark', style: 'mapbox://styles/mapbox/dark-v11', dark: true },
 ];
 
 /** Pick a saved style by id, falling back to the default (Outdoors). */
