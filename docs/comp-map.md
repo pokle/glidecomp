@@ -175,7 +175,9 @@ change the id.
   Tracks of different days on one map say neither, and there is nothing here
   to choose a task with (owner's decision, December 2026).
 - **The winner is who the scores say**, `rank` 1 from the task's scores. A task
-  of several classes has several winners, so it is passed over.
+  of several classes has several winners, so it is passed over. The map says
+  "Winner" and never the pilot's name: the home page names no pilot (owner's
+  decision, December 2026).
 - **Start and Goal are the only places on the route with a name.** A visitor
   has not flown the task, and the turnpoints' codes hide the tracks.
 - **It is in the HTML.** `functions/index.ts` puts it in as it sends the page

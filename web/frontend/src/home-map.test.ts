@@ -76,14 +76,14 @@ afterEach(() => {
 });
 
 describe("the band", () => {
-  it("is one task: who won it, which line is whose, and a link to it", async () => {
+  it("is one task: the winner's time, which line is whose, and a link to it", async () => {
     const page = dom(await loadHomeMap(api()));
     // The first that was flown.
     expect(page.querySelector(".home-map-words")!.textContent).toBe(
-      "Task 1 of Corryong Cup 2026, on 5 January. Pilot aa won in 1:37:55."
+      "Task 1 of Corryong Cup 2026, on 5 January. The winner took 1:37:55."
     );
     expect([...page.querySelectorAll(".home-map-key li")].map((li) => li.textContent)).toEqual([
-      "Pilot aa",
+      "Winner",
       "The other 2 pilots",
       "The route",
     ]);
@@ -91,12 +91,14 @@ describe("the band", () => {
     expect([...page.querySelectorAll(".map-name")].map((n) => n.textContent)).toEqual(["Walwa", "Start", "Goal"]);
     expect(page.querySelectorAll(".map-lines circle")).toHaveLength(3);
     expect(page.querySelector(".home-map-light")!.getAttribute("src")).toContain("&winner=aa&");
+    // No pilot is named on the home page.
+    for (const p of PILOTS) expect(page.body.textContent).not.toContain(p.pilot_name);
   });
 
   it("gives no time when nobody made goal", async () => {
     const pilots = [pilot("aa", 1, { made_goal: false, speed_section_time: null })];
     const page = dom(await loadHomeMap(api(COMP, { pilots })));
-    expect(page.querySelector(".home-map-words")!.textContent).toMatch(/ Pilot aa won\.$/);
+    expect(page.querySelector(".home-map-words")!.textContent).toMatch(/, on 5 January\.$/);
     expect(page.querySelectorAll(".home-map-key li")).toHaveLength(2);
   });
 
@@ -109,7 +111,7 @@ describe("the band", () => {
   it("escapes what people typed", async () => {
     const bad = `<img src=x onerror="a">`;
     const html = await loadHomeMap(
-      api({ ...COMP, name: bad, tasks: [task("t1", `<b>1</b>`)] }, { pilots: [pilot("aa", 1, { pilot_name: bad })] })
+      api({ ...COMP, name: bad, tasks: [task("t1", `<b>1</b>`)] })
     );
     expect(html).not.toContain("<img src=x");
     expect(html).not.toContain("<b>");
