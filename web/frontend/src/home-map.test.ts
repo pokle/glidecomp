@@ -182,6 +182,13 @@ describe("the tracks", () => {
 it("the page has one place for the band, between the list and the report card", () => {
   const page = readFileSync(join(__dirname, "../static/src/pages/index.astro"), "utf8");
   expect(page.split(HOME_MAP_START)).toHaveLength(2);
-  const at = [`id="competitions"`, HOME_MAP_START, HOME_MAP_END, "Every score explained"].map((s) => page.indexOf(s));
+  const at = [
+    `id="competitions"`,
+    "<h2>What is GlideComp?</h2>",
+    HOME_MAP_START,
+    HOME_MAP_END,
+    "<h3>See why you got every point</h3>",
+  ].map((s) => page.indexOf(s));
+  expect(at).not.toContain(-1);
   expect(at).toEqual([...at].sort((a, b) => a - b));
 });

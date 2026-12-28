@@ -239,7 +239,9 @@ Under the list is a map of one task
 between `<!--home-map-->` comments, by `src/home-map.ts`. It is asked for at
 the same time as the list, with no cookie, and has the same deadline and the
 same 60 seconds in the edge cache. The list does not wait for it. The built
-page has nothing there, so a page without the map has no gap.
+page has nothing there, so a page without the map has no gap. The heading over
+it, "What is GlideComp?", is in the built page, because the sections after the
+map stand under it too.
 
 `vite dev` and the e2e server put both in too (`fillHomePage()` in
 `src/dev-routing.ts`), without the cache or the streaming.

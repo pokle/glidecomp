@@ -82,7 +82,7 @@ async function openHome(page: Page): Promise<string[]> {
   return asked;
 }
 
-const band = (page: Page) => page.getByRole("region", { name: "How the winner flew it" });
+const band = (page: Page) => page.getByRole("region", { name: "Compare every pilot’s track" });
 
 test("a page whose picture is not painted has no band and no gap", async ({ page, request }) => {
   const comp = (await (await request.get(`/api/comp/${compId}`)).json()) as { map: unknown };
@@ -90,7 +90,9 @@ test("a page whose picture is not painted has no band and no gap", async ({ page
   await page.goto(FRONTEND_URL);
   await expect(page.getByRole("heading", { name: "Competitions", exact: true })).toBeVisible();
   await expect(band(page)).toHaveCount(0);
-  await expect(page.locator("#competitions + section.stage")).toHaveCount(1);
+  // The question the band stands under is there without it.
+  await expect(page.getByRole("heading", { level: 2, name: "What is GlideComp?" })).toBeVisible();
+  await expect(page.locator("#competitions + .what-is + section.stage")).toHaveCount(1);
 });
 
 test("the map is fetched when the reader comes near, and moves nothing", async ({ page, isMobile }) => {
