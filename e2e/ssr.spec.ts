@@ -1090,7 +1090,7 @@ test.describe("SSR — comp & task analysis (public)", () => {
 // The local stack paints no picture for it to lie on, so what can be checked
 // here is that the address reaches its Function and that a miss is never kept.
 test("the home page's tracks are answered by their Function", async ({ request }) => {
-  const res = await request.get("/home-tracks.svg?map=00&scheme=light");
+  const res = await request.get("/home-tracks.svg?map=00&winner=aa&scheme=light");
   expect(res.status()).toBe(404);
   expect(res.headers()["cache-control"]).toBe("no-store");
   expect(await res.text()).toBe("No such map\n");

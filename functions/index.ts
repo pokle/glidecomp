@@ -1,5 +1,5 @@
 /**
- * The home page, with today's competitions in it, and the map of one.
+ * The home page, with today's competitions in it, and the map of one task.
  *
  * Everything on the page is the prerendered file except the short list of
  * competitions and the map under it, which this puts into the HTML as it is

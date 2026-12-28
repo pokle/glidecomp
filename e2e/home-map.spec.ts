@@ -1,11 +1,11 @@
 /**
- * The map on the home page (docs/comp-map.md): every track of one competition,
- * put into the HTML by the server that sends the page (src/home-map.ts).
+ * The map on the home page (docs/comp-map.md): one task with every track
+ * flown on it, put into the HTML by the server that sends the page (src/home-map.ts).
  *
  * What only a browser can show: that the band reads with JavaScript off, that
  * its tracks lie on the picture, that nothing is fetched for it until the
  * reader comes near, that it moves nothing on the page, and that the whole
- * figure opens the competition.
+ * figure opens the task.
  *
  * The local stack paints no pictures, so its home page has no band. That is
  * the first check. For the rest the same code makes the band here, from the
@@ -21,9 +21,10 @@ import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "./fixtures/test";
 import { FRONTEND_URL } from "./fixtures/stack";
 import { homeTracksResponse, loadHomeMap } from "../web/frontend/src/home-map";
-import { compPath } from "../web/frontend/src/react/lib/slug";
+import { taskPath } from "../web/frontend/src/react/lib/slug";
 
 const COMP_NAME = "Corryong Cup 2026";
+const TASK_NAME = "Task 1 (Open)";
 const PICTURE = "00000000000000aa";
 const FRAME = { lat0: -36.15, lon0: 147.95, metresPerUnit: 60, width: 1600, height: 1200 };
 /** One grey pixel. */
@@ -33,6 +34,7 @@ const PIXEL = Buffer.from(
 );
 
 let compId: string;
+let taskId: string;
 
 test.beforeAll(async () => {
   const { comps } = (await (await fetch(`${FRONTEND_URL}/api/comp`)).json()) as {
@@ -41,6 +43,10 @@ test.beforeAll(async () => {
   const comp = comps.find((c) => c.name === COMP_NAME);
   if (!comp) throw new Error(`Sample comp "${COMP_NAME}" not found — run \`bun run seed\``);
   compId = comp.comp_id;
+  const { tasks } = (await (await fetch(`${FRONTEND_URL}/api/comp/${compId}`)).json()) as {
+    tasks: Array<{ task_id: string; name: string }>;
+  };
+  taskId = tasks.find((t) => t.name === TASK_NAME)!.task_id;
 });
 
 /** The API, with a picture of the ground for the competition. */
@@ -76,7 +82,7 @@ async function openHome(page: Page): Promise<string[]> {
   return asked;
 }
 
-const band = (page: Page) => page.getByRole("region", { name: "Where everybody flew" });
+const band = (page: Page) => page.getByRole("region", { name: "How the winner flew it" });
 
 test("a page whose picture is not painted has no band and no gap", async ({ page, request }) => {
   const comp = (await (await request.get(`/api/comp/${compId}`)).json()) as { map: unknown };
@@ -123,13 +129,13 @@ test("the map is fetched when the reader comes near, and moves nothing", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("a tap anywhere on the map opens the competition", async ({ page }) => {
+test("a tap anywhere on the map opens the task", async ({ page }) => {
   await openHome(page);
-  const map = band(page).getByRole("img", { name: `Map of the tracks flown at ${COMP_NAME}.` });
+  const map = band(page).getByRole("img", { name: `Map of ${TASK_NAME}` });
   await map.scrollIntoViewIfNeeded();
   const box = (await band(page).locator(".map-box").boundingBox())!;
   await page.mouse.click(box.x + box.width / 3, box.y + box.height / 3);
-  await expect(page).toHaveURL(new RegExp(`${compPath(compId, COMP_NAME)}$`));
+  await expect(page).toHaveURL(new RegExp(`${taskPath(compId, COMP_NAME, taskId, TASK_NAME)}$`));
 });
 
 test("the credit is its own link, on top of the map's", async ({ page }) => {
@@ -154,11 +160,11 @@ test.describe("with JavaScript off", () => {
 
   test("the band is all there, with its map and its link", async ({ page }) => {
     const asked = await openHome(page);
-    await expect(band(page).getByText(`of ${COMP_NAME}, in the colour of its task`)).toBeVisible();
-    expect(await band(page).getByRole("listitem").count()).toBeGreaterThan(1);
-    await expect(band(page).getByRole("link", { name: `See ${COMP_NAME}` })).toHaveAttribute(
+    await expect(band(page).getByText(`${TASK_NAME} of ${COMP_NAME}, on 5 January.`)).toBeVisible();
+    await expect(band(page).getByRole("listitem")).toHaveCount(3);
+    await expect(band(page).getByRole("link", { name: `See ${TASK_NAME}` })).toHaveAttribute(
       "href",
-      compPath(compId, COMP_NAME)
+      taskPath(compId, COMP_NAME, taskId, TASK_NAME)
     );
     // A browser with no script fetches every lazy image at once, the hidden
     // one too. The page is always light then.

@@ -27,14 +27,14 @@ import { escapeAttr, escapeHtml } from "./ssr-inject";
 /** How many competitions the home page names. */
 export const HOME_COMP_COUNT = 6;
 
-/** The comments in index.astro that the list goes between. The map of one
- * competition has a place of its own further down (home-map.ts). */
+/** The comments in index.astro that the list goes between. The map of one task
+ * has a place of its own further down (home-map.ts). */
 export const HOME_COMPS_START = "<!--home-comps-->";
 export const HOME_COMPS_END = "<!--/home-comps-->";
 export const HOME_MAP_START = "<!--home-map-->";
 export const HOME_MAP_END = "<!--/home-map-->";
 
-/** The image of the tracks on that map, with `?map=` and `?scheme=`:
+/** The image of the tracks on that map, with `?map=`, `?winner=` and `?scheme=`:
  * functions/home-tracks.svg.ts. */
 export const HOME_TRACKS_PATH = "/home-tracks.svg";
 

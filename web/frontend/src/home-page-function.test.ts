@@ -25,10 +25,19 @@ const DETAIL = {
     {
       task_id: "t1",
       name: "Task 1",
+      task_date: "2026-01-05",
+      pilot_classes: ["open"],
       has_tracks: true,
       reach: null,
       route: { turnpoints: [{ radius: 400, waypoint: { name: "TO", lat: -36.15, lon: 147.95 } }] },
     },
+  ],
+};
+
+/** Its scores. */
+const SCORES = {
+  class_scores: [
+    { pilots: [{ rank: 1, comp_pilot_id: "aa", pilot_name: "A Pilot", made_goal: true, speed_section_time: 5875 }] },
   ],
 };
 
@@ -58,9 +67,11 @@ beforeEach(() => {
     },
   });
   detail = async () => Response.json({ ...DETAIL, map: null });
-  api = vi.fn(async (req) =>
-    new URL(req.url).pathname === "/api/comp" ? Response.json({ comps: [COMP] }) : detail()
-  );
+  api = vi.fn(async (req) => {
+    const { pathname } = new URL(req.url);
+    if (pathname === "/api/comp") return Response.json({ comps: [COMP] });
+    return pathname.endsWith("/score") ? Response.json(SCORES) : detail();
+  });
   assets = vi.fn(
     async () =>
       new Response(PAGE, { headers: { ETag: '"built"', "Content-Type": "text/html" } })
@@ -137,7 +148,8 @@ describe("the home page's Function", () => {
     const html = await (await get()).text();
     expect(html).toMatch(/All competitions<\/a><section class="home-map".*<\/section><\/main>$/);
     expect(await (await get()).text()).toBe(html);
-    expect(api).toHaveBeenCalledTimes(2);
+    // The list, the competition and the task's scores, once each.
+    expect(api).toHaveBeenCalledTimes(3);
   });
 
   it("sends the list without waiting for the map, and gives a slow one up", async () => {

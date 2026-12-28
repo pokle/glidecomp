@@ -1,6 +1,7 @@
 /**
- * The map on the home page: every track of every task of one competition, on
- * the pre-rendered map (docs/comp-map.md), with a link to the competition.
+ * The map on the home page: one task of one competition on the pre-rendered
+ * map (docs/comp-map.md), with its route, every track flown on it and the
+ * winner's picked out, and a link to the task.
  *
  * It is put into the prerendered page as the page is sent, as the list of
  * competitions above it is (home-comps.ts): the band is between two comments
@@ -9,20 +10,30 @@
  * with no painted picture leaves no gap.
  *
  * The tracks are an image of their own (`homeTracksSvg()`, served at
- * HOME_TRACKS_PATH). In the HTML they would be most of the page's weight, and
- * everything under the map would wait for them. As an image they are fetched
- * when the reader comes near.
+ * HOME_TRACKS_PATH). In the HTML everything under the map would wait for them.
+ * As an image they are fetched when the reader comes near.
  *
  * The page's own stylesheet styles the band (`.home-map` in index.astro).
  */
-import { diagramTrackLatLon } from "@glidecomp/engine";
+import { calculateOptimizedTaskLine, diagramTrackLatLon, type XCTask } from "@glidecomp/engine";
 import { groundOf } from "@glidecomp/base-map/ground";
 import { HOME_TRACKS_PATH } from "./home-comps";
-import { flownTasks, TONES, type FlownTask } from "./comp-map/flown-tasks";
-import { fitMap, mapStyle, pictureUrls, placeNames, placeStyle, project, type MapFit } from "./comp-map/layout";
-import type { CompDetailData } from "./react/comp/types";
+import {
+  fitMap,
+  isCloseView,
+  linePath,
+  mapStyle,
+  pictureUrls,
+  placeNames,
+  placeStyle,
+  project,
+  type MapFit,
+  type MapName,
+} from "./comp-map/layout";
+import type { CompDetailData, TaskScoreData, TaskSummary } from "./react/comp/types";
+import { formatDuration, formatTaskDate } from "./react/lib/format";
 import { fetchWithRetry } from "./react/lib/retry";
-import { compPath } from "./react/lib/slug";
+import { taskPath } from "./react/lib/slug";
 import { escapeAttr, escapeHtml } from "./ssr-inject";
 
 /** Corryong Cup 2026, in production. Its name is not what finds it: anybody
@@ -32,29 +43,30 @@ export const HOME_MAP_COMP_ID = "voqc";
 export const SCHEMES = ["light", "dark"] as const;
 export type Scheme = (typeof SCHEMES)[number];
 
-/** `--map-1` to `--map-10` in comp-map.css, which an image cannot read.
- * home-map.test.ts holds them to it. */
-export const TASK_COLOURS: Record<Scheme, readonly string[]> = {
-  light: ["#005bbf", "#d33e25", "#6b1344", "#0f8d81", "#401298", "#8d44f9", "#704c86", "#753c05", "#a90959", "#6676b6"],
-  dark: ["#5aa9ff", "#baff3f", "#f5642b", "#8ef9ff", "#40c59b", "#e8b616", "#b484bf", "#20f6a5", "#38d2f3", "#0ea053"],
+/** `--map-1`, `--map-ink` and `--map-halo` in comp-map.css, which an image
+ * cannot read. home-map.test.ts holds them to it. */
+export const TRACK_COLOURS: Record<Scheme, { winner: string; others: string; halo: string }> = {
+  light: { winner: "#005bbf", others: "#1d1d1f", halo: "rgba(255, 255, 255, 0.85)" },
+  dark: { winner: "#5aa9ff", others: "#f5f5f7", halo: "rgba(0, 0, 0, 0.75)" },
 };
 
-const TOWNS_SHOWN = 7;
+const TOWNS_SHOWN = 4;
 
 type Fetch = (path: string) => Promise<Response>;
 
 interface Drawable {
   comp: CompDetailData;
-  tasks: FlownTask[];
+  task: TaskSummary & { route: XCTask };
   fit: MapFit;
   /** The picture's name. */
   picture: string;
 }
 
 /**
- * The competition, if its map can be drawn; null when it cannot: it is gone or
- * hidden, nobody has flown, or its picture is not painted. `f` must send no
- * cookie, so that a hidden competition is not found for anybody.
+ * The competition's first task with tracks, if its map can be drawn; null when
+ * it cannot: the competition is gone or hidden, nobody has flown, or its
+ * picture is not painted. Only a task of one class, which has one winner. `f`
+ * must send no cookie, so that a hidden competition is not found for anybody.
  */
 async function drawable(f: Fetch, compId: string): Promise<Drawable | null> {
   const res = await fetchWithRetry(() => f(`/api/comp/${encodeURIComponent(compId)}`));
@@ -62,75 +74,119 @@ async function drawable(f: Fetch, compId: string): Promise<Drawable | null> {
   if (!res.ok) throw new Error(`/api/comp/${compId} -> ${res.status}`);
   const comp = (await res.json()) as CompDetailData;
   if (comp.test) return null;
-  const tasks = flownTasks(comp.tasks);
-  const bounds = groundOf(tasks.map((t) => ({ turnpoints: t.route.turnpoints, reach: t.reach ?? null })));
-  if (tasks.length === 0 || !bounds) return null;
+  const task = comp.tasks.find(
+    (t): t is Drawable["task"] =>
+      !!t.route && t.route.turnpoints.length > 0 && t.has_tracks !== false && t.pilot_classes.length === 1
+  );
+  const bounds = task && groundOf([{ turnpoints: task.route.turnpoints, reach: task.reach ?? null }]);
+  if (!bounds) return null;
   const fit = fitMap(comp.map, bounds);
-  return fit.picture ? { comp, tasks, fit, picture: fit.picture.picture } : null;
+  return fit.picture ? { comp, task, fit, picture: fit.picture.picture } : null;
 }
+
+const taskApi = (comp: CompDetailData, task: TaskSummary) =>
+  `/api/comp/${encodeURIComponent(comp.comp_id)}/task/${encodeURIComponent(task.task_id)}`;
 
 // ── The band ────────────────────────────────────────────────────────────────
 
-/** "both tasks", "all six tasks": small numbers in words, as prose has them. */
-const WORDS = ["", "", "both", "all three", "all four", "all five", "all six", "all seven", "all eight", "all nine"];
-const allOf = (n: number) => (n === 1 ? "the task" : `${WORDS[n] ?? `all ${n}`} tasks`);
+/** The route as the app draws it (react/comp/RouteLines.tsx), but dashed: the
+ * tracks are what this map is about, and they are along it. */
+function routeSvg({ frame }: MapFit, route: XCTask): string {
+  const n = (v: number) => Math.round(v * 10) / 10;
+  const at = route.turnpoints.map((tp) => ({ ...project(frame, tp.waypoint.lat, tp.waypoint.lon), r: tp.radius / frame.metresPerUnit }));
+  const line =
+    at.length > 1 ? linePath(frame, calculateOptimizedTaskLine(route).map((p) => [p.lat, p.lon] as const)) : "";
+  return (
+    `<svg class="map-lines" aria-hidden="true" viewBox="0 0 ${frame.width} ${frame.height}" preserveAspectRatio="none" stroke="var(--map-ink)">` +
+    at.map((p) => `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(p.r)}" stroke-width="1.25" stroke-opacity=".7" fill="var(--map-ink)" fill-opacity=".05"/>`).join("") +
+    (line ? `<path d="${line}" stroke-width="1.5" stroke-dasharray="5 4"/>` : "") +
+    at.map((p) => `<path d="M${n(p.x)} ${n(p.y)}h0" stroke-width="5"/>`).join("") +
+    `</svg>`
+  );
+}
 
 /** The band as HTML, or "" when there is no map to show. Every name in it is
- * an organiser's own text, or OpenStreetMap's, so it is escaped. */
+ * somebody's own text, or OpenStreetMap's, so it is escaped. */
 export async function loadHomeMap(f: Fetch, compId = HOME_MAP_COMP_ID): Promise<string> {
   const found = await drawable(f, compId);
   if (!found) return "";
-  const { comp, tasks, fit, picture } = found;
+  const { comp, task, fit, picture } = found;
+  const res = await fetchWithRetry(() => f(`${taskApi(comp, task)}/score`));
+  if (!res.ok) throw new Error(`score ${task.task_id} -> ${res.status}`);
+  const { class_scores } = (await res.json()) as TaskScoreData;
+  const pilots = class_scores[0]?.pilots ?? [];
+  const winner = pilots.find((p) => p.rank === 1);
+  if (!winner) return "";
+
   const { frame } = fit;
   const style = (of: Record<string, string>) =>
     escapeAttr(Object.entries(of).map(([k, v]) => `${k}:${v}`).join(";"));
-  const { small, large } = pictureUrls(comp.comp_id, picture);
+  const urls = pictureUrls(comp.comp_id, picture);
   const size = `width="${Math.round(frame.width)}" height="${Math.round(frame.height)}" alt="" loading="lazy" decoding="async"`;
-  const tracks = SCHEMES.map(
-    (scheme) =>
-      `<img class="home-map-tracks home-map-${scheme}" src="${escapeAttr(`${HOME_TRACKS_PATH}?map=${picture}&scheme=${scheme}`)}" ${size}>`
-  ).join("");
-  const towns = placeNames(fit, fit.picture!.towns, { max: TOWNS_SHOWN })
-    .map(
-      (n) =>
-        `<span class="map-name" aria-hidden="true" style="${style({ ...placeStyle(frame, n), transform: n.transform })}">${escapeHtml(n.text)}</span>`
-    )
-    .join("");
-  const legend =
-    tasks.length === 1
-      ? ""
-      : `<ul class="home-map-tasks" role="list">${tasks
-          .map((t) => `<li><i style="background:${t.tone}" aria-hidden="true"></i>${escapeHtml(t.name)}</li>`)
-          .join("")}</ul>`;
-  const name = escapeHtml(comp.name);
+  const tracks = SCHEMES.map((scheme) => {
+    const src = `${HOME_TRACKS_PATH}?map=${picture}&winner=${encodeURIComponent(winner.comp_pilot_id)}&scheme=${scheme}`;
+    return `<img class="home-map-tracks home-map-${scheme}" src="${escapeAttr(src)}" ${size}>`;
+  }).join("");
+
+  // Where it began and ended, not the turnpoints' codes: a visitor here has
+  // not flown this task.
+  const { turnpoints } = task.route;
+  const spot = (name: string, { waypoint: w }: XCTask["turnpoints"][number]) => ({ name, ...project(frame, w.lat, w.lon) });
+  const ends = [
+    spot("Start", turnpoints.find((tp) => tp.type === "SSS") ?? turnpoints[0]),
+    spot("Goal", turnpoints[turnpoints.length - 1]),
+  ];
+  const taken: Parameters<typeof placeNames>[2] = { avoid: ends, taken: [] };
+  const letters = (names: MapName[], as: string) =>
+    names
+      .map(
+        (n) =>
+          `<span class="map-name ${as}" aria-hidden="true" style="${style({ ...placeStyle(frame, n), transform: n.transform })}">${escapeHtml(n.text)}</span>`
+      )
+      .join("");
+  const points = letters(placeNames(fit, ends, taken), "home-map-point");
+  const towns = letters(placeNames(fit, fit.picture!.towns, { ...taken, max: TOWNS_SHOWN }), "home-map-town");
+
+  const name = escapeHtml(task.name);
+  const first = escapeHtml(winner.pilot_name);
+  const others = pilots.length - 1;
+  const time = winner.made_goal && winner.speed_section_time !== null ? ` in ${formatDuration(winner.speed_section_time)}` : "";
+  const day = formatTaskDate(task.task_date, { day: "numeric", month: "long" });
+  const key = (line: string, text: string) => `<li><i class="home-map-${line}" aria-hidden="true"></i>${text}</li>`;
   return (
     `<section class="home-map" id="map" aria-labelledby="home-map-title"><div class="container"><div class="comps-column">` +
-    `<h2 id="home-map-title">Where everybody flew</h2>` +
-    `<p class="home-map-words">Every track from ${allOf(tasks.length)} of ${name}` +
-    `${tasks.length > 1 ? ", in the colour of its task" : ""}. Open the competition to look at one task.</p>` +
+    `<h2 id="home-map-title">How the winner flew it</h2>` +
+    `<p class="home-map-words">${name} of ${escapeHtml(comp.name)}, on ${escapeHtml(day)}. ${first} won${time}.</p>` +
     `<div class="home-map-figure"><div class="map-box">` +
-    `<div class="map-plane" role="img" aria-label="${escapeAttr(`Map of the tracks flown at ${comp.name}.`)}" style="${style(mapStyle(fit, 14))}">` +
-    `<picture><source media="(max-width: 640px)" srcset="${escapeAttr(small)}">` +
-    `<img class="map-picture" src="${escapeAttr(large)}" ${size}></picture>` +
-    `${tracks}${towns}</div>` +
+    `<div class="map-plane" role="img" aria-label="${escapeAttr(`Map of ${task.name}: its route and every track, with the winner’s picked out.`)}" style="${style(mapStyle(fit, 14))}">` +
+    `<picture>${isCloseView(fit) ? "" : `<source media="(max-width: 640px)" srcset="${escapeAttr(urls.small)}">`}` +
+    `<img class="map-picture" src="${escapeAttr(urls.large)}" ${size}></picture>` +
+    `${routeSvg(fit, task.route)}${tracks}${towns}${points}</div>` +
     `<a class="home-map-credit" href="/about#map-data">© OpenStreetMap and others</a>` +
-    `</div>${legend}` +
-    `<a class="stage-link" href="${escapeAttr(compPath(comp.comp_id, comp.name))}">See ${name} <span aria-hidden="true">→</span></a>` +
+    `</div><ul class="home-map-key" role="list">` +
+    key("winner", first) +
+    (others > 0 ? key("others", others === 1 ? "The other pilot" : `The other ${others} pilots`) : "") +
+    key("route", "The route") +
+    `</ul>` +
+    `<a class="stage-link" href="${escapeAttr(taskPath(comp.comp_id, comp.name, task.task_id, task.name))}">See ${name} <span aria-hidden="true">→</span></a>` +
     `</div></div></div></section>`
   );
 }
 
 // ── The tracks ──────────────────────────────────────────────────────────────
 
-/** A path through these places in whole steps, each from the one before: the
- * shortest way to write one. A frame unit is less than a pixel on every
+/** Steps to a frame unit: a quarter of one is less than a pixel on every
  * screen this map is shown on. */
+const FINE = 4;
+
+/** A path through these places in whole steps, each from the one before: the
+ * shortest way to write one. */
 function shortPath({ frame }: MapFit, places: Array<readonly [lat: number, lon: number]>): string {
   let d = "";
   let last: { x: number; y: number } | null = null;
   for (const [lat, lon] of places) {
     const p = project(frame, lat, lon);
-    const at = { x: Math.round(p.x), y: Math.round(p.y) };
+    const at = { x: Math.round(p.x * FINE), y: Math.round(p.y * FINE) };
     if (!last) d = `M${at.x} ${at.y}l`;
     else if (at.x !== last.x || at.y !== last.y) {
       const dx = at.x - last.x;
@@ -144,48 +200,51 @@ function shortPath({ frame }: MapFit, places: Array<readonly [lat: number, lon: 
 }
 
 /**
- * Every track as an SVG image that lies on the picture `map` exactly. Null
- * when that is not the picture the competition has now. A task that will not
- * load is an error, never a map without it.
+ * Every track as an SVG image that lies on the picture `map` exactly, the
+ * winner's on top. Null when that is not the picture the competition has now,
+ * or the winner has no track: never a map with nobody picked out.
  */
 export async function homeTracksSvg(
   f: Fetch,
-  { map, scheme, compId = HOME_MAP_COMP_ID }: { map: string; scheme: Scheme; compId?: string }
+  { map, winner, scheme, compId = HOME_MAP_COMP_ID }: { map: string; winner: string; scheme: Scheme; compId?: string }
 ): Promise<string | null> {
   const found = await drawable(f, compId);
   if (!found || found.picture !== map) return null;
-  const { comp, tasks, fit } = found;
-  const drawn = await Promise.all(
-    tasks.map(async (task) => {
-      const res = await fetchWithRetry(() =>
-        f(`/api/comp/${comp.comp_id}/task/${encodeURIComponent(task.task_id)}/diagram-tracks?detail=overview`)
-      );
-      // The answer that a task has nothing to draw.
-      if (res.status === 404) return "";
-      if (!res.ok) throw new Error(`diagram-tracks ${task.task_id} -> ${res.status}`);
-      const { grid_m, tracks } = (await res.json()) as { grid_m: number; tracks: Array<{ steps: number[] }> };
-      const takeoff = task.route.turnpoints[0].waypoint;
-      const d = tracks.map((t) => shortPath(fit, diagramTrackLatLon(t.steps, grid_m, takeoff))).join("");
-      return `<path vector-effect="non-scaling-stroke" stroke="${TASK_COLOURS[scheme][task.toneIndex % TONES]}" d="${d}"/>`;
-    })
-  );
+  const { comp, task, fit } = found;
+  const res = await fetchWithRetry(() => f(`${taskApi(comp, task)}/diagram-tracks?detail=overview`));
+  // The answer that a task has nothing to draw.
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`diagram-tracks ${task.task_id} -> ${res.status}`);
+  const { grid_m, tracks } = (await res.json()) as { grid_m: number; tracks: Array<{ id: string; steps: number[] }> };
+  const takeoff = task.route.turnpoints[0].waypoint;
+  const draw = (t: { steps: number[] }) => shortPath(fit, diagramTrackLatLon(t.steps, grid_m, takeoff));
+  const won = tracks.find((t) => t.id === winner);
+  if (!won) return null;
+  const first = draw(won);
+  const line = (d: string, stroke: string, width: number, opacity = "") =>
+    `<path vector-effect="non-scaling-stroke" stroke="${stroke}" stroke-width="${width}"${opacity} d="${d}"/>`;
+  const colour = TRACK_COLOURS[scheme];
   const { width, height } = fit.frame;
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" ` +
-    `fill="none" stroke-width="1.25" stroke-opacity=".75" stroke-linejoin="round" stroke-linecap="round">` +
-    `${drawn.join("")}</svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width * FINE} ${height * FINE}" preserveAspectRatio="none" ` +
+    `fill="none" stroke-linejoin="round" stroke-linecap="round">` +
+    tracks.filter((t) => t !== won).map((t) => line(draw(t), colour.others, 1, ` stroke-opacity=".4"`)).join("") +
+    line(first, colour.halo, 5) +
+    line(first, colour.winner, 2.5) +
+    `</svg>`
   );
 }
 
 /** The image as a response, from the query string of its address. */
 export async function homeTracksResponse(f: Fetch, query: URLSearchParams, compId?: string): Promise<Response> {
   const map = query.get("map") ?? "";
+  const winner = query.get("winner") ?? "";
   const scheme = SCHEMES.find((s) => s === query.get("scheme"));
   const no = (status: number) =>
     new Response("No such map\n", { status, headers: { "Cache-Control": "no-store" } });
-  if (!scheme || !/^[0-9a-f]+$/.test(map)) return no(404);
+  if (!scheme || !winner || !/^[0-9a-f]+$/.test(map)) return no(404);
   try {
-    const svg = await homeTracksSvg(f, { map, scheme, compId });
+    const svg = await homeTracksSvg(f, { map, winner, scheme, compId });
     if (svg === null) return no(404);
     return new Response(svg, {
       headers: { "Content-Type": "image/svg+xml", "Cache-Control": `public, max-age=${TRACKS_SECONDS}` },

@@ -234,7 +234,7 @@ their words and their markup. The page's own stylesheet styles them.
 
 ### The home page's map
 
-Under the list is a map of every track of one competition
+Under the list is a map of one task
 ([comp-map.md](comp-map.md#on-the-home-page)). It is put in the same way,
 between `<!--home-map-->` comments, by `src/home-map.ts`. It is asked for at
 the same time as the list, with no cookie, and has the same deadline and the
