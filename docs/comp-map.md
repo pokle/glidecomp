@@ -13,9 +13,9 @@ On it now:
   the scores page (`src/react/comp/ScoresSection.tsx`, `LandingMap.tsx`).
 - **One pilot's flight**, on the report card
   (`src/react/score-detail/FlightMap.tsx`).
-- **It draws every pilot's track on one map**, on the home page: Task 1 of
-  Corryong Cup 2026, with the winner's track picked out (`src/home-map.ts`).
-  See [On the home page](#on-the-home-page).
+- **Compare every pilot's track**, on the home page: Task 1 of Corryong Cup
+  2026, with the winner's track picked out (`src/home-map.ts`). See
+  [On the home page](#on-the-home-page).
 
 ## The parts
 

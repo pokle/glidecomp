@@ -82,7 +82,7 @@ async function openHome(page: Page): Promise<string[]> {
   return asked;
 }
 
-const band = (page: Page) => page.getByRole("region", { name: "It draws every pilot’s track on one map" });
+const band = (page: Page) => page.getByRole("region", { name: "Compare every pilot’s track" });
 
 test("a page whose picture is not painted has no band and no gap", async ({ page, request }) => {
   const comp = (await (await request.get(`/api/comp/${compId}`)).json()) as { map: unknown };
