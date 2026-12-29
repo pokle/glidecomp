@@ -347,22 +347,11 @@ export const preferencesSync = new PreferencesSync(
 // Any page that imports this module (directly or transitively via config.ts)
 // gets hydration.
 //
-// After preferences hydrate, we also run the one-time IndexedDB → R2/D1
-// migration for tracks and tasks. Both are signed-in-only.
-//
 // Skipped under vitest (MODE === 'test') so tests get a quiet module — they
 // instantiate PreferencesSync directly with mocked fetch.
 async function bootstrap(): Promise<void> {
   const { getCurrentUserOnce } = await import("./client");
-  const user = await getCurrentUserOnce();
-  await preferencesSync.hydrate(user);
-  if (user) {
-    // Nobody is waiting for this file, and the next page load asks for it
-    // again, so failing to load it is not an error. It fails most often when
-    // the page is already leaving, as /signin does for someone signed in (#1058).
-    const migration = await import("./user-files-migration").catch(() => null);
-    void migration?.runUserFilesMigration();
-  }
+  await preferencesSync.hydrate(await getCurrentUserOnce());
 }
 // The window guard keeps this module inert under SSR (workerd), where the
 // React comp pages transitively import it via analysis/config.

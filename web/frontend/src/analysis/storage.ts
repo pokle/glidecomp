@@ -5,9 +5,11 @@
  * via /api/user/* (own) and /api/u/:username/* (public-by-link reads).
  * Annotations are per-track and also server-backed.
  *
- * The legacy IndexedDB stores (`tracks`, `tasks`, `annotations`) are dropped
- * by `cleanupLegacyIndexedDb()`, called once after one-time migration runs
- * (see auth/user-files-migration.ts).
+ * A browser that has not opened My Flights or the analysis page since May 2026
+ * may still hold an IndexedDB database named `glidecomp`, with the tracks and
+ * tasks it kept before accounts stored them. Nothing reads it, and nothing but
+ * deleting the account (DangerZone.tsx) may empty it: it could be the pilot's
+ * only copy (#1072).
  *
  * Unauthenticated callers get a no-op surface: `list*` returns `[]`, `get*`
  * returns `null`, and `store*` throws `AuthRequiredError` so the analysis page
@@ -216,44 +218,6 @@ async function throwHttpError(res: Response): Promise<never> {
   throw new Error(body.error || `HTTP ${res.status}`);
 }
 
-// ── IndexedDB (annotations bootstrap + legacy cleanup) ──────────────────────
-
-const LEGACY_DB_NAME = 'glidecomp';
-const LEGACY_DB_VERSION = 3;
-const LEGACY_TASKS_STORE = 'tasks';
-const LEGACY_TRACKS_STORE = 'tracks';
-const LEGACY_ANNOTATIONS_STORE = 'annotations';
-
-/**
- * Open the IndexedDB at v3 and drop the legacy stores if they still exist.
- * Resolves immediately on browsers without IndexedDB (storage just stays
- * server-only). Idempotent.
- */
-async function cleanupLegacyIndexedDb(): Promise<void> {
-  if (typeof indexedDB === 'undefined') return;
-  await new Promise<void>((resolve) => {
-    const req = indexedDB.open(LEGACY_DB_NAME, LEGACY_DB_VERSION);
-    req.onerror = () => resolve();
-    req.onblocked = () => resolve();
-    req.onsuccess = () => {
-      req.result.close();
-      resolve();
-    };
-    req.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-      for (const name of [
-        LEGACY_TASKS_STORE,
-        LEGACY_TRACKS_STORE,
-        LEGACY_ANNOTATIONS_STORE,
-      ]) {
-        if (db.objectStoreNames.contains(name)) {
-          db.deleteObjectStore(name);
-        }
-      }
-    };
-  });
-}
-
 // ── Storage service ─────────────────────────────────────────────────────────
 
 interface Session {
@@ -269,8 +233,8 @@ class StorageService {
   private initPromise: Promise<void> | null = null;
 
   /**
-   * Initialise — resolves the current session and triggers legacy IndexedDB
-   * cleanup. Idempotent and safe to call multiple times.
+   * Initialise — resolves the current session. Idempotent and safe to call
+   * multiple times.
    */
   async init(): Promise<void> {
     if (this.session !== null) return;
@@ -288,7 +252,6 @@ class StorageService {
       } catch {
         this.session = { signedIn: false, username: null };
       }
-      await cleanupLegacyIndexedDb();
     })();
     return this.initPromise;
   }

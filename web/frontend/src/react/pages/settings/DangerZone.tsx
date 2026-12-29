@@ -35,6 +35,8 @@ export function DangerZone() {
     setLeaving(true);
     localStorage.clear();
     storage.close();
+    // Tracks and tasks this browser kept before accounts stored them
+    // (analysis/storage.ts). Most browsers have none.
     indexedDB.deleteDatabase("glidecomp");
     window.location.href = "/";
   }
