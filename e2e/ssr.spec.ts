@@ -1629,6 +1629,59 @@ test.describe("SSR — a tab that outlived a deploy", () => {
     // `undefined.SignIn` while the reload was under way (#1019).
     expect(thrown.filter((text) => !/dynamically imported module/.test(text))).toEqual([]);
   });
+
+  /**
+   * The same failure when nothing is stale (#1058). Someone already signed in
+   * who opens /signin is sent straight on, and Safari drops the import still
+   * loading. Chromium keeps it, so it is dropped here by hand, once the next
+   * page has been asked for. Reloading for it cancelled the way out.
+   */
+  test("an import dropped as the page leaves does not reload it", async ({ page }) => {
+    const res = await page.request.post("/api/auth/dev-login", {
+      data: { name: "SSR Leaving", email: "ssr-leaving@test.local" },
+    });
+    expect(res.ok(), `dev-login failed: ${res.status()}`).toBeTruthy();
+
+    let leave = () => {};
+    const leaving = new Promise<void>((resolve) => (leave = resolve));
+    let dropped = 0;
+    // Only the first: the page it leaves for loads the same file, and that one
+    // is not leaving, so a missing file there does reload it.
+    await page.route(
+      /\/assets\/user-files-migration-[\w-]+\.js$/,
+      async (route) => {
+        await leaving;
+        dropped++;
+        await route.abort("aborted");
+      },
+      { times: 1 }
+    );
+    const documents: string[] = [];
+    // Hold the next page back, so this one is still here when the import fails.
+    await page.route(/\/(signin|comp)(\?.*)?$/, async (route) => {
+      if (route.request().resourceType() === "document") {
+        const { pathname } = new URL(route.request().url());
+        documents.push(pathname);
+        if (pathname === "/comp") {
+          leave();
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+      }
+      // A reload cancels the navigation this answers.
+      await route.continue().catch(() => {});
+    });
+    const uncaught: string[] = [];
+    page.on("pageerror", (error) => uncaught.push(error.message));
+
+    await page.goto("/signin?next=/comp");
+    await expect(page).toHaveURL((url) => url.pathname === "/comp");
+    await expect(page.getByRole("link", { name: /Corryong Cup/ })).toBeVisible();
+    // Anything that would reload the page has happened by now.
+    await page.waitForLoadState("networkidle");
+    expect(dropped).toBe(1);
+    expect(documents).toEqual(["/signin", "/comp"]);
+    expect(uncaught).toEqual([]);
+  });
 });
 
 // The dev stack serves these charts through `astro dev`. This is the build:

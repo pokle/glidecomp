@@ -357,8 +357,11 @@ async function bootstrap(): Promise<void> {
   const user = await getCurrentUserOnce();
   await preferencesSync.hydrate(user);
   if (user) {
-    const { runUserFilesMigration } = await import("./user-files-migration");
-    void runUserFilesMigration();
+    // Nobody is waiting for this file, and the next page load asks for it
+    // again, so failing to load it is not an error. It fails most often when
+    // the page is already leaving, as /signin does for someone signed in (#1058).
+    const migration = await import("./user-files-migration").catch(() => null);
+    void migration?.runUserFilesMigration();
   }
 }
 // The window guard keeps this module inert under SSR (workerd), where the

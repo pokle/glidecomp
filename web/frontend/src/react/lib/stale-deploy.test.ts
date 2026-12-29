@@ -5,10 +5,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   installStaleDeployReload,
   isChunkLoadError,
+  isLeavingPage,
   isReloadingForNewDeploy,
+  LEAVING_MS,
   reloadForNewDeploy,
   resetStaleDeployForTests,
 } from "./stale-deploy";
+
+let uninstall = () => {};
+
+/** Install as a page's entry does, and take it out again after the test: a real page never does. */
+function install(reload: () => void): void {
+  const added = vi.spyOn(window, "addEventListener");
+  installStaleDeployReload(reload);
+  const calls = [...added.mock.calls];
+  added.mockRestore();
+  uninstall = () => {
+    for (const [type, listener] of calls) window.removeEventListener(type, listener);
+  };
+}
+
+afterEach(() => {
+  uninstall();
+  uninstall = () => {};
+});
 
 describe("isChunkLoadError", () => {
   it.each([
@@ -86,13 +106,91 @@ describe("installStaleDeployReload", () => {
     sessionStorage.clear();
     resetStaleDeployForTests();
     const reload = vi.fn();
-    installStaleDeployReload(reload);
+    install(reload);
     // A cancelled event makes Vite's import resolve to undefined (#1019).
     const event = new Event("vite:preloadError", { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
     expect(reload).toHaveBeenCalledOnce();
     expect(isReloadingForNewDeploy()).toBe(true);
+    resetStaleDeployForTests();
+  });
+});
+
+describe("a page leaving for another", () => {
+  let reload: ReturnType<typeof vi.fn<() => void>>;
+
+  /** The Navigation API's event, which jsdom does not have. */
+  function navigate(
+    to: { sameDocument?: boolean; downloadRequest?: string | null } = {}
+  ): void {
+    const { sameDocument = false, downloadRequest = null } = to;
+    window.navigation.dispatchEvent(
+      Object.assign(new Event("navigate"), { destination: { sameDocument }, downloadRequest })
+    );
+  }
+  const failImport = () => window.dispatchEvent(new Event("vite:preloadError"));
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    resetStaleDeployForTests();
+    vi.useFakeTimers();
+    vi.stubGlobal("navigation", new EventTarget());
+    reload = vi.fn<() => void>();
+    install(reload);
+  });
+  afterEach(() => {
+    resetStaleDeployForTests();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("does not reload for an import the browser dropped, which would cancel the way out (#1058)", () => {
+    navigate();
+    failImport();
+    expect(isLeavingPage()).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+    // On its way out all the same, so the boundary shows Loading.
+    expect(reloadForNewDeploy(reload)).toBe(true);
+    expect(isReloadingForNewDeploy()).toBe(false);
+    // And the next page may still reload once, if it is a stale tab.
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it.each([
+    ["a route change within the app", { sameDocument: true }],
+    ["a download", { downloadRequest: "" }],
+  ])("still reloads after %s, which keeps the page", (_, to) => {
+    navigate(to);
+    failImport();
+    expect(isLeavingPage()).toBe(false);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("still reloads when the page never left", () => {
+    navigate();
+    vi.advanceTimersByTime(LEAVING_MS);
+    failImport();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("does not take its own reload for leaving", () => {
+    reload.mockImplementation(() => navigate());
+    failImport();
+    expect(isReloadingForNewDeploy()).toBe(true);
+    expect(isLeavingPage()).toBe(false);
+  });
+});
+
+describe("a browser without the Navigation API", () => {
+  it("still installs, and reloads as for a stale tab", () => {
+    sessionStorage.clear();
+    resetStaleDeployForTests();
+    expect(window.navigation).toBeUndefined();
+    const reload = vi.fn();
+    install(reload);
+    window.dispatchEvent(new Event("vite:preloadError"));
+    expect(reload).toHaveBeenCalledOnce();
     resetStaleDeployForTests();
   });
 });
