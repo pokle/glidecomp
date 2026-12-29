@@ -88,6 +88,13 @@ once the page has started reloading for a new deploy
 out, and the reload is the fix. If the chunk is still missing after the
 reload, that failure is reported.
 
+The worker does not log a `resource` report from a crawler. A search engine
+draws our pages in a real browser, and may give up on a file that was there to
+load (#1040). A crawler is one that Cloudflare has verified, or Baidu's
+renderer, which sometimes calls itself Chrome 99 and is known by its
+`Accept-Language` (`web/workers/browser-errors/src/crawler.ts`). A crawler's
+other errors are logged like anyone's.
+
 ### Where to read them
 
 Cloudflare dashboard → **Workers & Pages → browser-errors → Observability**.
