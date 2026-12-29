@@ -23,7 +23,12 @@ import {
   resetBrowserErrorsForTests,
   type BrowserErrorReport,
 } from "./browser-errors";
-import { reloadForNewDeploy, resetStaleDeployForTests } from "./react/lib/stale-deploy";
+import {
+  installStaleDeployReload,
+  LEAVING_MS,
+  reloadForNewDeploy,
+  resetStaleDeployForTests,
+} from "./react/lib/stale-deploy";
 
 type Sent = { reports: Omit<BrowserErrorReport, "id">[] };
 
@@ -220,6 +225,27 @@ describe("noise", () => {
     );
     throwUncaught(new TypeError("Cannot read properties of undefined (reading 'SignIn')"));
     expect(buffered()).toHaveLength(0);
+  });
+
+  it("drops an import that failed as the page left for another, and nothing else", () => {
+    vi.stubGlobal("navigation", new EventTarget());
+    install();
+    installStaleDeployReload(() => {});
+    window.navigation.dispatchEvent(
+      Object.assign(new Event("navigate"), {
+        destination: { sameDocument: false },
+        downloadRequest: null,
+      })
+    );
+    // Safari drops the imports still loading (#1058).
+    rejectUnhandled(new TypeError("Importing a module script failed."));
+    expect(buffered()).toHaveLength(0);
+    rejectUnhandled(new TypeError("x is undefined"));
+    expect(buffered()).toHaveLength(1);
+    // Still here: the page did not leave, so the file really is missing.
+    vi.advanceTimersByTime(LEAVING_MS);
+    rejectUnhandled(new TypeError("Importing a module script failed."));
+    expect(buffered().map((r) => r.message)).toContain("Importing a module script failed.");
   });
 
   it("is not buffered", () => {

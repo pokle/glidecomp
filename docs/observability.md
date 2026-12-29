@@ -86,7 +86,9 @@ warning, and a fetch the page aborted on purpose. It also skips everything
 once the page has started reloading for a new deploy
 (`react/lib/stale-deploy.ts`): that is a tab that outlived a deploy on its way
 out, and the reload is the fix. If the chunk is still missing after the
-reload, that failure is reported.
+reload, that failure is reported. An import that fails while the page is
+leaving for another is skipped too, and starts no reload: Safari drops the
+imports still loading, and nothing is missing.
 
 ### Where to read them
 
