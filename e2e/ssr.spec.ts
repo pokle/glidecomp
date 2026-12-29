@@ -1631,41 +1631,33 @@ test.describe("SSR — a tab that outlived a deploy", () => {
   });
 
   /**
-   * The same failure when nothing is stale (#1058). Someone already signed in
-   * who opens /signin is sent straight on, and Safari drops the import still
-   * loading. Chromium keeps it, so it is dropped here by hand, once the next
-   * page has been asked for. Reloading for it cancelled the way out.
+   * The same failure when nothing is stale (#1058). A reader goes on to
+   * another page while part of this one is still loading, and Safari drops
+   * that import. Chromium keeps it, so it is dropped here by hand, once the
+   * next page has been asked for. Reloading for it cancelled the way out.
    */
-  test("an import dropped as the page leaves does not reload it", async ({ page }) => {
-    const res = await page.request.post("/api/auth/dev-login", {
-      data: { name: "SSR Leaving", email: "ssr-leaving@test.local" },
-    });
-    expect(res.ok(), `dev-login failed: ${res.status()}`).toBeTruthy();
+  test("an import dropped as the page leaves does not reload it", async ({ page, request }) => {
+    const d = await discover(request);
+    const reportCard = `/comp/${d.compId}/task/${d.taskId}/pilot/${d.pilotId}`;
 
     let leave = () => {};
     const leaving = new Promise<void>((resolve) => (leave = resolve));
-    let dropped = 0;
-    // Only the first: the page it leaves for loads the same file, and that one
-    // is not leaving, so a missing file there does reload it.
-    await page.route(
-      /\/assets\/user-files-migration-[\w-]+\.js$/,
-      async (route) => {
-        await leaving;
-        dropped++;
-        await route.abort("aborted");
-      },
-      { times: 1 }
-    );
+    let asked = 0;
+    // The report card's flight charts, which it loads as they come near.
+    await page.route(/\/assets\/FlightCharts-[\w-]+\.js$/, async (route) => {
+      asked++;
+      await leaving;
+      await route.abort("aborted");
+    });
     const documents: string[] = [];
     // Hold the next page back, so this one is still here when the import fails.
-    await page.route(/\/(signin|comp)(\?.*)?$/, async (route) => {
-      if (route.request().resourceType() === "document") {
-        const { pathname } = new URL(route.request().url());
-        documents.push(pathname);
-        if (pathname === "/comp") {
-          leave();
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-        }
+    await page.route("**/*", async (route) => {
+      if (route.request().resourceType() !== "document") return route.fallback();
+      const { pathname } = new URL(route.request().url());
+      documents.push(pathname);
+      if (pathname === "/about") {
+        leave();
+        await new Promise((resolve) => setTimeout(resolve, 1500));
       }
       // A reload cancels the navigation this answers.
       await route.continue().catch(() => {});
@@ -1673,13 +1665,14 @@ test.describe("SSR — a tab that outlived a deploy", () => {
     const uncaught: string[] = [];
     page.on("pageerror", (error) => uncaught.push(error.message));
 
-    await page.goto("/signin?next=/comp");
-    await expect(page).toHaveURL((url) => url.pathname === "/comp");
-    await expect(page.getByRole("link", { name: /Corryong Cup/ })).toBeVisible();
+    await page.goto(reportCard);
+    await page.locator("[data-flight-charts]").scrollIntoViewIfNeeded();
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    await page.getByRole("contentinfo").getByRole("link", { name: "About" }).click();
+    await expect(page).toHaveURL(/\/about\/?$/);
     // Anything that would reload the page has happened by now.
     await page.waitForLoadState("networkidle");
-    expect(dropped).toBe(1);
-    expect(documents).toEqual(["/signin", "/comp"]);
+    expect(documents).toEqual([reportCard, "/about"]);
     expect(uncaught).toEqual([]);
   });
 });
