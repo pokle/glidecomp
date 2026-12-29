@@ -1645,11 +1645,17 @@ test.describe("SSR — a tab that outlived a deploy", () => {
     let leave = () => {};
     const leaving = new Promise<void>((resolve) => (leave = resolve));
     let dropped = 0;
-    await page.route(/\/assets\/user-files-migration-[\w-]+\.js$/, async (route) => {
-      await leaving;
-      dropped++;
-      await route.abort("aborted");
-    });
+    // Only the first: the page it leaves for loads the same file, and that one
+    // is not leaving, so a missing file there does reload it.
+    await page.route(
+      /\/assets\/user-files-migration-[\w-]+\.js$/,
+      async (route) => {
+        await leaving;
+        dropped++;
+        await route.abort("aborted");
+      },
+      { times: 1 }
+    );
     const documents: string[] = [];
     // Hold the next page back, so this one is still here when the import fails.
     await page.route(/\/(signin|comp)(\?.*)?$/, async (route) => {
@@ -1670,7 +1676,9 @@ test.describe("SSR — a tab that outlived a deploy", () => {
     await page.goto("/signin?next=/comp");
     await expect(page).toHaveURL((url) => url.pathname === "/comp");
     await expect(page.getByRole("link", { name: /Corryong Cup/ })).toBeVisible();
-    expect(dropped).toBeGreaterThan(0);
+    // Anything that would reload the page has happened by now.
+    await page.waitForLoadState("networkidle");
+    expect(dropped).toBe(1);
     expect(documents).toEqual(["/signin", "/comp"]);
     expect(uncaught).toEqual([]);
   });
