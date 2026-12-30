@@ -132,3 +132,46 @@ describe('best-progress search on a contour-hugging track (SEC-45)', () => {
     expect(Math.abs(bp.distanceToGoal - level)).toBeLessThan(1);
   }, 20_000);
 });
+
+describe('a track along the edge of the start cylinder (SEC-115)', () => {
+  const at = { lat: -36, lon: 147 };
+  const start = (extra: object = {}) => ({
+    radius: 5000,
+    waypoint: { name: 'START', lat: at.lat, lon: at.lon },
+    ...extra,
+  });
+  const goal = { lat: -36.5, lon: 147 };
+  const course = (between: XCTask['turnpoints']): XCTask => ({
+    taskType: 'CLASSIC',
+    version: 1,
+    turnpoints: [
+      start({ type: 'SSS' }),
+      ...between,
+      { type: 'ESS', radius: 400, waypoint: { name: 'GOAL', lat: goal.lat, lon: goal.lon } },
+    ],
+    sss: { type: 'ELAPSED-TIME', direction: 'EXIT' },
+  });
+  const t0 = Date.parse('2026-01-05T02:00:00Z');
+  // 60 m inside the edge, then 60 m outside it, over and over.
+  const [inside, outside] = [4940, 5060].map((m) => destinationPoint(at.lat, at.lon, m, Math.PI));
+  const fixes = Array.from({ length: 58_000 }, (_, i) => {
+    const p = i % 2 ? outside : inside;
+    return {
+      time: t0 + Math.floor(i / 2) * 1000,
+      latitude: p.lat,
+      longitude: p.lon,
+      pressureAltitude: 1000,
+      gnssAltitude: 1000,
+      valid: true,
+    };
+  }) as IGCFix[];
+
+  it.each([
+    ['alone', []],
+    ['with a turnpoint on it that no fix may reach', [start({ altitudeLimits: { upper: 500 } })]],
+  ])('resolves in one pass, %s', (_name, between) => {
+    const started = performance.now();
+    resolveTurnpointSequence(course(between as XCTask['turnpoints']), fixes);
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+});
