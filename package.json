@@ -103,7 +103,7 @@
     "form-data": "^4.0.6",
     "hono": "^4.13.28",
     "http-cache-semantics": "^4.3.0",
-    "js-yaml": "^4.3.2",
+    "js-yaml": "^4.3.3",
     "kysely": "^0.28.21",
     "nanoid": "^3.3.18",
     "parse5": "^8.1.1",
@@ -115,7 +115,7 @@
     "svgo": "^4.1.0",
     "undici": "^8.13.1",
     "vite": "^8.4.6",
-    "ws": "^8.23.1"
+    "ws": "^8.23.2"
   },
   "patchedDependencies": {
     "kysely-d1@0.4.0": "patches/kysely-d1@0.4.0.patch",

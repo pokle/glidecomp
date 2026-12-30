@@ -30,6 +30,19 @@ describe("safeNext (post-sign-in redirect target)", () => {
     expect(safeNext("/\\/evil.example")).toBe("/comp");
   });
 
+  // SEC-118 regression: each is a path on this site until it is normalised.
+  it("rejects a path that normalises to another host", () => {
+    for (const next of [
+      "/.//evil.example/x",
+      "/..//evil.example",
+      "/%2e//evil.example",
+      "/a/..//evil.example",
+      "/./\\evil.example",
+    ]) {
+      expect(safeNext(next)).toBe("/comp");
+    }
+  });
+
   it("rejects non-http schemes like javascript:", () => {
     expect(safeNext("javascript:alert(1)")).toBe("/comp");
     expect(safeNext("data:text/html,<script>1</script>")).toBe("/comp");
