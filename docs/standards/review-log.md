@@ -4,6 +4,91 @@ One entry per run of the monthly standards routine
 ([`.claude/commands/standards-check.md`](../../.claude/commands/standards-check.md)),
 newest first. The register it works from is [`registry.json`](registry.json).
 
+## 2026-12-31: monthly run
+
+Five fingerprinted sources moved. ARD reached 1.0, which went to the owner as
+#1075. The FAI turned out to have a 2026 edition of Section 7A, published in
+May and missed by every earlier run; that is #1076. The XCTrack, AI Catalog
+and llms.txt changes need nothing here.
+
+| Standard | Follows | Latest | Status |
+|---|---|---|---|
+| ARD specification | 0.91 | 1.0 (17 December 2026) | new (major): #1075 |
+| ARD entry and manifest JSON Schema | v0.91 schema | `a4d9f1707c13ed2d` (v1.0) | new (content): fixture refreshed |
+| FAI S7A | 2025 edition | 2026 v3, effective 1 May 2026 | research: **new**, #1076 |
+| XCTrack task format | file v1, QR v2 | `fce051199dc4ae90` | new (content): page rewritten, no effect here |
+| AI Catalog specification | v0.9 RC grammar, `specVersion` 1.0 | `e77c09f3a85b0bf6` (still v0.9 RC) | new (minor): no effect here |
+| llms.txt format | llmstxt.org proposal | `f8669438dfa5d0b2` (still v2.1) | new (editorial): no effect here |
+| FAI S7F | 2026 V1.0 | 2026 V1.0 | research: nothing newer; our PDF link fixed |
+| IGC flight recorder format | 2008 file format; spec 2024 + AL9 | | research: nothing newer |
+| WAI-ARIA APG | | | research: no pattern we write by hand changed |
+| Apple HIG | pages as read on 2026-11-21 | | research: nothing on a cited page |
+| All other entries | | | current |
+
+### Changes
+
+- **ARD 1.0.** `/.well-known/ai-catalog.json` and `rel="ai-catalog"` are now
+  the preferred names, and consumers must read both paths and both relations.
+  `ard.json` should carry `specVersion` and be served as
+  `application/ai-catalog+json`. A publisher of the old form "needs no
+  change". Adopting it is a major version of a published file: #1075.
+- **ARD schema.** The v1.0 schema replaces the vendored one, byte for byte.
+  It adds optional members, rewrites the trust manifest (we publish none),
+  and no longer requires `displayName` or enforces the `urn:air` form.
+  `ard.json` validates against it unchanged. PR'd.
+- **S7A 2026.** Compared with the 2025 PDF. §4.4.2, §4.4.6 and the FTV clause
+  are unchanged, so no score moves. Ties moved from §5.2.5.4 to §5.2.5.3 and
+  the nation rankings were renumbered. New: Lightweight rankings, and
+  three-pilot national teams scored on their best two, both from 1 January
+  2027. The clauses we cite moved, so the links were left alone: #1076.
+- **S7F 2026 link.** Every public link to the S7F 2026 PDF used the
+  `civl/documents/…_2026.pdf` pattern of earlier years. On `www-2025.fai.org`
+  that path answers 404 and `2026-05/Sporting Code S7 F - XC Scoring
+  2026_V1.0.pdf` answers 200 with the V1.0 PDF; spot checks of its pages match
+  `SpecRef.astro`'s page numbers. The three links in the static pages now use
+  that path on `www.fai.org`. PR'd. `www.fai.org` refuses scripted fetches, so
+  the final URL needs one click by a person. The two `@see` comments in
+  `gap-scoring.ts` and `gap-types.ts` still carry the old path, because
+  editing them changes the engine generation. Fix them with the next change
+  to those files.
+- **XCTrack.** The page moved to `/developers/competition-interfaces/` (the
+  old URL redirects) and was rewritten. The formats are the same. Two
+  statements are new, and both match what the engine does. A task without
+  `goal.deadline` has no deadline (the old page said 23:00 local). A goal
+  line is square to the direction from the point where the shortest route
+  touches the last turnpoint, not from its centre (S7F 2026 §6.2.3.1,
+  `goal-line.ts`). XCTrack also skips turnpoints centred within 10 m of the
+  goal, where we use the route point on them. On a test task the two
+  directions differed by less than 0.1 degrees.
+- **AI Catalog.** Entry `displayName`, `description` and `version` are now the
+  catalog operator's to set, and a present `version` must equal the
+  artifact's. Our entry sets none of them. The document is still the v0.9
+  release candidate, and MCP's discovery doc still shows "1.0", so the #920
+  decision stands.
+- **llms.txt.** Quotes, layout and `.md` examples only.
+- **FAI S7F and the 2026 plenary.** The plenary minutes list no Section 7F
+  change that takes effect on 1 January 2027. The S7F items that passed took
+  effect on 1 May 2026 and are listed as applied in V1.0. Guessed names for a
+  V1.1, a 2027 edition, an S7A v4 and an IGC AL10 all answer 404, and the
+  searches found none.
+- **APG.** The accordion example now animates unless reduced motion is asked
+  for, and there are new notes on colour contrast settings and on `aside`
+  landmarks. No keyboard or role change.
+- **HIG.** The newest "What's new" entry is still 6 November 2026.
+
+### Lessons
+
+- **`www-2025.fai.org` answers `curl`.** It serves current files, including
+  the 2026 editions and the plenary minutes. The routine's FAI step now says
+  so.
+- **The 2025 S7A was recorded as current three times on the strength of a 404
+  for a guessed file name.** The FAI changed its naming and folders in May
+  2026. Ask for the FAI's own list of Section 7 documents, not for a file.
+- **Any edit to a scoring source, a comment included, changes the engine
+  generation**, so even a dead link there can't go in this routine's PR.
+- The W3C's activity page (`w3.org/groups/wg/aria/activity/<year>/`) lists the
+  merged APG pull requests by date. GitHub's own commit feed is refused here.
+
 ## 2026-12-08: re-check for #779 and #780 (not a monthly run)
 
 A check of the MCP and OAuth sources so #779 and #780 could be closed.

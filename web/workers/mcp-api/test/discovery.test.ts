@@ -13,7 +13,8 @@
  * The two schemas are vendored in ./fixtures so the check runs offline:
  *   server-card.schema.json  github.com/modelcontextprotocol/ext-server-card  schema.json
  *   ard-entry.schema.json    github.com/ards-project/ard-spec  spec/schemas/ard-entry.schema.json
- * (both fetched 2026-11-30). Refresh them when either spec moves; the
+ * (fetched 2026-11-30 and 2026-12-31; the ARD one is v1.0's, which v0.91 files
+ * still meet, #1075). Refresh them when either spec moves; the
  * card's `$schema` URL is an identifier the schema pattern-matches, not a
  * document — static.modelcontextprotocol.io serves nothing there.
  */
