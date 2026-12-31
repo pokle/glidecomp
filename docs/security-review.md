@@ -83,6 +83,19 @@ disclosed and are being fixed first.
 | SEC-92 | Text from a browser error report could start an automated workflow | 2026-12-23 |
 | SEC-93 | Dependency advisories, high (build and test tooling) | 2026-12-23 |
 | SEC-94 | glidecomp.com did not send a Strict-Transport-Security header | 2026-12-23 |
+| SEC-96 | A registration for an AI-assistant connection sent by a signed-in account was not counted against the limit | 2026-12-26 |
+| SEC-97 | A pilot class with a certain name could stop the competition service answering | 2026-12-26 |
+| SEC-98 | Text inside a track file was stored at any length | 2026-12-26 |
+| SEC-99 | Drawings on a track had no limit on number or total size | 2026-12-26 |
+| SEC-100 | A replaced track was overwritten and could not be restored | 2026-12-26 |
+| SEC-101 | An account linked by a typed ID number could change other pilots' status | 2026-12-26 |
+| SEC-102 | A registration could be claimed without its pilot being told | 2026-12-26 |
+| SEC-103 | An organiser could learn an account's email address from a pilot's ID number | 2026-12-26 |
+| SEC-115 | A crafted track could make scoring run for a very long time | 2026-12-26 |
+| SEC-116 | Reading a crafted logger ID could take many seconds | 2026-12-26 |
+| SEC-117 | Take-off and landing detection was slow on a track with repeated times | 2026-12-26 |
+| SEC-118 | A crafted sign-in link could send a person to another site | 2026-12-26 |
+| SEC-119 | Text from a page address went into API requests unchecked | 2026-12-26 |
 
 **Closed without a fix:** SEC-09 (`Math.random()` used where nothing depends on
 it being unpredictable), SEC-14 (a misleading code comment), SEC-19

@@ -256,6 +256,8 @@ afterwards:
   in which the headline moves.
 
 The built page has only the comments, so a page without the map has no gap.
+"What is GlideComp?", the heading after the competitions, is not part of the
+map. It is in the built page, and is there with a map or without one.
 
 `vite dev` and the e2e server put both in too (`fillHomePage()` in
 `src/dev-routing.ts`), without the cache or the streaming.

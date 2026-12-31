@@ -79,7 +79,7 @@ describe("slugSegment / idFromSegment round-trip", () => {
   });
 
   test("answers NO_SUCH_ID for text that could not be an id", () => {
-    for (const segment of ["", "corryong-cup-2026-", "corryong-cup-2026-vo.qc", "vo%20qc"]) {
+    for (const segment of ["", "corryong-cup-2026-", "corryong-cup-2026-vo.qc", "vo%20qc", "x-..%2F..%2Fvzuq"]) {
       expect(idFromSegment(segment)).toBe(NO_SUCH_ID);
     }
   });

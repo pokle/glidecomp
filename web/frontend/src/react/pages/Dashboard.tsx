@@ -1,6 +1,6 @@
 /**
  * My Flights dashboard — React port of dashboard.ts / dashboard.html.
- * Local IGC/XCTSK library backed by the same IndexedDB storage module the
+ * The account's IGC/XCTSK library, through the same storage module the
  * (vanilla, imperative-map) analysis page uses.
  */
 import { CloudUploadIcon, ListIcon, PlusIcon } from "lucide-react";

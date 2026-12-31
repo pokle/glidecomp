@@ -184,7 +184,16 @@ describe("the tracks", () => {
 it("the page has one place for the map, after the headline and before the competitions", () => {
   const page = readFileSync(join(__dirname, "../static/src/pages/index.astro"), "utf8");
   for (const comment of [HOME_MAP_GROUND, HOME_MAP_START]) expect(page.split(comment)).toHaveLength(2);
-  const at = [HOME_MAP_GROUND, "<h1", "hero-note", HOME_MAP_START, HOME_MAP_END, `id="competitions"`].map((s) => page.indexOf(s));
-  expect(at[0]).toBeGreaterThan(0);
+  const at = [
+    HOME_MAP_GROUND,
+    "<h1",
+    "hero-note",
+    HOME_MAP_START,
+    HOME_MAP_END,
+    `id="competitions"`,
+    "<h2>What is GlideComp?</h2>",
+    "<h3>See why you got every point</h3>",
+  ].map((s) => page.indexOf(s));
+  expect(at).not.toContain(-1);
   expect(at).toEqual([...at].sort((a, b) => a - b));
 });

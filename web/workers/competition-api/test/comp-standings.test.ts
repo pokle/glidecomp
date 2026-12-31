@@ -106,4 +106,14 @@ describe("buildCompStandings class order", () => {
     expect(classScores.map((c) => c.pilot_class)).toEqual(order);
     for (const c of classScores) expect(c.pilots.map((p) => p.comp_pilot_id)).toEqual(["a"]);
   });
+
+  // SEC-97 regression.
+  it("takes a class named __proto__ as a name like any other", () => {
+    const { classScores } = buildCompStandings(comp, [
+      { ...tasks[0], classes: [{ ...tasks[0].classes[1], pilot_class: "__proto__" }] },
+    ]);
+    expect(Object.keys(Object.prototype)).toEqual([]);
+    expect(classScores.map((c) => c.pilot_class)).toEqual(["__proto__"]);
+    expect(classScores[0].pilots.map((p) => p.comp_pilot_id)).toEqual(["a"]);
+  });
 });

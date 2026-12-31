@@ -1629,6 +1629,52 @@ test.describe("SSR — a tab that outlived a deploy", () => {
     // `undefined.SignIn` while the reload was under way (#1019).
     expect(thrown.filter((text) => !/dynamically imported module/.test(text))).toEqual([]);
   });
+
+  /**
+   * The same failure when nothing is stale (#1058). A reader goes on to
+   * another page while part of this one is still loading, and Safari drops
+   * that import. Chromium keeps it, so it is dropped here by hand, once the
+   * next page has been asked for. Reloading for it cancelled the way out.
+   */
+  test("an import dropped as the page leaves does not reload it", async ({ page, request }) => {
+    const d = await discover(request);
+    const reportCard = `/comp/${d.compId}/task/${d.taskId}/pilot/${d.pilotId}`;
+
+    let leave = () => {};
+    const leaving = new Promise<void>((resolve) => (leave = resolve));
+    let asked = 0;
+    // The report card's flight charts, which it loads as they come near.
+    await page.route(/\/assets\/FlightCharts-[\w-]+\.js$/, async (route) => {
+      asked++;
+      await leaving;
+      await route.abort("aborted");
+    });
+    const documents: string[] = [];
+    // Hold the next page back, so this one is still here when the import fails.
+    await page.route("**/*", async (route) => {
+      if (route.request().resourceType() !== "document") return route.fallback();
+      const { pathname } = new URL(route.request().url());
+      documents.push(pathname);
+      if (pathname === "/about") {
+        leave();
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      // A reload cancels the navigation this answers.
+      await route.continue().catch(() => {});
+    });
+    const uncaught: string[] = [];
+    page.on("pageerror", (error) => uncaught.push(error.message));
+
+    await page.goto(reportCard);
+    await page.locator("[data-flight-charts]").scrollIntoViewIfNeeded();
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    await page.getByRole("contentinfo").getByRole("link", { name: "About" }).click();
+    await expect(page).toHaveURL(/\/about\/?$/);
+    // Anything that would reload the page has happened by now.
+    await page.waitForLoadState("networkidle");
+    expect(documents).toEqual([reportCard, "/about"]);
+    expect(uncaught).toEqual([]);
+  });
 });
 
 // The dev stack serves these charts through `astro dev`. This is the build:

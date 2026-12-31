@@ -30,6 +30,9 @@
  *   carries. The browser's own reports are merged first, the same fault into
  *   one line with a `count`, so a repeated violation costs one line.
  *
+ * A script or stylesheet that a crawler did not load is not logged
+ * (src/crawler.ts).
+ *
  * A refused request writes no line of its own: its invocation log (status
  * and path) is the record, so a flood cannot become a flood of log lines.
  *
@@ -38,6 +41,7 @@
  */
 import { addressBucket } from "@glidecomp/worker-kit/address-bucket";
 import { isAllowedOrigin } from "@glidecomp/worker-kit/cors";
+import { isCrawler } from "./crawler";
 import { MAX_BODY_BYTES, logTitle, readBody, userAgent } from "./report";
 import { browserReportTitle, readBrowserReports, type BrowserReport } from "./browser-reports";
 
@@ -165,11 +169,16 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   const reports = readBody(body);
   if (reports === null) return status(400);
 
+  // A file a crawler did not load is the crawler's doing, not a fault here
+  // (./crawler.ts). Its other errors are kept: a page that breaks as a search
+  // engine draws it is a page that may not be found.
+  const worthLogging = isCrawler(request) ? reports.filter((r) => r.kind !== "resource") : reports;
+
   // A tab still running a bundle from before MAX_LINES_PER_REQUEST may send
   // up to MAX_REPORTS; the rest of its batch is dropped, not refused, so it
   // does not resend it.
   const agent = userAgent(request.headers.get("User-Agent"));
-  for (const report of reports.slice(0, MAX_LINES_PER_REQUEST)) {
+  for (const report of worthLogging.slice(0, MAX_LINES_PER_REQUEST)) {
     console.error(logTitle(report), JSON.stringify({ ...report, userAgent: agent }));
   }
   return status(204);

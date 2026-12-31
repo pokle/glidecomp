@@ -319,9 +319,8 @@ device-local and never uploaded.
 
 Server-side, not in the browser: tracks in R2 and tasks in D1, via
 `/api/user/*` for your own files and `/api/u/:username/*` for public-by-link
-reads (`analysis/storage.ts`). The legacy IndexedDB stores are dropped after
-the one-time migration. Signed out, storage is a no-op surface — the analysis
-page still loads files into memory, it just cannot keep them.
+reads (`analysis/storage.ts`). Signed out, storage is a no-op surface — the
+analysis page still loads files into memory, it just cannot keep them.
 
 ### URL Parameters
 

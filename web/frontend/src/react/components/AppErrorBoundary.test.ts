@@ -7,7 +7,12 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { AppErrorBoundary } from "./AppErrorBoundary";
-import { reloadForNewDeploy, resetStaleDeployForTests } from "@/react/lib/stale-deploy";
+import {
+  installStaleDeployReload,
+  LEAVING_MS,
+  reloadForNewDeploy,
+  resetStaleDeployForTests,
+} from "@/react/lib/stale-deploy";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -104,5 +109,27 @@ describe("AppErrorBoundary", () => {
     mount("Cannot read properties of undefined (reading 'SignIn')");
     expect(container.querySelector("h1")).toBeNull();
     expect(container.textContent).toContain("Loading");
+  });
+
+  it("shows Loading for a chunk dropped as the page leaves, and the screen if it never goes", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("navigation", new EventTarget());
+    try {
+      installStaleDeployReload(() => {});
+      window.navigation.dispatchEvent(
+        Object.assign(new Event("navigate"), {
+          destination: { sameDocument: false },
+          downloadRequest: null,
+        })
+      );
+      mount("Importing a module script failed.");
+      expect(container.querySelector("h1")).toBeNull();
+      expect(container.textContent).toContain("Loading");
+      act(() => void vi.advanceTimersByTime(LEAVING_MS));
+      expect(container.querySelector("h1")?.textContent).toBe("Something went wrong");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });

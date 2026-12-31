@@ -15,7 +15,7 @@
       "searchFor": [
         "S7F 2026 §",
         "s7f-2026",
-        "sporting_code_s7_f_-_xc_scoring_2026"
+        "XC%20Scoring%202026_V1.0.pdf"
       ],
       "check": {
         "kind": "research",
@@ -31,7 +31,7 @@
     {
       "id": "fai-s7a",
       "name": "FAI Sporting Code Section 7A: General (hang gliding and paragliding)",
-      "follows": "2025 edition (both /scoring/track-validity and /scoring/gap link it)",
+      "follows": "2026 edition, \"2026 v3\", effective 1 May 2026 (both /scoring/track-validity and /scoring/gap link it)",
       "statedIn": [
         "web/frontend/static/src/pages/scoring/track-validity.astro",
         "web/frontend/static/src/pages/scoring/gap.astro"
@@ -39,16 +39,17 @@
       "searchFor": [
         "S7A §4.4",
         "S7A §5.2.5",
-        "sporting_code_s7_a_"
+        "Sporting%20Code%20S7%20A"
       ],
       "check": {
         "kind": "research",
         "queries": [
           "FAI Sporting Code Section 7A {next} edition",
-          "FAI Sporting Code Section 7A {year} changes track log verification"
+          "FAI Sporting Code Section 7A {year} changes track log verification",
+          "fai.org sporting-code-section-7 documents list Cross Country {year} XC Scoring {year}"
         ]
       },
-      "onChange": "Owner. GlideComp relies on S7A §4.4.2 and §4.4.6 (track-log verification and the organiser override), §5.2.5.1 (FTV discard factor) and §5.2.5.4 (tied ranks). A change to those can change which tracks are scored or how comps total; raise an issue naming the clauses that moved and the code they touch. Pointing both pages' S7A links at the same, current PDF is a safe link fix when the clauses they cite didn't move."
+      "onChange": "Owner. GlideComp relies on S7A §4.4.2 and §4.4.6 (track-log verification and the organiser override), §5.2.5.1 (FTV discard factor) and §5.2.5.3 (tied ranks; §5.2.5.4 before 2026, and still in the comments in web/engine/src). A change to those can change which tracks are scored or how comps total; raise an issue naming the clauses that moved and the code they touch. Pointing both pages' S7A links at the same, current PDF is a safe link fix when the clauses they cite didn't move."
     },
     {
       "id": "igc-format",
@@ -87,8 +88,8 @@
       },
       "onChange": "Read the snapshot diff. A new optional field or a clarification is safe to PR with a parser test. Anything that changes how a task's geometry, start gates or goal is read changes scores: owner, with a scoring-changes note.",
       "seen": {
-        "value": "4244c8531f7ce4da",
-        "checkedAt": "2026-10-25"
+        "value": "fce051199dc4ae90",
+        "checkedAt": "2026-12-31"
       }
     },
     {
@@ -142,13 +143,14 @@
     {
       "id": "ard-spec",
       "name": "Agentic Resource Discovery (ARD) specification",
-      "follows": "0.91",
+      "follows": "1.0",
       "statedIn": [
         "docs/api.md",
         "docs/mcp.md",
         "web/workers/mcp-api/test/discovery.test.ts"
       ],
       "searchFor": [
+        "rel=\"ai-catalog\"",
         "rel=\"ard\"",
         ".well-known/ard.json"
       ],
@@ -159,14 +161,14 @@
       },
       "onChange": "Safe to PR for a minor version whose changes are optional fields, recommendations or wording, provided ard.json still validates against the refreshed schema (ard-schema). A changed well-known path, link relation, required field or identifier format is a major change: owner.",
       "seen": {
-        "value": "0.91",
-        "checkedAt": "2026-10-25"
+        "value": "1.0",
+        "checkedAt": "2026-12-31"
       }
     },
     {
       "id": "ard-schema",
       "name": "ARD entry and manifest JSON Schema",
-      "follows": "v0.91 schema",
+      "follows": "v1.0 schema",
       "statedIn": [
         "web/workers/mcp-api/test/discovery.test.ts"
       ],
@@ -180,8 +182,8 @@
       },
       "onChange": "Safe to PR if ard.json still validates: replace the vendored schema and run `bun test web/workers/mcp-api`. If it no longer validates, the fix to ard.json is safe only when it is mechanical (a renamed or newly required field we can fill from what the file already says); otherwise owner.",
       "seen": {
-        "value": "705aeb5e09bf42f9",
-        "checkedAt": "2026-11-30"
+        "value": "a4d9f1707c13ed2d",
+        "checkedAt": "2026-12-31"
       }
     },
     {
@@ -205,8 +207,8 @@
       },
       "onChange": "Read the snapshot diff. Safe to PR for editorial changes and new optional members. A new specVersion, a renamed or required member, or a changed well-known path or media type: update ai-catalog.json and the discovery test if mechanical, otherwise owner.",
       "seen": {
-        "value": "0004eaf7c4e4aa2b",
-        "checkedAt": "2026-11-30"
+        "value": "e77c09f3a85b0bf6",
+        "checkedAt": "2026-12-31"
       }
     },
     {
@@ -248,8 +250,8 @@
       },
       "onChange": "Read the snapshot diff. A format rule change (sections, link lists, the Optional section) is safe to PR: reshape llms.txt and the llms.txt test together, keeping its words. New wording addressed to people is the owner's.",
       "seen": {
-        "value": "163723af5ae3bc26",
-        "checkedAt": "2026-11-30"
+        "value": "f8669438dfa5d0b2",
+        "checkedAt": "2026-12-31"
       }
     },
     {

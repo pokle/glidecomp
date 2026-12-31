@@ -19,6 +19,7 @@ import { Explain } from "@/react/rac/explain";
 import { cn } from "@/react/lib/utils";
 import {
   aggregateTeams,
+  teamRuleText,
   buildClassGroups,
   computeTop3Rows,
   type CompClassScore,
@@ -289,7 +290,7 @@ export function useScoresViews({
 } {
   const query = useScoresQuery();
   const classScores = scores && scores.class_scores.length > 0 ? scores.class_scores : null;
-  const teams = classScores ? aggregateTeams(classScores) : [];
+  const teams = classScores ? aggregateTeams(classScores, scores?.team_best_count ?? null) : [];
   const groups = classScores ? buildClassGroups(classScores) : [];
   const scorableTasks = tasks.filter((t) => t.has_xctsk);
   const hasScorableTasks = scorableTasks.length > 0;
@@ -414,6 +415,11 @@ export function useScoresViews({
 
       {teams.length > 0 ? (
         <TabPanel id="teams" className="flex flex-col gap-4">
+          {teamRuleText(scores.team_best_count ?? null) ? (
+            <p className="text-sm text-muted-foreground">
+              {teamRuleText(scores.team_best_count ?? null)}
+            </p>
+          ) : null}
           <TeamsList tasks={scores.tasks} teams={teams} format={scoringFormat} />
         </TabPanel>
       ) : null}

@@ -123,6 +123,7 @@ export function fixture(): ResultsRecordLoaderData {
     scoring_format: "gap",
     series_scoring: "total",
     ftv_factor: null,
+    team_best_count: null,
     timezone: "Australia/Melbourne",
     open_igc_upload: false,
     open_registration: false,

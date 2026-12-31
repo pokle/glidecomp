@@ -1,6 +1,6 @@
 # Browser Storage Specification (SUPERSEDED)
 
-> **This spec is historical.** Tracks and tasks are no longer stored in IndexedDB — see migration `0008_user_files.sql` and `web/workers/competition-api/src/routes/user-files.ts`. Authenticated users now upload to R2 (tracks) and D1 (tasks) via `/api/user/...`. Map annotations are scoped to a (user, track) pair in D1 so they're visible to anyone viewing the track via `/analysis.html?u={username}&track={track_id}`. Anonymous users still get in-memory analysis but nothing persists. The legacy IndexedDB stores are dropped by a one-time client-side migration in `web/frontend/src/auth/user-files-migration.ts`.
+> **This spec is historical.** Tracks and tasks are no longer stored in IndexedDB — see migration `0008_user_files.sql` and `web/workers/competition-api/src/routes/user-files.ts`. Authenticated users now upload to R2 (tracks) and D1 (tasks) via `/api/user/...`. Map annotations are scoped to a (user, track) pair in D1 so they're visible to anyone viewing the track via `/analysis.html?u={username}&track={track_id}`. Anonymous users still get in-memory analysis but nothing persists. From May to December 2026 a one-time migration in the browser uploaded the old IndexedDB files to the account. It was removed in [#1072](https://github.com/pokle/glidecomp/issues/1072): a failed upload counted as done, and the old files were then deleted. A database still in a browser is left alone, until its owner deletes their account there.
 >
 > The rest of this document is preserved for context.
 

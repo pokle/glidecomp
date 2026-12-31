@@ -16,7 +16,7 @@ import "katex/dist/katex.min.css";
 const km = (tex: string) => katex.renderToString(tex, { displayMode: false, throwOnError: false });
 
 const S7A_PDF =
-  "https://www.fai.org/sites/default/files/civl/documents/sporting_code_s7_a_-_cross_country_2025.pdf";
+  "https://www.fai.org/sites/default/files/2026-05/Sporting%20Code%20S7%20A%20-%20Cross%20Country%202026%20v3.pdf";
 ---
 
 <Base page="gap" title="GlideComp - How GAP Scoring Works">
@@ -772,7 +772,7 @@ const S7A_PDF =
                 Your competition score is the total of all your task scores. Most hang gliding
                 competitions and short series work this way. Pilots on the same total share a
                 place, which
-                <a href={S7A_PDF} target="_blank" rel="noopener noreferrer" class="underline hover:text-foreground">S7A §5.2.5.4</a>
+                <a href={S7A_PDF} target="_blank" rel="noopener noreferrer" class="underline hover:text-foreground">S7A §5.2.5.3</a>
                 allows.
               </p>
             </div>
@@ -1027,15 +1027,15 @@ const S7A_PDF =
             </table>
           </div>
 
-          <h3 class="text-base font-semibold mt-8 mb-2">FAI Category 1 (World &amp; Continental championships) only</h3>
+          <h3 class="text-base font-semibold mt-8 mb-2">FAI Category 1 (World &amp; Continental championships)</h3>
           <p class="text-muted-foreground">
-            These sub-rankings only appear at FAI Category 1 championships, which have national
-            team entries and a separate women's category. GlideComp
-            <strong class="text-foreground">deliberately leaves them out</strong>: Category 2 and
-            local competitions don't use them, they're defined in Sporting Code
+            FAI Category 1 championships publish these rankings beside the overall one. They are
+            defined in Sporting Code
             <a href={S7A_PDF} target="_blank" rel="noopener noreferrer" class="underline hover:text-foreground">Section 7A</a>
-            §5.2.4–5.2.5, and they don't change anyone's score, since each is just a filtered list
-            of the same task scores.
+            (2026 edition) §5.2.4–5.2.5, which uses some clause numbers twice. GlideComp
+            <strong class="text-foreground">deliberately leaves them out</strong>. They don't
+            change any pilot's score: each one lists some of the pilots, or adds up a nation's
+            pilots, from the same task scores.
           </p>
           <div class="overflow-x-auto">
             <table class="w-full text-sm border-collapse">
@@ -1051,8 +1051,12 @@ const S7A_PDF =
                   <td class="py-2">Deliberately not implemented. It re-lists the female pilots with their overall scores, and needs gender data GlideComp doesn't collect.</td>
                 </tr>
                 <tr class="border-b border-border/50">
-                  <td class="py-2 pr-4">Nation sub-ranking / national teams (S7A §5.2.4.3, §5.2.5.3)</td>
-                  <td class="py-2">Deliberately not implemented. It ranks nations by the sum of their best three pilots (two at the Women's Worlds), and needs national-team entries. It's not the same as GlideComp's <a href="/comp" class="underline hover:text-foreground">team scores</a>, which any competition can use.</td>
+                  <td class="py-2 pr-4">Lightweight sub-ranking, paragliding (S7A §5.2.4.1, §5.2.5.1)</td>
+                  <td class="py-2">Deliberately not implemented. New from 1 January 2027. It re-lists the pilots on wings with a maximum certified weight of 95 kg or less (90 kg or less from 1 January 2029) with their overall scores, and needs each wing's certified weight, which GlideComp doesn't collect.</td>
+                </tr>
+                <tr class="border-b border-border/50">
+                  <td class="py-2 pr-4">Nation sub-ranking / national teams (S7A §5.2.4.2, §5.2.5.2)</td>
+                  <td class="py-2">Deliberately not implemented. On each task it adds up a nation's best two pilots in paragliding, or best three in hang gliding (two at the Women's Worlds). It needs national-team entries. From 1 January 2027, §2.5 sets national teams of three pilots, scored on their best two daily results. It's not the same as GlideComp's <a href="/comp" class="underline hover:text-foreground">team scores</a>, which any competition can use.</td>
                 </tr>
               </tbody>
             </table>
@@ -1420,7 +1424,7 @@ const S7A_PDF =
         <div class="space-y-4 text-sm leading-relaxed">
           <ul class="space-y-3 text-muted-foreground">
             <li>
-              <a href="https://www.fai.org/sites/default/files/civl/documents/sporting_code_s7_f_-_xc_scoring_2026.pdf" target="_blank" rel="noopener noreferrer" class="font-medium text-foreground hover:underline">
+              <a href="https://www.fai.org/sites/default/files/2026-05/Sporting%20Code%20S7%20F%20-%20XC%20Scoring%202026_V1.0.pdf" target="_blank" rel="noopener noreferrer" class="font-medium text-foreground hover:underline">
                 CIVL Sporting Code Section 7F — XC Scoring (2026 Edition)
               </a>
               <br />

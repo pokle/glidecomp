@@ -56,6 +56,7 @@ interface CompSettingsRow {
   scoring_format: string;
   series_scoring: string;
   ftv_factor: number | null;
+  team_best_count: number | null;
   timezone: string | null;
   open_igc_upload: number;
   open_registration: number;
@@ -129,7 +130,7 @@ export const compCopyRoutes = new Hono<AuthedEnv>()
       const from = await db
         .prepare(
           `SELECT name, category, pilot_classes, default_pilot_class, gap_params,
-                  scoring_format, series_scoring, ftv_factor, timezone,
+                  scoring_format, series_scoring, ftv_factor, team_best_count, timezone,
                   open_igc_upload, open_registration
              FROM comp WHERE comp_id = ?`
         )
@@ -166,8 +167,8 @@ export const compCopyRoutes = new Hono<AuthedEnv>()
         .prepare(
           `INSERT INTO comp (name, creation_date, close_date, category, test, share_key,
              pilot_classes, default_pilot_class, gap_params, scoring_format,
-             series_scoring, ftv_factor, timezone, open_igc_upload, open_registration)
-           VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             series_scoring, ftv_factor, team_best_count, timezone, open_igc_upload, open_registration)
+           VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           body.name,
@@ -181,6 +182,7 @@ export const compCopyRoutes = new Hono<AuthedEnv>()
           from.scoring_format,
           from.series_scoring,
           from.ftv_factor,
+          from.team_best_count,
           from.timezone,
           from.open_igc_upload,
           from.open_registration

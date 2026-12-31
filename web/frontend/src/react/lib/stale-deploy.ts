@@ -20,6 +20,12 @@
  * an `await import()`) is part of the same stale tab: the boundary shows
  * "Loading…", and browser-errors.ts reports none of it.
  *
+ * A failed import is not always a stale tab. Safari drops the imports still
+ * loading when the page starts to leave for another, and they fail with the
+ * same words. Reloading then cancels the way out: someone already signed in
+ * who opened /signin was sent on, reloaded back to it, and sent on again
+ * (issue #1058). So an import that fails as the page leaves reloads nothing.
+ *
  * No `window` at module scope: routes.tsx imports the error boundary, which
  * imports this, and routes.tsx runs server-side for the SSR comp pages.
  */
@@ -28,6 +34,13 @@ const RELOADED_AT_KEY = "glidecomp:stale-deploy-reload";
 
 /** A second failure within this long of the last reload is not a stale tab. */
 const RELOAD_GUARD_MS = 30_000;
+
+/**
+ * How long after it starts to leave a page still counts as leaving. It has to
+ * end: a download, or a navigation the reader stops, starts the same way and
+ * leaves the page where it was.
+ */
+export const LEAVING_MS = 10_000;
 
 /**
  * The browsers' own words for a dynamic import or CSS preload that failed.
@@ -54,19 +67,43 @@ export function isReloadingForNewDeploy(): boolean {
   return reloading;
 }
 
+/** When this page last started to leave for another (epoch ms). */
+let leavingAt = -Infinity;
+
+/**
+ * Whether this page has just started to leave for another. An import that
+ * fails now was dropped by the browser, not removed by a deploy.
+ */
+export function isLeavingPage(): boolean {
+  return Date.now() - leavingAt < LEAVING_MS;
+}
+
+/**
+ * A navigation has started. Not one within the app (React Router's
+ * `pushState`) or a download, which keep the page, nor our own reload.
+ *
+ * The Navigation API's event, not `beforeunload`, which Safari on iOS has
+ * never fired. A browser without the API (Safari before 26.2) reloads as if
+ * the tab were stale.
+ */
+function onNavigate(event: NavigateEvent): void {
+  if (reloading || event.destination.sameDocument || event.downloadRequest !== null) return;
+  leavingAt = Date.now();
+}
+
 /**
  * Reload the page to pick up the new deploy, unless that was already tried in
- * the last RELOAD_GUARD_MS. Returns whether a reload is under way: a second
- * failure in the same page load, after the reload has started, answers true
- * and does not reload twice. Without sessionStorage (blocked, private mode)
- * there is no loop guard, so it does not reload, and the caller shows the
- * error screen instead.
+ * the last RELOAD_GUARD_MS. Returns whether the page is on its way out: a
+ * second failure in the same page load, after the reload has started, answers
+ * true and does not reload twice, and so does one in a page that is leaving
+ * for another. Without sessionStorage (blocked, private mode) there is no loop
+ * guard, so it does not reload, and the caller shows the error screen instead.
  */
 export function reloadForNewDeploy(
   reload: () => void = () => window.location.reload()
 ): boolean {
   if (typeof window === "undefined") return false;
-  if (reloading) return true;
+  if (reloading || isLeavingPage()) return true;
   try {
     const last = Number(window.sessionStorage.getItem(RELOADED_AT_KEY));
     if (Number.isFinite(last) && Date.now() - last < RELOAD_GUARD_MS) return false;
@@ -79,9 +116,10 @@ export function reloadForNewDeploy(
   return true;
 }
 
-/** Forget the reload this page started, as a fresh page load would. */
+/** Forget the reload or navigation this page started, as a fresh page load would. */
 export function resetStaleDeployForTests(): void {
   reloading = false;
+  leavingAt = -Infinity;
 }
 
 /**
@@ -100,6 +138,7 @@ export function resetStaleDeployForTests(): void {
 export function installStaleDeployReload(
   reload: () => void = () => window.location.reload()
 ): void {
+  window.navigation?.addEventListener("navigate", onNavigate);
   window.addEventListener("vite:preloadError", () => {
     reloadForNewDeploy(reload);
   });

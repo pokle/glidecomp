@@ -98,7 +98,7 @@ test("a page whose picture is not painted has the headline by itself, and no gap
   await page.goto(FRONTEND_URL);
   await expect(page.getByRole("heading", { name: "Competitions", exact: true })).toBeVisible();
   await expect(band(page)).toHaveCount(0);
-  await expect(page.locator(".hero + #competitions + section.stage")).toHaveCount(1);
+  await expect(page.locator(".hero + #competitions + .what-is + section.stage")).toHaveCount(1);
   const plain = await headline(page).boundingBox();
   await expect(headline(page)).toHaveCSS("text-align", "center");
 
