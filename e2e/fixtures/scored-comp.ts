@@ -42,6 +42,9 @@ export const FLYING_PILOTS = [
   { name: "Cara Binstead", igc: "binstead_301122_121220.igc" },
 ] as const;
 
+/** The bytes of a bundled tracklog, as text. */
+export const sampleIgc = (file: string): string => readFileSync(resolve(SAMPLES, file), "utf8");
+
 export interface ScoredComp {
   compId: string;
   taskId: string;
