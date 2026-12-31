@@ -635,6 +635,9 @@ export const createTaskSchema = z.object({
   task_date: z.string().regex(isoDateRegex, "Must be ISO date (YYYY-MM-DD)"),
   pilot_classes: pilotClassesArray,
   xctsk: xctskSchema.nullable().optional(),
+  // A practice day: scored as any task is, and never counted towards the
+  // competition (migration 0049).
+  practice: z.boolean().optional(),
 });
 
 export const updateTaskSchema = z.object({
@@ -662,4 +665,7 @@ export const updateTaskSchema = z.object({
   // card does not need the switch flipped twice. Not a scoring input: whether
   // FURTHER evidence may arrive changes no score that exists.
   submissions_closed: z.boolean().optional(),
+  // Moves the task in or out of the competition's totals. Not an input to the
+  // task's own score.
+  practice: z.boolean().optional(),
 });

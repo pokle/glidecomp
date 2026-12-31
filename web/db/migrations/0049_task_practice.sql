@@ -1,0 +1,22 @@
+-- A task can be a practice day.
+--
+-- Pilots fly in the days before a competition opens, and organisers want
+-- those flights sent in: the pilot learns how submitting works, and the
+-- organiser learns whether the setup does. Nothing said so. The only way to
+-- take the tracks was an ordinary task, and an ordinary task with a route
+-- counts towards the competition.
+--
+-- A practice task is scored like any other, with its ranks and score cards.
+-- Its points never reach the competition: not the overall or team scores, not
+-- the number of tasks the FTV discard is worked out from, not the analysis of
+-- the whole competition. `countedTasksStatement()` in score-store.ts is the
+-- one place that says which tasks count.
+--
+-- It is not an input to the task's own score, so changing it recomputes
+-- nothing. The competition's totals are added up on every read, so they
+-- follow at once.
+--
+-- DEFAULT 0 is provably a no-op for every existing row: every task counts
+-- until an organiser says it does not.
+
+ALTER TABLE task ADD COLUMN practice INTEGER NOT NULL DEFAULT 0;

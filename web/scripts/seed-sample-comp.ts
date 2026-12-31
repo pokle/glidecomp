@@ -1143,7 +1143,7 @@ async function seed(store: SeedStore, where: string, ref: CompRef): Promise<void
     if (reusedTaskId !== undefined) {
       // Rebuild the task's definition in place so the row — and every URL under
       // it — keeps its id. `creation_date` stays as it was (it only breaks
-      // same-date ordering ties). The two organizer-owned fields the source
+      // same-date ordering ties). The organizer-owned fields the source
       // can't describe are reset to their defaults, so a re-seed still lands on
       // a clean sample, exactly as the old delete-and-reinsert did.
       taskId = reusedTaskId;
@@ -1151,7 +1151,7 @@ async function seed(store: SeedStore, where: string, ref: CompRef): Promise<void
       await store.exec(
         `UPDATE task SET task_date = ${q(t.date)}, xctsk = ${q(t.xctsk)},
            gap_params = ${q(gapParamsJson)}, official_results = ${q(officialJson)},
-           stop_announcement_time = NULL, weather_notes = ''
+           stop_announcement_time = NULL, weather_notes = '', practice = 0
          WHERE task_id = ${taskId};`,
       );
     } else {

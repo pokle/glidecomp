@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { AuthUser, AuthedEnv } from "../env";
+import type { AuthedEnv } from "../env";
 import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
@@ -16,7 +16,7 @@ import {
 import type { z } from "zod";
 import { bumpAndRevalidateScores } from "../score-store";
 import { summarizeXctskChange, describeTaskSummary } from "../xctsk-summary";
-import { timezoneForXctsk } from "@glidecomp/engine/timezone";
+import { ensureCompTimezone } from "../comp-timezone";
 import { deleteWithTrackFiles, trackFilesOf } from "../track-files";
 import { taskClassRefusal } from "../pilot-classes";
 import { addDays, cloneTaskName, rebaseXctskTimes } from "../task-clone";
@@ -44,49 +44,20 @@ function validateTaskGeometryForFormat(
 }
 
 /**
- * Fill in the comp's timezone from a just-saved route's location (#269).
- * Write-time derivation: only runs while comp.timezone is NULL, so an
- * explicit organizer setting (or an earlier derivation) is never
- * overwritten. Purely presentational — scoring runs on UTC regardless.
- */
-async function deriveCompTimezone(
-  db: D1Database,
-  user: AuthUser | null | undefined,
-  compId: number,
-  xctsk: unknown
-): Promise<void> {
-  const comp = await db
-    .prepare("SELECT name, timezone FROM comp WHERE comp_id = ?")
-    .bind(compId)
-    .first<{ name: string; timezone: string | null }>();
-  if (!comp || comp.timezone !== null) return;
-  const zone = timezoneForXctsk(xctsk);
-  if (!zone) return;
-  await db
-    .prepare("UPDATE comp SET timezone = ? WHERE comp_id = ?")
-    .bind(zone, compId)
-    .run();
-  await audit(db, user, compId, {
-    subject_type: "comp",
-    subject_id: compId,
-    subject_name: comp.name,
-    description: `Set timezone to "${zone}" (derived from the task location; adjustable in Competition Settings)`,
-  });
-}
-
-/**
  * What each updatable task field means: where it is stored, and what a change
  * to it does to the audit log and to the published scores.
  *
  * Read the `bumpsScores` column down: the task's date, its scored classes and
- * its route feed the scored output; weather notes and the submissions-closed
- * flag deliberately do not. Weather notes are prose about the day and change
+ * its route feed the scored output; weather notes, the submissions-closed
+ * flag and the practice flag deliberately do not. Weather notes are prose about the day and change
  * no score. Closing the task is not a scoring input either — nothing the
  * scorer reads depends on whether further evidence may arrive, and closing the
- * day does not retroactively change a single points figure. Both are still
- * audit-logged: the notes are published text attributed to the organisers, and
- * the close is the record that makes a later organiser upload legible rather
- * than mysterious.
+ * day does not retroactively change a single points figure. Nor is a practice
+ * day: it changes the competition's totals, which are added up on every read
+ * (`countedTasksStatement()`), and not one point of the task's own. All three
+ * are still audit-logged: the notes are published text attributed to the
+ * organisers, the close is the record that makes a later organiser upload
+ * legible rather than mysterious, and the practice flag moves every total.
  *
  * `pilot_classes` is absent from the table on purpose — it lives in
  * `task_class`, not on the task row, so its write and its diff are handled by
@@ -170,6 +141,15 @@ function taskFieldTable(
           ? "Closed the task for track submissions — organisers can still upload"
           : "Reopened the task for track submissions",
     },
+    practice: {
+      column: "practice",
+      toDb: boolToDb,
+      fromDb: boolFromDb,
+      describe: (_was, now) =>
+        now
+          ? "Made the task a practice day — its points do not count towards the competition"
+          : "Made the task count towards the competition — it was a practice day",
+    },
   };
 }
 
@@ -232,15 +212,16 @@ export const taskRoutes = new Hono<AuthedEnv>()
       const now = new Date().toISOString();
 
       const taskResult = await c.env.DB.prepare(
-        `INSERT INTO task (comp_id, name, task_date, creation_date, xctsk)
-         VALUES (?, ?, ?, ?, ?)`
+        `INSERT INTO task (comp_id, name, task_date, creation_date, xctsk, practice)
+         VALUES (?, ?, ?, ?, ?, ?)`
       )
         .bind(
           compId,
           body.name,
           body.task_date,
           now,
-          body.xctsk ? JSON.stringify(body.xctsk) : null
+          body.xctsk ? JSON.stringify(body.xctsk) : null,
+          boolToDb(body.practice ?? false)
         )
         .run();
 
@@ -260,15 +241,17 @@ export const taskRoutes = new Hono<AuthedEnv>()
         subject_type: "task",
         subject_id: taskId,
         subject_name: body.name,
-        description: `Created task "${body.name}" (${body.task_date}, classes: ${body.pilot_classes.join(", ")})`,
+        description:
+          `Created ${body.practice ? "practice day" : "task"} "${body.name}" ` +
+          `(${body.task_date}, classes: ${body.pilot_classes.join(", ")})`,
       });
 
       if (body.xctsk) {
         // Materialize a scores row right away (empty field for now) so the
         // public's first visit reads a row instead of computing.
         await bumpAndRevalidateScores(c, [taskId]);
-        await deriveCompTimezone(c.env.DB, c.var.user, compId, body.xctsk);
       }
+      await ensureCompTimezone(c, compId);
 
       return c.json(
         {
@@ -279,6 +262,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
           creation_date: now,
           xctsk: body.xctsk ?? null,
           has_xctsk: !!body.xctsk,
+          practice: body.practice ?? false,
           pilot_classes: body.pilot_classes,
         },
         201
@@ -305,7 +289,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
         "name",
         db.prepare(
           `SELECT task_id, comp_id, name, task_date, creation_date, xctsk,
-                  stop_announcement_time, weather_notes, submissions_closed
+                  stop_announcement_time, weather_notes, submissions_closed, practice
            FROM task WHERE task_id = ? AND comp_id = ?`
         ).bind(taskId, compId),
         db.prepare("SELECT pilot_class FROM task_class WHERE task_id = ?").bind(taskId),
@@ -336,6 +320,9 @@ export const taskRoutes = new Hono<AuthedEnv>()
         // Public too: a pilot has to be able to see that the task stopped
         // taking files without first trying to send one.
         submissions_closed: !!task.submissions_closed,
+        // Public: a pilot has to know that these points are not part of the
+        // competition.
+        practice: !!task.practice,
         pilot_classes: tc.results.map((r) => r.pilot_class),
         track_count: trackCount?.cnt ?? 0,
       });
@@ -358,7 +345,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
       // Verify task exists and belongs to comp; capture current state for audit
       const task = await c.env.DB.prepare(
         `SELECT task_id, name, task_date, xctsk, stop_announcement_time,
-                weather_notes, submissions_closed
+                weather_notes, submissions_closed, practice
          FROM task WHERE task_id = ? AND comp_id = ?`
       )
         .bind(taskId, compId)
@@ -370,6 +357,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
           stop_announcement_time: string | null;
           weather_notes: string | null;
           submissions_closed: number;
+          practice: number;
         }>();
 
       if (!task) {
@@ -486,14 +474,12 @@ export const taskRoutes = new Hono<AuthedEnv>()
         }))
       );
 
-      if (body.xctsk) {
-        await deriveCompTimezone(c.env.DB, c.var.user, compId, body.xctsk);
-      }
+      if (body.xctsk) await ensureCompTimezone(c, compId);
 
       // Return updated task
       const updated = await c.env.DB.prepare(
         `SELECT task_id, comp_id, name, task_date, creation_date, xctsk,
-                stop_announcement_time, weather_notes, submissions_closed
+                stop_announcement_time, weather_notes, submissions_closed, practice
          FROM task WHERE task_id = ?`
       )
         .bind(taskId)
@@ -518,6 +504,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
           (updated.stop_announcement_time as string | null) ?? null,
         weather_notes: (updated.weather_notes as string | null) ?? "",
         submissions_closed: !!updated.submissions_closed,
+        practice: !!updated.practice,
         pilot_classes: tc.results.map((r) => r.pilot_class),
       });
     }
@@ -526,7 +513,8 @@ export const taskRoutes = new Hono<AuthedEnv>()
   // ── POST /api/comp/:comp_id/task/:task_id/clone ── Clone task
   //
   // A new task in the same competition with this one's details: its route,
-  // its pilot classes and its scoring parameters. The name's last number
+  // its pilot classes, its scoring parameters, and whether it is a practice
+  // day. The name's last number
   // moves on to the first one no task holds, and the date moves on by the
   // same number of days ("Day 1" on 20 Jan → "Day 2" on 21 Jan). What
   // belongs to the day that was flown stays behind: tracks, statuses,
@@ -543,7 +531,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
       const alphabet = c.env.SQIDS_ALPHABET;
 
       const source = await c.env.DB.prepare(
-        `SELECT task_id, name, task_date, xctsk, gap_params
+        `SELECT task_id, name, task_date, xctsk, gap_params, practice
          FROM task WHERE task_id = ? AND comp_id = ?`
       )
         .bind(taskId, compId)
@@ -553,6 +541,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
           task_date: string;
           xctsk: string | null;
           gap_params: string | null;
+          practice: number;
         }>();
       if (!source) {
         return c.json({ error: "Task not found" }, 404);
@@ -602,8 +591,8 @@ export const taskRoutes = new Hono<AuthedEnv>()
 
       const now = new Date().toISOString();
       const inserted = await c.env.DB.prepare(
-        `INSERT INTO task (comp_id, name, task_date, creation_date, xctsk, gap_params)
-         VALUES (?, ?, ?, ?, ?, ?)`
+        `INSERT INTO task (comp_id, name, task_date, creation_date, xctsk, gap_params, practice)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
       )
         .bind(
           compId,
@@ -611,7 +600,8 @@ export const taskRoutes = new Hono<AuthedEnv>()
           taskDate,
           now,
           xctsk ? JSON.stringify(xctsk) : null,
-          source.gap_params
+          source.gap_params,
+          source.practice
         )
         .run();
       const newTaskId = inserted.meta.last_row_id;
@@ -635,7 +625,8 @@ export const taskRoutes = new Hono<AuthedEnv>()
         subject_id: newTaskId,
         subject_name: name,
         description:
-          `Created task "${name}" (${taskDate}, classes: ${pilotClasses.join(", ")}) ` +
+          `Created ${source.practice ? "practice day" : "task"} "${name}" ` +
+          `(${taskDate}, classes: ${pilotClasses.join(", ")}) ` +
           `as a clone of "${source.name}"` +
           (copied.length > 0 ? `, with ${copied.join(" and ")}` : ""),
       });
@@ -645,6 +636,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
         // visit reads one instead of computing.
         await bumpAndRevalidateScores(c, [newTaskId]);
       }
+      await ensureCompTimezone(c, compId);
 
       return c.json(
         {
@@ -655,6 +647,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
           creation_date: now,
           xctsk,
           has_xctsk: !!xctsk,
+          practice: !!source.practice,
           pilot_classes: pilotClasses,
         },
         201
