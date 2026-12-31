@@ -168,11 +168,20 @@ test("the receipt of a track leads to its flight, or to its score card where the
   await expect(page.getByRole("link", { name: "View provisional score card" }).first()).toBeVisible();
 });
 
+/** Click the setting's row, once the calendar above it has loaded: that pushes
+ * the row down, and a click made meanwhile lands where the row was. */
+async function flipPractice(page: Page, on: boolean): Promise<void> {
+  const main = page.getByRole("main");
+  await expect(main.getByRole("gridcell").first()).toBeVisible({ timeout: 15_000 });
+  await main.getByText("Practice day", { exact: true }).click();
+  await expect(main.getByRole("switch", { name: /Practice day/ })).toBeChecked({ checked: on });
+}
+
 test("the organiser turns the setting on for a new task, and off again", async ({ page }) => {
   await devLogin(page);
   await page.goto(`/comp/${scored.compId}/task/new`);
   await page.getByLabel("Name").fill("Morning sled ride");
-  await page.getByRole("switch", { name: /Practice day/ }).click({ force: true });
+  await flipPractice(page, true);
   await page.getByRole("button", { name: "Create", exact: true }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Morning sled ride" })).toBeVisible();
   await expect(page.getByText("This day does not count towards the competition.")).toBeVisible();
@@ -181,7 +190,7 @@ test("the organiser turns the setting on for a new task, and off again", async (
   await page.goto(`/comp/${scored.compId}/task/${taskId}/settings`);
   const practice = page.getByRole("switch", { name: /Practice day/ });
   await expect(practice).toBeChecked();
-  await practice.click({ force: true });
+  await flipPractice(page, false);
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Morning sled ride" })).toBeVisible();
   await expect(page.getByText("This day does not count towards the competition.")).toHaveCount(0);
