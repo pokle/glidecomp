@@ -269,7 +269,7 @@ Object.assign(ICON_MEANINGS, {
     means: "The results record",
     labels: ["Results record (PDF)", "Download the results record (PDF)"],
   },
-  FileArchiveIcon: { means: "The results data, as a ZIP", labels: ["Results data (ZIP)"] },
+  FileArchiveIcon: { means: "Files, as one ZIP", labels: ["Results data (ZIP)", "Tracks (ZIP)"] },
   SheetIcon: { means: "Google Sheets", labels: ["Open in Google Sheets…"] },
   MountainIcon: {
     means: "Anything about altitudes",

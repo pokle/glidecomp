@@ -49,6 +49,8 @@ export interface CompDetailData {
   series_scoring: SeriesScoring;
   /** FTV discard fraction (0<f<1); null = auto-derive from task count. */
   ftv_factor: number | null;
+  /** A team's best N pilots count on each task; null = every pilot's total (migration 0049). */
+  team_best_count: number | null;
   /**
    * Comp-local IANA zone (e.g. "Australia/Melbourne") for displaying times;
    * scoring runs on UTC regardless. Null until the first saved route derives
@@ -540,6 +542,8 @@ export interface CompScores {
   series_scoring: "total" | "ftv";
   /** FTV comps only: the resolved discard fraction used (0<f<1). */
   ftv_factor?: number | null;
+  /** As CompDetailData.team_best_count. Absent from an older worker: every pilot counts. */
+  team_best_count?: number | null;
 }
 
 export { fetchWithRetry } from "../lib/retry";

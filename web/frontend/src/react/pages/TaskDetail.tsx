@@ -24,7 +24,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { isOpenDistanceTask, type XCTask } from "@glidecomp/engine";
 import { Badge } from "@/react/rac/badge";
-import { Loading } from "@/react/rac/progress";
+import { Loading, ProgressBar } from "@/react/rac/progress";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import type { FootActions } from "@/react/rac/page-foot";
 import { ActionErrorBanner, useAction } from "@/react/rac/form";
@@ -65,6 +65,7 @@ import type { TaskDetailLoaderData } from "../loaders";
 import {
   ChartColumnIcon,
   CopyPlusIcon,
+  FileArchiveIcon,
   FlaskConicalIcon,
   MapIcon,
   NotebookPenIcon,
@@ -78,6 +79,7 @@ import {
 import { PracticeNote } from "../comp/PracticeDay";
 import { submitTrackAction } from "../comp/submit-track";
 import { useTaskFileAction } from "../comp/use-task-file-action";
+import { useTracksZip } from "../comp/use-tracks-zip";
 import { underComp, taskSiblings, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
 import { compScoresPath, idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskTracksMapPath, taskWeatherPath } from "../lib/slug";
 import { useTaskPage } from "../lib/use-task-page";
@@ -214,6 +216,10 @@ export function TaskDetail() {
 
   const taskFile = useTaskFileAction(urlId, taskId ?? "");
 
+  // "Tracks (ZIP)" in ⋯: the IGC files this task's scores came from, which
+  // CIVL asks for with the results.
+  const tracksZip = useTracksZip(urlId, taskId ?? "");
+
   if (notFound || !compId || !taskId) {
     return <NotFound title="Task not found" />;
   }
@@ -297,6 +303,21 @@ export function TaskDetail() {
           onAction: () => void cloneTask(),
         }
       );
+      // Nothing is scored without a route, or without a track.
+      if (task.xctsk && task.track_count > 0) {
+        manage.push({
+          id: "tracks-zip",
+          icon: FileArchiveIcon,
+          label: "Tracks (ZIP)",
+          isDisabled: tracksZip.action.pending,
+          onAction: () =>
+            void tracksZip.save({
+              compName: comp.name,
+              taskName: task.name,
+              taskDate: task.task_date,
+            }),
+        });
+      }
       // A file to test submission and scoring with. Nothing here reaches the
       // server — the page makes a file and offers it as a download. A route
       // is required because there is nothing to fly without one.
@@ -395,6 +416,21 @@ export function TaskDetail() {
   return (
     <Page width="wide" bar={bar} foot={foot}>
       <ActionErrorBanner action={cloning} className="mb-3" />
+      <ActionErrorBanner action={tracksZip.action} className="mb-3" />
+      {tracksZip.progress ? (
+        <ProgressBar
+          className="mb-3"
+          aria-label="Tracks downloaded"
+          value={tracksZip.progress.done}
+          maxValue={tracksZip.progress.total}
+          label={
+            <span role="status" className="text-sm">
+              Downloading the tracks…
+            </span>
+          }
+          valueText={`${tracksZip.progress.done} of ${tracksZip.progress.total}`}
+        />
+      ) : null}
       {/* What the task is: its day, its state, its classes. The name is the
           bar's title. */}
       <div>

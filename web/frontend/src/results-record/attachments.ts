@@ -251,6 +251,7 @@ export function buildCompetitionJson(data: ResultsRecordLoaderData, meta: Record
           scoring_format: comp.scoring_format,
           series_scoring: comp.series_scoring,
           ftv_factor: scores?.ftv_factor ?? comp.ftv_factor,
+          team_best_count: comp.team_best_count,
           pilot_classes: comp.pilot_classes,
           timezone: comp.timezone,
           creation_date: comp.creation_date,

@@ -290,11 +290,12 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         scoring_format: string;
         series_scoring: string;
         ftv_factor: number | null;
+        team_best_count: number | null;
         category: string | null;
       }>(
         c,
         compId,
-        "comp_id, pilot_classes, scoring_format, series_scoring, ftv_factor, category",
+        "comp_id, pilot_classes, scoring_format, series_scoring, ftv_factor, team_best_count, category",
         // The tasks that count: those with a route, less the practice days
         countedTasksStatement(db, compId),
         // Team assignments are embedded in the response (for the Teams view).
@@ -391,6 +392,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         ...teamRows.results.map((r) => `${r.comp_pilot_id}=${r.team_name ?? ""}`),
         `series=${comp.series_scoring}`,
         `ftvf=${comp.ftv_factor ?? "auto"}`,
+        `team=${comp.team_best_count ?? "all"}`,
         // The standings follow the comp's class order, which no task's
         // state_key carries.
         `classes=${compClassOrder.join(",")}`,
@@ -427,6 +429,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         stale: anyStale,
         series_scoring: ftvActive ? "ftv" : "total",
         ...(ftvFactor !== null ? { ftv_factor: ftvFactor } : {}),
+        team_best_count: comp.team_best_count,
       };
 
       return c.json(result, 200, headers);

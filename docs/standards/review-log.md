@@ -4,6 +4,38 @@ One entry per run of the monthly standards routine
 ([`.claude/commands/standards-check.md`](../../.claude/commands/standards-check.md)),
 newest first. The register it works from is [`registry.json`](registry.json).
 
+## 2026-12-31: #1075, ARD 1.0 adopted (not a monthly run)
+
+The owner chose option A of #1075: adopt ARD 1.0 and keep both discovery
+files, without copying the full entry into `ai-catalog.json` (option B).
+
+| Standard | Follows | Latest | Status |
+|---|---|---|---|
+| ARD specification | 1.0 | 1.0 (17 December 2026) | current |
+| ARD entry and manifest JSON Schema | v1.0 schema | `a4d9f1707c13ed2d` (v1.0) | current |
+
+### Changes
+
+- `ard.json` carries `"specVersion": "1.0"` and is served as
+  `application/ai-catalog+json`. Every content page links `ai-catalog.json` as
+  `rel="ai-catalog"`, beside `rel="ard"`.
+- `specVersion` is the version of the AI Catalog format, not of ARD. It is
+  "1.0" in both files under the #920 decision. When that decision is
+  revisited, change both; the discovery test holds them to one value.
+- The discovery test now checks `ai-catalog.json` against ARD's schema too,
+  because ARD clients must read both files.
+- **Left as they are.** By §D.2 and §D.4, ARD's conformance tool should still
+  warn that the two files differ and that `ai-catalog.json` has no
+  `representativeQueries`. Only option B would clear these. This was read from
+  the spec; the tool was not run.
+
+### Lessons
+
+- **The e2e can run when the pinned Playwright's browser is missing.** Point
+  `launchOptions.executablePath` at the installed Chromium
+  (`/opt/pw-browsers/chromium` on Claude Code on the web) from a temporary
+  config that spreads `playwright.config.ts`, and don't commit it.
+
 ## 2026-12-31: #1076, S7A 2026 adopted (not a monthly run)
 
 The owner chose option A of #1076: follow the 2026 edition, and list the

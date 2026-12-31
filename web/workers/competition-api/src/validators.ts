@@ -246,6 +246,10 @@ export const scoringFormatSchema = z.enum(["gap", "open_distance"]);
 export const seriesScoringSchema = z.enum(["total", "ftv"]);
 export const ftvFactorSchema = z.number().gt(0).lt(1);
 
+// How many of a team's pilots count on each task — see migration 0049.
+// Null counts every pilot's competition total.
+export const teamBestCountSchema = z.number().int().min(1).max(100);
+
 export const createCompSchema = z.object({
   name: requiredName(),
   category: z.enum(["hg", "pg"]),
@@ -258,6 +262,7 @@ export const createCompSchema = z.object({
   scoring_format: scoringFormatSchema.optional(),
   series_scoring: seriesScoringSchema.optional(),
   ftv_factor: ftvFactorSchema.nullable().optional(),
+  team_best_count: teamBestCountSchema.nullable().optional(),
   timezone: timezoneSchema.nullable().optional(),
 });
 
@@ -272,6 +277,7 @@ export const updateCompSchema = z.object({
   scoring_format: scoringFormatSchema.optional(),
   series_scoring: seriesScoringSchema.optional(),
   ftv_factor: ftvFactorSchema.nullable().optional(),
+  team_best_count: teamBestCountSchema.nullable().optional(),
   timezone: timezoneSchema.nullable().optional(),
   open_igc_upload: z.boolean().optional(),
   open_registration: z.boolean().optional(),
@@ -636,7 +642,7 @@ export const createTaskSchema = z.object({
   pilot_classes: pilotClassesArray,
   xctsk: xctskSchema.nullable().optional(),
   // A practice day: scored as any task is, and never counted towards the
-  // competition (migration 0049).
+  // competition (migration 0050).
   practice: z.boolean().optional(),
 });
 
