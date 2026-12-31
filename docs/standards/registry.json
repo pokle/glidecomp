@@ -143,13 +143,14 @@
     {
       "id": "ard-spec",
       "name": "Agentic Resource Discovery (ARD) specification",
-      "follows": "0.91",
+      "follows": "1.0",
       "statedIn": [
         "docs/api.md",
         "docs/mcp.md",
         "web/workers/mcp-api/test/discovery.test.ts"
       ],
       "searchFor": [
+        "rel=\"ai-catalog\"",
         "rel=\"ard\"",
         ".well-known/ard.json"
       ],
@@ -167,7 +168,7 @@
     {
       "id": "ard-schema",
       "name": "ARD entry and manifest JSON Schema",
-      "follows": "v1.0 schema (ard.json still validates; adopting the 1.0 spec itself is #1075)",
+      "follows": "v1.0 schema",
       "statedIn": [
         "web/workers/mcp-api/test/discovery.test.ts"
       ],

@@ -17,18 +17,22 @@ footer's Resources column and from Settings).
 Assistants can find the endpoint by themselves: `/llms.txt` names it, and the
 MCP Server Card at `/mcp/server-card` is listed in both
 `/.well-known/ai-catalog.json` (the AI Catalog spec) and
-`/.well-known/ard.json` (Agentic Resource Discovery), two related specs whose
-clients look in different places. `web/workers/mcp-api/test/discovery.test.ts`
-checks each file against its spec.
+`/.well-known/ard.json` (Agentic Resource Discovery, ARD v1.0). An AI Catalog
+client reads only the first. An ARD client must read both, and must honour both
+`rel="ai-catalog"` and `rel="ard"`; every content page links each file under its
+own relation. Both are AI Catalog documents, served as
+`application/ai-catalog+json`. They list the same server, but only `ard.json`
+gives its name, description and representative queries.
+`web/workers/mcp-api/test/discovery.test.ts` checks each file against its spec.
 
 Both files name the server `urn:air:glidecomp.com:glidecomp:mcp`, in the AI
 Catalog's `urn:air:{publisher}:{name}[:{kind}]` grammar, which ARD also uses.
 (It was `urn:air:glidecomp.com:mcp:glidecomp` until the AI Catalog's v0.9
 release candidate reversed the last two segments in December 2026, #920.)
-`ai-catalog.json` keeps `"specVersion": "1.0"`, although the release
+Both files carry `"specVersion": "1.0"`, although the AI Catalog's release
 candidate asks for `"0.9"`, because MCP's server-card discovery doc still
-shows `"1.0"`. Change it when the AI Catalog reaches final 1.0 or MCP's doc
-moves.
+shows `"1.0"`. It is the version of the AI Catalog format, not of ARD. Change
+it in both when the AI Catalog reaches final 1.0 or MCP's doc moves.
 
 The endpoint speaks MCP **2026-07-28** (stateless: no `initialize`, the
 revision rides in each request's `_meta`) and, beside it, the 2025 revisions

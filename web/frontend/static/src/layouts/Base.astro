@@ -38,7 +38,10 @@ const metaDescription =
     />
     <link rel="icon" href="/icon.svg" />
     <!-- Agentic Resource Discovery: where an assistant finds GlideComp's MCP
-         server (docs/mcp.md). ARD clients MUST honour this relation. -->
+         server (docs/mcp.md). ARD clients MUST honour both relations;
+         "ai-catalog" is the preferred name, and the only one an AI Catalog
+         client looks for. -->
+    <link rel="ai-catalog" href="/.well-known/ai-catalog.json" />
     <link rel="ard" href="/.well-known/ard.json" />
     <link
       rel="preload"
