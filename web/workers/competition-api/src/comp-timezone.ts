@@ -55,28 +55,46 @@ export async function deriveTimezone(
  *
  * The zone decides which day a track belongs to (track-quality.ts), so it is
  * a scoring input: the tasks already scored without one are scored again.
+ *
+ * It also makes the caller's own bump. `changed` is the tasks whose scoring
+ * inputs the caller has just written, and they are bumped whether or not a
+ * zone is found. One bump and not two, because a second one landing while the
+ * first is being computed leaves the row stale until somebody reads it: a new
+ * competition's first task would tell its readers that it is being re-scored.
  */
 export async function ensureCompTimezone(
   c: ScoreStoreContext & { var: { user?: AuthUser | null } },
-  compId: number
+  compId: number,
+  changed: readonly number[]
 ): Promise<void> {
-  const db = c.env.DB;
+  const setZone = await setDerivedTimezone(c.env.DB, compId);
+  const stale = setZone ? await taskIdsForComp(c.env.DB, compId) : [];
+  const bump = [...new Set([...changed, ...stale])];
+  if (bump.length > 0) await bumpAndRevalidateScores(c, bump);
+  if (!setZone) return;
+  await audit(c.env.DB, c.var.user, compId, {
+    subject_type: "comp",
+    subject_id: compId,
+    subject_name: setZone.compName,
+    description: `Set timezone to "${setZone.zone}" (derived from the ${setZone.from}; adjustable in Competition Settings)`,
+  });
+}
+
+/** The write itself. Null when the competition has a zone, or none is found. */
+async function setDerivedTimezone(
+  db: D1Database,
+  compId: number
+): Promise<(DerivedTimezone & { compName: string }) | null> {
   const comp = await db
     .prepare("SELECT name, timezone FROM comp WHERE comp_id = ?")
     .bind(compId)
     .first<{ name: string; timezone: string | null }>();
-  if (!comp || comp.timezone !== null) return;
+  if (!comp || comp.timezone !== null) return null;
   const derived = await deriveTimezone(db, compId);
-  if (!derived) return;
+  if (!derived) return null;
   await db
     .prepare("UPDATE comp SET timezone = ? WHERE comp_id = ?")
     .bind(derived.zone, compId)
     .run();
-  await bumpAndRevalidateScores(c, await taskIdsForComp(db, compId));
-  await audit(db, c.var.user, compId, {
-    subject_type: "comp",
-    subject_id: compId,
-    subject_name: comp.name,
-    description: `Set timezone to "${derived.zone}" (derived from the ${derived.from}; adjustable in Competition Settings)`,
-  });
+  return { ...derived, compName: comp.name };
 }

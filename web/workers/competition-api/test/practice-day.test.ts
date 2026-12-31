@@ -333,6 +333,10 @@ describe("the competition's time zone, with no route to say where it is", () => 
     { code: "CORRY", name: "Corryong", latitude: -36.195, longitude: 147.9, radius: 400 },
     { code: "KHANCO", name: "Tintaldra", latitude: -36.05, longitude: 147.93, radius: 400 },
   ];
+  const revOf = async (taskId: string) =>
+    (await env.DB.prepare("SELECT inputs_rev FROM task_scores WHERE task_id = ?")
+      .bind(decodeId(ALPHABET, taskId))
+      .first<{ inputs_rev: number }>())!.inputs_rev;
   const zoneOf = async (compId: string) =>
     ((await (await request("GET", `/api/comp/${compId}`)).json()) as { timezone: string | null }).timezone;
 
@@ -384,12 +388,24 @@ describe("the competition's time zone, with no route to say where it is", () => 
     const taskId = await createTask(compId, { xctsk: ROUTE() });
     // A competition from before the zone was filled in from its first route.
     await env.DB.prepare("UPDATE comp SET timezone = NULL").run();
-    const rev = async () =>
-      (await env.DB.prepare("SELECT inputs_rev FROM task_scores WHERE task_id = ?")
-        .bind(decodeId(ALPHABET, taskId))
-        .first<{ inputs_rev: number }>())!.inputs_rev;
-    const before = await rev();
+    const before = await revOf(taskId);
     await authRequest("PUT", `/api/comp/${compId}/waypoints`, { waypoints: WAYPOINTS });
-    expect(await rev()).toBe(before + 1);
+    expect(await revOf(taskId)).toBe(before + 1);
+  });
+
+  // A second bump, landing while the first is computed, would leave the scores
+  // stale until somebody read them.
+  test("a route that sets the zone bumps its task once", async () => {
+    const compId = await createComp();
+    const withRoute = await createTask(compId, { xctsk: ROUTE() });
+    expect(await zoneOf(compId)).toBe("Australia/Melbourne");
+    const next = await createTask(compId, { xctsk: ROUTE() });
+    expect(await revOf(withRoute)).toBe(await revOf(next));
+
+    const later = await createComp();
+    const edited = await createTask(later);
+    expect((await authRequest("PATCH", `/api/comp/${later}/task/${edited}`, { xctsk: ROUTE() })).status).toBe(200);
+    expect(await zoneOf(later)).toBe("Australia/Melbourne");
+    expect(await revOf(edited)).toBe(await revOf(next));
   });
 });

@@ -246,12 +246,10 @@ export const taskRoutes = new Hono<AuthedEnv>()
           `(${body.task_date}, classes: ${body.pilot_classes.join(", ")})`,
       });
 
-      if (body.xctsk) {
-        // Materialize a scores row right away (empty field for now) so the
-        // public's first visit reads a row instead of computing.
-        await bumpAndRevalidateScores(c, [taskId]);
-      }
-      await ensureCompTimezone(c, compId);
+      // Bumps the task too when it has a route, which materializes a scores
+      // row right away (empty field for now), so the public's first visit
+      // reads a row instead of computing.
+      await ensureCompTimezone(c, compId, body.xctsk ? [taskId] : []);
 
       return c.json(
         {
@@ -457,9 +455,10 @@ export const taskRoutes = new Hono<AuthedEnv>()
         }
       }
 
-      if (scoreInputsChanged) {
-        await bumpAndRevalidateScores(c, [taskId]);
-      }
+      const changedTasks = scoreInputsChanged ? [taskId] : [];
+      // A route can be the first thing to say where the competition flies.
+      if (body.xctsk) await ensureCompTimezone(c, compId, changedTasks);
+      else if (scoreInputsChanged) await bumpAndRevalidateScores(c, changedTasks);
 
       const taskName = body.name ?? task.name;
       await auditAll(
@@ -473,8 +472,6 @@ export const taskRoutes = new Hono<AuthedEnv>()
           description,
         }))
       );
-
-      if (body.xctsk) await ensureCompTimezone(c, compId);
 
       // Return updated task
       const updated = await c.env.DB.prepare(
@@ -631,12 +628,9 @@ export const taskRoutes = new Hono<AuthedEnv>()
           (copied.length > 0 ? `, with ${copied.join(" and ")}` : ""),
       });
 
-      if (xctsk) {
-        // As on create: a scores row from the start, so the public's first
-        // visit reads one instead of computing.
-        await bumpAndRevalidateScores(c, [newTaskId]);
-      }
-      await ensureCompTimezone(c, compId);
+      // As on create: with a route, a scores row from the start, so the
+      // public's first visit reads one instead of computing.
+      await ensureCompTimezone(c, compId, xctsk ? [newTaskId] : []);
 
       return c.json(
         {

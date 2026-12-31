@@ -245,7 +245,7 @@ export const waypointsRoutes = new Hono<AuthedEnv>()
             : ""),
       });
 
-      await ensureCompTimezone(c, compId);
+      await ensureCompTimezone(c, compId, []);
 
       return c.json({ ok: true, count: waypoints.length, updated_at: now, changes });
     }
