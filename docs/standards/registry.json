@@ -31,7 +31,7 @@
     {
       "id": "fai-s7a",
       "name": "FAI Sporting Code Section 7A: General (hang gliding and paragliding)",
-      "follows": "2025 edition (both /scoring/track-validity and /scoring/gap link it); the 2026 edition (\"2026 v3\", effective 1 May 2026) is raised as #1076",
+      "follows": "2026 edition, \"2026 v3\", effective 1 May 2026 (both /scoring/track-validity and /scoring/gap link it)",
       "statedIn": [
         "web/frontend/static/src/pages/scoring/track-validity.astro",
         "web/frontend/static/src/pages/scoring/gap.astro"
@@ -39,7 +39,7 @@
       "searchFor": [
         "S7A §4.4",
         "S7A §5.2.5",
-        "sporting_code_s7_a_"
+        "Sporting%20Code%20S7%20A"
       ],
       "check": {
         "kind": "research",
@@ -49,7 +49,7 @@
           "fai.org sporting-code-section-7 documents list Cross Country {year} XC Scoring {year}"
         ]
       },
-      "onChange": "Owner. GlideComp relies on S7A §4.4.2 and §4.4.6 (track-log verification and the organiser override), §5.2.5.1 (FTV discard factor) and §5.2.5.4 (tied ranks; §5.2.5.3 in the 2026 edition). A change to those can change which tracks are scored or how comps total; raise an issue naming the clauses that moved and the code they touch. Pointing both pages' S7A links at the same, current PDF is a safe link fix when the clauses they cite didn't move."
+      "onChange": "Owner. GlideComp relies on S7A §4.4.2 and §4.4.6 (track-log verification and the organiser override), §5.2.5.1 (FTV discard factor) and §5.2.5.3 (tied ranks; §5.2.5.4 before 2026, and still in the comments in web/engine/src). A change to those can change which tracks are scored or how comps total; raise an issue naming the clauses that moved and the code they touch. Pointing both pages' S7A links at the same, current PDF is a safe link fix when the clauses they cite didn't move."
     },
     {
       "id": "igc-format",
