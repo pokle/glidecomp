@@ -111,6 +111,15 @@ also served on their own as a ZIP, `/comp/:id/scores.zip` ("Results data
 says both of these things, because "open your viewer's attachments panel"
 sent a Preview user looking for a panel that does not exist.
 
+**The tracks are not in it.** CIVL asks for each task's IGC files, in a ZIP,
+with its results (FAI Sporting Code Common Section 7 §7.3.9). An organiser
+saves them one task at a time: "Tracks (ZIP)" in the task page's ⋯ menu
+(`comp/tracks-zip.ts`, `comp/use-tracks-zip.ts`). The browser makes that file,
+because a full field's tracks are more than a Worker can hold. It has the
+tracks the scores came from, each named for its pilot: a track set aside by a
+status or a manual flight, or withheld for its data quality, is left out. If
+one track cannot be downloaded, no file is saved.
+
 **There is no fixed format** (owner decision, 2026-10-31). Field names follow
 the API on the day the file was made, and they can change between exports. The
 README says this. A schema that we promise to keep forever is the storage cost
