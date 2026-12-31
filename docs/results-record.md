@@ -94,7 +94,7 @@ names wrap. So the PDF also carries the exact data as **attached files**:
 | File | Holds |
 |---|---|
 | `scores.csv` | The scores page's CSV (`src/scores-csv.ts`), unchanged |
-| `task-results.csv` | Every pilot on every task with every score component, at 3 decimal places |
+| `task-results.csv` | Every pilot on every task with every score component, at 3 decimal places. `practice` is `yes` for a practice day, whose points are in no total |
 | `task-validity.csv` | One row per task and class: validity, its inputs, the available points, the engine generation |
 | `audit-log.csv` | The public change log (up to 10,000 entries) |
 | `competition.json` | Data that is not a table: competition settings, and the resolved GAP parameters, leading clock and stopped-task outcome for each task and class |
@@ -110,6 +110,12 @@ also served on their own as a ZIP, `/comp/:id/scores.zip` ("Results data
 (ZIP)" in the Download menu), in one folder named like the PDF. The cover
 says both of these things, because "open your viewer's attachments panel"
 sent a Preview user looking for a panel that does not exist.
+
+**A practice day is in the record and in no total.** It has its own pages,
+marked "Practice day" and "These points do not count towards the
+competition.", because the record says what happened. The cover gives the
+number of them. The overall and team tables leave them out, as the scores page
+does ([track-submission.md](track-submission.md#a-practice-day)).
 
 **There is no fixed format** (owner decision, 2026-10-31). Field names follow
 the API on the day the file was made, and they can change between exports. The

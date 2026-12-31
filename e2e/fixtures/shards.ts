@@ -233,6 +233,7 @@ export const E2E_SHARDS = {
     "task-submit-link.spec.ts", // 3.8s (chromium + mobile)
     "task-submit-link-old-task.spec.ts", // submitting from a task older than the open list (chromium + mobile)
     "task-qr-page.spec.ts", // 6.8s (chromium + mobile)
+    "practice-day.spec.ts", // new — measure (chromium + mobile)
     "comp-tasks-list.spec.ts", // 6.7s — Back to the comp's task list at the same scroll (chromium + mobile)
     "legal-notice.spec.ts", // 12.7s
     "settings-save-ux.spec.ts", // 7.8s

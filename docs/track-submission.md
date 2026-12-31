@@ -594,6 +594,7 @@ person, in this state, do this thing". The signed-in state picks a
 | `comp.open_registration` (0027) | **on** | Whether a signed-in pilot who is on nobody's roster may add themselves by uploading |
 | `comp.close_date` | none | Closes the whole competition, for everyone including admins |
 | `task.submissions_closed` (0028) | **off** | Closes one task. Admins bypass it on both signed-in routes; a hard stop anonymously |
+| `task.practice` (0049) | **off** | Nothing about submission. The task's points do not count towards the competition: see [A practice day](#a-practice-day) |
 | `task.task_date` | — | A task takes no tracks until its day begins in the competition's zone. Admins bypass it; a hard stop anonymously |
 | `comp.test` (hidden comp) | **off** | Hides the competition from everyone but its admins. Every submission route — including `registration/resolve` — answers a non-admin with its own not-found body, never a 403 |
 
@@ -1258,11 +1259,54 @@ today's in a list that puts the most recent first.
   task's day.
 
 "Today" is a day in the **competition's zone**. A competition with no zone yet
-(no task has a located route) is judged in UTC.
+(no task has a located route, and it has no waypoints) is judged in UTC.
 
 **Comp admins bypass it**, as they bypass a closed task: an organiser
 rehearses a competition with test tracks (IGC Forge, below) before it starts.
 Their upload is audit-logged like any other.
+
+## A practice day
+
+`task.practice` (migration 0049), "Practice day" in the new task form and in
+Task settings, off by default. Pilots fly in the days before a competition
+opens. A practice day takes their tracks, and its points never reach the
+competition.
+
+**With a route it is scored like any task**: ranks, score cards, landings, the
+task analysis. **With no route there is nothing to score**, and the task page
+lists the flights instead (`comp/TaskFlights.tsx`), each opening on the
+analysis page. 3D replay and All tracks work either way. The organiser's
+**Manage pilots & tracks** works either way too; with no route it leaves out
+manual flights and penalties, which are worked out against one.
+
+A task with no route that is *not* a practice day shows its flights the same
+way until its route is set.
+
+**What it is left out of** has one owner, `countedTasksStatement()` in
+`score-store.ts`: the overall and team scores, `scores.csv` and the totals in
+`scores.pdf`, the number of tasks the FTV discard is worked out from, and the
+comp analysis. Anything new that adds up across tasks starts from that list. A
+practice day is still rescored, and still analysed on its own page.
+
+**The setting can change at any time.** It changes none of the task's own
+points, so there is **no score bump**: the competition's totals are added up on
+every read and follow at once. It IS audit-logged, because it changes the
+standings.
+
+**Every page that shows a practice day's points says they do not count**
+(`PracticeBadge` and `PracticeNote` in `comp/PracticeDay.tsx`, the words in
+`comp/practice-words.ts`): the task page, By task, the score card, the record.
+While practice days are all there is, the scores page opens on By task.
+
+**The zone does not wait for a route.** Which day a track was flown on is read
+in the competition's zone. A competition used to take its zone from the first
+route only, so one with practice days and no route read a morning flight in
+Australia as the day before, and refused it. `ensureCompTimezone()`
+(`competition-api/src/comp-timezone.ts`) now takes it from the first route or
+from the waypoint file, whichever is saved first. The zone it finds is
+audit-logged, and an organiser can set another in General settings.
+
+Tests: `competition-api/test/practice-day.test.ts`, `e2e/practice-day.spec.ts`.
 
 ## Anonymous submission
 

@@ -134,6 +134,14 @@ The writing rules (Australian English, never respelling code) are in
       its source columns, migrations 0029/0030) is the other way round: it IS
       competition data an organiser entered, so it is audited — but it feeds
       launch order, never a task score, so it takes no bump.
+- **Which tasks count has one owner.** A practice day (`task.practice`) is
+  scored like any task, and its points never reach the competition
+  ([track-submission.md](track-submission.md#a-practice-day)).
+  `countedTasksStatement()` in `web/workers/competition-api/src/score-store.ts`
+  is the list of the tasks that count, and everything added up across tasks
+  starts from it. A second query would let one total count what another leaves
+  out. Every page that shows a practice day's points says they do not count
+  (`comp/PracticeDay.tsx`).
 - **A failure to ask is not an answer** (issue #481). Identity and page data are
   each fetched once per page load, and every downstream decision keys off the
   result — so a *transient* failure must never be recorded as a *fact*. A dropped

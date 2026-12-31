@@ -12,7 +12,7 @@ import { PRACTICE_LABEL, PRACTICE_NOT_COUNTED } from "./practice-words";
 
 export function PracticeBadge({ className }: { className?: string }) {
   return (
-    <Badge variant="outline" className={className}>
+    <Badge variant="secondary" className={className}>
       {PRACTICE_LABEL}
     </Badge>
   );
