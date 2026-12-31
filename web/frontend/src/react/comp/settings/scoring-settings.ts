@@ -23,6 +23,8 @@ export interface ScoringFormValues {
   seriesScoring: SeriesScoring;
   /** "" = automatic (0.2 / 0.25 from the task count); else a percentage. */
   ftvFactorPct: string;
+  /** A team's pilots counted on each task; NaN = all of them. */
+  teamBestCount: number;
   /** Kilometres; NaN = auto (70% of each task's distance). */
   nominalDistance: number;
   /** Minutes. */
@@ -44,7 +46,7 @@ export interface ScoringFormValues {
 
 type CompScoringFields = Pick<
   CompDetailData,
-  "category" | "gap_params" | "scoring_format" | "series_scoring" | "ftv_factor" | "pilot_classes"
+  "category" | "gap_params" | "scoring_format" | "series_scoring" | "ftv_factor" | "team_best_count" | "pilot_classes"
 >;
 
 export function wingOf(comp: Pick<CompDetailData, "category">): "hg" | "pg" {
@@ -61,6 +63,7 @@ export function scoringFormValues(comp: CompScoringFields): ScoringFormValues {
     scoringFormat: comp.scoring_format ?? "gap",
     seriesScoring: comp.series_scoring ?? "total",
     ftvFactorPct: comp.ftv_factor != null ? String(Math.round(comp.ftv_factor * 100)) : "",
+    teamBestCount: comp.team_best_count ?? NaN,
     // Keyed off the STORED value, not the default, so a comp that never
     // pinned a nominal distance shows auto — the scorer's own behaviour.
     nominalDistance:
@@ -133,6 +136,7 @@ export function scoringPatch(v: ScoringFormValues, comp: CompScoringFields): Com
     series_scoring: v.scoringFormat === "gap" ? v.seriesScoring : "total",
     ftv_factor:
       v.scoringFormat === "gap" && v.seriesScoring === "ftv" && v.ftvFactorPct ? Number(v.ftvFactorPct) / 100 : null,
+    team_best_count: Number.isNaN(v.teamBestCount) ? null : v.teamBestCount,
     ...(v.scoringFormat !== "open_distance" ? { gap_params: gapParams } : {}),
   };
 }

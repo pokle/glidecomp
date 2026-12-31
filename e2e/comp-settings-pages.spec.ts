@@ -221,6 +221,34 @@ test("General edits the organiser's notes, and the comp page shows them with saf
   await expect(shown).toContainText("Not a link: javascript:alert(1)");
 });
 
+test("Scoring sets how many of a team's pilots count, and blank counts them all", async ({
+  page,
+}) => {
+  await devLogin(page, ADMIN_USER);
+  await page.goto(`/comp/${compId}/settings/scoring`);
+  const count = page.getByRole("textbox", { name: "Pilots counted for each team on a task" });
+  await expect(count).toHaveValue("");
+  await count.fill("2");
+  await count.blur();
+  await expectNoSidewaysScroll(page);
+  const [patch] = await Promise.all([
+    page.waitForRequest((r) => r.method() === "PATCH" && r.url().includes("/api/comp/")),
+    page.getByRole("button", { name: "Save" }).first().click(),
+  ]);
+  expect((patch.postDataJSON() as Record<string, unknown>).team_best_count).toBe(2);
+  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+
+  await page.goto(`/comp/${compId}/settings/scoring`);
+  await expect(count).toHaveValue("2");
+  await count.fill("");
+  await count.blur();
+  const [cleared] = await Promise.all([
+    page.waitForRequest((r) => r.method() === "PATCH" && r.url().includes("/api/comp/")),
+    page.getByRole("button", { name: "Save" }).first().click(),
+  ]);
+  expect((cleared.postDataJSON() as Record<string, unknown>).team_best_count).toBeNull();
+});
+
 /**
  * Save is in the bar, and live only while there is something to commit
  * (issue #863). One exception, held by comp-creation.spec.ts: on a competition

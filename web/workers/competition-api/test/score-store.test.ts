@@ -678,6 +678,42 @@ describe("FTV series scoring (S7F §16)", () => {
     }
   });
 
+  test("counting a team's best N changes the comp ETag and no pilot's score", async () => {
+    const t = await seedTwoTaskComp();
+    await env.DB.prepare("INSERT INTO comp_admin (comp_id, user_id) VALUES (?, 'user-1')").bind(t.compIdNum).run();
+    const compPath = t.compScoresPath.replace(/\/scores$/, "");
+    const before = await request("GET", t.compScoresPath);
+    const was = (await before.json()) as ServedFtvScores & { team_best_count: number | null };
+    expect(was.team_best_count).toBeNull();
+    const revs = await env.DB.prepare("SELECT task_id, inputs_rev FROM task_scores ORDER BY task_id").all();
+
+    const saved = await authRequest("PATCH", compPath, { team_best_count: 2 });
+    expect(saved.status).toBe(200);
+    expect(((await saved.json()) as { team_best_count: number }).team_best_count).toBe(2);
+
+    const after = await request("GET", t.compScoresPath);
+    const now = (await after.json()) as typeof was;
+    expect(now.team_best_count).toBe(2);
+    expect(after.headers.get("ETag")).not.toBe(before.headers.get("ETag"));
+    expect(now.class_scores).toEqual(was.class_scores);
+    // Not a scoring input: nothing was marked for a rescore.
+    expect(
+      (await env.DB.prepare("SELECT task_id, inputs_rev FROM task_scores ORDER BY task_id").all()).results
+    ).toEqual(revs.results);
+
+    const log = await env.DB.prepare(
+      "SELECT description FROM audit_log WHERE comp_id = ? ORDER BY audit_id DESC LIMIT 1"
+    )
+      .bind(t.compIdNum)
+      .first<{ description: string }>();
+    expect(log!.description).toContain("pilots counted for each team on a task");
+    expect(log!.description).toContain("best 2");
+
+    // Back to every pilot, and a count of none is refused.
+    expect((await authRequest("PATCH", compPath, { team_best_count: 0 })).status).toBe(400);
+    expect((await authRequest("PATCH", compPath, { team_best_count: null })).status).toBe(200);
+  });
+
   test("a single-task FTV comp falls back to the plain total", async () => {
     const t = await seedScoredTask(2);
     await env.DB.prepare("UPDATE comp SET scoring_format='gap', series_scoring='ftv' WHERE comp_id=?")

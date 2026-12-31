@@ -51,6 +51,7 @@ describe("POST /api/comp/:comp_id/clone", () => {
       scoring_format: "gap",
       series_scoring: "ftv",
       ftv_factor: 0.25,
+      team_best_count: 2,
       timezone: "Australia/Melbourne",
     });
     await authRequest("PATCH", `/api/comp/${from}`, {
@@ -105,6 +106,7 @@ describe("POST /api/comp/:comp_id/clone", () => {
       default_pilot_class: "sport",
       series_scoring: "ftv",
       ftv_factor: 0.25,
+      team_best_count: 2,
       timezone: "Australia/Melbourne",
       open_registration: false,
       waypoint_count: 2,
