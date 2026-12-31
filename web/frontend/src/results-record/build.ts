@@ -57,7 +57,7 @@ import {
 import { compPath, compScoresPath, pilotPath, slugify, taskPath } from "../react/lib/slug";
 import { formatInstant, hhmmInZone, zoneAbbrev, zoneOffsetMinutes } from "../react/lib/time";
 import type { ResultsRecordLoaderData } from "../react/loaders";
-import { aggregateTeams, type CompClassScore } from "../scores-views";
+import { aggregateTeams, teamRuleText, type CompClassScore } from "../scores-views";
 import { buildRecordFiles } from "./attachments";
 import {
   openDistanceFlights,
@@ -199,7 +199,7 @@ export async function buildResultsRecord(
       mark(`Standings — ${cls.pilot_class}`);
       drawStandings(w, data, cls, taskLabels, origin);
     }
-    const teams = aggregateTeams(scores.class_scores);
+    const teams = aggregateTeams(scores.class_scores, scores.team_best_count ?? null);
     if (teams.length > 0) {
       w.newPage();
       w.heading("Teams", 1);
@@ -580,7 +580,11 @@ function drawTeams(
 ): void {
   const tasks = data.scores!.tasks;
   const format = data.comp.scoring_format;
-  w.text("Each team scores the sum of its pilots' scores, task by task.", { muted: true, after: 6 });
+  w.text(
+    teamRuleText(data.scores!.team_best_count ?? null) ??
+      "Each team scores the sum of its pilots' scores, task by task.",
+    { muted: true, after: 6 }
+  );
   const taskBands = bands(tasks, RANK_COL + TOTAL_COL + 120, 150);
   taskBands.forEach((band, b) => {
     const last = b === taskBands.length - 1;

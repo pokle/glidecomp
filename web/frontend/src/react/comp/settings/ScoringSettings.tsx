@@ -62,6 +62,8 @@ export function ScoringSettings({ compId, comp, onSaved }: SettingsGroupProps) {
   const [scoringFormat, setScoringFormat] = useState<ScoringFormat>(init.scoringFormat);
   const [seriesScoring, setSeriesScoring] = useState<SeriesScoring>(init.seriesScoring);
   const [ftvFactorPct, setFtvFactorPct] = useState(init.ftvFactorPct);
+  // Blank (NaN) = every pilot's competition total.
+  const [teamBestCount, setTeamBestCount] = useState(init.teamBestCount);
   // Blank (NaN) = "auto" (the scorer uses 70% of each task's distance).
   const [nominalDistance, setNominalDistance] = useState(init.nominalDistance);
   const [nominalTime, setNominalTime] = useState(init.nominalTime);
@@ -86,6 +88,7 @@ export function ScoringSettings({ compId, comp, onSaved }: SettingsGroupProps) {
     scoringFormat,
     seriesScoring,
     ftvFactorPct,
+    teamBestCount,
     nominalDistance,
     nominalTime,
     minimumDistance,
@@ -200,6 +203,21 @@ export function ScoringSettings({ compId, comp, onSaved }: SettingsGroupProps) {
           ) : null}
         </div>
       ) : null}
+
+      {/* Team scores (FAI S7A §5.2.4.2). Either format: a team adds up task
+          scores, whatever they are made of. */}
+      <NumberField
+        label="Pilots counted for each team on a task"
+        name="team_best_count"
+        minValue={1}
+        maxValue={100}
+        step={1}
+        formatOptions={{ useGrouping: false }}
+        placeholder="all"
+        value={teamBestCount}
+        onChange={setTeamBestCount}
+        description="Blank = add up every pilot's competition total. A number counts only the team's best scores on each task, and the team's total is the sum of the tasks, without FTV. For nations, an FAI championship counts 2 or 3: check its Local Regulations (S7A §2.5, §5.2.4.2). Pilots' own scores don't change."
+      />
 
       {/* FAI HG Class 2 (S7F §11, issue #601). Outside the Advanced
           disclosure on purpose: marking a Class 2 field is FOLLOWING the

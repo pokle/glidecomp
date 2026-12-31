@@ -16,6 +16,7 @@ function comp(overrides: Partial<CompDetailData> = {}): CompDetailData {
     scoring_format: "gap",
     series_scoring: "total",
     ftv_factor: null,
+    team_best_count: null,
     timezone: null,
     open_igc_upload: true,
     open_registration: true,

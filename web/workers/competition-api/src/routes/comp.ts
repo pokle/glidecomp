@@ -297,6 +297,7 @@ function serializeComp(alphabet: string, row: Record<string, unknown>) {
     scoring_format: (row.scoring_format as string) ?? "gap",
     series_scoring: (row.series_scoring as string) ?? "total",
     ftv_factor: (row.ftv_factor as number | null) ?? null,
+    team_best_count: (row.team_best_count as number | null) ?? null,
     open_igc_upload: !!(row.open_igc_upload as number),
     open_registration: !!(row.open_registration as number),
     organiser_notes: (row.organiser_notes as string | null) ?? "",
@@ -327,6 +328,7 @@ function compFieldTable(
   const seriesLabel = (s: string) => (s === "ftv" ? "FTV" : "Sum of task scores");
   const ftvLabel = (f: number | null) =>
     f === null ? "automatic" : `${Math.round(f * 100)}%`;
+  const teamCountLabel = (n: number | null) => (n === null ? "all" : `best ${n}`);
 
   return {
     name: {
@@ -402,6 +404,18 @@ function compFieldTable(
           "FTV discard factor",
           ftvLabel(was as number | null),
           ftvLabel(now as number | null)
+        ),
+    },
+    // Like the FTV factor: GET /scores folds it into its ETag, and no task's
+    // score reads it, so nothing is bumped.
+    team_best_count: {
+      column: "team_best_count",
+      fromDb: (v) => (v as number | null) ?? null,
+      describe: (was, now) =>
+        describeChange(
+          "pilots counted for each team on a task",
+          teamCountLabel(was as number | null),
+          teamCountLabel(now as number | null)
         ),
     },
     // The timezone stopped being presentational with track-quality.ts: the
@@ -519,6 +533,7 @@ export const compRoutes = new Hono<AuthedEnv>()
         body.series_scoring ??
         (body.category === "pg" && scoringFormat === "gap" ? "ftv" : "total");
       const ftvFactor = body.ftv_factor ?? null;
+      const teamBestCount = body.team_best_count ?? null;
 
       // A new comp starts HIDDEN unless the caller says otherwise. Public by
       // default meant every comp someone made to try GlideComp out sat in the
@@ -528,8 +543,8 @@ export const compRoutes = new Hono<AuthedEnv>()
       const shareKey = newShareKey();
 
       const compResult = await c.env.DB.prepare(
-        `INSERT INTO comp (name, creation_date, close_date, category, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, timezone)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO comp (name, creation_date, close_date, category, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, team_best_count, timezone)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
         .bind(
           body.name,
@@ -544,6 +559,7 @@ export const compRoutes = new Hono<AuthedEnv>()
           scoringFormat,
           seriesScoring,
           ftvFactor,
+          teamBestCount,
           body.timezone ?? null
         )
         .run();
@@ -582,6 +598,7 @@ export const compRoutes = new Hono<AuthedEnv>()
           scoring_format: scoringFormat,
           series_scoring: seriesScoring,
           ftv_factor: ftvFactor,
+          team_best_count: teamBestCount,
           timezone: body.timezone ?? null,
           open_igc_upload: true,
           open_registration: true,
@@ -730,7 +747,7 @@ export const compRoutes = new Hono<AuthedEnv>()
       const read = await readVisibleComp<Record<string, unknown>>(
         c,
         compId,
-        `comp_id, name, category, creation_date, close_date, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, timezone, open_igc_upload, open_registration, organiser_notes, settings_reviewed`,
+        `comp_id, name, category, creation_date, close_date, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, team_best_count, timezone, open_igc_upload, open_registration, organiser_notes, settings_reviewed`,
         // Real organisers only (`comp_admin` rows). A site super admin can
         // administer without a row — that is `is_admin` below, not this list.
         // The public "Organised by" credit and the Access settings editor both
@@ -870,7 +887,7 @@ export const compRoutes = new Hono<AuthedEnv>()
       // The pre-update row: what the audit diffs compare against, and what
       // the consistency check below reads for the fields the body omits.
       const current = await c.env.DB.prepare(
-        `SELECT name, category, close_date, test, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, timezone, open_igc_upload, open_registration, organiser_notes
+        `SELECT name, category, close_date, test, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, team_best_count, timezone, open_igc_upload, open_registration, organiser_notes
          FROM comp WHERE comp_id = ?`
       )
         .bind(compId)
@@ -1024,7 +1041,7 @@ export const compRoutes = new Hono<AuthedEnv>()
 
       // Return updated comp
       const updated = await c.env.DB.prepare(
-        `SELECT comp_id, name, category, creation_date, close_date, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, timezone, open_igc_upload, open_registration, organiser_notes
+        `SELECT comp_id, name, category, creation_date, close_date, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, team_best_count, timezone, open_igc_upload, open_registration, organiser_notes
          FROM comp WHERE comp_id = ?`
       )
         .bind(compId)
