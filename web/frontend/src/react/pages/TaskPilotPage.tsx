@@ -82,7 +82,7 @@ export function TaskPilotPage() {
   // No `path`: the canonical path needs the pilot's name, settled below.
   const { comp, task, urlId, notFound, current } = useTaskPage({ compId, taskId });
 
-  const pilots = useTaskPilots({ compId, taskId });
+  const pilots = useTaskPilots({ compId, taskId, pilotClasses: task?.pilot_classes });
   const row =
     pilots.classes.flatMap((c) => c.rows).find((r) => r.compPilotId === compPilotId) ?? null;
 
@@ -116,23 +116,14 @@ export function TaskPilotPage() {
   const taskHref = taskPath(urlId, comp.name, taskId, task.name);
   if (!isAdmin) return <OrganisersOnly to={taskHref} />;
 
-  if (pilots.state === "no-route") {
-    return (
-      <Page bar={bar}>
-        <p className="text-muted-foreground">
-          Set the route first, then you can manage pilots and tracks.
-        </p>
-      </Page>
-    );
-  }
-  if (pilots.state !== "ok" || !pilots.score) {
+  if (pilots.state === "unavailable") {
     return (
       <Page bar={bar}>
         <p className="text-muted-foreground">Pilot management not available</p>
       </Page>
     );
   }
-  // The scores are in hand and name no such pilot in this task's classes.
+  // The pilots are in hand, and none in this task's classes is this one.
   if (!row) return <NotFound title="Pilot not found" />;
 
   const isOpenDistance = comp.scoring_format === "open_distance";
@@ -163,15 +154,19 @@ export function TaskPilotPage() {
         {/* The consequence of everything below: the one thing the controls
             themselves do not say. */}
         <p className="text-sm text-muted-foreground">
-          Every change here recomputes the task&rsquo;s scores.
+          {pilots.score
+            ? "Every change here recomputes the task\u2019s scores."
+            : "This task has no route, so nothing here is scored."}
         </p>
-        <ScoreFreshness
-          computedAt={pilots.score.computed_at}
-          stale={pilots.greyed}
-          timezone={comp.timezone ?? null}
-          etag={pilots.etag}
-          pollUrl={`/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}/score`}
-        />
+        {pilots.score ? (
+          <ScoreFreshness
+            computedAt={pilots.score.computed_at}
+            stale={pilots.greyed}
+            timezone={comp.timezone ?? null}
+            etag={pilots.etag}
+            pollUrl={`/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}/score`}
+          />
+        ) : null}
       </Card>
 
       <CompNameProvider value={comp.name}>
@@ -221,7 +216,8 @@ function PilotActions({
   isClosed: boolean;
   /** The competition's zone, for when a track was filed. */
   timezone: string | null;
-  /** A manual flight needs a route to measure against. */
+  /** A manual flight needs a route to measure against, and a penalty needs
+   * a score to come off. */
   hasRoute: boolean;
   statuses: Map<string, PilotStatusEntry>;
   /** Names the lists the action changed, so only those are fetched again. */
@@ -393,9 +389,11 @@ function PilotActions({
           className="w-full"
           triggerClassName="h-11 text-base"
         />
-        <p className="mt-2 text-sm text-muted-foreground">
-          Absent and Did Not Fly count towards the task&rsquo;s launch validity.
-        </p>
+        {hasRoute ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Absent and Did Not Fly count towards the task&rsquo;s launch validity.
+          </p>
+        ) : null}
       </section>
 
       {/* Under the status and above the lists: where a refusal of any of them
@@ -423,7 +421,7 @@ function PilotActions({
               description="For a pilot with no tracklog"
             />
           ) : null}
-          {penalty && row.evidence === "track" ? (
+          {hasRoute && penalty && row.evidence === "track" ? (
             // A page: the points and the reason are a form (#799).
             <NavRow
               to={taskPilotPenaltyPath(compId, compName, taskId, taskName, row.compPilotId, row.name)}

@@ -645,6 +645,16 @@ export function pilotPath(
 }
 
 /**
+ * The analysis page on a task's tracks: every one, or one pilot's. A separate
+ * Vite entry, so the router bridge loads it for real (rac/router.tsx), and
+ * open to a visitor with no session (`isPublicCompLink()`).
+ */
+export function taskTracksMapPath(compId: string, taskId: string, pilotId?: string): string {
+  const all = `/analysis?compId=${encodeURIComponent(compId)}&taskId=${encodeURIComponent(taskId)}`;
+  return pilotId ? `${all}&pilotId=${encodeURIComponent(pilotId)}` : all;
+}
+
+/**
  * The report card's map at full size: a page of its own (#870), where it was
  * a fixed layer over the report card.
  */

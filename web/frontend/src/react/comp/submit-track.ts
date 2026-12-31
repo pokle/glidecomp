@@ -492,6 +492,9 @@ export interface SubmitAcceptedWire {
   replaced?: boolean;
   /** These exact bytes were already this pilot's track: nothing changed. */
   duplicate?: boolean;
+  /** False for a task with no route: nothing scores the track. Absent from an
+   * older worker's answer: read it as true. */
+  task_has_route?: boolean;
   flight_summary?: FlightSummaryWire | null;
   track_quality?: TrackQualityWire | null;
   notified?: { emailed: boolean; reason?: string; masked_to?: string };
@@ -510,6 +513,8 @@ export interface SubmitTrackResult {
   replaced: boolean;
   /** These exact bytes were already this pilot's track: nothing changed. */
   duplicate: boolean;
+  /** The task has no route, so there is a flight to see and no score card. */
+  unscored: boolean;
   /** The file's logger last flew for this other pilot of the competition. */
   loggerLastFlewFor: string | null;
   flightSummary: FlightSummaryWire | null;
@@ -544,6 +549,7 @@ export function resultFromAccepted(
     pilotName: data.pilot_name ?? about.submitterName ?? null,
     replaced: !!data.replaced,
     duplicate: !!data.duplicate,
+    unscored: data.task_has_route === false,
     loggerLastFlewFor: data.logger_last_flew_for?.name ?? null,
     flightSummary: data.flight_summary ?? null,
     trackQuality: data.track_quality ?? { hard_failed: false, findings: [] },

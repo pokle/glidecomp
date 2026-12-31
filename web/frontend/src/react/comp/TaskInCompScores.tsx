@@ -24,6 +24,7 @@ import type { CompScores } from "../loaders";
 import { formatScore, ordinal } from "../lib/format";
 import { compPath } from "../lib/slug";
 import { Card } from "@/react/rac/card";
+import { PRACTICE_LABEL, PRACTICE_NOT_COUNTED } from "./practice-words";
 
 interface TaskInCompScore {
   /** Where the pilot sits in their class overall. */
@@ -68,12 +69,15 @@ export function TaskInCompScores({
   compName,
   taskId,
   compPilotId,
+  practice,
   children,
 }: {
   compId: string;
   compName: string | null;
   taskId: string;
   compPilotId: string;
+  /** A practice day: it is in no total, so none is asked for. */
+  practice: boolean;
   /** The facts of record about this task's score, last in the section. */
   children?: ReactNode;
 }) {
@@ -82,6 +86,7 @@ export function TaskInCompScores({
   useEffect(() => {
     let cancelled = false;
     setScore(null);
+    if (practice) return;
     (async () => {
       try {
         const res = await fetch(
@@ -99,7 +104,7 @@ export function TaskInCompScores({
     return () => {
       cancelled = true;
     };
-  }, [compId, taskId, compPilotId]);
+  }, [compId, taskId, compPilotId, practice]);
 
   return (
     <Card>
@@ -111,6 +116,11 @@ export function TaskInCompScores({
           </span>
         ) : null}
       </div>
+      {practice ? (
+        <p className="text-sm text-muted-foreground">
+          {PRACTICE_LABEL}. {PRACTICE_NOT_COUNTED}
+        </p>
+      ) : null}
       {score ? <CompTotalSentence score={score} /> : null}
       <p className="text-xs text-muted-foreground">
         <Link to={`${compPath(compId, compName)}/scores`} className="underline underline-offset-2">

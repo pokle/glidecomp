@@ -26,10 +26,11 @@ import { countOf, ordinal } from "../lib/format";
 import { compPilotScoresPath, compScoresPath } from "../lib/slug";
 import { Points, ScoreLinkRow, ScoreList } from "./score-rows";
 import { ScoreFreshness } from "./ScoreFreshness";
-import type { ScoringFormat } from "./types";
+import type { ScoringFormat, TaskSummary } from "./types";
 import {
   defaultStandingsClass,
   EmptyClassScores,
+  hasPracticeScores,
   ScoresEmptyState,
   useCompScores,
 } from "./CompScoresSection";
@@ -43,6 +44,7 @@ export function CompScoresSummary({
   initialScores,
   initialScoresEtag,
   isAdmin = false,
+  tasks = [],
 }: {
   /** As it goes in URLs: a hidden comp's share key rides along. */
   compId: string;
@@ -56,7 +58,10 @@ export function CompScoresSummary({
   initialScoresEtag?: string | null;
   /** Admins get an actionable empty state (false during SSR/first paint). */
   isAdmin?: boolean;
+  /** The comp's tasks: a practice day has scores this summary leaves out. */
+  tasks?: readonly TaskSummary[];
 }) {
+  const practice = hasPracticeScores(tasks);
   const { state } = useCompScores(compId, initialScores, initialScoresEtag);
   const scoresHref = compScoresPath(compId, compName);
   const defaultClass =
@@ -67,7 +72,7 @@ export function CompScoresSummary({
       <SectionHeader
         title="Scores"
         action={
-          state.kind === "ready" && state.scores.class_scores.length > 0 ? (
+          state.kind === "ready" && (state.scores.class_scores.length > 0 || practice) ? (
             <LinkButton variant="outline" size="sm" href={scoresHref}>
               Full scores
             </LinkButton>
@@ -77,7 +82,7 @@ export function CompScoresSummary({
       {state.kind === "loading" ? (
         <p className="mt-2 text-muted-foreground">Loading scores…</p>
       ) : state.kind === "unavailable" || state.scores.class_scores.length === 0 ? (
-        <ScoresEmptyState isAdmin={isAdmin} />
+        <ScoresEmptyState isAdmin={isAdmin} practice={practice} />
       ) : (
         <>
           <ScoreFreshness

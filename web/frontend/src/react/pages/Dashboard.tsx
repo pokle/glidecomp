@@ -571,6 +571,7 @@ function CompetitionFlightsSection() {
                       month: "short",
                       day: "numeric",
                     })}
+                    {f.practice ? " · practice day" : ""}
                     {f.kind === "manual" ? " · manual flight report" : ""}
                   </span>
                   <span className="ml-auto text-sm">
@@ -583,7 +584,10 @@ function CompetitionFlightsSection() {
                         {ordinal(f.rank)} of {f.class_size}
                       </Link>
                     ) : (
-                      <span className="text-muted-foreground">Not scored yet</span>
+                      <span className="text-muted-foreground">
+                        {/* A practice day may never have a route to score. */}
+                        {f.practice ? "Not scored" : "Not scored yet"}
+                      </span>
                     )}
                   </span>
                 </TreeItemContent>

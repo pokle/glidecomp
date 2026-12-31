@@ -37,6 +37,7 @@ import {
 } from "@/react/lib/time";
 import type { CompDetailData, TaskDetailData } from "../types";
 import { droppedClasses } from "../dropped-classes";
+import { PracticeSwitch } from "../PracticeDay";
 
 interface TaskSettingsProps {
   compId: string;
@@ -95,12 +96,14 @@ export function TaskSettings({
   const [submissionsOpen, setSubmissionsOpen] = useState(
     !task.submissions_closed
   );
+  const [practice, setPractice] = useState(!!task.practice);
 
   const dirty =
     name !== task.name ||
     taskDate !== task.task_date ||
     stopTime !== savedStopTime ||
     submissionsOpen !== !task.submissions_closed ||
+    practice !== !!task.practice ||
     selectedClasses.length !== savedClasses.length ||
     selectedClasses.some((cls) => !savedClasses.includes(cls));
 
@@ -152,6 +155,7 @@ export function TaskSettings({
             pilot_classes: selectedClasses,
             stop_announcement_time: stopIso,
             submissions_closed: !submissionsOpen,
+            practice,
           },
         })
       }
@@ -222,6 +226,7 @@ export function TaskSettings({
       </div>
 
       <SwitchList>
+        <PracticeSwitch checked={practice} onChange={setPractice} />
         <SwitchField
           name="submissions_closed"
           checked={submissionsOpen}

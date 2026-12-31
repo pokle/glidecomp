@@ -23,6 +23,13 @@ describe("taskRowSummary", () => {
     ).toEqual({ text: "Route not set yet", badges: ["no-sss", "goal-line"] });
   });
 
+  it("badges a practice day, and does not say it lacks a route", () => {
+    expect(taskRowSummary({ ...task, practice: true, has_xctsk: false }, ["open", "sport"])).toEqual({
+      text: "open, sport",
+      badges: ["practice"],
+    });
+  });
+
   it("is a badge alone when there are no facts", () => {
     expect(taskRowSummary({ ...task, pilot_classes: [], missing_ess: true }, [])).toEqual({
       text: "",

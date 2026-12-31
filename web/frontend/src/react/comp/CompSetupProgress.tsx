@@ -45,8 +45,11 @@ export interface SetupStep {
 export function deriveSetupSteps(comp: CompDetailData): SetupStep[] {
   // Step 5 needs a task *with a route* — a shell task can't be flown or
   // scored. While one exists route-less, the step adapts to point at it.
-  const routedTask = comp.tasks.some((t) => t.has_xctsk);
-  const routelessTask = comp.tasks.find((t) => !t.has_xctsk);
+  // A practice day is neither: it may never have a route, and it does not
+  // count towards the competition.
+  const counted = comp.tasks.filter((t) => !t.practice);
+  const routedTask = counted.some((t) => t.has_xctsk);
+  const routelessTask = counted.find((t) => !t.has_xctsk);
   const taskStep: SetupStep =
     !routedTask && routelessTask
       ? {

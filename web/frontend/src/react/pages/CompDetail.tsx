@@ -373,6 +373,7 @@ function CompDetailView({
       initialScores={initialScores}
       initialScoresEtag={initialScoresEtag}
       isAdmin={isAdmin}
+      tasks={comp.tasks}
     />
   );
 

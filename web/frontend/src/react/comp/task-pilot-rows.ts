@@ -57,7 +57,7 @@ export interface ClassRows {
  * browser), so the server's markup has no rows the browser would not.
  */
 export function buildClassRows(
-  score: Pick<TaskScoreData, "class_scores">,
+  score: { class_scores: readonly Pick<TaskScoreData["class_scores"][number], "pilot_class" | "pilots">[] },
   {
     roster,
     statuses,
