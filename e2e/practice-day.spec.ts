@@ -13,6 +13,7 @@ import { readFileSync } from "fs";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import { expectNoSidewaysScroll } from "./fixtures/layout";
+import { installMapbox } from "./fixtures/mapbox";
 import { FRONTEND_URL, SUPER_ADMIN } from "./fixtures/stack";
 import {
   createScoredComp,
@@ -28,7 +29,7 @@ import {
 const sample = (name: string) =>
   resolve(dirname(fileURLToPath(import.meta.url)), "../web/samples/comps/unungra-cup-2020-open-t4", name);
 const FREE_FLIGHT = sample("ilinov_19362_121220.igc");
-const NEW_FLIGHT = "webb_22736_121220.igc";
+const ROUTED_FLIGHT = "wong_206676_121220.igc";
 const PILOT = FLYING_PILOTS[0].name;
 const NOT_COUNTED = "These points do not count towards the competition.";
 
@@ -107,7 +108,8 @@ test("a practice day's points are shown, and said not to count, wherever they ar
   await expectNoSidewaysScroll(page);
 });
 
-test("a practice day with no route lists its flights", async ({ page }) => {
+test("a practice day with no route lists its flights", async ({ page, context }) => {
+  await installMapbox(context);
   await page.goto(taskUrl(routeless));
   await expect(page.getByRole("heading", { name: "Flights", exact: true })).toBeVisible();
   await expect(page.getByText("This task has no route, so its flights are not scored.")).toBeVisible();
@@ -144,16 +146,26 @@ test("an organiser manages the pilots of a day with no route", async ({ page }) 
   await expect(main.getByText(/penalty/i)).toHaveCount(0);
 });
 
-test("the receipt of a track with no route to score it leads to the flight", async ({ page }) => {
+/** Submit a file through the form, for a pilot the organiser names. */
+async function submitFor(page: Page, task: ScoredComp, file: string, pilot: string): Promise<void> {
   await devLogin(page);
-  await page.goto(`/submit?comp=${routeless.compId}&task=${routeless.taskId}`);
-  await page.locator('input[type="file"]').first().setInputFiles(sample(NEW_FLIGHT));
-  await page.getByRole("button", { name: `Pilot for ${NEW_FLIGHT}` }).click();
-  await page.getByRole("option", { name: `${FLYING_PILOTS[2].name} (open)` }).click();
+  await page.goto(`/submit?comp=${task.compId}&task=${task.taskId}`);
+  await page.locator('input[type="file"]').first().setInputFiles(sample(file));
+  await page.getByRole("button", { name: `Pilot for ${file}` }).click();
+  await page.getByRole("option", { name: `${pilot} (open)` }).click();
   await page.getByRole("button", { name: /^Submit(?: \d+ tracks?)?$/ }).first().click();
-  await expect(page.getByText(/This task has no route, so the flight is not scored\./)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(`Track submitted for ${pilot}`)).toBeVisible({ timeout: 30_000 });
+}
+
+test("the receipt of a track leads to its flight, or to its score card where there is a route", async ({ page }) => {
+  await submitFor(page, routeless, "webb_22736_121220.igc", FLYING_PILOTS[2].name);
+  await expect(page.getByText(/This task has no route, so the flight is not scored\./)).toBeVisible();
   await expect(page.getByRole("link", { name: "Climbs and glides" }).first()).toBeVisible();
   await expect(page.getByText(/score card/i)).toHaveCount(0);
+
+  await submitFor(page, scored, ROUTED_FLIGHT, "Nina NoTrack");
+  await expect(page.getByText(/has no route/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "View provisional score card" }).first()).toBeVisible();
 });
 
 test("the organiser turns the setting on for a new task, and off again", async ({ page }) => {
