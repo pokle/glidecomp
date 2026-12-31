@@ -4,6 +4,39 @@ One entry per run of the monthly standards routine
 ([`.claude/commands/standards-check.md`](../../.claude/commands/standards-check.md)),
 newest first. The register it works from is [`registry.json`](registry.json).
 
+## 2026-12-31: #1076, S7A 2026 adopted (not a monthly run)
+
+The owner chose option A of #1076: follow the 2026 edition, and list the
+Lightweight ranking among the Category 1 rankings GlideComp leaves out.
+
+| Standard | Follows | Latest | Status |
+|---|---|---|---|
+| FAI S7A | 2026 v3 | 2026 v3, effective 1 May 2026 | current |
+
+### Changes
+
+- Both scoring pages link the 2026 PDF. The path was checked on
+  `www-2025.fai.org` (200, `application/pdf`); the pages link the same path on
+  `www.fai.org`, which refuses scripts, so the link needs one click by a
+  person.
+- Ties are cited as §5.2.5.3 everywhere except two comments in
+  `web/engine/src` (`ftv.ts`, `analysis/aggregate.ts`). Editing them would
+  change the engine generation and rescore every competition. Fix them with
+  the next change to those files.
+- **A correction to the entry below and to #1076.** They read §5.2.4.2 as
+  still carrying an older best-three text beside the best-two one. S7A colours
+  its single-discipline clauses: blue for hang gliding, orange for
+  paragliding (Editors Note, page 4). Best three (two at the Women's Worlds)
+  is the hang gliding rule, and best two is the paragliding rule. The 2025
+  edition says the same. The colour is lost when the PDF is turned into text.
+
+### Lessons
+
+- **Look at the page, not only the text.** `pdftotext` drops the colour that
+  says which sport a clause is for. Two clauses that seem to contradict each
+  other may be one for each sport. Render the page (`pdftoppm`) before calling
+  it a contradiction.
+
 ## 2026-12-31: monthly run
 
 Five fingerprinted sources moved. ARD reached 1.0, which went to the owner as

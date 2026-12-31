@@ -97,6 +97,9 @@ the S7F, S7A and IGC entries are `research`:
 - When you can get a new PDF, compare it against
   `docs/reference/fai-s7f-xc-scoring-*/`, or against the previous edition's
   PDF.
+- **S7A colours the clauses that apply to one sport**: blue for hang gliding,
+  orange for paragliding. `pdftotext` loses the colour, so render the page
+  (`pdftoppm`) before you read two clauses as a contradiction.
 - If you can't confirm a new edition from a primary source, say so in the log
   rather than guess.
 

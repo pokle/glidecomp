@@ -839,7 +839,7 @@ describe("Manual re-score (POST /rescore)", () => {
   });
 });
 
-describe("rankByTotalScore — S7A §5.2.5.4 ties", () => {
+describe("rankByTotalScore — S7A §5.2.5.3 ties", () => {
   const mk = (name: string, total_score: number) => ({ name, total_score });
 
   test("assigns 1-based ranks in descending score order", () => {

@@ -37,7 +37,7 @@ function classLeadingTimes(times: LeadingTimes): ClassLeadingTimes {
 /**
  * Rank competition scores by total score, sharing ranks on ties.
  *
- * S7A §5.2.5.1/§5.2.5.4: the overall competition ranking orders pilots by total
+ * S7A §5.2.5.1/§5.2.5.3: the overall competition ranking orders pilots by total
  * score descending, and "pilots with the same score are ranked in the same
  * position" — ties are permitted, with no tie-break. Equality is on the
  * *published* total, which S7F 2026 §15 gives to one decimal place (a 2025
@@ -236,7 +236,7 @@ export function buildClassScore(
 
   // Stable: equal finals keep the engine's order (its distance tie-break).
   withPenalties.sort((a, b) => b.finalScore - a.finalScore);
-  // Equal published totals share a rank (S7A §5.2.5.4), exactly as the
+  // Equal published totals share a rank (S7A §5.2.5.3), exactly as the
   // engine ranks them; numbering 1..n here used to turn the engine's #2, #2,
   // #2 into #2, #3, #4 — and every task ties at minimum distance.
   const ranks = sharedRanks(withPenalties.map((p) => p.finalScore));

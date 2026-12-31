@@ -167,7 +167,7 @@ export function buildCompStandings(
   }
 
   // Build the ranked scores per class. rankByTotalScore applies S7A
-  // §5.2.5.4 ties (equal published totals share a rank; no tie-break) to
+  // §5.2.5.3 ties (equal published totals share a rank; no tie-break) to
   // whatever total_score holds — the sum, or the FTV total set above.
   const place = (cls: string) => {
     const i = classOrder.indexOf(cls);

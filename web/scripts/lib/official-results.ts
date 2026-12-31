@@ -69,7 +69,7 @@ export function parseRawOfficialRows(raw: {
  * The published results out of a curated fixture's trimmed copy. It stores
  * no rank, so ranks are derived from the totals: sorted best-first, equal
  * totals share a rank, and the next distinct total takes the position after
- * the tied block — the same rule the published tables (and S7A §5.2.5.4)
+ * the tied block — the same rule the published tables (and S7A §5.2.5.3)
  * follow.
  */
 export function parseCuratedOfficialRows(trimmed: {
