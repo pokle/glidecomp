@@ -23,7 +23,8 @@
  */
 
 import type { AuthUser } from "./env";
-import { isCompAdmin, isSuperAdmin } from "./super-admin";
+import { isCompAdmin } from "./super-admin";
+import { adminsStatement } from "./comp-admins";
 import { hiddenFromCaller } from "./comp-visibility";
 import { encodeId } from "./sqids";
 import type { TrackSubmissionRejection } from "./track-upload";
@@ -189,18 +190,7 @@ export async function organisersOf(
   db: D1Database,
   compId: number
 ): Promise<Organiser[]> {
-  const rows = await db
-    .prepare(
-      `SELECT u.email, u.name FROM comp_admin ca
-       JOIN "user" u ON ca.user_id = u.id
-       WHERE ca.comp_id = ?`
-    )
-    .bind(compId)
-    .all<{ email: string; name: string }>();
-  // Site super admins may hold a row so they can operate the tools, but they
-  // are not the competition's organisers — keep them out of pilot-facing
-  // "contact the organiser" copy.
-  return rows.results.filter((r) => !isSuperAdmin({ email: r.email }));
+  return (await adminsStatement(db, compId).all<Organiser>()).results;
 }
 
 /**

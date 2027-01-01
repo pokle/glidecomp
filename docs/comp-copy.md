@@ -35,7 +35,8 @@ timezone, open uploads and open registration.
   [area-features.md](area-features.md)). Both are what is known of the area,
   so one tick box, "Waypoints", brings both or neither;
 - the pilots (see "Copying pilots", below);
-- the other organisers (`comp_admin` rows).
+- the other organisers (`comp_admin` rows), in their order, after the
+  organiser who made the copy.
 
 **Never copied:**
 

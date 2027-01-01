@@ -205,7 +205,7 @@ Auth verification via service binding to auth-api (Option A in `docs/auth.md`). 
 
 `GET /api/comp/:comp_id` returns the comp with its tasks array and admin list inline, avoiding separate requests.
 
-Admin management is handled via `PATCH` — the client sends the desired admin list (as emails). The server resolves emails to user IDs, validates at least one admin remains, and updates the `comp_admin` table accordingly.
+Admin management is handled via `PATCH` — the client sends the desired admin list (as emails). The server resolves emails to user IDs, refuses the whole save if any address has no GlideComp account (naming it), and replaces the `comp_admin` rows in the order the list gave (`position`). Every admin on the list is credited under "Organised by" on the competition's page, in that order.
 
 #### Tasks
 

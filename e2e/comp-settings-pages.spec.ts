@@ -25,7 +25,7 @@
  */
 import { test, expect, PHONE_ONLY, type Page } from "./fixtures/test";
 import { expectNoSidewaysScroll } from "./fixtures/layout";
-import { e2eCompName } from "./fixtures/stack";
+import { e2eCompName, SUPER_ADMIN } from "./fixtures/stack";
 
 const ADMIN_USER = {
   name: "Comp Settings Fixture",
@@ -453,6 +453,53 @@ test("a refused save lands under the field it is about, focused, and never as a 
   // Editing the field clears its error.
   await admins.fill(ADMIN_USER.email);
   await expect(admins).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("Access: an address with no account is named, and the admins are credited in the order typed", async ({
+  page,
+}) => {
+  // The super admin runs this one, so it also pins that they are credited.
+  await devLogin(page, SUPER_ADMIN);
+  const created = await page.request.post("/api/comp", {
+    data: { name: e2eCompName("Admin order"), category: "hg", pilot_classes: ["open"], test: false },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const { comp_id: id } = (await created.json()) as { comp_id: string };
+
+  const credit = page.locator("#admins");
+  await page.goto(`/comp/${id}`);
+  await expect(credit).toHaveText(`Organised by ${SUPER_ADMIN.name}`);
+
+  const admins = page.getByRole("textbox", { name: "Admin emails" });
+  const save = page.getByRole("button", { name: "Save" }).first();
+  await page.goto(`/comp/${id}/settings/access`);
+  await admins.fill(`${SUPER_ADMIN.email}, nobody@test.local`);
+  await save.click();
+  await expect(admins).toHaveAccessibleDescription(/No GlideComp account uses nobody@test\.local\./);
+  await expect(admins).toBeFocused();
+
+  // Both ways round: one of them is always the order of the accounts' ids.
+  for (const [first, second] of [
+    [SUPER_ADMIN, ADMIN_USER],
+    [ADMIN_USER, SUPER_ADMIN],
+  ]) {
+    const typed = `${first.email}, ${second.email}`;
+    await page.goto(`/comp/${id}/settings/access`);
+    await admins.fill(typed);
+    const [res] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.request().method() === "PATCH" && r.url().includes("/api/comp/")
+      ),
+      save.click(),
+    ]);
+    expect(res.status()).toBe(200);
+    await page.goto(`/comp/${id}`);
+    await expect(credit).toHaveText(`Organised by ${first.name} and ${second.name}`);
+    await page.goto(`/comp/${id}/settings/access`);
+    await expect(admins).toHaveValue(typed);
+  }
+
+  await page.request.delete(`/api/comp/${id}`);
 });
 
 test("Scoring: a refused GAP parameter unfolds Advanced and lands under its own field", async ({
