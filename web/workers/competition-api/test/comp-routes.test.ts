@@ -639,14 +639,43 @@ describe("PATCH /api/comp/:comp_id", () => {
       admins: Array<{ email: string }>;
     };
     expect(data.admins.length).toBe(2);
-    const emails = data.admins.map((a) => a.email).sort();
-    expect(emails).toEqual(["admin2@test.com", "pilot@test.com"]);
+    expect(data.admins.map((a) => a.email)).toEqual(["pilot@test.com", "admin2@test.com"]);
 
     // Verify in D1
     const rows = await env.DB.prepare(
       "SELECT user_id FROM comp_admin ORDER BY user_id"
     ).all();
     expect(rows.results.length).toBe(2);
+  });
+
+  // The list used to come back in user id order, whatever was typed.
+  test("keeps the admins in the order they were typed", async () => {
+    const compId = await createComp();
+    const shown = async () => {
+      const res = await request("GET", `/api/comp/${compId}`);
+      return ((await res.json()) as { admins: Array<{ email: string }> }).admins.map((a) => a.email);
+    };
+
+    for (const typed of [
+      ["pilot3@test.com", "pilot@test.com", "admin2@test.com"],
+      ["admin2@test.com", "pilot3@test.com", "pilot@test.com"],
+    ]) {
+      const res = await authRequest("PATCH", `/api/comp/${compId}`, { admin_emails: typed });
+      expect(res.status).toBe(200);
+      const data = (await res.json()) as { admins: Array<{ email: string }> };
+      expect(data.admins.map((a) => a.email)).toEqual(typed);
+      expect(await shown()).toEqual(typed);
+    }
+  });
+
+  test("an address typed twice is one admin, where it was typed first", async () => {
+    const compId = await createComp();
+    const res = await authRequest("PATCH", `/api/comp/${compId}`, {
+      admin_emails: ["admin2@test.com", "pilot@test.com", "Admin2@test.com"],
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { admins: Array<{ email: string }> };
+    expect(data.admins.map((a) => a.email)).toEqual(["admin2@test.com", "pilot@test.com"]);
   });
 
   // An account's address is stored lower-case. Typed with a capital, it named
@@ -697,7 +726,7 @@ describe("PATCH /api/comp/:comp_id", () => {
     expect(res.status).toBe(400);
     const data = (await res.json()) as { error: string; field?: string };
     expect(data.error).toBe(
-      "No GlideComp account uses that address. At least one admin must have a GlideComp account."
+      "No GlideComp account uses nobody@test.com. Every admin must have a GlideComp account."
     );
     // So the Access page puts it under the Admin emails field.
     expect(data.field).toBe("admin_emails");
@@ -714,8 +743,21 @@ describe("PATCH /api/comp/:comp_id", () => {
     });
     expect(many.status).toBe(400);
     expect(((await many.json()) as { error: string }).error).toBe(
-      "No GlideComp account uses any of these addresses. At least one admin must have a GlideComp account."
+      "No GlideComp account uses nobody@test.com or nobody-else@test.com. Every admin must have a GlideComp account."
     );
+
+    // One of them an account and one not: refused too, naming the one that is
+    // not. It used to be left out without a word.
+    const mixed = await authRequest("PATCH", `/api/comp/${compId}`, {
+      admin_emails: ["admin2@test.com", "nobody@test.com"],
+    });
+    expect(mixed.status).toBe(400);
+    expect(await mixed.json()).toEqual({
+      error: "No GlideComp account uses nobody@test.com. Every admin must have a GlideComp account.",
+      field: "admin_emails",
+    });
+    expect((await admins()).results).toEqual(adminsBefore);
+    expect(await lastAuditId()).toBe(before);
   });
 
   test("an admin list replaces the old one, and the log counts who was written", async () => {
@@ -723,10 +765,8 @@ describe("PATCH /api/comp/:comp_id", () => {
     const id = decodeId(env.SQIDS_ALPHABET, compId)!;
     const before = await lastAuditId();
 
-    // One address is an account and one is not: the account becomes the only
-    // admin, and the audit line counts the admins the comp now HAS.
     const res = await authRequest("PATCH", `/api/comp/${compId}`, {
-      admin_emails: ["admin2@test.com", "nobody@test.com"],
+      admin_emails: ["admin2@test.com"],
     });
     expect(res.status).toBe(200);
     const data = (await res.json()) as { admins: Array<{ email: string }> };

@@ -170,9 +170,8 @@ async function createFixture(admin: APIRequestContext): Promise<Fixture> {
   expect(compRes.ok()).toBeTruthy();
   const { comp_id: compId } = (await compRes.json()) as { comp_id: string };
 
-  // Creating as the super admin would leave them as the sole `comp_admin`,
-  // which then vanishes from "Organised by" / submission-error contact copy
-  // once the allowlist is excluded. Name a real organiser instead.
+  // Creating as the super admin leaves them as the sole organiser. Name one
+  // who is not a super admin instead.
   const adminsRes = await admin.patch(`/api/comp/${compId}`, {
     data: { admin_emails: [E2E_ORGANISER.email] },
   });

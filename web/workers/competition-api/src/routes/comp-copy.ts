@@ -30,6 +30,7 @@ import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, requireCompAdmin } from "../middleware/auth";
 import { discardFailedCopy } from "../comp-deletion";
 import { isCompAdmin } from "../super-admin";
+import { insertAdmins } from "../comp-admins";
 import { newShareKey, splitCompRef } from "../share-key";
 import {
   cloneCompSchema,
@@ -215,7 +216,9 @@ export const compCopyRoutes = new Hono<AuthedEnv>()
       const otherAdmins = bring.admins
         ? (
             await db
-              .prepare("SELECT user_id FROM comp_admin WHERE comp_id = ? AND user_id != ?")
+              .prepare(
+                "SELECT user_id FROM comp_admin WHERE comp_id = ? AND user_id != ? ORDER BY position, user_id"
+              )
               .bind(fromId, user.id)
               .all<{ user_id: string }>()
           ).results.map((r) => r.user_id)
@@ -234,10 +237,8 @@ export const compCopyRoutes = new Hono<AuthedEnv>()
       // atomically. If it fails, the competition row goes too, rather than
       // being left with no organiser to see it.
       const statements: D1PreparedStatement[] = [
-        db.prepare("INSERT INTO comp_admin (comp_id, user_id) VALUES (?, ?)").bind(toId, user.id),
-        ...otherAdmins.map((id) =>
-          db.prepare("INSERT INTO comp_admin (comp_id, user_id) VALUES (?, ?)").bind(toId, id)
-        ),
+        // The organiser who made the copy first, then the others in their order.
+        ...insertAdmins(db, toId, [user.id, ...otherAdmins]),
         // Copied inside the database, so the blob never travels through the
         // Worker.
         ...(waypointCount > 0
