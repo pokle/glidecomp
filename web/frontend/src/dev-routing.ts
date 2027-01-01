@@ -16,7 +16,7 @@
  * bundle cannot load those (see resultsRecordDev in vite.config.ts).
  */
 import { buildScoresCsv, scoresCsvFilename, type ScoresCsvInput } from "./scores-csv";
-import { cutAtHomeMap, HOME_TRACKS_PATH, homeCompsOr, loadHomeComps, splitHomePage } from "./home-comps";
+import { cutAtHomeMap, HOME_TRACKS_PATH, homeCompsOr, loadHomeComps, overHomeMap, splitHomePage } from "./home-comps";
 import { compUrlId, idFromSegment } from "./react/lib/slug";
 
 /**
@@ -157,8 +157,9 @@ export async function fillHomePage(
     loadHomeComps(f).catch(() => null),
     localHomeMapComp(apiOrigin).then((id) => (id ? loadMap(f, id) : "")).catch(() => ""),
   ]);
-  const { before, after } = cutAtHomeMap(page.after);
-  return page.before + homeCompsOr(page.placeholder, comps) + before + (after === null ? "" : band + after);
+  const hero = cutAtHomeMap(page.before);
+  const before = hero && band ? overHomeMap(hero.headline) + band + hero.after : page.before;
+  return before + homeCompsOr(page.placeholder, comps) + page.after;
 }
 
 /** Both local servers answer it with home-map.ts `homeTracksResponse()`. */
