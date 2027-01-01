@@ -594,7 +594,7 @@ person, in this state, do this thing". The signed-in state picks a
 | `comp.open_registration` (0027) | **on** | Whether a signed-in pilot who is on nobody's roster may add themselves by uploading |
 | `comp.close_date` | none | Closes the whole competition, for everyone including admins |
 | `task.submissions_closed` (0028) | **off** | Closes one task. Admins bypass it on both signed-in routes; a hard stop anonymously |
-| `task.practice` (0050) | **off** | Nothing about submission. The task's points do not count towards the competition: see [A practice day](#a-practice-day) |
+| `task.practice` (0051) | **off** | Nothing about submission. The task's points do not count towards the competition: see [A practice day](#a-practice-day) |
 | `task.task_date` | — | A task takes no tracks until its day begins in the competition's zone. Admins bypass it; a hard stop anonymously |
 | `comp.test` (hidden comp) | **off** | Hides the competition from everyone but its admins. Every submission route — including `registration/resolve` — answers a non-admin with its own not-found body, never a 403 |
 
@@ -1267,7 +1267,7 @@ Their upload is audit-logged like any other.
 
 ## A practice day
 
-`task.practice` (migration 0050), "Practice day" in the new task form and in
+`task.practice` (migration 0051), "Practice day" in the new task form and in
 Task settings, off by default. Pilots fly in the days before a competition
 opens. A practice day takes their tracks, and its points never reach the
 competition.

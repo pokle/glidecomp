@@ -1,5 +1,5 @@
 /**
- * Practice days (migration 0050): a task that is scored like any other and
+ * Practice days (migration 0051): a task that is scored like any other and
  * never counts towards its competition.
  *
  * The rule has one owner, countedTasksStatement() in src/score-store.ts, and

@@ -1,6 +1,6 @@
 /**
  * A practice day: a task that is scored like any other and never counts
- * towards its competition (`task.practice`, migration 0050). What does not
+ * towards its competition (`task.practice`, migration 0051). What does not
  * count is decided once, on the server (countedTasksStatement() in
  * competition-api's score-store.ts), so nothing here filters a total. This is
  * the badge, the switch and the words, one place for every screen that says

@@ -173,6 +173,22 @@ describe("POST /api/comp/:comp_id/clone", () => {
     );
   });
 
+  test("lists the organiser who copied first, then the others in their order", async () => {
+    const from = await createComp();
+    await authRequest("PATCH", `/api/comp/${from}`, {
+      admin_emails: ["pilot3@test.com", "admin2@test.com", "pilot@test.com"],
+    });
+    const made = (await (await clone(from, { name: "Copy" })).json()) as { comp_id: string };
+    const copy = (await (
+      await authRequest("GET", `/api/comp/${made.comp_id}`)
+    ).json()) as { admins: Array<{ email: string }> };
+    expect(copy.admins.map((a) => a.email)).toEqual([
+      "pilot@test.com",
+      "pilot3@test.com",
+      "admin2@test.com",
+    ]);
+  });
+
   test("keeps a pilot's link to their account", async () => {
     await env.DB.prepare("INSERT INTO pilot (user_id, name) VALUES (?, ?)")
       .bind("user-3", "Pilot Three")

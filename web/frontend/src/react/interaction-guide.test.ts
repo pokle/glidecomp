@@ -259,7 +259,7 @@ Object.assign(ICON_MEANINGS, {
   },
   DownloadIcon: {
     means: "Take a file out",
-    labels: ["Download", "Export .xctsk", "Area map (PDF)", "Hazards (KML)", "Task file (.xctsk)"],
+    labels: ["Download", "Download waypoints", "Export .xctsk", "Area map (PDF)", "Hazards (KML)", "Task file (.xctsk)"],
   },
   FileSpreadsheetIcon: {
     means: "Take a CSV out",

@@ -382,10 +382,22 @@ export async function importCompRows(
     if (table.name === "comp_admin") {
       // An organiser row whose account did not travel cannot be kept, and the
       // account doing the copy is always one.
-      const admins = new Set(rows.map((r) => r.user_id).filter((id): id is string => typeof id === "string"));
-      admins.add(importerUserId);
+      // The others keep their order; the importer goes last unless already
+      // listed. An export from before `position` has none, and no column for
+      // it in `manifest.columns`, so the database's default stands.
+      const admins = new Map<string, number>();
+      for (const r of rows) {
+        if (typeof r.user_id === "string" && !admins.has(r.user_id)) {
+          admins.set(r.user_id, Number(r.position ?? 0));
+        }
+      }
+      if (!admins.has(importerUserId)) {
+        admins.set(importerUserId, Math.max(-1, ...admins.values()) + 1);
+      }
       rows.length = 0;
-      for (const userId of admins) rows.push({ comp_id: compId, user_id: userId });
+      for (const [userId, position] of admins) {
+        rows.push({ comp_id: compId, user_id: userId, position });
+      }
     }
 
     statements.push(...insertStatements(db, table.name, manifest.columns[table.name]!, rows));

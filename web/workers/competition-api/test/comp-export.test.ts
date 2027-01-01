@@ -66,7 +66,7 @@ async function buildComp(): Promise<Fixture> {
   const compRef = await createComp({ name: "Far Comp", test: true, pilot_classes: ["open", "sport"] });
   const compId = decodeId(env.SQIDS_ALPHABET, compRef)!;
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO comp_admin (comp_id, user_id) VALUES (?, 'user-2')`).bind(compId),
+    env.DB.prepare(`INSERT INTO comp_admin (comp_id, user_id, position) VALUES (?, 'user-2', 1)`).bind(compId),
     env.DB.prepare(`INSERT INTO comp_waypoints (comp_id, waypoints, updated_at) VALUES (?, ?, ?)`).bind(
       compId,
       JSON.stringify([{ code: "BEACH", name: "Beach", latitude: -36.1, longitude: 147.9, altitude: 0, radius: 400 }]),
@@ -426,8 +426,8 @@ describe("importing an export", () => {
     const created = await env.DB.prepare(`SELECT * FROM "user" WHERE email = 'far.admin@elsewhere.test'`).first<Record<string, unknown>>();
     expect(created).toMatchObject({ id: "far-admin", name: "Far Admin", emailVerified: 0, username: null });
 
-    const admins = await env.DB.prepare(`SELECT user_id FROM comp_admin WHERE comp_id = ? ORDER BY user_id`).bind(compId).all<{ user_id: string }>();
-    expect(admins.results.map((a) => a.user_id)).toEqual(["far-admin", "user-1", "user-super"]);
+    const admins = await env.DB.prepare(`SELECT user_id FROM comp_admin WHERE comp_id = ? ORDER BY position, user_id`).bind(compId).all<{ user_id: string }>();
+    expect(admins.results.map((a) => a.user_id)).toEqual(["user-1", "far-admin", "user-super"]);
 
     // pilot3@test.com matched the local user-3, whose claim on the
     // registration survives through a new local profile.

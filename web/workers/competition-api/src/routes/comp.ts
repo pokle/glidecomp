@@ -4,6 +4,13 @@ import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
 import { isSuperAdmin } from "../super-admin";
+import {
+  adminsStatement,
+  replaceAdmins,
+  resolveAdmins,
+  unknownAdminsError,
+  type CompAdmin,
+} from "../comp-admins";
 import { allRows, firstRow, readVisibleComp } from "../comp-visibility";
 import { ensureShareKey, newShareKey } from "../share-key";
 import { createCompSchema, updateCompSchema, validated } from "../validators";
@@ -754,11 +761,7 @@ export const compRoutes = new Hono<AuthedEnv>()
         // The public "Organised by" credit and the Access settings editor both
         // read `admins`, so injecting the super admin here used to name them
         // as an organiser of competitions they do not run.
-        db.prepare(
-          `SELECT u.email, u.name FROM comp_admin ca
-           JOIN "user" u ON ca.user_id = u.id
-           WHERE ca.comp_id = ?`
-        ).bind(compId),
+        adminsStatement(db, compId),
         // Tasks summary (xctsk is fetched only to derive the route facts
         // below; it is not echoed back in the response)
         db.prepare(
@@ -953,23 +956,15 @@ export const compRoutes = new Hono<AuthedEnv>()
       );
       if (classProblem) return c.json(classProblem, 400);
 
-      // The admin list, resolved to accounts BEFORE anything is written. A
-      // list naming nobody with an account would leave the comp with no admin
-      // at all, and finding that out after the UPDATE below meant a 500 with
-      // the rest of the form already saved — half a save, and no word on
-      // which field was wrong.
-      const adminIds = body.admin_emails
-        ? await resolveAdminIds(c.env.DB, body.admin_emails)
+      // The admin list, resolved to accounts BEFORE anything is written. An
+      // address that is nobody's account refuses the save: finding that out
+      // after the UPDATE below would leave half the form saved.
+      const admins = body.admin_emails
+        ? await resolveAdmins(c.env.DB, body.admin_emails)
         : null;
-      if (adminIds && adminIds.length === 0) {
+      if (admins && admins.unknown.length > 0) {
         return c.json(
-          {
-            error:
-              body.admin_emails?.length === 1
-                ? "No GlideComp account uses that address. At least one admin must have a GlideComp account."
-                : "No GlideComp account uses any of these addresses. At least one admin must have a GlideComp account.",
-            field: "admin_emails",
-          },
+          { error: unknownAdminsError(admins.unknown), field: "admin_emails" },
           400
         );
       }
@@ -1025,13 +1020,13 @@ export const compRoutes = new Hono<AuthedEnv>()
       ]);
 
       // The admin list, already resolved and checked above.
-      if (adminIds) {
-        await replaceAdmins(c.env.DB, compId, adminIds);
+      if (admins) {
+        await replaceAdmins(c.env.DB, compId, admins.ids);
         await audit(c.env.DB, c.var.user, compId, {
           subject_type: "comp",
           subject_id: compId,
           subject_name: compName,
-          description: `Updated admin list (${adminIds.length} admin${adminIds.length === 1 ? "" : "s"})`,
+          description: `Updated admin list (${admins.ids.length} admin${admins.ids.length === 1 ? "" : "s"})`,
         });
       }
 
@@ -1051,19 +1046,13 @@ export const compRoutes = new Hono<AuthedEnv>()
         updated.share_key = await ensureShareKey(c.env.DB, compId, null);
       }
 
-      const admins = await c.env.DB.prepare(
-        `SELECT u.email, u.name FROM comp_admin ca
-         JOIN "user" u ON ca.user_id = u.id
-         WHERE ca.comp_id = ?`
-      )
-        .bind(compId)
-        .all<{ email: string; name: string }>();
+      const savedAdmins = await adminsStatement(c.env.DB, compId).all<CompAdmin>();
 
       return c.json({
         ...serializeComp(alphabet, updated),
         // requireCompAdmin: the caller administers this comp.
         share_key: shareKeyFor(updated, true),
-        admins: admins.results,
+        admins: savedAdmins.results,
       });
     }
   )
@@ -1136,48 +1125,6 @@ export const compRoutes = new Hono<AuthedEnv>()
       return c.json({ success: true });
     }
   );
-
-// ── Admin management helpers ──
-
-/**
- * The accounts an admin list names, by email. An address no account uses is
- * left out; the caller refuses a list that resolves to nobody, before it
- * writes anything.
- */
-async function resolveAdminIds(
-  db: D1Database,
-  emails: string[]
-): Promise<string[]> {
-  const placeholders = emails.map(() => "?").join(",");
-  const users = await db
-    // Whatever their capitals: an account's address is stored lower-case, and
-    // "Jo@Club.org" typed here named an account that was then left out of the
-    // list without a word.
-    .prepare(`SELECT id FROM "user" WHERE email COLLATE NOCASE IN (${placeholders})`)
-    .bind(...emails)
-    .all<{ id: string }>();
-  return users.results.map((u) => u.id);
-}
-
-/**
- * Replace a comp's admins with these accounts, in ONE batch. D1 runs a batch
- * as a transaction, so the comp is never left between the DELETE and the
- * INSERTs — with no admins at all — if one of them fails.
- */
-async function replaceAdmins(
-  db: D1Database,
-  compId: number,
-  userIds: string[]
-): Promise<void> {
-  await db.batch([
-    db.prepare("DELETE FROM comp_admin WHERE comp_id = ?").bind(compId),
-    ...userIds.map((userId) =>
-      db
-        .prepare("INSERT INTO comp_admin (comp_id, user_id) VALUES (?, ?)")
-        .bind(compId, userId)
-    ),
-  ]);
-}
 
 // ── Class coverage warnings ──
 

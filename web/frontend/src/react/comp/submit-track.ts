@@ -9,7 +9,7 @@
  * task page.
  */
 import { CloudUploadIcon } from "lucide-react";
-import type { BarPrimary } from "@/react/rac/page-bar";
+import type { BarPrimaryLink } from "@/react/rac/page-bar";
 import type { SubmitResponse } from "@/react/rac/form";
 import {
   formatAltitude,
@@ -857,7 +857,7 @@ export function formatTrackAltitude(
  * "Submit your track" as the bar's main action, on an open competition and on
  * its tasks: one definition, so the two pages cannot word it differently.
  */
-export function submitTrackAction(to: string): BarPrimary {
+export function submitTrackAction(to: string): BarPrimaryLink {
   return { label: "Submit your track", word: "Submit", to, icon: CloudUploadIcon };
 }
 

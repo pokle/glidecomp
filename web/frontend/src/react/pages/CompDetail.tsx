@@ -26,7 +26,6 @@ import { NotFound } from "@/react/components/NotFound";
 import { Card } from "@/react/rac/card";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
-import { isSuperAdminEmail } from "../lib/super-admin";
 import { categoryLabel, formatTaskDateRange, scoringFormatLabel, todayInZone } from "../lib/format";
 import { PlaceList, type Place } from "@/react/rac/nav-list";
 import { type BarAction, Page, PageBar } from "@/react/rac/page-bar";
@@ -277,9 +276,9 @@ function CompDetailView({
   // Creating a task is a page of its own (#819), not a dialog over this one.
   const newTaskHref = compNewTaskPath(urlId, comp.name);
 
-  // Credit the people who run THIS competition — real `comp_admin` rows,
-  // never the site super admin (who can administer without organising).
-  const organisers = comp.admins.filter((a) => !isSuperAdminEmail(a.email));
+  // Credit the people who run THIS competition, in the order its settings
+  // list them. A site super admin is here only if an organiser listed them.
+  const organisers = comp.admins;
 
   const facts = [
     categoryLabel(comp.category),

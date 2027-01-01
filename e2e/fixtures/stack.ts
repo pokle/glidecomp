@@ -55,10 +55,9 @@ export const SUPER_ADMIN = {
  * "Organised by" line / submission-error contact copy.
  *
  * Specs often create comps while signed in as `SUPER_ADMIN` (so they can
- * administer anything). That used to leave the super admin as the sole
- * `comp_admin` row — and once that allowlist is excluded from organiser
- * credit, the contact list is empty. Mint this account and set it as the
- * admin list instead.
+ * administer anything), which makes the super admin the sole organiser. Mint
+ * this account and set it as the admin list to have an organiser who is not
+ * also a super admin.
  */
 export const E2E_ORGANISER = {
   name: "E2E Organiser",

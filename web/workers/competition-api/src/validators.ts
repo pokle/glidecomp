@@ -642,7 +642,7 @@ export const createTaskSchema = z.object({
   pilot_classes: pilotClassesArray,
   xctsk: xctskSchema.nullable().optional(),
   // A practice day: scored as any task is, and never counted towards the
-  // competition (migration 0050).
+  // competition (migration 0051).
   practice: z.boolean().optional(),
 });
 

@@ -1,4 +1,8 @@
 import { describe, expect, test, beforeEach } from "vitest";
+import { env } from "cloudflare:test";
+import { isSuperAdminEmail } from "@glidecomp/worker-kit/super-admin";
+import { organisersOf } from "../src/submission-gate";
+import { decodeId } from "../src/sqids";
 import { request, createComp, clearCompData } from "./helpers";
 
 // user-super's email is on the hardcoded super-admin allowlist. It owns no
@@ -9,7 +13,34 @@ beforeEach(async () => {
   await clearCompData();
 });
 
+describe("isSuperAdminEmail", () => {
+  test("matches whatever the capitals and spaces", () => {
+    expect(isSuperAdminEmail("tushar.pokle@gmail.com")).toBe(true);
+    expect(isSuperAdminEmail("  Tushar.Pokle@gmail.com ")).toBe(true);
+  });
+
+  test("nobody else, and no address at all", () => {
+    for (const email of ["organiser@example.com", "", null, undefined]) {
+      expect(isSuperAdminEmail(email)).toBe(false);
+    }
+  });
+});
+
 describe("super admin", () => {
+  test("is an organiser, credited and contacted, of a comp that lists them as an admin", async () => {
+    const compId = await createComp({ name: "Run By Super" });
+    const saved = await request("PATCH", `/api/comp/${compId}`, {
+      body: { admin_emails: ["tushar.pokle@gmail.com"] },
+      user: "user-super",
+    });
+    expect(saved.status).toBe(200);
+
+    const me = { email: "tushar.pokle@gmail.com", name: "Super Admin" };
+    const res = await request("GET", `/api/comp/${compId}`);
+    expect(((await res.json()) as { admins: unknown[] }).admins).toEqual([me]);
+    expect(await organisersOf(env.DB, decodeId(env.SQIDS_ALPHABET, compId)!)).toEqual([me]);
+  });
+
   test("can PATCH a comp it does not own, where a plain user is forbidden", async () => {
     // user-1 owns the comp.
     const compId = await createComp({ name: "Owned By One" });
