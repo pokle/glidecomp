@@ -65,10 +65,14 @@
  * the page is the waypoints. For an organiser the bar holds Save — live only
  * while the draft differs from what is saved — Add waypoint and Add from map
  * as buttons beside ⋯, and, under ⋯, Upload file, Import hazards, Check
- * altitudes, the device rows and, while there are changes, Discard changes. A visitor's ⋯ has the device rows,
- * and Hide hazards when there are hazards to hide. The filter is the bar's second layer, so it stays in reach down a
- * long list. Save was in a bar stuck to the foot of the screen until 2026-11;
- * nothing sticks to the bottom now.
+ * altitudes, the device rows and, while there are changes, Discard changes.
+ * A visitor's bar has Download where an organiser's has Save: it is what a
+ * pilot comes to this page for, and as a ⋯ row it was hidden (owner's
+ * decision, 1 January 2027). Their ⋯ has the QR code, the area map and, when
+ * there are hazards, their KML and Hide hazards. The filter is the bar's
+ * second layer, so it stays in reach down a long list. Save was in a bar
+ * stuck to the foot of the screen until 2026-11; nothing sticks to the bottom
+ * now.
  *
  * The form is the bar and the refusal under it, and nothing else. The filter
  * is inside the bar, so it is inside the form, and Enter in it must not be
@@ -370,8 +374,10 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
     : undefined;
 
   // ⋯: the editing actions (an organiser's, once the waypoints are here),
-  // then the device rows (everyone's), then the way to throw the draft away
-  // — only while there is one to throw away.
+  // then the device rows (everyone's, but a visitor's Download is a button of
+  // the bar), then the way to throw the draft away — only while there is one
+  // to throw away.
+  const deviceRows = [isAdmin ? device.files : undefined, device.qr].filter((a) => a != null);
   const actions: BarAction[] = [
     ...(editing
       ? [
@@ -417,7 +423,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
           },
         ]
       : []),
-    ...device.actions.map((a, i) => (i === 0 && (editing || features.length > 0) ? { ...a, group: true } : a)),
+    ...deviceRows.map((a, i) => (i === 0 && (editing || features.length > 0) ? { ...a, group: true } : a)),
     // The waypoints on one page to print, to get to know the area
     // (results-record/waypoints-map.ts). Of the SAVED set, like the device
     // rows: the server draws what is published, not this tab's draft.
@@ -707,6 +713,17 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
                   Save
                 </SubmitButton>
               ) : undefined
+            }
+            primary={
+              // A visitor's: an organiser has Save here, and Download in ⋯.
+              !isAdmin && device.files
+                ? {
+                    label: "Download waypoints",
+                    word: "Download",
+                    icon: DownloadIcon,
+                    menu: device.files.children,
+                  }
+                : undefined
             }
             below={
               // Narrows a long set, for an organiser and a visitor alike.

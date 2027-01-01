@@ -99,7 +99,8 @@ async function expectBigEnoughToTap(target: Locator): Promise<void> {
 }
 
 /**
- * The first device row of ⋯. It says "Download" on every device; what its
+ * The first device row of an organiser's ⋯ (a visitor's is a button of the
+ * bar, "Download waypoints"). It says "Download" on every device; what its
  * format rows do depends on the pointer: a coarse pointer gets hosted links
  * to open in a flight app, a fine one gets client-side downloads
  * (WaypointDeviceExport).
@@ -940,6 +941,12 @@ test("Expand map opens the map's own page with the SAME map, and the draft goes 
   expect(mutated()).toBe(false);
 });
 
+test("an organiser keeps Save in the bar and Download in ⋯", async ({ page }) => {
+  await expect(saveButton(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download waypoints" })).toHaveCount(0);
+  expect(await barActionLabels(page)).toContain("Download");
+});
+
 test("the device rows follow the SAVED set, not the editor's rows", async ({ page }) => {
   // A file parsed into the editor is not yet on the server, so the device
   // rows — whose links are hosted endpoints — must not offer it.
@@ -1113,13 +1120,23 @@ test("anonymous visitors get the same list, read-only, and no editor pages", asy
 
   await expectNoSidewaysScroll(page);
 
-  // No admin chrome, no Tabulator: ⋯ holds what is at the foot of the page,
-  // then the device rows, all for everyone, and nothing else; and there is no
-  // Save.
-  const labels = await barActionLabels(page);
-  expect(labels).toHaveLength(4);
-  expect(labels.slice(0, 3)).toEqual(["QR code", "Area map (PDF)", "Scores"]);
-  expect(labels[3]).toMatch(DEVICE_FILES);
+  // No admin chrome, no Tabulator: ⋯ holds what is at the foot of the page
+  // and nothing else; and there is no Save.
+  expect(await barActionLabels(page)).toEqual(["QR code", "Area map (PDF)", "Scores"]);
+  // Where an organiser has Save, a visitor has Download, over the formats.
+  const download = page.getByRole("button", { name: "Download waypoints", exact: true });
+  await expectBigEnoughToTap(download);
+  await download.click();
+  const cup = page.getByRole("menuitem", { name: "SeeYou (.cup)", exact: true });
+  await expect(cup).toBeVisible();
+  if (isMobile) {
+    await expect(cup).toHaveAttribute("href", `/api/comp/${compId}/waypoints/seeyou-cup`);
+    await page.keyboard.press("Escape");
+  } else {
+    const [file] = await Promise.all([page.waitForEvent("download"), cup.click()]);
+    expect(file.suggestedFilename()).toMatch(/-waypoints\.cup$/);
+  }
+  await expect(page.getByRole("menu")).toHaveCount(0);
   // The map to print is public like the waypoints (results-record/waypoints-map.ts).
   const pdf = await page.request.get(`/comp/${compId}/waypoints.pdf`);
   expect(pdf.status()).toBe(200);

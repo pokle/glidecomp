@@ -13,7 +13,8 @@
  *                              out to the other top-level places
  *   trailing  what you can do  a form's commit button · or ⋯ for the page's
  *                              actions, with + and a status beside it, and
- *                              the page's one main action as a labelled link
+ *                              the page's one main action as a labelled
+ *                              link, or a labelled button over a menu
  *
  * It is `sticky`, never `fixed` (docs/interaction-guide.md 2.8): the keyboard
  * comes up from the bottom, so a bar at the top is never under it. On an iPhone the screen pans when the keyboard opens, and the bar
@@ -152,13 +153,26 @@ export interface BarAdd {
  * The page's one main action that is not a form's commit: see `primary` on
  * {@link PageBar}.
  */
-export interface BarPrimary {
-  /** The action in full: the link's accessible name. */
+export type BarPrimary = BarPrimaryLink | BarPrimaryMenu;
+
+interface BarPrimaryBase {
+  /** The action in full: the button's accessible name. */
   label: string;
   /** The word on the button. It must be part of `label` (WCAG 2.5.3). */
   word: string;
-  to: string;
   icon: LucideIcon;
+}
+
+/** It goes to the page where the action is done. */
+export interface BarPrimaryLink extends BarPrimaryBase {
+  to: string;
+  menu?: never;
+}
+
+/** It asks which one first: the formats of a download. */
+export interface BarPrimaryMenu extends BarPrimaryBase {
+  menu: BarAction[];
+  to?: never;
 }
 
 /** Classes for a form's commit button in the trailing slot. */
@@ -256,11 +270,12 @@ function Bar({
   commit?: ReactNode;
   /**
    * The one thing a reader comes to this page to DO, where that is not a
-   * form's commit: a labelled link after ⋯, drawn as the commit button is.
-   * "Submit your track" on an open competition and its tasks is the one
-   * there is (owner's decision, 28 November 2026): a pilot who does not know
-   * the app did not find it as a row of ⋯. Not with `commit`: a bar has one
-   * main action.
+   * form's commit: a labelled button after ⋯, drawn as the commit button is.
+   * There are two. "Submit your track" on an open competition and its tasks
+   * is a link (owner's decision, 28 November 2026): a pilot who does not know
+   * the app did not find it as a row of ⋯. "Download waypoints", for a reader
+   * who cannot edit them, opens a menu of the formats (owner's decision,
+   * 1 January 2027). Not with `commit`: a bar has one main action.
    */
   primary?: BarPrimary;
   /** A second layer that sticks with the bar: a search field, tabs. Nothing else. */
@@ -429,6 +444,23 @@ function Bar({
     ? withFoot(foot, actions, [...adds, ...(primary ? [primary] : [])])
     : actions;
   const hasGroup = !!status || adds.length > 0 || rows.length > 0;
+  // On the narrowest phones the main action is its glyph alone, so the title
+  // keeps some room; its name is the same either way.
+  const primaryClass = cn(
+    commitClass,
+    "pointer-events-auto gap-1.5 max-[359px]:w-11 max-[359px]:px-0"
+  );
+  const primaryFace = primary ? (
+    <>
+      <primary.icon
+        // "Download" is longer than "Submit": on a 360 px phone the word and
+        // the glyph together cut the title "Waypoints" short.
+        className={cn("size-4", primary.menu && "min-[360px]:max-[374px]:hidden")}
+        aria-hidden
+      />
+      <span className="max-[359px]:hidden">{primary.word}</span>
+    </>
+  ) : null;
   const trailing = (
     <div className="pointer-events-auto flex shrink-0 items-center gap-2">
       {hasGroup ? (
@@ -480,18 +512,20 @@ function Bar({
         </div>
       ) : null}
       {commit}
-      {primary && !commit ? (
-        <LinkButton
-          href={primary.to}
-          aria-label={primary.label}
-          // On the narrowest phones it is the glyph alone, so the title
-          // keeps some room; its name is the same either way.
-          className={cn(commitClass, "pointer-events-auto gap-1.5 max-[359px]:w-11 max-[359px]:px-0")}
-        >
-          <primary.icon className="size-4" aria-hidden />
-          <span className="max-[359px]:hidden">{primary.word}</span>
+      {!primary || commit ? null : primary.menu ? (
+        <MenuTrigger>
+          <Button aria-label={primary.label} className={primaryClass}>
+            {primaryFace}
+          </Button>
+          <Menu placement="bottom end" className={cn(MENU, "min-w-56")}>
+            {menuItems(primary.menu)}
+          </Menu>
+        </MenuTrigger>
+      ) : (
+        <LinkButton href={primary.to} aria-label={primary.label} className={primaryClass}>
+          {primaryFace}
         </LinkButton>
-      ) : null}
+      )}
       {/* Signed out, a top-level page has Sign in where a page's main action is. */}
       {!cancel && !parent && !commit && !user && !loading ? (
         <Button className={commitClass} onPress={() => goToSignIn(here)}>
@@ -501,7 +535,7 @@ function Bar({
     </div>
   );
 
-  const linkActions = flatten(actions).filter(
+  const linkActions = flatten([...actions, ...(primary?.menu ?? [])]).filter(
     (a) => a.to && !a.isDisabled && !a.onPage && !foot.some((f) => f && f.to === a.to)
   );
   const headerRef = useKeepOnScreen();
