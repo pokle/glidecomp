@@ -586,6 +586,8 @@ export interface SubmissionTask {
   name: string;
   task_date: string;
   submissions_closed: number;
+  /** 0 when the task has no route, so nothing on it is scored. */
+  has_xctsk: number;
 }
 
 /**
@@ -654,7 +656,8 @@ export async function submissionTask(
 ): Promise<{ task: SubmissionTask } | { refusal: GateRefusal }> {
   const task = await db
     .prepare(
-      "SELECT task_id, name, task_date, submissions_closed FROM task WHERE task_id = ? AND comp_id = ?"
+      `SELECT task_id, name, task_date, submissions_closed, (xctsk IS NOT NULL) AS has_xctsk
+       FROM task WHERE task_id = ? AND comp_id = ?`
     )
     .bind(taskId, comp.comp_id)
     .first<SubmissionTask>();

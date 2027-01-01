@@ -27,6 +27,7 @@ import {
   type TaskInfo,
 } from "../../scores-views";
 import { ScoresSection } from "./ScoresSection";
+import { PracticeNote } from "./PracticeDay";
 import { ClassPicker } from "../analysis/ClassPicker";
 import { toast } from "../lib/toast";
 import { useAction, type ActionState } from "@/react/rac/form";
@@ -151,16 +152,23 @@ export function useCompScores(
  */
 export function ScoresEmptyState({
   isAdmin,
+  practice = false,
   tasksHref = "#tasks",
 }: {
   isAdmin: boolean;
+  /** A practice day has scores of its own, which this must not deny. */
+  practice?: boolean;
   /** Where "task's route" points — the inline section anchors, the page links back. */
   tasksHref?: string;
 }) {
   return (
     <div className="mt-2 text-muted-foreground">
-      <p>No scores yet — they appear as tracks come in.</p>
-      {isAdmin ? (
+      <p>
+        {practice
+          ? "No scores yet. Practice days are scored by task and do not count here."
+          : "No scores yet — they appear as tracks come in."}
+      </p>
+      {isAdmin && !practice ? (
         <p className="mt-1">
           Set a{" "}
           <a href={tasksHref} className="underline underline-offset-4">
@@ -171,6 +179,11 @@ export function ScoresEmptyState({
       ) : null}
     </div>
   );
+}
+
+/** A practice day that can have scores: one with a route, and a track on it. */
+export function hasPracticeScores(tasks: readonly TaskSummary[]): boolean {
+  return tasks.some((t) => t.practice && t.has_xctsk && t.has_tracks !== false);
 }
 
 /**
@@ -235,11 +248,12 @@ function useScoresQuery() {
   const [params] = useSearchParams();
   const rawView = params.get("view");
   const task = params.get("task");
-  const view: ScoresView = VIEWS.includes(rawView as ScoresView)
+  /** Null when the URL names neither a view nor a task. */
+  const view: ScoresView | null = VIEWS.includes(rawView as ScoresView)
     ? (rawView as ScoresView)
     : task
       ? "bytask"
-      : "overall";
+      : null;
   const set = useSetSearchParam({ preventScrollReset: true });
   return { view, cls: params.get("class"), task, set };
 }
@@ -270,7 +284,7 @@ export function useScoresViews({
   map,
   defaultTaskId,
 }: {
-  /** Null until the scores are ready, and when no class has any. */
+  /** Null until the scores are ready. */
   scores: CompScores | null;
   /** The comp's scoring format, which decides how a score prints. */
   scoringFormat: ScoringFormat;
@@ -304,22 +318,74 @@ export function useScoresViews({
   // task has a route) falls back to Overall rather than showing nothing.
   const available = (v: ScoresView) =>
     v === "teams" ? teams.length > 0 : v === "bytask" ? hasScorableTasks : true;
-  const view: ScoresView = available(query.view) ? query.view : "overall";
+  // Until a task that counts has scores, a practice day's are the only ones,
+  // and the page opens on them. The other views have nothing to add up.
+  const practiceOnly = scores != null && !classScores && hasPracticeScores(tasks);
+  const defaultView: ScoresView = practiceOnly ? "bytask" : "overall";
+  const wanted = query.view ?? defaultView;
+  const view: ScoresView =
+    available(wanted) && !(practiceOnly && wanted !== "bytask") ? wanted : "overall";
 
   // Always a string, so the Tabs is controlled from its first render: with
   // no tabs yet, a key that matches none selects nothing.
   const tabsProps = {
-    selectedKey: classScores ? view : "",
+    selectedKey: classScores || practiceOnly ? view : "",
     onSelectionChange: (key: Key) => {
       const next = String(key) as ScoresView;
       if (next === view) return;
       // Overall is the default, so it normally leaves the query. Beside a
       // `?task=` it has to be spelt out: a bare `?task=` reads as "by task",
       // and dropping `view` there put the reader back on the tab they left.
-      query.set({ view: next === "overall" && !query.task ? null : next });
+      query.set({ view: next === defaultView && !query.task ? null : next });
     },
   };
 
+  const byTask = pickedTask ? (
+    <TabPanel id="bytask" className="flex flex-col gap-4">
+      {/* One task at a time — every task's full list at once is too
+          heavy for long comps. */}
+      <Select
+        label="Task"
+        className="w-fit max-w-full"
+        selectedKey={pickedTask.task_id}
+        onSelectionChange={(key) => {
+          if (key != null) query.set({ view: "bytask", task: String(key), pilot: null });
+        }}
+      >
+        {scorableTasks.map((t) => (
+          <SelectItem key={t.task_id} id={t.task_id}>
+            {`${t.name} — ${formatTaskDate(t.task_date)}`}
+          </SelectItem>
+        ))}
+      </Select>
+      {pickedTask.practice ? <PracticeNote /> : null}
+      <ScoresSection key={pickedTask.task_id} compId={compId} task={pickedTask} map={map} timezone={timezone} />
+    </TabPanel>
+  ) : null;
+
+  if (practiceOnly) {
+    return {
+      tabsProps,
+      tabList: (
+        <TabList aria-label="Score views" className={barTabsClass}>
+          <Tab id="overall" className={barTabClass}>
+            Overall
+          </Tab>
+          <Tab id="bytask" className={barTabClass}>
+            By task
+          </Tab>
+        </TabList>
+      ),
+      panels: (
+        <CompNameProvider value={compName}>
+          <TabPanel id="overall">
+            <ScoresEmptyState isAdmin={false} practice />
+          </TabPanel>
+          {byTask}
+        </CompNameProvider>
+      ),
+    };
+  }
   if (!scores || !classScores) return { tabsProps, tabList: null, panels: null };
 
   // The class picker's choices are the view's: the classes for the standings,
@@ -379,27 +445,7 @@ export function useScoresViews({
         />
       </TabPanel>
 
-      {pickedTask ? (
-        <TabPanel id="bytask" className="flex flex-col gap-4">
-          {/* One task at a time — every task's full list at once is too
-              heavy for long comps. */}
-          <Select
-            label="Task"
-            className="w-fit max-w-full"
-            selectedKey={pickedTask.task_id}
-            onSelectionChange={(key) => {
-              if (key != null) query.set({ view: "bytask", task: String(key), pilot: null });
-            }}
-          >
-            {scorableTasks.map((t) => (
-              <SelectItem key={t.task_id} id={t.task_id}>
-                {`${t.name} — ${formatTaskDate(t.task_date)}`}
-              </SelectItem>
-            ))}
-          </Select>
-          <ScoresSection key={pickedTask.task_id} compId={compId} task={pickedTask} map={map} timezone={timezone} />
-        </TabPanel>
-      ) : null}
+      {byTask}
 
       <TabPanel id="top3" className="flex flex-col gap-4">
         {group ? (

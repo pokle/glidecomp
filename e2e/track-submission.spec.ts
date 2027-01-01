@@ -486,13 +486,13 @@ test.describe("submitting a track without an account", () => {
     await expect(page.getByText(/Track (submitted|replaced) for Jane E2E/)).toBeInViewport();
     await expect(page.getByRole("button", { name: SUBMIT })).toHaveCount(0);
     await expect(page.getByText("2026-01-01")).toBeVisible(); // the file's own date
-    await expect(
-      page.getByRole("link", { name: "View provisional score card" })
-    ).toBeVisible();
+    // This task has no route, so the way on is the flight itself and not a
+    // score card (practice-day.spec.ts has one of each).
+    await expect(page.getByRole("link", { name: "Climbs and glides" })).toBeVisible();
     // It is the main button of the page's foot, and first.
     await expect(
       page.getByRole("navigation", { name: "Next steps" }).getByRole("listitem").first()
-    ).toHaveText("View provisional score card");
+    ).toHaveText("Climbs and glides");
     // One destination, not two that look alike. The task page is a click on
     // from the report card for anyone who wants it.
     await expect(page.getByRole("link", { name: "Go to the task" })).toHaveCount(0);
@@ -869,8 +869,8 @@ test.describe("submitting a track without an account", () => {
     // kind, and had drifted: an invented 5 MB check on the UNCOMPRESSED file,
     // against a server that caps 2 MB decompressed.
 
-    // The grid refuses to manage a task that cannot be scored, so it needs a
-    // ROUTED task — the flow's own fixture task deliberately has none. Dated
+    // A ROUTED task, the usual one to manage (practice-day.spec.ts manages one
+    // with no route) — the flow's own fixture task deliberately has none. Dated
     // yesterday so it never displaces "Today's Task" as the comp's suggestion,
     // which the picker tests above rely on.
     let gridTaskId: string;

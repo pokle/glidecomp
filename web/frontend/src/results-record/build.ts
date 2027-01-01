@@ -44,6 +44,7 @@ import {
 import { AFRelationship } from "pdf-lib";
 import { encode as encodeQr } from "uqr";
 import type { PilotScoreEntry, TaskDetailData, ClassScore } from "../react/comp/types";
+import { PRACTICE_LABEL, PRACTICE_NOT_COUNTED } from "../react/comp/practice-words";
 import { buildTaskLegs } from "../react/comp/task-legs";
 import { penaltyFigures } from "../react/comp/ruling-strings";
 import {
@@ -220,6 +221,7 @@ export async function buildResultsRecord(
       [
         label.label,
         formatTaskDate(task.task_date),
+        task.practice ? PRACTICE_LABEL : null,
         task.pilot_classes.length ? `Classes: ${task.pilot_classes.join(", ")}` : null,
       ]
         .filter(Boolean)
@@ -247,6 +249,7 @@ export async function buildResultsRecord(
       );
       continue;
     }
+    if (task.practice) w.text(PRACTICE_NOT_COUNTED, { muted: true, after: 4 });
     if (score.stale) {
       w.notice(
         "These scores were being recomputed when this file was made. Download the record " +
@@ -325,6 +328,7 @@ function drawCover(
 
   const dates = data.tasks.map((t) => t.task.task_date).sort();
   const scored = data.tasks.filter((t) => t.score).length;
+  const practice = data.tasks.filter((t) => t.task.practice).length;
   w.text(
     [
       sportLabel(comp.category),
@@ -373,6 +377,9 @@ function drawCover(
       ["Classes", comp.pilot_classes.join(", ") || "—"],
       ["Pilots", String(comp.pilot_count)],
       ["Tasks", `${data.tasks.length} (${scored} scored)`],
+      ...(practice > 0
+        ? [["Practice days", `${practice} of the tasks. Their points are in no total.`] as [string, string]]
+        : []),
       ["Times shown in", comp.timezone ? `${comp.timezone} (${zoneAbbrev(generatedAt, comp.timezone)})` : "UTC"],
       [
         "Submissions",

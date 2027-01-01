@@ -151,8 +151,9 @@ export async function buildTask3dvisBundle(
       timezone: string | null;
     }>();
 
+  // No route is an ordinary answer: a practice day may have none, and its
+  // flights are packed without a task to fly around them.
   if (!taskRow) throw new Error("Task not found");
-  if (!taskRow.xctsk) throw new Error("Task has no xctsk definition");
   taskRow.gap_params = mergeStoredGapParamsJson(
     taskRow.gap_params,
     taskRow.task_gap_params
@@ -208,10 +209,11 @@ export async function buildTask3dvisBundle(
   // reinstates the track (§4.4.6), and a track with NO stored verdict is
   // UNKNOWN, never assumed bad — it stays in, exactly as partitionByQuality
   // keeps it in the scored set.
-  const quality = (await resolveTaskScoringConfig(taskId, db)).quality;
+  // With no route nothing is scored, so there are no verdicts to read.
+  const quality = taskRow.xctsk ? (await resolveTaskScoringConfig(taskId, db)).quality : null;
   const withheld: { name: string; reasons: string[] }[] = [];
   const drawable = tracks.results.filter((track) => {
-    const report = quality.byTrackId.get(track.task_track_id);
+    const report = quality?.byTrackId.get(track.task_track_id);
     if (!report?.hardFailed || track.quality_override) return true;
     withheld.push({ name: track.pilot_name, reasons: hardFindingTitles(report) });
     return false;
@@ -263,7 +265,7 @@ export async function buildTask3dvisBundle(
   try {
     packed = packTracksFromIgc({
       pilots,
-      taskXctsk: taskRow.xctsk,
+      taskXctsk: taskRow.xctsk ?? undefined,
       timezone,
       gapParams,
     });

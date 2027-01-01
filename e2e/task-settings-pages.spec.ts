@@ -210,6 +210,7 @@ test("the settings page is one flat form, and saving PATCHes only the task", asy
   expect(Object.keys(body).sort()).toEqual([
     "name",
     "pilot_classes",
+    "practice",
     "stop_announcement_time",
     "submissions_closed",
     "task_date",

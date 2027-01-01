@@ -76,11 +76,12 @@ import {
   ShareIcon,
   TrophyIcon,
 } from "lucide-react";
+import { PracticeNote } from "../comp/PracticeDay";
 import { submitTrackAction } from "../comp/submit-track";
 import { useTaskFileAction } from "../comp/use-task-file-action";
 import { useTracksZip } from "../comp/use-tracks-zip";
 import { underComp, taskSiblings, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
-import { compScoresPath, idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
+import { compScoresPath, idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskTracksMapPath, taskWeatherPath } from "../lib/slug";
 import { useTaskPage } from "../lib/use-task-page";
 import { Card } from "@/react/rac/card";
 import { PlaceList, type Place } from "@/react/rac/nav-list";
@@ -339,7 +340,7 @@ export function TaskDetail() {
   // route. Read from the task and not from its score, which can arrive later
   // and would push the page down.
   const places: Place[] = [];
-  if (task?.xctsk && task.track_count > 0) {
+  if (task && task.track_count > 0) {
     places.push(
       // The replay and the analysis page are separate entries, not SPA
       // routes: the router bridge loads them for real (rac/router.tsx).
@@ -353,17 +354,20 @@ export function TaskDetail() {
         label: "All tracks",
         description: "Every track on one map",
         icon: MapIcon,
-        to: `/analysis.html?compId=${encodeURIComponent(urlId)}&taskId=${encodeURIComponent(taskId)}`,
-      },
-      // The task analysis is a page of its own under this task; the comp
-      // analysis collects every task's, and is linked from its foot.
-      {
+        to: taskTracksMapPath(urlId, taskId),
+      }
+    );
+    // It reads the ranks, so a task with no route has none. A page of its own
+    // under this task; the comp analysis collects every task's, and is linked
+    // from its foot.
+    if (task.xctsk) {
+      places.push({
         label: TASK_ANALYSIS_LABEL,
         description: "What went with a better rank",
         icon: ChartColumnIcon,
         to: taskAnalysisPath(urlId, comp?.name, taskId, task.name),
-      }
-    );
+      });
+    }
   }
 
   // What comes next, at the foot and in ⋯. "Submit your track" is the bar's
@@ -380,7 +384,10 @@ export function TaskDetail() {
         {
           label: "Scores",
           icon: TrophyIcon,
-          to: `${compScoresPath(urlId, comp?.name)}?task=${encodeURIComponent(taskId)}`,
+          // Without a route this task has no scores there to open on.
+          to: hasRoute
+            ? `${compScoresPath(urlId, comp?.name)}?task=${encodeURIComponent(taskId)}`
+            : compScoresPath(urlId, comp?.name),
         },
       ]
     : [];
@@ -438,8 +445,15 @@ export function TaskDetail() {
             </span>
             {/* Only the negative case is worth words — a defined route shows
                 itself in the turnpoint table below. */}
-            {!task.xctsk ? <span> · Route not set yet</span> : null}
+            {!task.xctsk ? (
+              <span>{task.practice ? " · No route" : " · Route not set yet"}</span>
+            ) : null}
           </p>
+          {task.practice ? (
+            <PracticeNote className="mt-1">
+              {hasRoute ? undefined : "This day does not count towards the competition."}
+            </PracticeNote>
+          ) : null}
           {task.submissions_closed ? (
             // Above the fold, so a pilot learns the task stopped taking files
             // without first choosing one and being refused.
@@ -531,8 +545,11 @@ export function TaskDetail() {
       <CompNameProvider value={comp?.name ?? null}>
         <TaskScoresPublic
           compId={compId}
+          compUrlId={urlId}
           taskId={taskId}
           taskName={task.name}
+          hasRoute={hasRoute}
+          pilotClasses={task.pilot_classes}
           timezone={comp?.timezone ?? null}
           isOpenDistance={comp?.scoring_format === "open_distance"}
           isAuthenticated={user != null}
@@ -555,6 +572,7 @@ export function TaskDetail() {
           scoringFormat={comp.scoring_format === "open_distance" ? "open_distance" : "gap"}
           timezone={comp.timezone ?? null}
           submissionsClosed={task.submissions_closed}
+          pilotClasses={task.pilot_classes}
           refresh={scoresRefresh}
           onMutated={() => {
             setResultsRefresh((n) => n + 1);

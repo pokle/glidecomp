@@ -34,7 +34,9 @@ import { CheckList } from "@/react/rac/choice-list";
 import { DatePicker } from "@/react/rac/date-picker";
 import { Label, TextField } from "@/react/rac/field";
 import { Loading } from "@/react/rac/progress";
+import { SwitchList } from "@/react/rac/switch";
 import { api } from "../../comp/api";
+import { PracticeSwitch } from "../comp/PracticeDay";
 import type { CompDetailData } from "../comp/types";
 import { underComp } from "../lib/crumbs";
 import { todayInZone } from "../lib/format";
@@ -80,6 +82,7 @@ function NewTaskForm({ compId, comp }: { compId: string; comp: CompDetailData })
   const [taskDate, setTaskDate] = useState(today);
   // Every class ticked to begin with: most tasks are flown by the whole comp.
   const [selectedClasses, setSelectedClasses] = useState<string[]>(comp.pilot_classes);
+  const [practice, setPractice] = useState(false);
 
   return (
     <FormPage
@@ -89,6 +92,7 @@ function NewTaskForm({ compId, comp }: { compId: string; comp: CompDetailData })
       dirty={
         name !== "" ||
         taskDate !== today ||
+        practice ||
         selectedClasses.length !== comp.pilot_classes.length
       }
       // A form that makes something new: live once the required fields are in.
@@ -104,7 +108,12 @@ function NewTaskForm({ compId, comp }: { compId: string; comp: CompDetailData })
       onSubmit={() =>
         api.api.comp[":comp_id"].task.$post({
           param: { comp_id: compId },
-          json: { name: name.trim(), task_date: taskDate, pilot_classes: selectedClasses },
+          json: {
+            name: name.trim(),
+            task_date: taskDate,
+            pilot_classes: selectedClasses,
+            practice,
+          },
         })
       }
       onSuccess={async (res) => {
@@ -142,6 +151,9 @@ function NewTaskForm({ compId, comp }: { compId: string; comp: CompDetailData })
         onChange={setSelectedClasses}
         options={comp.pilot_classes.map((cls) => ({ value: cls, label: cls }))}
       />
+      <SwitchList>
+        <PracticeSwitch checked={practice} onChange={setPractice} />
+      </SwitchList>
     </FormPage>
   );
 }

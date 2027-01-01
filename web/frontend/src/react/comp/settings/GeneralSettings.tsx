@@ -33,7 +33,7 @@ function timezoneOptions(current: string | null) {
       : [];
   if (current && !zones.includes(current)) zones.unshift(current);
   return [
-    { value: "auto", label: "Auto — derive from the task location" },
+    { value: "auto", label: "Auto — from the first route or the waypoints" },
     ...zones.map((z) => ({ value: z, label: z })),
   ];
 }
@@ -93,7 +93,7 @@ export function GeneralSettings({ compId, comp, onSaved }: SettingsGroupProps) {
         options={timezoneOptions(comp.timezone)}
         searchLabel="Search timezones"
         searchPlaceholder="Type to search, e.g. Melbourne"
-        description="The zone times are shown in. Auto uses the task location. Doesn't affect scoring."
+        description="Times are shown in this zone, and it decides which day a track was flown on. Auto takes it from the first route, or from the waypoints while no task has one."
       />
 
       <AriaTextField

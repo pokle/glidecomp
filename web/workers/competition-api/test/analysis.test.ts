@@ -126,9 +126,12 @@ async function seedTask(
 ): Promise<SeededTask> {
   const nTracks = opts.nTracks ?? TRACK_COUNT;
   const now = "2026-01-01T00:00:00Z";
+  // With the zone its route gives it, as the API leaves every comp that has
+  // one: a comp without a zone takes it from the next waypoint save, and that
+  // rescores its tasks (src/comp-timezone.ts).
   const comp = await env.DB.prepare(
-    `INSERT INTO comp (name, creation_date, category, scoring_format)
-     VALUES ('Task Analysis Comp', ?, 'hg', ?)`
+    `INSERT INTO comp (name, creation_date, category, scoring_format, timezone)
+     VALUES ('Task Analysis Comp', ?, 'hg', ?, 'Australia/Melbourne')`
   )
     .bind(now, opts.scoringFormat ?? "gap")
     .run();

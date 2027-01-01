@@ -34,7 +34,7 @@ import {
   storedHgClass2Classes,
   type GAPParameters,
 } from "@glidecomp/engine";
-import { timezoneForXctsk } from "@glidecomp/engine/timezone";
+import { deriveTimezone, type DerivedTimezone } from "../comp-timezone";
 import { deleteWithTrackFiles, trackFilesOf } from "../track-files";
 import { deleteCompStatements } from "../comp-deletion";
 import { classRefusal } from "../pilot-classes";
@@ -329,6 +329,7 @@ function serializeComp(alphabet: string, row: Record<string, unknown>) {
 function compFieldTable(
   body: z.infer<typeof updateCompSchema>,
   resolvedTimezone: string | null | undefined,
+  derivedTimezone: DerivedTimezone | null,
   currentCategory: CompCategory
 ): PatchFieldTable<z.infer<typeof updateCompSchema>> {
   const fmtLabel = (f: string) => (f === "open_distance" ? "Open distance" : "GAP");
@@ -431,18 +432,18 @@ function compFieldTable(
     // so changing it can change which pilots are scored.
     //
     // The body's `null` means "back to automatic", so the value written is the
-    // one already derived from the task location — see the caller.
+    // one already derived from where the comp flies — see the caller.
     timezone: {
       column: "timezone",
       toDb: () => resolvedTimezone,
       changed: (was) => was !== resolvedTimezone,
       describe: (was) =>
         body.timezone === null
-          ? resolvedTimezone
+          ? derivedTimezone
             ? was
-              ? `Reset timezone to automatic — derived "${resolvedTimezone}" from the task location`
-              : `Set timezone to "${resolvedTimezone}" (derived from the task location)`
-            : "Cleared timezone (no task location to derive it from)"
+              ? `Reset timezone to automatic — derived "${derivedTimezone.zone}" from the ${derivedTimezone.from}`
+              : `Set timezone to "${derivedTimezone.zone}" (derived from the ${derivedTimezone.from})`
+            : "Cleared timezone (no route or waypoints to derive it from)"
           : describeChange("timezone", was, resolvedTimezone),
       bumpsScores: true,
     },
@@ -765,7 +766,7 @@ export const compRoutes = new Hono<AuthedEnv>()
         // below; it is not echoed back in the response)
         db.prepare(
           `SELECT t.task_id, t.name, t.task_date, t.creation_date,
-                  (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk,
+                  (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk, t.practice,
                   EXISTS (SELECT 1 FROM task_track tt WHERE tt.task_id = t.task_id) AS has_tracks,
                   r.south, r.west, r.north, r.east
            FROM task t LEFT JOIN task_reach r ON r.task_id = t.task_id WHERE t.comp_id = ?
@@ -824,10 +825,13 @@ export const compRoutes = new Hono<AuthedEnv>()
       const waypointCount = firstRow<{ n: number }>(waypointRows);
       const areaFeatureCount = firstRow<{ n: number }>(areaFeatureRows);
 
-      // Compute class coverage warnings
+      // Compute class coverage warnings. A practice day scores nobody towards
+      // the competition, so a class it leaves out misses nothing.
       const pilotClasses = JSON.parse(comp.pilot_classes as string) as string[];
       const classCoverageWarnings = computeClassCoverageWarnings(
-        tasks.results as Array<{ task_id: number; task_date: string }>,
+        (
+          tasks.results as Array<{ task_id: number; task_date: string; practice: number }>
+        ).filter((t) => !t.practice),
         taskClasses,
         pilotClasses
       );
@@ -850,6 +854,8 @@ export const compRoutes = new Hono<AuthedEnv>()
             task_date: t.task_date,
             creation_date: t.creation_date,
             has_xctsk: !!(t.has_xctsk as number),
+            // A practice day: scored, and never counted towards the comp.
+            practice: !!(t.practice as number),
             pilot_classes: taskClasses[t.task_id as number] ?? [],
             missing_sss: route.missing_sss,
             missing_ess: route.missing_ess,
@@ -898,23 +904,13 @@ export const compRoutes = new Hono<AuthedEnv>()
       if (!current) return c.json({ error: "Competition not found" }, 404);
 
       // Resolve the new timezone up front: an explicit name is stored as-is,
-      // while null means "back to automatic" — re-derive it from the task
-      // location right away so the change is visible immediately (and stays
-      // null only when the comp has no located task yet).
-      let resolvedTimezone: string | null | undefined;
-      if (body.timezone !== undefined) {
-        resolvedTimezone = body.timezone;
-        if (resolvedTimezone === null) {
-          const firstTask = await c.env.DB.prepare(
-            `SELECT xctsk FROM task
-             WHERE comp_id = ? AND xctsk IS NOT NULL
-             ORDER BY task_date ASC, creation_date ASC LIMIT 1`
-          )
-            .bind(compId)
-            .first<{ xctsk: string }>();
-          resolvedTimezone = timezoneForXctsk(firstTask?.xctsk) ?? null;
-        }
-      }
+      // while null means "back to automatic" — re-derive it right away, from
+      // the first route or the waypoints, so the change is visible immediately
+      // (and stays null only when nothing yet says where the comp flies).
+      const derivedTimezone =
+        body.timezone === null ? await deriveTimezone(c.env.DB, compId) : null;
+      const resolvedTimezone =
+        body.timezone === null ? (derivedTimezone?.zone ?? null) : body.timezone;
 
       // Keep the formula's copy of the Wing in step with the Wing itself.
       //
@@ -976,7 +972,7 @@ export const compRoutes = new Hono<AuthedEnv>()
       const plan = planPatch(
         patch,
         current,
-        compFieldTable(patch, resolvedTimezone, currentCategory)
+        compFieldTable(patch, resolvedTimezone, derivedTimezone, currentCategory)
       );
 
       // Any successful settings save counts as "settings reviewed" for the

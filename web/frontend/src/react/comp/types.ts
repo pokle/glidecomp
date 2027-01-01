@@ -108,6 +108,9 @@ export interface TaskSummary {
   name: string;
   task_date: string;
   has_xctsk: boolean;
+  /** Scored, and never counted towards the competition (comp/PracticeDay.tsx).
+   * Absent from an older worker's answer: read it as false. */
+  practice?: boolean;
   pilot_classes: string[];
   /** GAP task defined without an SSS-typed turnpoint (scoring falls back to the first turnpoint). */
   missing_sss: boolean;
@@ -147,6 +150,9 @@ export interface TaskDetailData {
    * Distinct from the comp's close_date, which closes everything. Organisers
    * can still upload; everyone else is refused. */
   submissions_closed: boolean;
+  /** Scored, and never counted towards the competition (comp/PracticeDay.tsx).
+   * Absent from an older worker's answer: read it as false. */
+  practice?: boolean;
   pilot_classes: string[];
   track_count: number;
 }

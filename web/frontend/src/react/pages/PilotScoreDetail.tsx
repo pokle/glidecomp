@@ -58,6 +58,7 @@ import {
   pilotPath,
   taskPath,
   taskPilotsPath,
+  taskTracksMapPath,
 } from "../lib/slug";
 import { useAdminView } from "../lib/user";
 import { Button, LinkButton } from "@/react/rac/button";
@@ -94,6 +95,7 @@ import { ExplanationSection, sectionDomId } from "../score-detail/Explanation";
 import { useLeave } from "../lib/leave";
 import { ScoringGlossary } from "../components/ScoringGlossary";
 import { MasterDetail } from "../components/MasterDetail";
+import { PracticeNote } from "../comp/PracticeDay";
 import { TaskInCompScores } from "../comp/TaskInCompScores";
 import { HistoricalRulesNotice, RulesEditionBadge } from "../comp/RulesEdition";
 import type { MapFocus } from "../comp/ScoreDetailMap";
@@ -443,9 +445,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // foot and a row of ⋯. It was a button over the map, where it sat on top of
   // the map's own "Find my location", and then in ⋯ alone, where it went
   // unfound.
-  const analysisUrl = `/analysis?compId=${encodeURIComponent(
-    urlId,
-  )}&taskId=${encodeURIComponent(taskId)}&pilotId=${encodeURIComponent(pilotId)}`;
+  const analysisUrl = taskTracksMapPath(urlId, taskId, pilotId);
 
   useEffect(() => {
     if (!compId || !taskId || !pilotId) return;
@@ -1053,6 +1053,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
           what identifies the score is near the foot (`ScoreFacts`). */}
       <div>
         <p className="text-lg font-semibold">{explanation.headline}</p>
+        {/* Before the points are read: they are the day's, and only the day's. */}
+        {data.task.practice ? <PracticeNote className="mt-1" /> : null}
         {/* The winner's bridging sentence — why the top score is still short
             of the points on offer. The one question the day's leader arrives
             with, answered before any scrolling. */}
@@ -1163,6 +1165,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
                 compName={data.comp.name}
                 taskId={taskId}
                 compPilotId={pilotId}
+                practice={!!data.task.practice}
               >
                 <ScoreFacts data={data} />
               </TaskInCompScores>

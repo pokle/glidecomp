@@ -34,6 +34,7 @@ import {
   submitTrackPath,
 } from "../lib/slug";
 import {
+  hasPracticeScores,
   ScoresEmptyState,
   useCompScores,
   useScoresViews,
@@ -77,9 +78,12 @@ export function CompScoresPage() {
 
   // There is something to download, or to recompute, once a class has scores.
   const hasScores = !!comp && state.kind === "ready" && state.scores.class_scores.length > 0;
+  // Before the first task that counts, a practice day may have some.
+  const practiceOnly =
+    !!comp && state.kind === "ready" && !hasScores && hasPracticeScores(comp.tasks);
   const views = useScoresViews({
-    scores: hasScores ? state.scores : null,
-    // Never read before the comp is in: `hasScores` waits for it.
+    scores: state.kind === "ready" && (hasScores || practiceOnly) ? state.scores : null,
+    // Never read before the comp is in: both wait for it.
     scoringFormat: comp?.scoring_format ?? "gap",
     compId: urlId,
     compName: comp?.name ?? null,
@@ -183,7 +187,7 @@ export function CompScoresPage() {
               etag={state.etag}
               pollUrl={`/api/comp/${encodeURIComponent(compId)}/scores`}
             />
-            {state.scores.class_scores.length === 0 ? (
+            {!hasScores && !practiceOnly ? (
               <ScoresEmptyState
                 isAdmin={isAdmin}
                 tasksHref={`${compPath(urlId, comp.name)}#tasks`}

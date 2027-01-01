@@ -61,6 +61,9 @@ export const MOBILE_SPEC_FILES = [
   // The comp page's task list: a row opens its task, and Back has to return
   // the list at the same scroll, on a screen where it runs well past the fold.
   "comp-tasks-list.spec.ts",
+  // A practice day: pilots submit and read it on launch, on a phone, and the
+  // organiser's switch sits on two of the mobile-first task pages.
+  "practice-day.spec.ts",
   // The buttons every page ends in: full width and stacked on a phone, a row
   // on a desktop. A phone's reader is the one furthest from the bar.
   "page-foot.spec.ts",

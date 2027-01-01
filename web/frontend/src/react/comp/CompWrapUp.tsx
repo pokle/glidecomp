@@ -94,8 +94,8 @@ export function CompWrapUp({ compId, comp }: { compId: string; comp: CompDetailD
 
   if (hidden || savedBefore) return null;
   if (!isCompClosedForWrapUp(comp)) return null;
-  // Nothing was ever scored: there is no record to keep.
-  if (!comp.tasks.some((t) => t.has_xctsk)) return null;
+  // Nothing that counts was ever scored: there is no record to keep.
+  if (!comp.tasks.some((t) => t.has_xctsk && !t.practice)) return null;
 
   const steps = deriveWrapUpSteps(comp, savedNow);
   const done = steps.filter((s) => s.complete).length;

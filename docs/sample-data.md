@@ -139,8 +139,8 @@ Consequences:
 - A pilot who linked their account to a seeded registration keeps that link.
 - A task's cached weather survives: it is keyed by route + date, not by a
   revision, so an unchanged task keeps its answer.
-- The two organiser-owned task fields the source can't describe
-  (`stop_announcement_time`, `weather_notes`) are reset.
+- The three organiser-owned task fields the source can't describe
+  (`stop_announcement_time`, `weather_notes`, `practice`) are reset.
 - The wipe still clears that comp's materialized derived caches (`task_scores`,
   `task_analysis`, `track_analysis`). The tracks behind them are all rebuilt,
   so every blob is stale even where the ids it names still resolve, and a

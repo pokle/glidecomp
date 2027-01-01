@@ -171,11 +171,16 @@ describe("task routes", () => {
 
   test("3dvis and diagram-tracks gate in one round trip", async () => {
     const { compId, unrouted } = await populatedComp();
+    const elsewhere = await createTask(await createComp());
     for (const kind of ["3dvis", "diagram-tracks"]) {
-      const r = await trips(`/api/comp/${compId}/task/${unrouted}/${kind}`);
-      expect(r.status).toBe(422);
+      const r = await trips(`/api/comp/${compId}/task/${elsewhere}/${kind}`);
+      expect(r.status).toBe(404);
       expect(r.roundTrips).toBe(1);
     }
+    // The thinned tracks are written from the take-off, which a route names.
+    const r = await trips(`/api/comp/${compId}/task/${unrouted}/diagram-tracks`);
+    expect(r.status).toBe(422);
+    expect(r.roundTrips).toBe(1);
   });
 });
 

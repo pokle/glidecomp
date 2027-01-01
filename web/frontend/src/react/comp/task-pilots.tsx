@@ -56,9 +56,13 @@ export function useTaskPilots({
   refresh = 0,
   onMutated,
   published,
+  pilotClasses = [],
 }: {
   compId: string;
   taskId: string;
+  /** The task's classes. A task with no route has no scores to read them
+   * from, and its pilots are listed under these. */
+  pilotClasses?: readonly string[];
   /** Parent bump to refetch scores (route edits). */
   refresh?: number;
   /** Told when a mutation happened, so the public scores refetch too. */
@@ -176,13 +180,21 @@ export function useTaskPilots({
     if (fresh) setLocalDirty(false);
   }, [fresh, score]);
 
+  const lists = { roster: mounted ? roster : [], statuses, tracks, manualFlights };
+
   if (scoreState !== "ok" || !score) {
     return {
       state: scoreState === "ok" ? ("unavailable" as const) : scoreState,
       score: null,
       etag,
       greyed: false,
-      classes: [] as ClassRows[],
+      classes:
+        scoreState === "no-route"
+          ? buildClassRows(
+              { class_scores: pilotClasses.map((c) => ({ pilot_class: c, pilots: [] })) },
+              lists
+            )
+          : ([] as ClassRows[]),
       statuses,
       afterMutation,
     };
@@ -190,12 +202,7 @@ export function useTaskPilots({
 
   const greyed = score.stale || localDirty;
 
-  const classes = buildClassRows(score, {
-    roster: mounted ? roster : [],
-    statuses,
-    tracks,
-    manualFlights,
-  });
+  const classes = buildClassRows(score, lists);
 
   return { state: "ok" as const, score, etag, greyed, classes, statuses, afterMutation };
 }
