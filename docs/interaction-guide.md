@@ -914,6 +914,11 @@ the foot of the page is there too.
   know the app. The button says "Submit", and its name for a screen reader
   is the action in full. Under 360px it is its glyph alone. A bar has one
   such button, and never beside a form's commit.
+- **"Download waypoints" is that button on the waypoints page, for a reader
+  who cannot edit them** (owner's decision, 1 January 2027). A pilot comes to
+  the page for the file, and as a row of ⋯ it was hidden. The button says
+  "Download" and opens a menu of the formats, so it is not a row of ⋯ as
+  well. An organiser's bar has Save there, and their Download is in ⋯.
 - Where the task page says that a pilot's track is missing, the sentence
   carries a link to the same form.
 - Pass the bar only the actions this reader may use.

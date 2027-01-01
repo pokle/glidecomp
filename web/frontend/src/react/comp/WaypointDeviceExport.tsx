@@ -3,12 +3,14 @@
  * page's full shared set: every supported file format, plus a scannable
  * XCTrack `XCTSK:` QR that Flyskyhy, XCTrack and most flight apps import.
  *
- * It is two rows of the page's ⋯ menu and one panel on the page (issue #863:
- * the page is for information, and every action goes in the bar). It was a
- * toolbar of two buttons above the list until 2026-11, and a titled card
- * before that.
+ * It is a menu of files, a ⋯ row for the QR and one panel on the page (issue
+ * #863: the page is for information, and every action goes in the bar). The
+ * page says where the menu of files goes: behind a button of the bar for a
+ * reader, who came for it, and behind a ⋯ row for an organiser, whose bar has
+ * Save there. It was a toolbar of two buttons above the list until 2026-11,
+ * and a titled card before that.
  *
- * - **Download** opens a second menu of the formats. On touch its rows are
+ * - **Download** opens a menu of the formats. On touch its rows are
  *   real links to the hosted file, so the OS hands it to a flight app; on a
  *   desktop they serialise and download client-side. The row said "Open in a
  *   flight app" on touch until 2026-12: a pilot skimming for "Download" on a
@@ -53,7 +55,7 @@ const SWAP_LABEL = "Swap code & name — use the full name as the waypoint label
 const SKYSIGHT_FORMAT = WAYPOINT_EXPORT_FORMATS.find((f) => f.id === "seeyou-cup")!;
 
 /**
- * The device rows for a page's ⋯ menu, and the panel they show on the page.
+ * The device actions for a page's bar, and the panel they show on the page.
  * No records: no rows and no panel — a comp with nothing published has
  * nothing to put on a device.
  */
@@ -76,7 +78,10 @@ export function useWaypointDeviceExport({
   /** Singular noun for the count, e.g. "waypoint" or "turnpoint". */
   noun?: string;
 }): {
-  actions: BarAction[];
+  /** The menu of files: one action with the formats as its `children`. */
+  files?: BarAction & { children: BarAction[] };
+  /** The QR code's ⋯ row. */
+  qr?: BarAction;
   panel: ReactNode;
   /** Show the QR code and take the reader to it, from anywhere on the page.
    * Absent where there is none: no waypoints, or too many for one code. */
@@ -121,7 +126,7 @@ export function useWaypointDeviceExport({
     panelRef.current?.focus({ preventScroll: true });
   }, [askedAtFoot]);
 
-  if (!records.length) return { actions: [], panel: null };
+  if (!records.length) return { panel: null };
 
   function download(format: (typeof WAYPOINT_EXPORT_FORMATS)[number]) {
     downloadFile(
@@ -131,53 +136,51 @@ export function useWaypointDeviceExport({
     );
   }
 
-  const actions: BarAction[] = [
-    {
-      id: "device-files",
-      icon: DownloadIcon,
-      label: "Download",
-      children: [
-        // Swap rides with the format choice: picking a file and deciding what
-        // the device will call each point is one decision, made in one place.
-        {
-          id: "swap",
-          icon: ArrowLeftRightIcon,
-          label: `Swap code & name: ${swap ? "on" : "off"}`,
-          onAction: () => setSwap(!swap),
-        },
-        ...WAYPOINT_EXPORT_FORMATS.map(
-          (fmt, i): BarAction =>
-            openInApp && hostedUrl
-              ? {
-                  id: `format-${fmt.id}`,
-                  label: fmt.label,
-                  to: hostedUrl(fmt.id, swap),
-                  target: "_blank",
-                  group: i === 0,
-                }
-              : {
-                  id: `format-${fmt.id}`,
-                  label: fmt.label,
-                  onAction: () => download(fmt),
-                  group: i === 0,
-                }
-        ),
-        {
-          id: "skysight",
-          label: shown === "skysight" ? "Hide SkySight steps" : "Use in SkySight",
-          group: true,
-          onAction: () => setShown(shown === "skysight" ? null : "skysight"),
-        },
-      ],
-    },
-    {
-      id: "qr",
-      icon: QrCodeIcon,
-      label: showQR ? "Hide QR" : "QR code",
-      isDisabled: qrTooBig,
-      onAction: () => setShown(showQR ? null : "qr"),
-    },
-  ];
+  const files = {
+    id: "device-files",
+    icon: DownloadIcon,
+    label: "Download",
+    children: [
+      // Swap rides with the format choice: picking a file and deciding what
+      // the device will call each point is one decision, made in one place.
+      {
+        id: "swap",
+        icon: ArrowLeftRightIcon,
+        label: `Swap code & name: ${swap ? "on" : "off"}`,
+        onAction: () => setSwap(!swap),
+      },
+      ...WAYPOINT_EXPORT_FORMATS.map(
+        (fmt, i): BarAction =>
+          openInApp && hostedUrl
+            ? {
+                id: `format-${fmt.id}`,
+                label: fmt.label,
+                to: hostedUrl(fmt.id, swap),
+                target: "_blank",
+                group: i === 0,
+              }
+            : {
+                id: `format-${fmt.id}`,
+                label: fmt.label,
+                onAction: () => download(fmt),
+                group: i === 0,
+              }
+      ),
+      {
+        id: "skysight",
+        label: shown === "skysight" ? "Hide SkySight steps" : "Use in SkySight",
+        group: true,
+        onAction: () => setShown(shown === "skysight" ? null : "skysight"),
+      },
+    ],
+  };
+  const qr: BarAction = {
+    id: "qr",
+    icon: QrCodeIcon,
+    label: showQR ? "Hide QR" : "QR code",
+    isDisabled: qrTooBig,
+    onAction: () => setShown(showQR ? null : "qr"),
+  };
 
   const swapBox = (
     <Checkbox isSelected={swap} onChange={setSwap} className="text-xs text-muted-foreground">
@@ -268,7 +271,8 @@ export function useWaypointDeviceExport({
   ) : null;
 
   return {
-    actions,
+    files,
+    qr,
     panel,
     openQR: qrTooBig
       ? undefined
