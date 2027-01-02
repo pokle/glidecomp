@@ -74,14 +74,27 @@ describe("taskRowSummary", () => {
           ...over,
         },
         []
-      )?.text ?? null;
+      )?.text.replaceAll("\u00a0", " ") ?? null;
 
-    it("counts each outcome, out of every pilot", () => {
-      expect(text({ flew: 5, dnf: 3, absent: 2 })).toBe("5 flew, 3 DNF, 2 Absent out of 12");
+    it("says first how many tracks are missing", () => {
+      expect(text({ flew: 5, dnf: 3, absent: 2 })).toBe(
+        "2 of 12 tracks missing · 5 flew, 3 DNF, 2 Absent"
+      );
+    });
+
+    it("keeps a number on the line of what it counts", () => {
+      const turnout = { pilots: 12, flew: 5, dnf: 3, absent: 2 };
+      expect(taskRowSummary({ ...task, pilot_classes: [], turnout }, [])?.text).toBe(
+        "2\u00a0of\u00a012 tracks missing · 5\u00a0flew, 3\u00a0DNF, 2\u00a0Absent"
+      );
+    });
+
+    it("counts each outcome, out of every pilot, once all are heard from", () => {
+      expect(text({ flew: 7, dnf: 3, absent: 2 })).toBe("7 flew, 3 DNF, 2 Absent out of 12");
     });
 
     it("leaves out an outcome nobody had", () => {
-      expect(text({ flew: 5 })).toBe("5 flew out of 12");
+      expect(text({ flew: 5 })).toBe("7 of 12 tracks missing · 5 flew");
       expect(text({ flew: 11, absent: 1 })).toBe("11 flew, 1 Absent out of 12");
     });
 
@@ -93,7 +106,7 @@ describe("taskRowSummary", () => {
     });
 
     it("does not say there are no tracks when one is on file", () => {
-      expect(text({}, { has_tracks: true })).toBeNull();
+      expect(text({}, { has_tracks: true })).toBe("12 of 12 tracks missing");
     });
 
     it("says nothing with no pilots to count", () => {
@@ -109,8 +122,8 @@ describe("taskRowSummary", () => {
             turnout: { pilots: 2, flew: 1, dnf: 0, absent: 0 },
           },
           ["open", "sport"]
-        )?.text
-      ).toBe("All pilot classes · Route not set yet · 1 flew out of 2");
+        )?.text.replaceAll("\u00a0", " ")
+      ).toBe("All pilot classes · Route not set yet · 1 of 2 tracks missing · 1 flew");
     });
   });
 
