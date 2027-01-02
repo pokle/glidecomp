@@ -22,7 +22,7 @@
  * The route (routes/igc.ts PATCH …/igc/:comp_pilot_id) writes the audit line
  * and bumps the scores; a save that changes nothing does neither.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { Trash2Icon } from "lucide-react";
 import { NotFound } from "@/react/components/NotFound";
@@ -36,7 +36,7 @@ import { ChoiceList } from "@/react/rac/choice-list";
 import { useFormAction, useFormState, type SubmitResponse } from "@/react/rac/form";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
-import { fetchWithRetry, type TrackInfo } from "../comp/types";
+import type { TrackInfo } from "../comp/types";
 import { underTaskPilot } from "../lib/crumbs";
 import { useLeave } from "../lib/leave";
 import {
@@ -49,6 +49,7 @@ import { useCanonicalPath } from "../lib/use-canonical-path";
 import { useAdminView, useUser } from "../lib/user";
 import { parsePenaltyDraft, type PenaltyKind } from "../comp/penalty-draft";
 import { RULING_STRINGS as S, penaltyKind } from "../comp/ruling-strings";
+import { useTrackOnFile } from "../comp/use-track-on-file";
 import { useTaskPage } from "../lib/use-task-page";
 
 export function TaskPilotPenaltyPage() {
@@ -65,36 +66,9 @@ export function TaskPilotPenaltyPage() {
   // No `path`: the canonical path needs the pilot's name, settled below.
   const { comp, task, urlId, notFound, current } = useTaskPage({ compId, taskId });
 
-  // The pilot's active track: the penalty is on it. A dropped request is not
-  // "no track" (#481), so it goes through fetchWithRetry and a failure says so.
-  const [track, setTrack] = useState<TrackInfo | null>(null);
-  const [trackState, setTrackState] = useState<"loading" | "ok" | "error">("loading");
-  useEffect(() => {
-    if (!compId || !taskId) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await fetchWithRetry(() =>
-          api.api.comp[":comp_id"].task[":task_id"].igc.$get({
-            param: { comp_id: compId, task_id: taskId },
-          })
-        );
-        if (cancelled) return;
-        if (!res.ok) {
-          setTrackState("error");
-          return;
-        }
-        const { tracks } = await res.json();
-        setTrack(tracks.find((t) => t.comp_pilot_id === compPilotId && t.active) ?? null);
-        setTrackState("ok");
-      } catch {
-        if (!cancelled) setTrackState("error");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [compId, taskId, compPilotId]);
+  // The penalty is on the pilot's active track.
+  const { track: onFile, state: trackState } = useTrackOnFile({ compId, taskId, compPilotId });
+  const track = onFile?.active ? onFile : null;
 
   useCanonicalPath(
     comp && task && track && current

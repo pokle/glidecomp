@@ -679,6 +679,14 @@ describe("DELETE .../igc/:comp_pilot_id", () => {
     // Verify gone from D1
     const tt = await env.DB.prepare("SELECT COUNT(*) as cnt FROM task_track").first<{ cnt: number }>();
     expect(tt!.cnt).toBe(0);
+
+    // The task is scored again, and the public log says so.
+    const stale = await env.DB.prepare("SELECT COUNT(*) AS n FROM task_scores").first<{ n: number }>();
+    expect(stale!.n).toBe(1);
+    const line = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM audit_log WHERE description LIKE 'Deleted IGC for %'"
+    ).first<{ n: number }>();
+    expect(line!.n).toBe(1);
   });
 
   test("non-admin cannot delete a track", async () => {

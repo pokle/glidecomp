@@ -125,6 +125,7 @@ const TaskQrPage = lazyNamed(() => import("./pages/TaskQrPage"), "TaskQrPage");
 // nothing on the pages that do not open it.
 const TaskPilotsPage = lazyNamed(() => import("./pages/TaskPilotsPage"), "TaskPilotsPage");
 const TaskPilotPenaltyPage = lazyNamed(() => import("./pages/TaskPilotPenaltyPage"), "TaskPilotPenaltyPage");
+const TaskPilotMovePage = lazyNamed(() => import("./pages/TaskPilotMovePage"), "TaskPilotMovePage");
 const TaskPilotPage = lazyNamed(() => import("./pages/TaskPilotPage"), "TaskPilotPage");
 const TaskPilotSimilarityPair = lazyNamed(() => import("./pages/TaskPilotSimilarityPair"), "TaskPilotSimilarityPair");
 // One pilot against the furthest flight of an open-distance task. Client-only,
@@ -483,6 +484,11 @@ export function AppRoutes() {
             <Route
               path="/comp/:compId/task/:taskId/pilot/:pilotId/penalty"
               element={<TaskPilotPenaltyPage />}
+            />
+            {/* Moving that pilot's track to another day (#1047). */}
+            <Route
+              path="/comp/:compId/task/:taskId/pilot/:pilotId/move"
+              element={<TaskPilotMovePage />}
             />
             {/* Recording a flight for a pilot with no tracklog (S7F §9.2.2) —
                 admin-only, and a child of the report card because that is the

@@ -155,6 +155,9 @@ export const MOBILE_SPEC_FILES = [
   // Putting a replaced track back: the link is opened from an email, on the
   // phone the email arrived on.
   "track-restore.spec.ts",
+  // Moving a track to another day, and removing one (#1047): on the same page,
+  // and from the same hill, as the penalties above.
+  "track-move-remove.spec.ts",
   // The bar's main button for an organiser: on a phone it shares the bar with
   // +, ⋯ and a title.
   "organiser-action.spec.ts",

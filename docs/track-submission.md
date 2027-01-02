@@ -1202,7 +1202,32 @@ log, and re-scores the tasks it touches.
 another task of the same competition. The scorekeeper's quality override does
 not go with it: that was a ruling about the other task. The target must not
 already hold a track for the pilot, and the file must have been flown on the
-target's day. There is no button for it yet.
+target's day.
+
+### Moving and removing a track, for the organiser
+
+Two rows on the organiser's page for a pilot on a task
+(`pages/TaskPilotPage.tsx`), until the competition closes (issue #1047). Both
+are there for a track that no longer counts too: it is still on file, and a
+track cannot be moved onto a task that has one.
+
+- **Move to another day** opens a page with one choice
+  (`pages/TaskPilotMovePage.tsx`): every other task that the pilot's class
+  flies, each with its day. A cancelled task and a practice day are offered and
+  marked, because a track belongs on the day it was flown whether or not it
+  counts. The page does not say which day is right. It asks the move route, and
+  a refusal is shown under the list. The row is not there when the competition
+  has no other task for the class.
+- **Remove track** is the last row, and asks first. `DELETE
+  …/igc/:comp_pilot_id` deletes the row, its file, its penalty and
+  [the earlier tracks it replaced](#a-replaced-track-is-kept-for-30-days).
+  None of it can be put back, and the question says so.
+
+Both are audited, and both re-score each task they touch. The pilot is then
+Present on the task the track left. The page says so at once, before the scores
+are recomputed (`comp/task-pilot-rows.ts`). The words are in
+`comp/track-filing.ts`. Tests: `comp/track-filing.test.ts`,
+`e2e/track-move-remove.spec.ts`.
 
 ## Closing a task for submissions
 

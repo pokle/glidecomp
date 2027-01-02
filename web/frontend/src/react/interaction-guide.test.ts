@@ -481,6 +481,7 @@ const NO_FOOT: Record<string, string> = {
   "pages/Scores.tsx": "A redirect",
   "pages/Settings.tsx": "The index's rows are the choice, and Delete account is last",
   "pages/SignIn.tsx": NO_BAR,
+  "pages/TaskPilotMovePage.tsx": FORM,
   "pages/TaskPilotPenaltyPage.tsx": FORM,
   "pages/TaskPilotsPage.tsx": CHOICE,
   "pages/TaskRouteAddWaypointPage.tsx": FORM,

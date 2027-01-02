@@ -304,7 +304,7 @@ yet are scheduled and reported as `pending` rather than computed inline.
 | `GET` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/kml` | The same track as a KML file, for Google Earth, with its climbs and glides, the task's cylinders, and the comp's waypoints and hazards |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Set a penalty or bonus (points and/or a percentage, S7F §13.5) or its reason — **admin** |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/quality-override` | Overrule a track-quality verdict (FAI S7A §4.4.6) — **admin** |
-| `DELETE` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Withdraw the track — **admin** |
+| `DELETE` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Delete the track, its file, its penalty and the earlier tracks it replaced — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Restore a withdrawn track, or with `{ version_id }` one that was replaced in the last 30 days (`earlier_tracks` in the list of tracks, for an admin) — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/move` | Move the track to the task of the day it was flown (`{ to_task_id }`) — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/open-submit` | Anonymous submission, when the organiser has opened it. Names the pilot by an ID or address on the roster, or by the file's own logger once that logger has flown for them |
