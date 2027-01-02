@@ -699,7 +699,7 @@ function TurnpointsSection({
               className="h-auto max-w-full"
             />
           </div>
-          <TurnpointsTable xctsk={xctsk} wind={wind} />
+          <TurnpointsTable xctsk={xctsk} wind={wind} timezone={timezone} />
         </div>
       ) : xctsk && xctsk.turnpoints.length > 0 ? (
         <>
@@ -740,6 +740,7 @@ function TurnpointsSection({
                 <TurnpointsTable
                   xctsk={xctsk}
                   wind={wind}
+                  timezone={timezone}
                   highlightIndex={focused}
                   onTurnpointHover={setFocused}
                   onTurnpointSelect={setFocused}

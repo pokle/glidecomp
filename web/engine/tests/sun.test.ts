@@ -57,8 +57,9 @@ describe("bestDaylightWindow", () => {
   const lon = 147.86;
 
   it("picks ONE local flying day from a whole-UTC-day answer", () => {
-    // The task-query fallback for an Australian task: the whole UTC day,
-    // which locally runs from late morning through midnight into the next
+    // What a stored answer for an Australian task with no times can still
+    // hold (task-query.ts asked for it until January 2027): the whole UTC
+    // day, which locally runs from late morning through midnight into the next
     // dawn. The window must be the FIRST local day's daylight (the one
     // holding most of the answer), not the next morning's.
     const from = Date.parse("2026-02-14T00:00:00Z");

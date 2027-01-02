@@ -26,6 +26,8 @@ import {
 } from "@glidecomp/engine";
 import { Badge } from "@/react/rac/badge";
 import { Table, TableHeader, TableBody, Column, Row, Cell } from "@/react/rac/table";
+import { formatTimeRange } from "@/react/lib/time";
+import { useMounted } from "@/react/lib/use-mounted";
 import { cn } from "@/react/lib/utils";
 import {
   formatAltitude,
@@ -41,6 +43,7 @@ import { legWind, legWindWord, MIN_WIND_LEG_M, type TaskWind } from "./task-wind
 export function TurnpointsTable({
   xctsk,
   wind = null,
+  timezone = null,
   highlightIndex = null,
   onTurnpointHover,
   onTurnpointSelect,
@@ -53,6 +56,9 @@ export function TurnpointsTable({
    * empty, promising a figure the page may never get).
    */
   wind?: TaskWind | null;
+  /** Competition IANA zone, for the hours the wind covers (viewer-local when
+   * null, as the weather charts are). */
+  timezone?: string | null;
   /**
    * Turnpoint to mark as the one under the reader's attention — the task
    * diagram beside the table sets this when a turnpoint is hovered, tapped or
@@ -73,6 +79,8 @@ export function TurnpointsTable({
   onTurnpointSelect?: (index: number) => void;
 }) {
   const units = useUnits();
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   const { directions, legs, totalM, bearings } = useMemo(() => {
     const directions = computeTurnpointDirections(xctsk);
     // legs[i] is the optimized segment INTO turnpoint i+1; turnpoint 0
@@ -279,12 +287,20 @@ export function TurnpointsTable({
           </span>
         </div>
       ) : null}
-      {/* What the wind column IS. One vector for the whole task, said out
-          loud: an unflown task has no per-leg timing to hang hourly wind on,
-          so a reader must not take these for a forecast leg by leg. */}
+      {/* What the wind column IS. One vector for the whole task, over hours
+          it names, said out loud: an unflown task has no per-leg timing to
+          hang hourly wind on, so a reader must not take these for a forecast
+          leg by leg. */}
       {showWind && wind ? (
         <p className="mt-1 px-2 text-xs text-muted-foreground">
-          One modelled wind for the whole task window:{" "}
+          One modelled wind for{" "}
+          {formatTimeRange(
+            new Date(wind.fromMs).toISOString(),
+            new Date(wind.toMs).toISOString(),
+            timezone ?? undefined,
+            mounted
+          )}
+          :{" "}
           {Math.round(wind.speedKmh * windSpeed.factor)} {windSpeed.unit} from{" "}
           {Math.round(wind.fromDeg)}°,{" "}
           {wind.heightM !== null

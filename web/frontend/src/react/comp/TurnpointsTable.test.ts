@@ -5,7 +5,15 @@ import type { XCTask } from "@glidecomp/engine";
 import { TurnpointsTable } from "./TurnpointsTable";
 import type { TaskWind } from "./task-wind";
 
-const wind: TaskWind = { fromDeg: 287, speedKmh: 16.7, hours: 6, level: "flying", heightM: 1457 };
+const wind: TaskWind = {
+  fromDeg: 312,
+  speedKmh: 15.6,
+  hours: 10,
+  fromMs: Date.UTC(2027, 0, 2, 0),
+  toMs: Date.UTC(2027, 0, 2, 10),
+  level: "flying",
+  heightM: 1457,
+};
 
 function tp(name: string, lat: number, lon: number, radius: number, type?: "TAKEOFF" | "SSS" | "ESS") {
   return { type, radius, waypoint: { name, lat, lon } };
@@ -28,7 +36,7 @@ const practice = race([
 ]);
 
 const text = (task: XCTask, w: TaskWind | null = wind) =>
-  renderToStaticMarkup(createElement(TurnpointsTable, { xctsk: task, wind: w }))
+  renderToStaticMarkup(createElement(TurnpointsTable, { xctsk: task, wind: w, timezone: "Australia/Melbourne" }))
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ");
 
@@ -46,7 +54,7 @@ describe("TurnpointsTable's leg wind", () => {
   it("says what the wind is, once, and nothing about short legs when there are none", () => {
     const out = text(race([tp("ELLIOT", ...ELLIOT, 400, "TAKEOFF"), tp("L01", ...L01, 400)]));
     expect(readings(out)).toEqual(["headwind head"]);
-    expect(out).toContain("One modelled wind for the whole task window: 17 km/h from 287°, at about 1457 m. Each leg");
+    expect(out).toContain("One modelled wind for 11:00–21:00 GMT+11: 16 km/h from 312°, at about 1457 m. Each leg");
     expect(out).not.toContain("show none");
   });
 

@@ -16,8 +16,10 @@ Together, in two prominent places, **notes first**:
    model" and "From the pilots' tracks", stacked on ONE shared time axis so
    the predicted day reads against the day the field actually flew.
 
-The task page's **Route** card also carries one wind: the modelled mean over
-the task window at flying height (`src/react/comp/task-wind.ts`).
+The task page's **Route** card also carries one wind: the modelled mean at
+flying height (`src/react/comp/task-wind.ts`) over the same daylight hours the
+charts draw (`src/react/weather/daylight-hours.ts`). The note under the
+turnpoints table names those hours.
 
 - The turnpoints table resolves it against each leg as a headwind, tailwind or
   crosswind. A leg under 500 m (`MIN_WIND_LEG_M`) gets a dash: where cylinders
@@ -137,6 +139,11 @@ on next read.
 Provisional answers — fetched inside a source's publication lag — re-fetch on a
 TTL; failures back off. Like task analysis, the cold path never fetches
 synchronously: a page render must not depend on a third party's uptime.
+
+**The hours asked about** (`weatherQueryForTask()`, `weather/task-query.ts`) run
+from an hour before the launch window opens, or the first start gate if that is
+earlier, to an hour after the goal deadline. A task without those times gets
+sunrise to sunset on its own date. Nobody flies a competition at night.
 
 ## Weather notes
 
