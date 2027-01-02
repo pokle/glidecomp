@@ -27,6 +27,7 @@ import { Check, Circle } from "lucide-react";
 import { Button } from "@/react/rac/button";
 import { ProgressBar } from "@/react/rac/progress";
 import { formatTaskDate, todayInZone } from "../lib/format";
+import { useFocusRescue } from "../lib/route-focus";
 import { compScoresPdfPath, bareCompId } from "../lib/slug";
 import type { CompDetailData } from "./types";
 
@@ -145,16 +146,13 @@ export function CompWrapUp({
 }) {
   const headingId = useId();
 
-  if (!wrapUpDue(comp, memory.over)) return null;
+  const shown = wrapUpDue(comp, memory.over);
+  // Hide takes its own button away with the card.
+  useFocusRescue(shown);
+  if (!shown) return null;
 
   const steps = deriveWrapUpSteps(comp, memory.savedNow);
   const done = steps.filter((s) => s.complete).length;
-
-  function hide() {
-    memory.onHide();
-    // Keep keyboard focus somewhere sensible once the card unmounts.
-    document.querySelector<HTMLElement>('nav[aria-label="Sections"] a')?.focus();
-  }
 
   function stepControl(step: WrapUpStep) {
     if (step.key === "closed") return <span>{step.label}</span>;
@@ -210,7 +208,7 @@ export function CompWrapUp({
           ))}
         </ol>
         <div className="mt-3 flex justify-end">
-          <Button variant="ghost" size="sm" onPress={hide}>
+          <Button variant="ghost" size="sm" onPress={memory.onHide}>
             Hide
           </Button>
         </div>

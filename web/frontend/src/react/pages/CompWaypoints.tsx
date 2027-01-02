@@ -83,7 +83,7 @@
  * Nothing is saved until Save. Leaving the editor by a link with edits
  * outstanding asks first; Back and a reload keep the draft for later.
  */
-import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, useCallback, useMemo, useRef, useState } from "react";
 import { cn } from "@/react/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
@@ -149,7 +149,7 @@ import {
   compWaypointsPath,
   compWaypointsPdfPath,
 } from "../lib/slug";
-import { rescueLostFocus } from "../lib/route-focus";
+import { useFocusRescue } from "../lib/route-focus";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { newWaypointSearch } from "../comp/AddWaypointForm";
 import { WaypointList } from "../comp/WaypointList";
@@ -282,11 +282,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   // `upload`). The file that ends the wait takes the button it was chosen
   // with away.
   const waiting = editing && rows.length === 0 && !dirty;
-  const wasWaiting = useRef(false);
-  useEffect(() => {
-    if (wasWaiting.current && !waiting) rescueLostFocus();
-    wasWaiting.current = waiting;
-  }, [waiting]);
+  useFocusRescue(waiting);
 
   if (editor.notFound) return <NotFound title="Competition not found" />;
 

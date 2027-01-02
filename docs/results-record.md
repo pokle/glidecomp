@@ -237,13 +237,10 @@ The `maps/` rule was added with the store (2026-12-06). Until it is set, kept
 maps are not deleted; they still work.
 
 Then run the **Base map** workflow once. (Done 2026-12-06; the binding is on
-in `wrangler.toml`.) The workflow writes with the deploy token
-(`CLOUDFLARE_API_TOKEN`) when that token has the "Workers R2 Storage Write"
-permission: Cloudflare derives S3 keys from any API token (its id, and the
-SHA-256 of its value). If it does not, create an R2 API token with Object
-Read & Write on this bucket alone and add its keys to the Actions secrets as
-`R2_BASEMAP_ACCESS_KEY_ID` and `R2_BASEMAP_SECRET_ACCESS_KEY`; they are used
-in preference. The workflow's first step checks which it has and says so.
+in `wrangler.toml`.) The workflow writes with the S3 keys of an R2 API token
+that has Object Read & Write on this bucket alone, kept in the Actions secrets
+as `R2_BASEMAP_ACCESS_KEY_ID` and `R2_BASEMAP_SECRET_ACCESS_KEY`. Without them,
+or when they do not reach the bucket, its first step fails and says so.
 
 In development, the Vite mirror reads the OSM layers straight from a PMTiles
 URL and the terrain uncached:
