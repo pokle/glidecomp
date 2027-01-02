@@ -1172,6 +1172,9 @@ Two things can still leave a track on the wrong day without a file arriving:
 an organiser **changing a task's date**, or a competition's time zone, under
 tracks that are on file. Neither is refused. The scorer withholds those
 tracks (seated at 0, with the reason), and the script below lists them.
+Task settings warns under the date as soon as another day is picked for a task
+that has tracks, and points at **Clone task** for setting up another day
+(`comp/settings/task-date-message.ts`).
 
 ### Tracks that were already on file
 

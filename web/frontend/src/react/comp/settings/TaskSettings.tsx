@@ -38,6 +38,7 @@ import {
 import type { CompDetailData, TaskDetailData } from "../types";
 import { droppedClasses } from "../dropped-classes";
 import { PracticeSwitch } from "../PracticeDay";
+import { taskDateMessage } from "./task-date-message";
 
 interface TaskSettingsProps {
   compId: string;
@@ -113,6 +114,8 @@ export function TaskSettings({
       ? zonedDateTimeLocalToUtcISO(`${taskDate}T${stopTime}`, timezone)
       : null;
 
+  const dateMessage = taskDateMessage(task, taskDate);
+
   const deletion = useAction();
 
   async function deleteTask() {
@@ -181,6 +184,12 @@ export function TaskSettings({
           value={taskDate}
           onChange={setTaskDate}
         />
+        {/* Always mounted, so a screen reader hears the message arrive. */}
+        <div role="status" className="-mt-2">
+          {dateMessage ? (
+            <p className="mt-2 text-sm text-caution">⚠ {dateMessage}</p>
+          ) : null}
+        </div>
       </div>
 
       <CheckList
