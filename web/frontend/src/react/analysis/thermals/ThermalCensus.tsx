@@ -6,13 +6,12 @@
 import { useMemo } from "react";
 import type { Selection } from "react-aria-components";
 import { ChevronRightIcon } from "lucide-react";
-import type { FieldThermalShape } from "@glidecomp/engine";
+import { compassPoint, type FieldThermalShape } from "@glidecomp/engine";
 import { Button } from "@/react/rac/button";
 import { cn } from "@/react/lib/utils";
 import { Cell, Column, Row, Table, TableBody, TableHeader } from "@/react/rac/table";
 import { READING_LINK_ROOM, READING_TABLE } from "@/react/rac/reading-list";
 import { formatTimeOfDay } from "../../lib/time";
-import { degToCompass } from "../charts/day-profile/shared";
 import { meanClimb } from "./thermal-geometry";
 import { signedClimb, TOP_THERMALS } from "./thermal-text";
 
@@ -214,7 +213,7 @@ export function ThermalCensus({
               >
                 {altLabel(s.bands[0].altMin)}–{altWithUnit(s.bands[s.bands.length - 1].altMax)}
                 {s.strongestSide
-                  ? ` · strongest on the ${degToCompass(s.strongestSide.bearing)} side`
+                  ? ` · strongest on the ${compassPoint(s.strongestSide.bearing)} side`
                   : ""}
               </Cell>
             </Row>

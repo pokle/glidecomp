@@ -11,6 +11,7 @@ import { describe, it, expect } from 'bun:test';
 import { readdirSync, readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+import { compassPoint } from '../src/compass';
 import type { IGCFix } from '../src/igc-parser';
 import { parseIGC } from '../src/igc-parser';
 import { parseXCTask } from '../src/xctsk-parser';
@@ -201,9 +202,8 @@ describe('day.wind', () => {
     const speedKmh = Number(taskRow[1]);
     expect(speedKmh).toBeGreaterThan(5); // 4 m/s drift = 14.4 km/h
     expect(speedKmh).toBeLessThan(40);
-    const dir = Number(taskRow[2]);
-    expect(dir).toBeGreaterThanOrEqual(225); // eastward drift → wind FROM ~west
-    expect(dir).toBeLessThanOrEqual(315);
+    // Eastward drift → wind FROM ~west, written as a compass point.
+    expect(['SW', 'WSW', 'W', 'WNW', 'NW']).toContain(taskRow[2] as string);
 
     // Hourly row: all fixes start at BASE_TIME (10:00 UTC), emitted as an instant.
     const hourRow = byHour.rows.find(
@@ -215,7 +215,7 @@ describe('day.wind', () => {
     // By-leg table: labelled by waypoint name + role, with the leg's flown
     // window and the narrower window its wind was measured in.
     expect(byLeg.columns.map((c) => c.header)).toEqual([
-      'Leg', 'Flown', 'Pilots', 'Circling', 'Speed (km/h)', 'Dir (°)', 'Estimates', 'From pilots',
+      'Leg', 'Flown', 'Pilots', 'Circling', 'Speed (km/h)', 'Wind from', 'Estimates', 'From pilots',
     ]);
     const legRow = byLeg.rows.find((r) => r[0] === 'START (SSS)→END (ESS)');
     expect(legRow).toBeDefined();
@@ -273,7 +273,7 @@ describe('day.wind', () => {
     const taskRow = out.extraTables![0].rows[0];
     expect(hourly.wholeTask).not.toBeNull();
     expect(hourly.wholeTask!.speedKmh.toFixed(1)).toBe(taskRow[1] as string);
-    expect(String(Math.round(hourly.wholeTask!.directionDeg) % 360)).toBe(taskRow[2] as string);
+    expect(compassPoint(hourly.wholeTask!.directionDeg)).toBe(taskRow[2] as string);
     expect(String(hourly.wholeTask!.n)).toBe(taskRow[3] as string);
 
     // One hourly point, in the BASE_TIME hour, same numbers as the hour row.

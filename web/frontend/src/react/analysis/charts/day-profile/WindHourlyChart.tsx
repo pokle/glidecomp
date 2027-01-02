@@ -16,6 +16,7 @@
  * multiple of its type size — see frame.ts.
  */
 import type { ReactNode } from "react";
+import { compassPoint } from "@glidecomp/engine";
 import type { WindHourlySeries } from "../../types";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
@@ -26,7 +27,7 @@ import { TimeGridColumns, TimeTickLabels } from "./TimeAxisParts";
 import { ChartHeader } from "./MetSourceTag";
 import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
-import { degToCompass, windArrowPath, windArrowTransform } from "./shared";
+import { windArrowPath, windArrowTransform } from "./shared";
 import { useMounted } from "@/react/lib/use-mounted";
 import { linearScale, niceTicks } from "@/react/charts/scale";
 import { countOf } from "../../../lib/format";
@@ -76,7 +77,7 @@ export function WindHourlyChart({
     tMs: p.tMs,
     label:
       `${hourRange(p.tMs, timeZone, mounted)} — ${formatMetricValue(wind.unit, p.speed)} ${wind.unit} ` +
-      `from ${Math.round(p.directionDeg)}° (${degToCompass(p.directionDeg)}), ${circles(p.n)}`,
+      `from ${compassPoint(p.directionDeg)}, ${circles(p.n)}`,
   }));
   const pointer = useHourPointer(frame, axis, columns, onSelect);
 
@@ -109,7 +110,7 @@ export function WindHourlyChart({
       key: "speed",
       text: "wind speed",
       value: sel
-        ? `${formatMetricValue(wind.unit, sel.speed)} ${wind.unit} ${degToCompass(sel.directionDeg)}`
+        ? `${formatMetricValue(wind.unit, sel.speed)} ${wind.unit}`
         : null,
       ...SPEED_STROKE,
     },
@@ -125,7 +126,8 @@ export function WindHourlyChart({
     key: "direction",
     kind: "arrow",
     text: "direction",
-    value: sel ? `${Math.round(sel.directionDeg)}°` : null,
+    value: sel ? `from ${compassPoint(sel.directionDeg)}` : null,
+    directionFromDeg: sel?.directionDeg,
     ...ARROW_STROKE,
   });
   if (sel) legend.push({ key: "n", kind: "note", text: circles(sel.n) });

@@ -32,6 +32,7 @@
  * The Wind by leg table below remains the exact reading.
  */
 import { useRef, useState, type ReactNode } from "react";
+import { compassPoint } from "@glidecomp/engine";
 import type { DayTimingSeries, WindLegsSeries } from "../../types";
 import { formatTimeRange } from "@/react/lib/time";
 import { useMounted } from "@/react/lib/use-mounted";
@@ -43,7 +44,7 @@ import type { ChartFrame } from "./frame";
 import { TimeTickLabels } from "./TimeAxisParts";
 import { ChartHeader } from "./MetSourceTag";
 import type { LegendEntry } from "./MetLegend";
-import { degToCompass, windArrowPath, windArrowTransform, windLabel } from "./shared";
+import { windArrowPath, windArrowTransform, windLabel } from "./shared";
 import { countOf } from "../../../lib/format";
 
 const HOUR_MS = 3_600_000;
@@ -159,7 +160,7 @@ export function WindLegsGantt({
       return `${l.label} — ${flownPart}; no circling on it, so no wind estimate`;
     return (
       `${l.label} — ${flownPart}. Wind ${formatMetricValue(wind.unit, l.speedKmh * wind.factor)} ${wind.unit} ` +
-      `from ${Math.round(l.directionDeg)}° (${degToCompass(l.directionDeg)}), measured from ${sampleText(l)} ` +
+      `from ${compassPoint(l.directionDeg)}, measured from ${sampleText(l)} ` +
       `while circling ${formatTimeRange(new Date(circling[0]).toISOString(), new Date(circling[1]).toISOString(), timeZone, mounted)}`
     );
   };

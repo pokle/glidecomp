@@ -18,6 +18,7 @@
 import {
   calculateBearing,
   calculateOptimizedTaskLine,
+  compassPoint,
   computeTurnpointDirections,
   getOptimizedSegmentDistances,
   type TurnpointDirection,
@@ -65,17 +66,6 @@ export interface TaskCourse {
   /** legs[i] runs from stations[i] to stations[i + 1]. */
   legs: TaskLeg[];
   totalMeters: number;
-}
-
-const COMPASS_16 = [
-  "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
-  "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
-];
-
-/** 16-point compass name for a true bearing in degrees. */
-export function compassPoint(bearingDeg: number): string {
-  const normalized = ((bearingDeg % 360) + 360) % 360;
-  return COMPASS_16[Math.round(normalized / 22.5) % 16];
 }
 
 /**

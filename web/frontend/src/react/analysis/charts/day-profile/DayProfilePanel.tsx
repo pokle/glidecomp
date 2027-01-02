@@ -353,8 +353,8 @@ export function DayProfilePanel({
               ? "Select an hour or a leg on a chart to see its exact figures."
               : "Select an hour on a chart to see its exact figures."}{" "}
           </span>
-          All charts share one time axis. Arrows fly WITH the wind —
-          direction figures are degrees the wind blows from.
+          All charts share one time axis. Arrows fly WITH the wind.
+          The compass point is where the wind blows FROM.
         </p>
         {showWeather && weather ? <MetAttribution weather={weather} /> : null}
         {tablesHref ? (

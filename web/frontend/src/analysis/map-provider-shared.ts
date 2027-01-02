@@ -6,7 +6,7 @@
  */
 
 import {
-  combineWindEstimates, ellipsoidDistance, calculatePointMetrics,
+  combineWindEstimates, compassPoint, ellipsoidDistance, calculatePointMetrics,
   calculateOptimizedTaskLine,
   resolveTurnpointSequence, getEffectiveSSSIndex,
   type IGCFix, type FlightEvent, type XCTask, type Turnpoint,
@@ -390,7 +390,7 @@ export function updateTrackPointHUD(
     speed: string;
     altChange: string;
     req?: string;
-    thermal?: { maxAlt: string; maxAltTime: string; wind?: { direction: number; speedText: string } };
+    thermal?: { maxAlt: string; maxAltTime: string; wind?: { direction: number; text: string } };
     /** The fix the HUD describes; its coordinates get a Copy button. */
     fix?: Pick<IGCFix, 'latitude' | 'longitude'>;
   },
@@ -433,7 +433,7 @@ export function updateTrackPointHUD(
     thermalAltEl.textContent = `${opts.thermal.maxAlt} at ${opts.thermal.maxAltTime}`;
 
     if (opts.thermal.wind) {
-      renderInto(windEl, html`${windArrowSVG(opts.thermal.wind.direction)}${opts.thermal.wind.speedText}`);
+      renderInto(windEl, html`${windArrowSVG(opts.thermal.wind.direction)}${opts.thermal.wind.text}`);
       windEl.style.display = '';
     } else {
       windEl.replaceChildren();
@@ -467,7 +467,7 @@ export interface TrackPointHUDData {
   pointTime: string;
   altChange: string;
   req?: string;
-  thermal?: { maxAlt: string; maxAltTime: string; wind?: { direction: number; speedText: string } };
+  thermal?: { maxAlt: string; maxAltTime: string; wind?: { direction: number; text: string } };
 }
 
 /**
@@ -508,7 +508,7 @@ export function buildTrackPointHUDData(
     if (thermalData.wind) {
       thermal.wind = {
         direction: thermalData.wind.direction,
-        speedText: formatSpeed(thermalData.wind.speed).withUnit,
+        text: `${formatSpeed(thermalData.wind.speed).withUnit} ${compassPoint(thermalData.wind.direction)}`,
       };
     }
   }

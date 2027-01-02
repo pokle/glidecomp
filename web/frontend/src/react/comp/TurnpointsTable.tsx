@@ -20,6 +20,7 @@
  */
 import { useMemo, type FocusEvent } from "react";
 import {
+  compassPoint,
   computeTurnpointDirections,
   getOptimizedSegmentDistances,
   type XCTask,
@@ -37,7 +38,7 @@ import {
   type UnitPreferences,
 } from "../lib/units";
 import { unitDisplay } from "../analysis/units";
-import { buildTaskLegs, compassPoint } from "./task-legs";
+import { buildTaskLegs } from "./task-legs";
 import { legWind, legWindWord, MIN_WIND_LEG_M, type TaskWind } from "./task-wind";
 
 export function TurnpointsTable({

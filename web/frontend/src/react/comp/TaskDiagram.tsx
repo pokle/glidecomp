@@ -28,7 +28,7 @@
  * same path strings.
  */
 import { useMemo, useRef, useState } from "react";
-import type { XCTask } from "@glidecomp/engine";
+import { compassPoint, type XCTask } from "@glidecomp/engine";
 import { cn } from "@/react/lib/utils";
 import { useUnits } from "../lib/units";
 import { unitDisplay } from "../analysis/units";
@@ -45,7 +45,6 @@ import {
   type TaskDiagramSize,
   type TaskDiagramTurnpoint,
 } from "./task-diagram-layout";
-import { compassPoint } from "./task-legs";
 
 export type { TaskDiagramSize };
 

@@ -36,7 +36,7 @@ describe("windReading", () => {
     const label = flyingHeightLabel([h], 500, METRES);
     expect(label).toBe("~1500 m");
     expect(windReading(h, 500, METRIC, label)).toBe(
-      "23 km/h from 290° (WNW) at ~1500 m, surface 12 km/h from 270° (W), gusting 25 km/h"
+      "23 km/h from WNW at ~1500 m, surface 12 km/h from W, gusting 25 km/h"
     );
   });
 
@@ -44,7 +44,7 @@ describe("windReading", () => {
     const h = hour({ levels: [] });
     expect(flyingHeightLabel([h], 500, METRES)).toBeNull();
     expect(windReading(h, 500, METRIC, null)).toBe(
-      "surface 12 km/h from 270° (W), gusting 25 km/h"
+      "surface 12 km/h from W, gusting 25 km/h"
     );
   });
 

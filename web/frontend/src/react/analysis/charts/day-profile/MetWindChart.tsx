@@ -24,6 +24,7 @@
  * is a multiple of its type size — see frame.ts. The title, the source stamp
  * and the legend are text ABOVE the plot, not in it.
  */
+import { compassPoint } from "@glidecomp/engine";
 import type { WeatherHour, WeatherSource } from "@/react/weather/types";
 import { flyingHeightLevel } from "@/react/weather/types";
 import { formatTimeRange } from "@/react/lib/time";
@@ -38,7 +39,7 @@ import { ChartHeader, sourceSentence } from "./MetSourceTag";
 import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
 import { flyingHeightLabel, windReading } from "./met-readout";
-import { degToCompass, windArrowPath, windArrowTransform } from "./shared";
+import { windArrowPath, windArrowTransform } from "./shared";
 import { linearScale, niceTicks } from "@/react/charts/scale";
 import { countOf } from "../../../lib/format";
 
@@ -178,7 +179,7 @@ export function MetWindChart({
   const speedText = (speed: number | null, dir: number | null): string | null =>
     speed === null
       ? null
-      : `${speed.toFixed(0)} ${wind.unit}` + (dir === null ? "" : ` ${degToCompass(dir)}`);
+      : `${speed.toFixed(0)} ${wind.unit}` + (dir === null ? "" : ` ${compassPoint(dir)}`);
   const selDir = sel ? arrowDir(sel) : null;
 
   const legend: LegendEntry[] = [];
@@ -208,7 +209,8 @@ export function MetWindChart({
       key: "direction",
       kind: "arrow",
       text: hasLevels ? "direction" : "surface direction",
-      value: selDir === null ? null : `${Math.round(selDir)}°`,
+      value: selDir === null ? null : `from ${compassPoint(selDir)}`,
+      directionFromDeg: selDir ?? undefined,
       ...ARROW_STROKE,
     });
   }
