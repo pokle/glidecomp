@@ -20,10 +20,9 @@ import { McpServer, type AuthInfo, type ContentBlock, type ResourceLink } from "
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/server/validators/cf-worker";
 import {
   diagramTrackLatLon,
-  encodeXctskQR,
+  encodeTaskQR,
   parseXCTask,
   toXctskJSON,
-  xctaskTurnpointsToRecords,
   XCTSK_QR_MAX_BYTES,
   type WaypointFileRecord,
   type XCTask,
@@ -348,18 +347,18 @@ export function buildServer(env: ToolsEnv, caller: Caller, authInfo: AuthInfo, o
     {
       title: "Get a task's QR code",
       description:
-        "The task's route as the XCTrack QR code the task page shows (an XCTSK: code), as a PNG image " +
-        "a pilot can scan to load the task. qr_text is the text the code holds. A route too long for " +
-        "one QR is refused: use get_task_file instead.",
+        "The task as the XCTrack QR code the task page shows (an XCTSK: code), as a PNG image " +
+        "a pilot can scan to load the task: its turnpoints, start, gates, goal and deadline. qr_text is " +
+        "the text the code holds. A route too long for one QR is refused: use get_task_file instead.",
       inputSchema: z.object({ comp_id: ID, task_id: ID }),
       annotations: READ_ONLY,
     },
     async ({ comp_id, task_id }) => {
       try {
         const { task, taskUrl, link } = await taskWithRoute(comp_id, task_id);
-        const records = xctaskTurnpointsToRecords(task.xctsk?.turnpoints);
-        if (records.length === 0) return refusal(`${task.name} has no route yet, so it has no QR code. ${taskUrl}`);
-        const qrText = encodeXctskQR(records);
+        const turnpoints = task.xctsk?.turnpoints.length ?? 0;
+        if (!task.xctsk || turnpoints === 0) return refusal(`${task.name} has no route yet, so it has no QR code. ${taskUrl}`);
+        const qrText = encodeTaskQR(task.xctsk);
         const bytes = new TextEncoder().encode(qrText).length;
         if (bytes > XCTSK_QR_MAX_BYTES) {
           return refusal(
@@ -369,7 +368,7 @@ export function buildServer(env: ToolsEnv, caller: Caller, authInfo: AuthInfo, o
         }
         const png = await qrPng(qrText);
         return answer(
-          `QR code for ${task.name} (${task.task_date}), ${records.length} turnpoints. Scan it with XCTrack to load the task. ${taskUrl}`,
+          `QR code for ${task.name} (${task.task_date}), ${turnpoints} turnpoints. Scan it with XCTrack to load the task. Some apps load only the turnpoints and radii, so check the start and goal. ${taskUrl}`,
           { task_id: task.task_id, name: task.name, task_date: task.task_date, qr_text: qrText, url: taskUrl },
           [{ type: "image", data: base64(png), mimeType: "image/png" }, link]
         );

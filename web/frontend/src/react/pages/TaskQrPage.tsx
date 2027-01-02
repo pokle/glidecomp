@@ -29,13 +29,13 @@ import { useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  encodeXctskQR,
-  xctaskTurnpointsToRecords,
+  encodeTaskQR,
   XCTSK_QR_MAX_BYTES,
 } from "@glidecomp/engine";
 import { NotFound } from "@/react/components/NotFound";
 import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
+import { TaskSummary } from "../comp/TaskSummary";
 import { useTaskFileAction } from "../comp/use-task-file-action";
 import { TASK_PAGE_LABEL, underTask } from "../lib/crumbs";
 import { idFromSegment, taskPath, taskQrPath } from "../lib/slug";
@@ -59,14 +59,11 @@ export function TaskQrPage() {
   });
 
   // The same payload the results record prints (results-record/build.ts
-  // `routeQr`): the turnpoints and radii as an XCTrack `XCTSK:` task.
+  // `routeQr`): the whole task, start and goal too, as an XCTrack `XCTSK:` code.
   const xctsk = task?.xctsk ?? null;
   const turnpoints = xctsk?.turnpoints ?? [];
   const payload = useMemo(
-    () =>
-      xctsk && xctsk.turnpoints.length > 0
-        ? encodeXctskQR(xctaskTurnpointsToRecords(xctsk.turnpoints))
-        : null,
+    () => (xctsk && xctsk.turnpoints.length > 0 ? encodeTaskQR(xctsk) : null),
     [xctsk]
   );
 
@@ -114,6 +111,7 @@ export function TaskQrPage() {
           download a file instead.
         </p>
       ) : (
+        <>
         <figure className="flex flex-col items-center gap-3">
           <div
             data-testid="task-qr"
@@ -137,6 +135,22 @@ export function TaskQrPage() {
             {task.name} · scan with XCTrack, Flyskyhy or any XCTSK-aware app
           </figcaption>
         </figure>
+        {/* The code has the start and goal in it, but not every app reads
+            them: XCSoar loads the turnpoints and radii alone (issue #1051). */}
+        {xctsk && (xctsk.sss || xctsk.goal) ? (
+          <section aria-labelledby="task-qr-check">
+            <p id="task-qr-check" className="text-sm">
+              Check the start and goal on your instrument. Some apps load only
+              the turnpoints and radii.
+            </p>
+            <TaskSummary
+              xctsk={xctsk}
+              taskDate={task.task_date}
+              timezone={comp.timezone ?? null}
+            />
+          </section>
+        ) : null}
+        </>
       )}
     </Page>
   );

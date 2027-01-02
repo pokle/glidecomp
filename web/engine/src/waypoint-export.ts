@@ -475,6 +475,7 @@ export function encodeTurnpointZ(w: WaypointFileRecord): string {
  * flight app. Uses the v2 compact schema: `n` is the short code (the device's
  * waypoint id), `d` the long name, `z` the packed position/altitude/radius.
  * Field roles match a real Flyskyhy waypoint QR (`{"n":"BRADGP","d":"Bradneys"}`).
+ * For a task, use `encodeTaskQR()` (xctsk-qr.ts): this has no start or goal.
  */
 export function encodeXctskQR(waypoints: WaypointFileRecord[]): string {
   const task = {
