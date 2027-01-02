@@ -301,8 +301,14 @@ test.describe("submitting a track without an account", () => {
     expect(box!.y).toBeGreaterThanOrEqual(0);
     expect(box!.y + box!.height).toBeLessThanOrEqual(664);
     expect(box!.height).toBeGreaterThanOrEqual(44);
-    // The hero has no button for the competitions, because they start right
-    // under it. So their heading is on screen too.
+    // The way to every competition is beside it, on the same row.
+    const all = page.locator(".hero-cta").getByRole("link", { name: "All competitions" });
+    await expect(all).toHaveAttribute("href", "/comp");
+    const allBox = await all.boundingBox();
+    expect(allBox!.y).toBe(box!.y);
+    expect(allBox!.height).toBeGreaterThanOrEqual(44);
+    // The latest competitions start right under the hero, and their heading
+    // is on screen too.
     const comps = page.getByRole("heading", { name: "Competitions", exact: true });
     const compsBox = await comps.boundingBox();
     expect(compsBox!.y + compsBox!.height).toBeLessThanOrEqual(664);

@@ -17,10 +17,10 @@ not find it in a menu (docs/interaction-guide.md 5.4). The form's own button
 is **Submit**, in the bar's right slot, live once a file is chosen; the result
 appears on the page.
 
-The homepage hero deliberately does **not** carry it. Its job is to explain
-GlideComp to somebody who has never seen it, and a third action there would
-cost clarity. The hero says the words instead, under its two buttons:
-*"Free · Submit a track and read the scores without an account"*.
+The home page's hero has it as its main button, **Submit your track**, with
+**All competitions** beside it. Both are on screen on an iPhone without
+scrolling. Under them it says *"Free · Submit a track and read the scores
+without an account"*.
 
 The page asks for the file, and only the file. Everything else is answered
 from it where it can be ([The file answers first](#the-file-answers-first)):
