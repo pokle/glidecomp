@@ -35,6 +35,8 @@ export interface RowPilot {
   activeManual: ManualFlightEntry | null;
   /** The pilot's active track: its penalty and the organiser's ruling on it. */
   activeTrack: TrackInfo | null;
+  /** The pilot's track, whether or not it counts: what is moved or removed. */
+  trackOnFile: TrackInfo | null;
   /** The tracks that were replaced and can still be put back. */
   earlierTracks: readonly EarlierTrack[];
 }
@@ -50,6 +52,11 @@ export interface ClassRows {
  * as scored, then the tail — present-not-flown, Did Not Fly, absent — by
  * name.
  *
+ * `tracks` and `manualFlights` are null until they are fetched, and the score
+ * then says who landed. Once both are here they say it: a pilot whose track
+ * was just removed or moved (#1047) is Present at once, while the score that
+ * still ranks them waits to be recomputed.
+ *
  * Ranked are the scored pilots whose FRESH outcome is still Landed: a
  * just-DNF'd pilot's fresh status overrides the stale score and drops them to
  * the tail. The tail also gathers the `roster`'s pilots of the class who never
@@ -61,20 +68,24 @@ export function buildClassRows(
   {
     roster,
     statuses,
-    tracks,
-    manualFlights,
+    tracks: fetchedTracks,
+    manualFlights: fetchedManuals,
   }: {
     roster: readonly PilotListEntry[];
     statuses: ReadonlyMap<string, PilotStatusEntry>;
-    tracks: readonly TrackInfo[];
-    manualFlights: readonly ManualFlightEntry[];
+    tracks: readonly TrackInfo[] | null;
+    manualFlights: readonly ManualFlightEntry[] | null;
   }
 ): ClassRows[] {
+  const evidenceKnown = fetchedTracks !== null && fetchedManuals !== null;
+  const tracks = fetchedTracks ?? [];
+  const manualFlights = fetchedManuals ?? [];
   // Fresh evidence sets, from the client-fetched aux data.
   const activeTracks = new Map(tracks.filter((t) => t.active).map((t) => [t.comp_pilot_id, t]));
   const activeManuals = new Map(
     manualFlights.filter((m) => m.active).map((m) => [m.comp_pilot_id, m])
   );
+  const onFile = new Map(tracks.map((t) => [t.comp_pilot_id, t]));
   const earlierTracks = new Map(tracks.map((t) => [t.comp_pilot_id, t.earlier_tracks ?? []]));
   const supersededTrackIds = new Set(tracks.filter((t) => !t.active).map((t) => t.comp_pilot_id));
   const supersededManualIds = new Set(
@@ -85,10 +96,8 @@ export function buildClassRows(
     const key = statuses.get(compPilotId)?.status_key;
     if (key === "absent") return "absent";
     if (key === "dnf") return "dnf";
-    if (scored || activeTracks.has(compPilotId) || activeManuals.has(compPilotId)) {
-      return "landed";
-    }
-    return "present";
+    if (activeTracks.has(compPilotId) || activeManuals.has(compPilotId)) return "landed";
+    return scored && !evidenceKnown ? "landed" : "present";
   };
   const evidenceFor = (compPilotId: string): RowPilot["evidence"] =>
     activeManuals.has(compPilotId) ? "manual" : activeTracks.has(compPilotId) ? "track" : null;
@@ -108,6 +117,7 @@ export function buildClassRows(
     supersededManual: supersededManualIds.has(compPilotId),
     activeManual: activeManuals.get(compPilotId) ?? null,
     activeTrack: activeTracks.get(compPilotId) ?? null,
+    trackOnFile: onFile.get(compPilotId) ?? null,
     earlierTracks: earlierTracks.get(compPilotId) ?? [],
   });
 

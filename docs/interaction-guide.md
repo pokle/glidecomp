@@ -968,7 +968,8 @@ the foot of the page is there too.
 - **A page whose content is its actions keeps them on the page**, as rows
   with a line each (`rac/nav-list.tsx`), and not in ⋯. One pilot on
   one task, for the organiser, is the example (`pages/TaskPilotPage.tsx`).
-  (Owner's decision, 20 November 2026.)
+  (Owner's decision, 20 November 2026.) The row that deletes something is
+  last, in a list of its own called "Danger zone", as on the settings index.
 - Every Submit-track entry point links to the one form on `/submit`, with
   `submitTrackPath()`. It never opens in a dialog.
 

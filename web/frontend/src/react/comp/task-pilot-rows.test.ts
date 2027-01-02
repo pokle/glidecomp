@@ -27,7 +27,8 @@ const rostered = (id: string, name: string, pilot_class = "open") => ({
 const score = (pilot_class: string, pilots: PilotScoreEntry[]) =>
   ({ class_scores: [{ pilot_class, pilots }] }) as Pick<TaskScoreData, "class_scores">;
 
-const none = { roster: [], statuses: new Map(), tracks: [], manualFlights: [] };
+/** Nothing fetched yet: the score alone. */
+const none = { roster: [], statuses: new Map(), tracks: null, manualFlights: null };
 
 describe("buildClassRows", () => {
   test("the ranked keep the score's order; a fresh DNF drops to the tail", () => {
@@ -78,7 +79,28 @@ describe("buildClassRows", () => {
     expect(by.t).toMatchObject({ outcome: "landed", evidence: "track", supersededTrack: false });
     expect(by.m).toMatchObject({ outcome: "landed", evidence: "manual", supersededTrack: true });
     expect(by.m.activeManual?.comp_pilot_id).toBe("m");
+    // A track that no longer counts is still on file.
+    expect(by.m.trackOnFile?.active).toBe(false);
+    expect(by.n.trackOnFile).toBeNull();
     expect(by.n).toMatchObject({ outcome: "present", evidence: null, activeTrack: null });
+  });
+
+  test("once the evidence is fetched, a scored pilot with none left is Present, not Landed", () => {
+    // Their track was just removed or moved, and the rescore has not landed.
+    const ranked = score("open", [scored("a", "Ann"), scored("b", "Bo"), scored("c", "Cy")]);
+    const [open] = buildClassRows(ranked, {
+      ...none,
+      tracks: [track("b", true), track("c", false)],
+      manualFlights: [manual("c", true)],
+    });
+    expect(open.rows.map((r) => [r.compPilotId, r.outcome])).toEqual([
+      ["b", "landed"],
+      ["c", "landed"],
+      ["a", "present"],
+    ]);
+    // Half of it is not enough to say so.
+    const [half] = buildClassRows(ranked, { ...none, tracks: [track("b", true)] });
+    expect(half.rows.map((r) => r.outcome)).toEqual(["landed", "landed", "landed"]);
   });
 
   test("a pilot's replaced tracks are theirs, whether or not the one on file counts", () => {

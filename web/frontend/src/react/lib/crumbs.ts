@@ -229,7 +229,7 @@ export function underPilot(
 
 /**
  * Ancestors of a page under the organiser's page for one pilot on one task
- * (their penalty). That page, named for the pilot, is the last ancestor.
+ * (their penalty, moving their track). That page, named for the pilot, is the last ancestor.
  */
 export function underTaskPilot(
   compId: string | undefined,

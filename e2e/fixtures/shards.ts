@@ -207,6 +207,7 @@ export const E2E_SHARDS = {
     "task-scores-admin.spec.ts", // 5.8s (chromium + mobile)
     "task-pilot-rulings.spec.ts", // 13.1s (chromium + mobile)
     "track-restore.spec.ts", // new — measure (chromium + mobile)
+    "track-move-remove.spec.ts", // new — measure (chromium + mobile)
   ],
 
   /**

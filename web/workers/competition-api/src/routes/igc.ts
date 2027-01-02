@@ -928,7 +928,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
       if (occupied) {
         return c.json(
           {
-            error: `${pilotName} already has a track on file for ${target.name}. Delete that one first.`,
+            error: `${pilotName} already has a track on file for ${target.name}. Remove that one first.`,
             code: "target_occupied",
             field: "to_task_id",
           },
