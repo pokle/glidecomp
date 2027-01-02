@@ -389,9 +389,14 @@ function PilotActions({
           className="w-full"
           triggerClassName="h-11 text-base"
         />
-        {hasRoute ? (
+        {/* Did Not Fly is the one status that moves another pilot's points
+            (numPresentIn() in the worker's task-score.ts). Open distance has
+            no launch validity. */}
+        {hasRoute && !isOpenDistance ? (
           <p className="mt-2 text-sm text-muted-foreground">
-            Absent and Did Not Fly count towards the task&rsquo;s launch validity.
+            Mark a pilot Did Not Fly if they were at launch and chose not to fly. It counts
+            towards the task&rsquo;s launch validity, so it can lower everyone&rsquo;s points.
+            Absent does not count, and nor does Present with no flight.
           </p>
         ) : null}
       </section>

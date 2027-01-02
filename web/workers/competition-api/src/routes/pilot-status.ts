@@ -201,9 +201,10 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
         compPilotId
       );
 
-      // A pilot's status is a scoring input: non-absent pilots count toward
-      // launch validity's "pilots present" (FAI S7F §10.1). Bump right after
-      // the write, beside audit().
+      // A pilot's status is a scoring input: one marked Did Not Fly counts
+      // toward launch validity's "pilots present" (FAI S7F §10.1), and any
+      // status may have just superseded a flight. Bump right after the write,
+      // beside audit().
       await bumpAndRevalidateScores(c, [taskId]);
 
       // Audit: describe the change in human-readable form, using the full

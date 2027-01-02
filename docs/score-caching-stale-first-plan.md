@@ -123,9 +123,9 @@ beside `audit()`, under the same "part of done" rule
 one batch with it, so a concurrent revalidation can never capture a rev that
 predates data it then reads.
 
-A pilot's status is a scoring input (statuses feed launch validity): non-absent
-pilots count as present, and pilots marked Did Not Fly raise the
+A pilot's status is a scoring input. Pilots marked Did Not Fly raise the
 launch-validity denominator without raising the flying count (FAI S7F §10.1).
+Absent pilots, and Present ones with no flight, are in neither count.
 `computeTaskScore` reads `task_pilot_status` per class, and
 `computeScoreStateKey` folds the statuses in (`score:v6`). So the status
 routes bump after each PUT/DELETE; a note-only PATCH does not. Track upload
