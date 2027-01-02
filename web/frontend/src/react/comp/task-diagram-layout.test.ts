@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { XCTask } from "@glidecomp/engine";
 import {
   buildTaskDiagram,
+  clearestCorner,
   describeTaskRoute,
   gateTickPlacement,
   placeArrows,
@@ -186,6 +187,68 @@ describe("buildTaskDiagram", () => {
     const layout = buildTaskDiagram(task, BOX)!;
     const positions = new Set(layout.labels.map((l) => `${l.x},${l.y}`));
     expect(positions.size).toBe(4);
+  });
+});
+
+describe("clearestCorner", () => {
+  const WIND_BOX = { width: 120, height: 30 };
+  const DRAWN = { labelFontSize: 10, markerRadius: 6.5 };
+  const cornerFor = (task: XCTask) =>
+    clearestCorner(buildTaskDiagram(task, BOX)!, WIND_BOX, DRAWN);
+
+  /** One leg, from the middle of the country towards a bearing. */
+  const legTo = (lat: number, lon: number): XCTask => ({
+    taskType: "CLASSIC",
+    version: 1,
+    turnpoints: [tp("LAUNCH", -36, 148, 400, "TAKEOFF"), tp("GOALPT", lat, lon)],
+  });
+
+  it("keeps the top-left when the route leaves it clear", () => {
+    // South-west to north-east: the top-left is empty.
+    expect(cornerFor(legTo(-35.7, 148.55))).toBe("top-left");
+  });
+
+  it("leaves the top-left to a route that ends there", () => {
+    expect(cornerFor(legTo(-35.7, 147.45))).toBe("top-right");
+  });
+
+  it("covers no name on the Corryong practice route", () => {
+    // ELLIOT out to L01, whose three names stack up in the top-left: the wind
+    // was printed through them.
+    const task: XCTask = {
+      taskType: "CLASSIC",
+      version: 1,
+      turnpoints: [
+        tp("ELLIOT", -36.185833, 147.976667, 1000, "TAKEOFF"),
+        tp("ELLIOT", -36.185833, 147.976667, 3000, "SSS"),
+        tp("L01", -36.161463, 147.954483, 400, "ESS"),
+        tp("L01", -36.161463, 147.954483, 400),
+      ],
+      sss: { type: "RACE", direction: "EXIT" },
+    };
+    // At a desktop's type size and at a phone's.
+    for (const labelFontSize of [10, 14]) {
+      const layout = buildTaskDiagram(task, { ...BOX, labelFontSize })!;
+      const box = { width: labelFontSize * 12, height: labelFontSize * 3 };
+      expect(clearestCorner(layout, box, { ...DRAWN, labelFontSize })).toBe("top-right");
+    }
+  });
+
+  it("crosses a leg rather than cover a name or a marker when no corner is clear", () => {
+    const label = (x: number, y: number) => ({ index: 0, text: "NAME", x, y, anchor: "start" as const });
+    const corner = clearestCorner(
+      {
+        width: 340,
+        height: 240,
+        // A marker in the bottom-right, and only a leg through the bottom-left.
+        path: [{ x: 60, y: 100 }, { x: 60, y: 300 }, { x: 300, y: 225 }],
+        labels: [label(10, 20), label(300, 20)],
+        goalLine: null,
+      },
+      WIND_BOX,
+      DRAWN
+    );
+    expect(corner).toBe("bottom-left");
   });
 });
 

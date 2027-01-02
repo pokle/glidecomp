@@ -46,6 +46,19 @@ export interface TaskWind {
   heightM: number | null;
 }
 
+/**
+ * The shortest leg whose wind is worth stating, in metres.
+ *
+ * A leg runs between two points the optimiser chose on the cylinders. Where
+ * cylinders overlap or repeat (an ESS and a goal on one cylinder, a start ring
+ * that reaches into the next turnpoint) those points are metres apart or the
+ * same point, so the bearing between them says nothing about where the pilot
+ * flies, and a zero-length leg reads as due north. Resolving the wind against
+ * it printed a tailwind into the ESS and a crosswind into a goal on the very
+ * same cylinder. The leg keeps its distance; its wind is left unsaid.
+ */
+export const MIN_WIND_LEG_M = 500;
+
 /** One leg's wind, resolved into along-course and across-course components. */
 export interface LegWind {
   /** Along-course component, km/h. Positive = headwind, negative = tailwind. */

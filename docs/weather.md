@@ -16,6 +16,16 @@ Together, in two prominent places, **notes first**:
    model" and "From the pilots' tracks", stacked on ONE shared time axis so
    the predicted day reads against the day the field actually flew.
 
+The task page's **Route** card also carries one wind: the modelled mean over
+the task window at flying height (`src/react/comp/task-wind.ts`).
+
+- The turnpoints table resolves it against each leg as a headwind, tailwind or
+  crosswind. A leg under 500 m (`MIN_WIND_LEG_M`) gets a dash: where cylinders
+  overlap or repeat, the optimised line steps a few metres or none, and the
+  direction of that step says nothing about where a pilot flies.
+- The route diagram draws it as an arrow in the corner that covers least of the
+  route and its names (`clearestCorner()`, `task-diagram-layout.ts`).
+
 That page is the charts. What each day metric measures is behind the ⓘ on
 the chart it draws, not prose between the cards; the same text is printed in
 full on "How this was measured", and the day metric family on "Metric

@@ -41,7 +41,7 @@ import { cn } from "@/react/lib/utils";
 import { useUnits } from "../lib/units";
 import { unitDisplay } from "../analysis/units";
 import { CHART_LABEL_PX, useChartLabelSize } from "@/react/charts/use-chart-label-size";
-import { WindRose, windRoseText } from "./TaskDiagram";
+import { WindRose, windRoseSize, windRoseText } from "./TaskDiagram";
 import {
   buildOpenDistanceDiagram,
   OPEN_DISTANCE_DIAGRAM,
@@ -60,8 +60,6 @@ const {
   lineWidth: LINE_WIDTH,
   labelMaxChars: LABEL_MAX_CHARS,
 } = OPEN_DISTANCE_DIAGRAM;
-/** Rough mean glyph advance, as the layout assumes it. */
-const GLYPH_ADVANCE = 0.58;
 
 export interface OpenDistanceDiagramProps {
   task: XCTask;
@@ -116,16 +114,7 @@ export function OpenDistanceDiagram({
           flightLabel: (flight) =>
             `${flight.name} · ${((flight.distanceM / 1000) * distance.factor).toFixed(1)} ${distance.unit}`,
           labelMaxChars: LABEL_MAX_CHARS,
-          reserved: wind
-            ? {
-                // The rose and its words, as WindRose lays them out.
-                width:
-                  fontSize * 3.2 +
-                  windRoseText(wind, speed).length * GLYPH_ADVANCE * fontSize * 0.92 +
-                  2,
-                height: fontSize * 3,
-              }
-            : null,
+          reserved: wind ? windRoseSize(wind, speed, fontSize) : null,
         }
       ),
     // The unit objects are rebuilt each render; their fields are what count.
