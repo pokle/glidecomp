@@ -278,6 +278,7 @@ export function buildCompetitionJson(data: ResultsRecordLoaderData, meta: Record
                 computed_at: score.computed_at,
                 stale: score.stale,
                 engine_generation: score.engine_generation ?? null,
+                scores_mark: score.scores_mark ?? null,
                 classes: score.class_scores.map((cls) => ({
                   pilot_class: cls.pilot_class,
                   rules_edition: cls.rules_edition ?? null,

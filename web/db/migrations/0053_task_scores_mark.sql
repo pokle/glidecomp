@@ -1,0 +1,25 @@
+-- An organiser can mark a task's scores provisional or official.
+--
+-- Scores are public as each track arrives, and the scores page looked the same
+-- at every stage. An organiser announces scores as provisional, takes
+-- complaints until a deadline, and then declares them official (FAI Sporting
+-- Code S7A §5.5.3: scores are labelled Provisional or Official, with the date
+-- and time of issue). This is where that is recorded.
+--
+-- JSON, written and read only by competition-api's scores-mark.ts:
+--   status              'provisional' | 'official'
+--   marked_at           ISO instant the scores were given this status
+--   complaints_close_at ISO instant, or null (provisional only)
+--   digests             pilot class -> hash of each pilot's place and points
+--                       when the scores were made official (official only)
+--
+-- The scores stay live. `digests` is how a page knows that they have moved
+-- since: it compares them with the scores it is about to serve. It is a hash,
+-- not a copy of the scores.
+--
+-- It is NOT a scoring input: a change is audited and bumps nothing.
+--
+-- NULL is provably a no-op for every existing row: a task with no mark looks
+-- as it did.
+
+ALTER TABLE task ADD COLUMN scores_mark TEXT;

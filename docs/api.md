@@ -128,7 +128,7 @@ endpoints return an `ETag`; send it back as `If-None-Match` to get a cheap
 | `POST` | `/api/comp/:comp_id/clone` | Start a new hidden comp from this one: its settings, and its waypoints (with its hazards and areas of interest), pilots and other admins unless `waypoints`, `pilots` or `admins` is `false`. Never its tasks — **admin** |
 | `POST` | `/api/comp/:comp_id/task` | Add a task — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id` | Task metadata and its `xctsk` definition |
-| `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes, route, `practice` (scored, but its points do not count towards the competition) or `cancelled` (not scored; its tracks are kept, and its score and analysis answer 422) — **admin**. Each class must be one of the competition's, or one the task already carries |
+| `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes, route, `practice` (scored, but its points do not count towards the competition) or `cancelled` (not scored; its tracks are kept, and its score and analysis answer 422), or mark its scores with `scores_mark`: `{"status": "provisional", "complaints_close_at": …}`, `{"status": "official"}` or null — **admin**. Each class must be one of the competition's, or one the task already carries |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id` | Delete the task — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/clone` | Add a copy of the task — its route, classes and scoring parameters — under the next free number in its name, dated that many days later ("Day 1" on 20 Jan → "Day 2" on 21 Jan) — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/route-sources` | Other tasks' saved routes to copy into this one, nearest first; `?q=` narrows by comp or task name — **admin** |
@@ -193,7 +193,7 @@ start, goal), or `null` if none is set yet.
 | Method | Path | |
 |---|---|---|
 | `GET` | `/api/comp/:comp_id/scores` | Aggregate results across every task, by pilot class |
-| `GET` | `/api/comp/:comp_id/task/:task_id/score` | One task's scored results |
+| `GET` | `/api/comp/:comp_id/task/:task_id/score` | One task's scored results. `scores_mark` is the organiser's mark (`status` `provisional` or `official`, `marked_at`, `complaints_close_at`) with `changed_classes`, the classes whose places or points have changed since the scores were made official; null with no mark |
 | `GET` | `/api/comp/:comp_id/task/:task_id/pilot/:comp_pilot_id/analysis` | One pilot's **report card**: every scoring decision, explained |
 | `POST` | `/api/comp/:comp_id/rescore` | Force a full recompute — **admin**, and expensive |
 | `GET` | `/api/comp/:comp_id/analysis` | **Comp analysis** — behaviours across every task |
@@ -304,7 +304,7 @@ yet are scheduled and reported as `pending` rather than computed inline.
 | `GET` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/kml` | The same track as a KML file, for Google Earth, with its climbs and glides, the task's cylinders, and the comp's waypoints and hazards |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Set a penalty or bonus (points and/or a percentage, S7F §13.5) or its reason — **admin** |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/quality-override` | Overrule a track-quality verdict (FAI S7A §4.4.6) — **admin** |
-| `DELETE` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Withdraw the track — **admin** |
+| `DELETE` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id` | Delete the track, its file, its penalty and the earlier tracks it replaced — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/restore` | Restore a withdrawn track, or with `{ version_id }` one that was replaced in the last 30 days (`earlier_tracks` in the list of tracks, for an admin) — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/:comp_pilot_id/move` | Move the track to the task of the day it was flown (`{ to_task_id }`) — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/igc/open-submit` | Anonymous submission, when the organiser has opened it. Names the pilot by an ID or address on the roster, or by the file's own logger once that logger has flown for them |
@@ -353,6 +353,8 @@ Returns one entry per submitted track (`comp_pilot_id`, `pilot_name`,
 | `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/confirm-link` | Confirm that the GlideComp account linked to a roster entry is this pilot's (`{ linked_account }`, as the roster gives it) — **admin** |
 | `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/unlink` | Unlink the GlideComp account from a roster entry (`{ linked_account }`), keeping the entry, its tracks and scores. It cannot link itself again — **admin** |
 | `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/link` | Link the account that has the email address on the entry, after an unlink — **admin**. `409` when the entry is linked, no account has the address, or the account has another entry here |
+| `GET` | `/api/comp/:comp_id/pilot/:comp_pilot_id/merge` | What merging this roster entry with another (`?with=` its id) would do: both entries, and what each has on each task. Writes nothing — **admin** |
+| `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/merge` | Merge another entry for the same pilot into this one, and remove it — **admin**. See [Merging two entries](#merging-two-entries) |
 | `DELETE` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Remove a pilot — **admin** |
 | `POST` | `/api/comp/:comp_id/registration/resolve` | Say which unclaimed roster entry you are, before uploading |
 | `POST` | `/api/comp/:comp_id/logger/resolve` | Which pilot of this comp each logger last flew for (`logger_ids`, at most 25). Public and read-only: an answer is a proposal for a person to confirm — see [track-submission.md](track-submission.md#which-logger-is-this) |
@@ -378,6 +380,30 @@ by an ID, or chosen by whoever uploaded), `unlinked` (no link, and an admin
 unlinked the account that has the address on the entry), or otherwise `null`.
 `linked_email` is the account's address only where an admin entered the same
 address on the entry.
+
+### Merging two entries
+
+For a pilot who is on the roster twice. `GET …/merge?with=` answers the plan:
+`entries` (the two, in the order asked for), `tasks` (what each has, in the
+same order, as `records`), `refusal` (why they cannot be merged, or `null`) and
+`state`.
+
+`POST …/merge` goes to the entry to **keep**:
+
+```json
+{
+  "remove": "wxyz",
+  "state": "<state from the plan>",
+  "results": { "<task_id>": "<comp_pilot_id whose result counts>" }
+}
+```
+
+`results` needs an answer for each task with `"clash": true`; without one the
+reply is `400 choose_result`. It is `409 entries_changed` when either entry has
+changed since the plan, and nothing is merged. The other refusals are
+`different_accounts`, `account_unlinked` and `both_in_official_results`. What
+moves, and what becomes of a result that is not chosen, is in
+[track-submission.md](track-submission.md#one-pilot-two-entries).
 
 ### Editing the roster
 

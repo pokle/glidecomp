@@ -323,6 +323,21 @@ export function compPilotPath(
 }
 
 /**
+ * Merging a pilot's entry with another one for the same pilot (#1048). With
+ * `withPilotId`, the two side by side; without, the choice of which.
+ */
+export function compPilotMergePath(
+  id: string,
+  name: string | null | undefined,
+  pilotId: string,
+  pilotName?: string | null,
+  withPilotId?: string | null
+): string {
+  const path = `${compPilotPath(id, name, pilotId, pilotName)}/merge`;
+  return withPilotId ? `${path}?with=${encodeURIComponent(withPilotId)}` : path;
+}
+
+/**
  * The roster's two bulk actions, each a page under the list (#810): choosing
  * and reviewing a CSV import, and the CIVL rankings fill. Static segments, so
  * the router ranks them above a pilot's `:pilotId`, as it does `new`.
@@ -715,6 +730,21 @@ export function taskPilotPenaltyPath(
   pilotName?: string | null
 ): string {
   return `${pilotPath(compId, compName, taskId, taskName, pilotId, pilotName)}/penalty`;
+}
+
+/**
+ * Moving one pilot's track on one task to another day, for the organiser
+ * (issue #1047). Under the organiser's page for the pilot, which links to it.
+ */
+export function taskPilotMovePath(
+  compId: string,
+  compName: string | null | undefined,
+  taskId: string,
+  taskName: string | null | undefined,
+  pilotId: string,
+  pilotName?: string | null
+): string {
+  return `${pilotPath(compId, compName, taskId, taskName, pilotId, pilotName)}/move`;
 }
 
 /**

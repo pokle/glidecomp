@@ -367,7 +367,7 @@ export function TracksAccepted({ results }: { results: readonly SubmitTrackResul
       )}
       {results.some((r) => !r.unscored) ? (
         <p className="text-sm text-muted-foreground">
-          Scores are provisional — they move as other pilots submit.
+          Scores can change as other pilots submit.
         </p>
       ) : null}
     </div>
@@ -393,7 +393,7 @@ export function outcomeOf(result: SubmitTrackResult): {
     };
   }
   return {
-    label: "View provisional score card",
+    label: "View score card",
     icon: ReceiptTextIcon,
     to: pilotPath(
       result.compId,

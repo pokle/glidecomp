@@ -86,7 +86,7 @@ async function rankedCandidates(
   return entries;
 }
 
-const COMP_PILOT_COLUMNS = [
+export const COMP_PILOT_COLUMNS = [
   "cp.comp_pilot_id",
   "cp.comp_id",
   "cp.pilot_id",
@@ -117,10 +117,10 @@ const COMP_PILOT_COLUMNS = [
  * deleteWithTrackFiles), so an editor that offers Remove needs this number to
  * say what Remove costs. Served by idx_task_track_by_pilot (migration 0020).
  */
-const TRACK_COUNT_COLUMN =
+export const TRACK_COUNT_COLUMN =
   "(SELECT COUNT(*) FROM task_track tt WHERE tt.comp_pilot_id = cp.comp_pilot_id) AS track_count";
 
-interface CompPilotRow {
+export interface CompPilotRow {
   comp_pilot_id: number;
   comp_id: number;
   pilot_id: number | null;
@@ -147,7 +147,7 @@ interface CompPilotRow {
 }
 
 /** The linked account, as the SELECT's join reads it. */
-type LinkedAccount = {
+export type LinkedAccount = {
   linked_email?: string | null;
   linked_name?: string | null;
   linked_username?: string | null;
@@ -160,7 +160,7 @@ type LinkedAccount = {
  * as `p` and `u`. The last says that the entry has nobody, and that an
  * organiser unlinked the account which has the address on it.
  */
-const LINKED_ACCOUNT_COLUMNS = `u.email AS linked_email, u.name AS linked_name, u.username AS linked_username,
+export const LINKED_ACCOUNT_COLUMNS = `u.email AS linked_email, u.name AS linked_name, u.username AS linked_username,
   (cp.pilot_id IS NULL AND EXISTS (
      SELECT 1 FROM comp_pilot_unlinked un
      JOIN pilot up ON up.pilot_id = un.pilot_id
@@ -176,7 +176,7 @@ function knownEmail(row: CompPilotRow & LinkedAccount): string | null {
   return known ? (row.linked_email ?? null) : null;
 }
 
-function serializeCompPilot(alphabet: string, row: CompPilotRow & LinkedAccount) {
+export function serializeCompPilot(alphabet: string, row: CompPilotRow & LinkedAccount) {
   const linked = row.pilot_id !== null;
   return {
     comp_pilot_id: encodeId(alphabet, row.comp_pilot_id),

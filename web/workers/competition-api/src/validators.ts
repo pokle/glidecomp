@@ -403,6 +403,21 @@ export const linkedAccountSchema = z.object({
   linked_account: z.string({ error: "Reload the page, then try again." }).min(1).max(64),
 });
 
+/** What merging with this entry would do (routes/pilot-merge.ts). */
+export const mergePlanSchema = z.object({ with: z.string().min(1).max(64) });
+
+/**
+ * Merging two entries for one pilot (pilot-merge.ts). The path names the entry
+ * to keep. `state` is what the page was shown, so that a merge never acts on
+ * rows the organiser has not seen. `results` says, for each task where both
+ * entries have something, whose counts.
+ */
+export const mergePilotSchema = z.object({
+  remove: z.string().min(1).max(64),
+  state: z.string({ error: "Reload the page, then try again." }).min(1).max(128),
+  results: z.record(z.string().max(64), z.string().max(64)).default({}),
+});
+
 /**
  * Restoring a track (routes/igc.ts). With `version_id`, the earlier track to
  * put back in place of the one on file; without, the track that is on file
@@ -648,6 +663,24 @@ export const createTaskSchema = z.object({
   practice: z.boolean().optional(),
 });
 
+/**
+ * The mark on a task's scores (scores-mark.ts); null takes it off. `again`
+ * makes official scores official as they are now, after they have moved.
+ */
+export const scoresMarkSchema = z
+  .discriminatedUnion("status", [
+    z.object({
+      status: z.literal("provisional"),
+      complaints_close_at: z
+        .string()
+        .refine((v) => !Number.isNaN(Date.parse(v)), "Must be an ISO 8601 datetime")
+        .nullable()
+        .optional(),
+    }),
+    z.object({ status: z.literal("official"), again: z.boolean().optional() }),
+  ])
+  .nullable();
+
 export const updateTaskSchema = z.object({
   name: requiredName().optional(),
   task_date: z
@@ -679,4 +712,7 @@ export const updateTaskSchema = z.object({
   // The day was called off (migration 0052): the task keeps its route and its
   // tracks, scores nobody and counts for nothing. A scoring input.
   cancelled: z.boolean().optional(),
+  // Provisional or official (migration 0053). Not a scoring input: it says
+  // something about the scores and moves none.
+  scores_mark: scoresMarkSchema.optional(),
 });

@@ -6,8 +6,9 @@
  * does to a pilot on a task is here: their status, uploading or replacing
  * their track, recording a manual flight, their penalty (a page of its own,
  * TaskPilotPenaltyPage.tsx), the ruling on a track a data-quality check
- * withheld (FAI S7A §4.4.6, #799), restoring a superseded or replaced track,
- * and the way to their score card. The list had all of it as buttons in every
+ * withheld (FAI S7A §4.4.6, #799), moving their track to another day (a page
+ * of its own, TaskPilotMovePage.tsx) or removing it (#1047), restoring a
+ * superseded or replaced track, and the way to their score card. The list had all of it as buttons in every
  * row, which made each row 180px of a phone.
  *
  * Its actions are ON the page, not in the bar's ⋯: they are what the page is
@@ -49,20 +50,24 @@ import {
   type EarlierTrack,
   type PilotStatusEntry,
 } from "../comp/types";
+import { useConfirm } from "../lib/confirm";
 import { underTask } from "../lib/crumbs";
 import {
   idFromSegment,
   manualFlightPath,
   pilotPath,
   taskPath,
+  taskPilotMovePath,
   taskPilotPath,
   taskPilotPenaltyPath,
 } from "../lib/slug";
 import { RULING_STRINGS } from "../comp/ruling-strings";
+import { FILING_STRINGS, moveTargets, removeTrackMessage } from "../comp/track-filing";
 import { penaltyRowWords, trackRuling } from "../comp/track-ruling";
 import { unscoredReason } from "../comp/cancelled-words";
 import { submittedBy } from "../comp/submitted-by";
 import { formatDate } from "../lib/format";
+import { useFocusRescue } from "../lib/route-focus";
 import { formatInstant } from "../lib/time";
 import { toast } from "../lib/toast";
 import { useCanonicalPath } from "../lib/use-canonical-path";
@@ -185,6 +190,7 @@ export function TaskPilotPage() {
           isScored={
             unscoredReason(!!task.xctsk && task.xctsk.turnpoints.length > 0, task.cancelled) === null
           }
+          canMove={moveTargets(comp.tasks, taskId, row.pilotClass).length > 0}
           statuses={pilots.statuses}
           onMutated={pilots.afterMutation}
         />
@@ -207,6 +213,7 @@ function PilotActions({
   isClosed,
   timezone,
   isScored,
+  canMove,
   statuses,
   onMutated,
 }: {
@@ -224,6 +231,8 @@ function PilotActions({
   /** The task has a route and was not cancelled. A manual flight needs a route
    * to measure against, and a penalty needs a score to come off. */
   isScored: boolean;
+  /** The competition has another task this pilot's class flies. */
+  canMove: boolean;
   statuses: Map<string, PilotStatusEntry>;
   /** Names the lists the action changed, so only those are fetched again. */
   onMutated: (changed?: readonly AuxList[]) => void;
@@ -364,6 +373,46 @@ function PilotActions({
     onMutated(["tracks"]);
   }
 
+  // Counting or not: a track that no longer counts is still on file, and it
+  // keeps a track from being moved here until it is removed.
+  const trackOnFile = row.trackOnFile;
+  const confirm = useConfirm();
+
+  async function removeTrack() {
+    if (!trackOnFile) return;
+    const confirmed = await confirm({
+      title: FILING_STRINGS.removeTitle(row.name),
+      message: removeTrackMessage(
+        {
+          points: trackOnFile.penalty_points,
+          percent: trackOnFile.penalty_percent,
+          earlier: row.earlierTracks.length,
+        },
+        isOpenDistance
+      ),
+      confirmLabel: FILING_STRINGS.removeConfirm,
+      destructive: true,
+    });
+    if (!confirmed) return;
+    const res = await action.run(
+      () =>
+        api.api.comp[":comp_id"].task[":task_id"].igc[":comp_pilot_id"].$delete({
+          param: { comp_id: compId, task_id: taskId, comp_pilot_id: row.compPilotId },
+        }),
+      { key: "remove", fallback: "Could not remove the track." }
+    );
+    if (!res) return;
+    // A ruling seen on this track says nothing about the next one.
+    setJustWithheld(false);
+    reasonsSeen.current = [];
+    toast.success(FILING_STRINGS.removed(row.name));
+    onMutated();
+  }
+
+  const canRemove = !isClosed && trackOnFile !== null;
+  // The row goes with the track, and must not take the focus with it.
+  useFocusRescue(canRemove);
+
   const penalty = row.activeTrack
     ? penaltyRowWords(
         { points: row.activeTrack.penalty_points, percent: row.activeTrack.penalty_percent },
@@ -463,6 +512,14 @@ function PilotActions({
               isDisabled={busy && action.pendingKey !== "restore"}
             />
           ) : null}
+          {trackOnFile && canMove ? (
+            // A page: which day is a choice, and a refusal belongs under it.
+            <NavRow
+              to={taskPilotMovePath(compId, compName, taskId, taskName, row.compPilotId, row.name)}
+              label={FILING_STRINGS.move}
+              description={FILING_STRINGS.moveLine}
+            />
+          ) : null}
         </NavList>
       )}
 
@@ -486,6 +543,22 @@ function PilotActions({
           })}
         </NavList>
       )}
+
+      {/* Last, and apart from the rest: it takes the earlier tracks above with
+          it, and nothing puts them back. */}
+      {canRemove ? (
+        <NavList label="Danger zone" labelAs="h2">
+          <NavActionRow
+            destructive
+            onPress={() => void removeTrack()}
+            label={FILING_STRINGS.remove}
+            description={FILING_STRINGS.removeLine}
+            isPending={action.pendingKey === "remove"}
+            pendingLabel={FILING_STRINGS.removing(row.name)}
+            isDisabled={busy && action.pendingKey !== "remove"}
+          />
+        </NavList>
+      ) : null}
     </>
   );
 }

@@ -201,6 +201,7 @@ export const E2E_SHARDS = {
   "organiser-pilots": [
     "comp-pilots.spec.ts", // 62.1s (chromium + mobile)
     "roster-pages.spec.ts", // 19.7s (chromium + mobile)
+    "pilot-merge.spec.ts", // new — measure (chromium + mobile)
     "civl-rankings.spec.ts", // 7.4s (seeding 14,535 ranked pilots is in its beforeAll, not counted)
     "forms.spec.ts", // 20.3s (chromium + mobile)
     "page-bar.spec.ts", // 27.7s (chromium + mobile)
@@ -208,6 +209,7 @@ export const E2E_SHARDS = {
     "task-scores-admin.spec.ts", // 5.8s (chromium + mobile)
     "task-pilot-rulings.spec.ts", // 13.1s (chromium + mobile)
     "track-restore.spec.ts", // new — measure (chromium + mobile)
+    "track-move-remove.spec.ts", // new — measure (chromium + mobile)
   ],
 
   /**
@@ -237,6 +239,7 @@ export const E2E_SHARDS = {
     "task-qr-page.spec.ts", // 6.8s (chromium + mobile)
     "practice-day.spec.ts", // new — measure (chromium + mobile)
     "cancelled-task.spec.ts", // new — measure (chromium + mobile)
+    "scores-mark.spec.ts", // new — measure (chromium + mobile)
     "comp-tasks-list.spec.ts", // 6.7s — Back to the comp's task list at the same scroll (chromium + mobile)
     "legal-notice.spec.ts", // 12.7s
     "settings-save-ux.spec.ts", // 7.8s

@@ -92,6 +92,7 @@ const NewCompPage = lazyNamed(() => import("./pages/NewCompPage"), "NewCompPage"
 const CompPilotsPage = lazyNamed(() => import("./pages/CompPilotsPage"), "CompPilotsPage");
 const CompSettingsPage = lazyNamed(() => import("./pages/CompSettingsPage"), "CompSettingsPage");
 const CompPilotPage = lazyNamed(() => import("./pages/CompPilotPage"), "CompPilotPage");
+const CompPilotMergePage = lazyNamed(() => import("./pages/CompPilotMergePage"), "CompPilotMergePage");
 // Starting the next competition from this one, copying another roster in,
 // and choosing a route to copy: admin-only pages, noindex shells.
 const CompCopyPage = lazyNamed(() => import("./pages/CompCopyPage"), "CompCopyPage");
@@ -127,6 +128,7 @@ const TaskQrPage = lazyNamed(() => import("./pages/TaskQrPage"), "TaskQrPage");
 // nothing on the pages that do not open it.
 const TaskPilotsPage = lazyNamed(() => import("./pages/TaskPilotsPage"), "TaskPilotsPage");
 const TaskPilotPenaltyPage = lazyNamed(() => import("./pages/TaskPilotPenaltyPage"), "TaskPilotPenaltyPage");
+const TaskPilotMovePage = lazyNamed(() => import("./pages/TaskPilotMovePage"), "TaskPilotMovePage");
 const TaskPilotPage = lazyNamed(() => import("./pages/TaskPilotPage"), "TaskPilotPage");
 const TaskPilotSimilarityPair = lazyNamed(() => import("./pages/TaskPilotSimilarityPair"), "TaskPilotSimilarityPair");
 // One pilot against the furthest flight of an open-distance task. Client-only,
@@ -271,6 +273,8 @@ export function AppRoutes() {
             <Route path="/comp/:compId/pilots/civl-fill" element={<CompCivlFillPage />} />
             <Route path="/comp/:compId/pilots/copy" element={<CompPilotsCopyPage />} />
             <Route path="/comp/:compId/pilots/:pilotId" element={<CompPilotPage />} />
+            {/* Two entries for one pilot, made into one (#1048). */}
+            <Route path="/comp/:compId/pilots/:pilotId/merge" element={<CompPilotMergePage />} />
             {/* Admin-only settings pages (index + one sub-page per group) —
                 noindex shell in the SSR Function, like /pilots. */}
             <Route path="/comp/:compId/settings" element={<CompSettingsPage />} />
@@ -488,6 +492,11 @@ export function AppRoutes() {
             <Route
               path="/comp/:compId/task/:taskId/pilot/:pilotId/penalty"
               element={<TaskPilotPenaltyPage />}
+            />
+            {/* Moving that pilot's track to another day (#1047). */}
+            <Route
+              path="/comp/:compId/task/:taskId/pilot/:pilotId/move"
+              element={<TaskPilotMovePage />}
             />
             {/* Recording a flight for a pilot with no tracklog (S7F §9.2.2) —
                 admin-only, and a child of the report card because that is the

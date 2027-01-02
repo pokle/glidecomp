@@ -298,6 +298,24 @@ describe("moving a track to the task it was flown on", () => {
     );
   });
 
+  test("off a cancelled task and onto a practice day, and back to a cancelled one", async () => {
+    const { compId, day1, day4, jane } = await misfiled();
+    const set = async (task: string, data: Record<string, unknown>) => {
+      const res = await authRequest("PATCH", `/api/comp/${compId}/task/${task}`, data);
+      expect(res.status, await res.clone().text()).toBe(200);
+    };
+    const move = (from: string, to: string) =>
+      authRequest("POST", `/api/comp/${compId}/task/${from}/igc/${jane}/move`, { to_task_id: to });
+    await set(day4, { cancelled: true });
+    await set(day1, { practice: true });
+    expect((await move(day4, day1)).status).toBe(200);
+
+    // The day is still the rule, whichever of the two is cancelled.
+    expect((await move(day1, day4)).status).toBe(409);
+    await set(day4, { task_date: "2026-01-05" });
+    expect((await move(day1, day4)).status).toBe(200);
+  });
+
   test("only an organiser may", async () => {
     const { compId, day1, day4, jane } = await misfiled();
     const path = `/api/comp/${compId}/task/${day4}/igc/${jane}/move`;
@@ -318,7 +336,12 @@ describe("moving a track to the task it was flown on", () => {
       to_task_id: day1,
     });
     expect(res.status).toBe(409);
-    expect(((await res.json()) as { code: string }).code).toBe("target_occupied");
+    const refusal = (await res.json()) as { code: string; field: string; error: string };
+    expect(refusal).toMatchObject({ code: "target_occupied", field: "to_task_id" });
+    // In the words of the row that does it ("Remove track").
+    expect(refusal.error).toBe(
+      "Jane Smith already has a track on file for Day 1. Remove that one first."
+    );
   });
 
   test("not to a task of another competition", async () => {

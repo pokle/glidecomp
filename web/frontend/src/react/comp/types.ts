@@ -140,6 +140,15 @@ export interface TaskSummary {
   turnout?: { pilots: number; flew: number; dnf: number; absent: number } | null;
 }
 
+/** The organiser's mark on a task's scores (comp/ScoresMark.tsx). */
+export interface ScoresMarkData {
+  status: "provisional" | "official";
+  /** ISO instant the scores were given this status. */
+  marked_at: string;
+  /** ISO instant, or null for no time set. Provisional only. */
+  complaints_close_at: string | null;
+}
+
 export interface TaskDetailData {
   task_id: string;
   comp_id: string;
@@ -165,6 +174,9 @@ export interface TaskDetailData {
    * (comp/CancelledTask.tsx). Absent from an older worker's answer: read it as
    * false. */
   cancelled?: boolean;
+  /** Provisional or official; null with no mark. Absent from an older worker's
+   * answer: read it as null. */
+  scores_mark?: ScoresMarkData | null;
   pilot_classes: string[];
   track_count: number;
 }
@@ -411,6 +423,10 @@ export interface TaskScoreData {
   engine_generation?: string;
   /** The officially published record beside the rescored one (issue #603). */
   official_results?: OfficialResultsData | null;
+  /** The organiser's mark, and the classes whose places or points have changed
+   * since the scores were made official. Null with no mark, and absent from an
+   * older worker's answer. */
+  scores_mark?: (ScoresMarkData & { changed_classes: string[] }) | null;
 }
 
 /** One endpoint of the scored open-distance line, with fix time/altitude.

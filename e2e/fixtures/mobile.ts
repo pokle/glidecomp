@@ -66,6 +66,9 @@ export const MOBILE_SPEC_FILES = [
   "practice-day.spec.ts",
   // A cancelled task: the organiser cancels it on launch, on a phone.
   "cancelled-task.spec.ts",
+  // Provisional and official scores: an organiser marks them at the briefing,
+  // and a pilot reads when complaints close, both on a phone.
+  "scores-mark.spec.ts",
   // The buttons every page ends in: full width and stacked on a phone, a row
   // on a desktop. A phone's reader is the one furthest from the bar.
   "page-foot.spec.ts",
@@ -125,6 +128,9 @@ export const MOBILE_SPEC_FILES = [
   // The organiser guide's links into the app: which competition, then which
   // task. The guide is read on the hill, on the phone the day is run from.
   "organiser-places.spec.ts",
+  // Merging two entries for one pilot (#1048): two entries side by side, and a
+  // choice for each task, at the width where side by side is hardest.
+  "pilot-merge.spec.ts",
   // The roster's CSV import and CIVL fill (#810), pages under the pilots list
   // where they were full-screen sheets over it — the shape that stopped
   // answering taps on an iPhone. Back and a reload are the browser's now.
@@ -158,6 +164,9 @@ export const MOBILE_SPEC_FILES = [
   // Putting a replaced track back: the link is opened from an email, on the
   // phone the email arrived on.
   "track-restore.spec.ts",
+  // Moving a track to another day, and removing one (#1047): on the same page,
+  // and from the same hill, as the penalties above.
+  "track-move-remove.spec.ts",
   // The bar's main button for an organiser: on a phone it shares the bar with
   // +, ⋯ and a title.
   "organiser-action.spec.ts",

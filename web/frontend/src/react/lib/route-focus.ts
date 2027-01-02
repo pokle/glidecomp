@@ -79,9 +79,20 @@ function focusHeading(main: HTMLElement): boolean {
   return true;
 }
 
-/** Focus that fell to `<body>` goes to the page's heading. */
-function rescueLostFocus(): void {
-  if (document.activeElement && document.activeElement !== document.body) return;
+/**
+ * Focus that fell to `<body>` goes to the page's heading. A question that was
+ * just answered holds the focus while it closes, and would give it back to
+ * the control that opened it, which is the one that has gone: wait for that
+ * (#1047, Remove track).
+ */
+function rescueLostFocus(giveUpAt = performance.now() + 1000): void {
+  const active = document.activeElement;
+  if (active && active !== document.body) {
+    if (active.closest("[role=alertdialog]") && performance.now() < giveUpAt) {
+      requestAnimationFrame(() => rescueLostFocus(giveUpAt));
+    }
+    return;
+  }
   const main = document.getElementById("main-content");
   if (main) focusHeading(main);
 }

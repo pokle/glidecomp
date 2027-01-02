@@ -968,7 +968,8 @@ the foot of the page is there too.
 - **A page whose content is its actions keeps them on the page**, as rows
   with a line each (`rac/nav-list.tsx`), and not in ⋯. One pilot on
   one task, for the organiser, is the example (`pages/TaskPilotPage.tsx`).
-  (Owner's decision, 20 November 2026.)
+  (Owner's decision, 20 November 2026.) The row that deletes something is
+  last, in a list of its own called "Danger zone", as on the settings index.
 - Every Submit-track entry point links to the one form on `/submit`, with
   `submitTrackPath()`. It never opens in a dialog.
 
@@ -991,6 +992,7 @@ from Lucide, and one icon means one thing everywhere.
 | `CloudUploadIcon` | Submit your track: the bar's button, or a ⋯ row where the bar has no such button |
 | `EyeIcon` | Make a hidden competition public |
 | `UserCogIcon` | What an organiser does to one pilot on one task |
+| `MergeIcon` | Make two entries for one pilot into one |
 | `ArrowRightIcon` | The next one of these: a pilot, a section, a chart |
 | `ReceiptTextIcon` | A pilot's score card |
 | `RouteIcon` | The task's route, and the page that shows it |
@@ -1136,10 +1138,11 @@ There is no Done where Back does the same thing.
 
 **A commit that sends, imports or fetches is named for that act**: Submit
 (a track, to the organiser), Import (a CSV's rows), Fill (from the CIVL
-rankings) and Load (a route from XContest). Nothing of the reader's own is
-being saved there, or the act can fail in its own way, and Save or Done
-would hide that. (Owner's decision, 24 November 2026.)
-`interaction-guide.test.ts` lists the eight words and fails on a ninth.
+rankings), Load (a route from XContest) and Merge (two entries for one
+pilot). Nothing of the reader's own is being saved there, or the act can fail
+in its own way or removes something, and Save or Done would hide that.
+(Owner's decision, 24 November 2026; Merge was added with #1048.)
+`interaction-guide.test.ts` lists the nine words and fails on a tenth.
 
 **When a save does not work** (`rac/form.tsx` owns all of this)
 
@@ -1364,6 +1367,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | Tab reaches a row's controls ([3.5](#35-keyboard)) | `rac/grid-list.tsx`, `rac/tree.tsx` | `e2e/user-files-upload.spec.ts` for the tree |
 | No editable grid ([5.7](#57-lists)) | No component exists to build one, and no grid library is installed | `src/react/interaction-guide.test.ts`: no grid library is installed or imported |
 | Waiting ([5.8](#58-waiting)) | `rac/progress.tsx` | `rac/progress.test.ts` |
+| Joining two things into one: both side by side, nothing chosen to start with, each consequence said under its choice, and a question before it is done ([5.6](#56-forms)) | `pages/CompPilotMergePage.tsx`, with its words in `comp/pilot-merge.ts` | `comp/pilot-merge.test.ts`, `e2e/pilot-merge.spec.ts` on a phone and a desktop |
 | Typed altitudes ([5.9](#59-units)) | `AltitudeField` in `comp/fields.tsx` | `lib/units.test.ts` |
 
 ---
@@ -1378,7 +1382,7 @@ Interaction (docs/interaction-guide.md)
 - [ ] Platform: a new screen is a page with a URL; a reload and a shared link show it
 - [ ] Back: nothing catches it; the page leaves through useLeave(); a save leaves, a delete and a create replace
 - [ ] URL: what the reader chose to look at is in it
-- [ ] Bar: the page's actions are in ⋯ with an icon from the table; a page to look at is a row on the page; the commit button is in the right slot and says Save, Create, Add or Done (or Submit, Import, Fill, Load for those acts)
+- [ ] Bar: the page's actions are in ⋯ with an icon from the table; a page to look at is a row on the page; the commit button is in the right slot and says Save, Create, Add or Done (or Submit, Import, Fill, Load, Merge for those acts)
 - [ ] Foot: a page people read ends in one to four buttons for what comes next, main one first, each one this reader may use, each with an icon for its row of ⋯
 - [ ] Forms: built on rac/form.tsx; a refusal lands under its field or in the banner, never in a toast; the commit is at the foot too; a destructive action is in the danger card
 - [ ] Phone: designed at phone width first; no sideways scroll; one layout at every width

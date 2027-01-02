@@ -81,6 +81,11 @@ export const COMP_SHELL_ROUTES: readonly CompShellRoute[] = [
       "and copying another competition's pilots in (`/copy`).",
   },
   {
+    path: "/comp/:compId/pilots/:pilotId/merge",
+    admin: true,
+    why: "Merging two entries for one pilot: the choice of the other entry, and `?with=` the review (#1048).",
+  },
+  {
     path: "/comp/:compId/waypoints/:page(/:rowId)?",
     admin: true,
     why:
@@ -160,6 +165,11 @@ export const COMP_SHELL_ROUTES: readonly CompShellRoute[] = [
     path: "/comp/:compId/task/:taskId/pilot/:pilotId/penalty",
     admin: true,
     why: "One pilot's penalty on one task, with its reason (FAI S7F §13.5, #799).",
+  },
+  {
+    path: "/comp/:compId/task/:taskId/pilot/:pilotId/move",
+    admin: true,
+    why: "Moving one pilot's track to another task of the competition (#1047).",
   },
   {
     path: "/comp/:compId/task/:taskId/pilot/:pilotId/manual-flight",

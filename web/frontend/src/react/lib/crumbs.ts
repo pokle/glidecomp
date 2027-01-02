@@ -16,6 +16,7 @@ import {
   taskPath,
   taskAnalysisPath,
   compSettingsPath,
+  compPilotPath,
   compPilotsPath,
   pilotPath,
   compWaypointsPath,
@@ -86,6 +87,19 @@ export function underCompPilots(compId: string | undefined, compName: string | n
   return [
     ...underComp(compId, compName),
     { label: "Pilots", to: compId ? compPilotsPath(compId, compName) : "/comp" },
+  ];
+}
+
+/** Ancestors of a page under one pilot's editor (merging two entries). */
+export function underCompPilot(
+  compId: string,
+  compName: string | null | undefined,
+  pilotId: string,
+  pilotName: string
+): Crumb[] {
+  return [
+    ...underCompPilots(compId, compName),
+    { label: pilotName, to: compPilotPath(compId, compName, pilotId, pilotName) },
   ];
 }
 
@@ -229,7 +243,7 @@ export function underPilot(
 
 /**
  * Ancestors of a page under the organiser's page for one pilot on one task
- * (their penalty). That page, named for the pilot, is the last ancestor.
+ * (their penalty, moving their track). That page, named for the pilot, is the last ancestor.
  */
 export function underTaskPilot(
   compId: string | undefined,

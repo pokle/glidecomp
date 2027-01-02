@@ -31,10 +31,13 @@
  * a link; Back is left to the browser, as on any page.
  *
  * Remove is at the foot, apart from everything else, and asks first — naming
- * the tracks that go with the pilot.
+ * the tracks that go with the pilot. A pilot who is on the list twice is
+ * merged instead (pages/CompPilotMergePage.tsx, from ⋯), and both Remove's
+ * card and a line over the form say so where another entry looks like theirs.
  */
 import { useEffect, useRef, useState } from "react";
-import { Trash2Icon } from "lucide-react";
+import { Link } from "react-router-dom";
+import { MergeIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/react/rac/button";
 import { TextField } from "@/react/rac/field";
 import { FIELD_NAME, asFieldNames } from "./pilot-field-names";
@@ -44,6 +47,7 @@ import { FormPage } from "@/react/rac/form-page";
 import { api } from "../../comp/api";
 import { useConfirm } from "../lib/confirm";
 import { underCompPilots } from "../lib/crumbs";
+import { compPilotMergePath } from "../lib/slug";
 import { toast } from "../lib/toast";
 import { formatRankingMonth, listLabel } from "./civl-rankings";
 import { emptyRow, normalizeRow, pilotToRow, type CompPilot, type ParsedRow } from "./csv";
@@ -110,6 +114,7 @@ export function PilotForm({
   pilot,
   initialName,
   teams,
+  alike = [],
   onDone,
 }: {
   /** The comp's id as it goes in URLs (share key and all, for a hidden comp). */
@@ -120,6 +125,8 @@ export function PilotForm({
   pilot: CompPilot | null;
   /** The roster's teams, for the Team field (comp/TeamField.tsx). */
   teams: RosterTeam[];
+  /** Other entries that may be this pilot (comp/pilot-merge.ts). */
+  alike?: CompPilot[];
   /** A new pilot's name, from a search that found nobody. */
   initialName?: string;
   /** Saved or removed: back to the list. */
@@ -170,6 +177,23 @@ export function PilotForm({
     <FormPage
       crumbs={underCompPilots(compId, compName)}
       title={pilot?.name ?? "New pilot"}
+      description={
+        pilot && alike.length > 0 ? (
+          <LookAlikes compId={compId} compName={compName} pilot={pilot} alike={alike} />
+        ) : undefined
+      }
+      actions={
+        pilot
+          ? [
+              {
+                id: "merge",
+                label: "Merge with another pilot…",
+                icon: MergeIcon,
+                to: compPilotMergePath(compId, compName, pilot.comp_pilot_id, pilot.name),
+              },
+            ]
+          : undefined
+      }
       validate={() => (unsaved ? asFieldNames(problems()) : {})}
       fieldNames={SERVER_FIELDS}
       onSubmit={async () => {
@@ -203,7 +227,11 @@ export function PilotForm({
         title: "Discard changes?",
         message: pilot ? `Your changes to ${pilot.name} are not saved.` : "This pilot is not saved.",
       }}
-      danger={pilot ? <RemovePilot compId={compId} pilot={pilot} onRemoved={finish} /> : undefined}
+      danger={
+        pilot ? (
+          <RemovePilot compId={compId} compName={compName} pilot={pilot} onRemoved={finish} />
+        ) : undefined
+      }
     >
       <PilotFields
         compId={compId}
@@ -486,10 +514,12 @@ function PilotFields({
  */
 function RemovePilot({
   compId,
+  compName,
   pilot,
   onRemoved,
 }: {
   compId: string;
+  compName: string;
   pilot: CompPilot;
   onRemoved: () => void;
 }) {
@@ -518,15 +548,59 @@ function RemovePilot({
   }
 
   return (
-    <Button
-      variant="destructive"
-      isPending={removal.pending}
-      pendingLabel="Removing"
-      isDisabled={pending}
-      onPress={() => void remove()}
-    >
-      <Trash2Icon className="size-4" aria-hidden="true" />
-      Remove this pilot
-    </Button>
+    <>
+      <p className="text-sm text-muted-foreground">
+        Removing a pilot deletes their tracks. If they are on the list twice,{" "}
+        <Link
+          className="underline underline-offset-4"
+          to={compPilotMergePath(compId, compName, pilot.comp_pilot_id, pilot.name)}
+        >
+          merge the two entries
+        </Link>{" "}
+        instead.
+      </p>
+      <Button
+        variant="destructive"
+        isPending={removal.pending}
+        pendingLabel="Removing"
+        isDisabled={pending}
+        onPress={() => void remove()}
+      >
+        <Trash2Icon className="size-4" aria-hidden="true" />
+        Remove this pilot
+      </Button>
+    </>
+  );
+}
+
+/** Another entry that may be this pilot. It proposes, and decides nothing. */
+function LookAlikes({
+  compId,
+  compName,
+  pilot,
+  alike,
+}: {
+  compId: string;
+  compName: string;
+  pilot: CompPilot;
+  alike: CompPilot[];
+}) {
+  const only = alike.length === 1 ? alike[0]! : null;
+  return (
+    <span className="[overflow-wrap:anywhere]">
+      {only ? only.name : `${alike.length} other entries`} may be the same pilot.{" "}
+      <Link
+        className="underline underline-offset-4"
+        to={compPilotMergePath(
+          compId,
+          compName,
+          pilot.comp_pilot_id,
+          pilot.name,
+          only?.comp_pilot_id
+        )}
+      >
+        {only ? "Compare the two entries" : "Compare them"}
+      </Link>
+    </span>
   );
 }

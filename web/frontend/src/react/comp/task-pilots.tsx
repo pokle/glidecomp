@@ -89,8 +89,9 @@ export function useTaskPilots({
 
   const [roster, setRoster] = useState<PilotListEntry[]>([]);
   const [statuses, setStatuses] = useState<Map<string, PilotStatusEntry>>(new Map());
-  const [tracks, setTracks] = useState<TrackInfo[]>([]);
-  const [manualFlights, setManualFlights] = useState<ManualFlightEntry[]>([]);
+  // Null until fetched: until then the score says who landed.
+  const [tracks, setTracks] = useState<TrackInfo[] | null>(null);
+  const [manualFlights, setManualFlights] = useState<ManualFlightEntry[] | null>(null);
   // Optimistic "scores are stale" the instant an admin mutates, before the
   // refetched score row reports stale itself.
   const [localDirty, setLocalDirty] = useState(false);
@@ -102,6 +103,12 @@ export function useTaskPilots({
   // dropped rather than shown under this one.
   const asking = useRef("");
   asking.current = `${compId}\u0000${taskId}`;
+
+  // The evidence of the task before says nothing about this one.
+  useEffect(() => {
+    setTracks(null);
+    setManualFlights(null);
+  }, [compId, taskId]);
 
   /** Fetch the lists `which` names, all four when it is omitted. */
   const fetchAux = useCallback(
