@@ -76,18 +76,26 @@ const S7A_PDF =
         <div class="space-y-4 text-sm leading-relaxed">
           <p class="text-muted-foreground">
             Both checks ask one question: <strong class="text-foreground">is this file this
-            flight?</strong> Both use margins wide enough that no honest track comes near them.
+            flight?</strong>
           </p>
 
           <div class="p-4 rounded-lg border border-border bg-card">
             <h3 class="text-base font-semibold mb-1">Wrong day</h3>
             <p class="text-muted-foreground">
-              GlideComp compares the fixes with the task's calendar day, in the competition's time
-              zone, padded by four hours at each end. The check fails only when
-              <strong class="text-foreground">every</strong> fix falls outside that window, so an
-              overnight recorder, a dawn launch and a flight across local midnight all pass. A
-              track up to one day further out is only flagged, not withheld, because a recorder
-              with its date set a day wrong is a common fault on a genuine flight.
+              A track counts only for the
+              <strong class="text-foreground">day it took off</strong>, in the competition's time
+              zone. There is no margin: a track from the day before or the day after fails.
+              GlideComp refuses the upload, whoever sends it, organisers included. A file that
+              doesn't say which day it was flown is refused too.
+            </p>
+            <p class="text-muted-foreground mt-2">
+              If your upload was refused, submit the track to the task on the day it was flown. If
+              the recorder had the wrong date, or none, ask the organiser to enter a manual flight.
+            </p>
+            <p class="text-muted-foreground mt-2">
+              A track already on file is withheld if it fails this check. That happens to a track
+              uploaded before December 2026, when uploads were not yet refused, or when an
+              organiser changes the task's date afterwards.
             </p>
           </div>
 
@@ -101,9 +109,9 @@ const S7A_PDF =
           </div>
 
           <p class="text-muted-foreground">
-            A track that fails either check is left out of scoring, and out of the comp and task
-            analysis, where its clock and its air would skew the day's statistics for everyone
-            else.
+            A track on file that fails either check is left out of scoring, and out of the comp
+            and task analysis, where its clock and its air would skew the day's statistics for
+            everyone else.
           </p>
         </div>
       </section>
@@ -177,7 +185,7 @@ const S7A_PDF =
             for the task. It is then scored normally, its findings stay on the report card, and
             the competition's activity log records the decision. One more press withholds it
             again. A file that holds no flight cannot be scored this way: there is nothing in it
-            to score.
+            to score. Nor can an upload that was refused for its day, because it was never filed.
           </p>
           <p class="text-muted-foreground">
             If your track was withheld, upload the right file. If the file you uploaded
@@ -192,7 +200,8 @@ const S7A_PDF =
         <div class="space-y-4 text-sm leading-relaxed">
           <p class="text-muted-foreground">
             Wrongly zeroing a pilot is worse than letting a bad file through, so the thresholds
-            are set from real competition data.
+            are set from real competition data. The day check is the exception: it has no
+            threshold.
           </p>
           <p class="text-muted-foreground">
             Across <strong class="text-foreground">4,762</strong> archived tracks, the typical
@@ -200,15 +209,17 @@ const S7A_PDF =
             every turnpoint was 45 km. The 100 km threshold is more than twice that.
           </p>
           <p class="text-muted-foreground">
-            The one-day grace comes from the same data. In one archived task, three of eighty
-            pilots had recorders stamped a day late. All three flew the task and were scored
-            normally in the published results; one finished fourth, in goal. A rule that rejected
-            a one-day offset would have given that pilot zero.
+            Until December 2026 a track up to one day out was flagged but still scored, in case
+            the recorder's date was wrong. That allowance is gone. Recorders take their date from
+            GPS, and a tracklog can't show whether its clock was a day out or the flight was
+            yesterday's.
           </p>
           <p class="text-muted-foreground">
-            Across all <strong class="text-foreground">5,112</strong> tracks GlideComp holds, the
-            checks withhold exactly one: a New Zealand flight submitted to a Victorian task ten
-            days later.
+            Before that change, the checks withheld one of the
+            <strong class="text-foreground">5,112</strong> tracks GlideComp held: a New Zealand
+            flight submitted to a Victorian task ten days later. Three more, all from one archived
+            task, are stamped a day late, and today's rule would withhold them too. The full set
+            has not been checked again since the change, so there may be others.
           </p>
         </div>
       </section>
