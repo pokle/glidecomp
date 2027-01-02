@@ -205,10 +205,10 @@ Object.assign(ICON_MEANINGS, {
   Rotate3dIcon: { means: "The 3D replay", labels: ["3D replay"] },
   EarthIcon: { means: "A track for Google Earth", labels: ["Google Earth"] },
   // The competition page's rows.
-  UsersIcon: { means: "The competition's pilots", labels: ["Pilots"] },
+  UsersIcon: { means: "The competition's pilots", labels: ["Pilots", "Add pilots"] },
   CalendarDaysIcon: { means: "The competition's tasks", labels: ["Tasks"] },
   TrophyIcon: { means: "The competition's scores", labels: ["Scores"] },
-  MapPinIcon: { means: "The competition's waypoints", labels: ["Waypoints"] },
+  MapPinIcon: { means: "The competition's waypoints", labels: ["Waypoints", "Add waypoints"] },
   ChartColumnIcon: {
     means: "Task analysis and comp analysis, and nothing else",
     labels: ["COMP_ANALYSIS_LABEL", "TASK_ANALYSIS_LABEL", "`${TASK_ANALYSIS_LABEL}: ${lastTask.name}`"],
@@ -286,8 +286,12 @@ Object.assign(ICON_MEANINGS, {
   // One row each. They were not in the guide's table before 2026-11-24.
   RouteIcon: {
     means: "The task's route, and the page that shows it",
-    labels: ['hasRoute ? "Edit route" : "Create route"', "TASK_PAGE_LABEL"],
+    labels: ["Edit route", "Set route", "`Set route for ${routeless.name}`", "TASK_PAGE_LABEL"],
   },
+  // The bar's own button on a hidden competition, for its organiser.
+  EyeIcon: { means: "Make a hidden competition public", labels: ["Make public"] },
+  // The bar's own button on a pilot's score card, for an organiser.
+  UserCogIcon: { means: "What an organiser does to one pilot on one task", labels: ["Manage pilot"] },
   NotebookPenIcon: {
     means: "The task's weather notes",
     labels: ['task.weather_notes.trim().length > 0 ? "Edit notes" : "Add notes"'],

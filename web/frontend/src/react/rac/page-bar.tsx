@@ -153,26 +153,41 @@ export interface BarAdd {
  * The page's one main action that is not a form's commit: see `primary` on
  * {@link PageBar}.
  */
-export type BarPrimary = BarPrimaryLink | BarPrimaryMenu;
+export type BarPrimary = BarPrimaryLink | BarPrimaryMenu | BarPrimaryPress;
 
 interface BarPrimaryBase {
   /** The action in full: the button's accessible name. */
   label: string;
   /** The word on the button. It must be part of `label` (WCAG 2.5.3). */
   word: string;
+  /** A shorter word for a phone, where the full one leaves the title no room
+   * beside a + ("Waypoints" of "Add waypoints"). Part of `label` too. */
+  short?: string;
   icon: LucideIcon;
 }
 
-/** It goes to the page where the action is done. */
+/** It goes to the page where the action is done, or saves a file. */
 export interface BarPrimaryLink extends BarPrimaryBase {
   to: string;
+  download?: boolean | string;
+  /** Something to note as the link is followed (the record was saved). */
+  onPress?: () => void;
   menu?: never;
+  onAction?: never;
 }
 
-/** It asks which one first: the formats of a download. */
+/** It asks which one first: the formats of a download, the ways to add pilots. */
 export interface BarPrimaryMenu extends BarPrimaryBase {
   menu: BarAction[];
   to?: never;
+  onAction?: never;
+}
+
+/** It does something here: opens the file picker. */
+export interface BarPrimaryPress extends BarPrimaryBase {
+  onAction: () => void;
+  to?: never;
+  menu?: never;
 }
 
 /** Classes for a form's commit button in the trailing slot. */
@@ -271,11 +286,14 @@ function Bar({
   /**
    * The one thing a reader comes to this page to DO, where that is not a
    * form's commit: a labelled button after ⋯, drawn as the commit button is.
-   * There are two. "Submit your track" on an open competition and its tasks
-   * is a link (owner's decision, 28 November 2026): a pilot who does not know
-   * the app did not find it as a row of ⋯. "Download waypoints", for a reader
-   * who cannot edit them, opens a menu of the formats (owner's decision,
-   * 1 January 2027). Not with `commit`: a bar has one main action.
+   * For a pilot there are two. "Submit your track" on an open competition
+   * and its tasks is a link (owner's decision, 28 November 2026): a pilot who
+   * does not know the app did not find it as a row of ⋯. "Download
+   * waypoints", for a reader who cannot edit them, opens a menu of the
+   * formats (owner's decision, 1 January 2027). For an organiser it is the
+   * next thing to set up (owner's decision, 2 January 2027;
+   * comp/organiser-action.ts). Not with `commit`: a bar has one main action.
+   * An action that is this button is not a row of ⋯ as well.
    */
   primary?: BarPrimary;
   /** A second layer that sticks with the bar: a search field, tabs. Nothing else. */
@@ -441,7 +459,10 @@ function Bar({
   // phone's bar has no room there for ⋯ beside + and Sign in.
   const foot = useContext(PageFootContext);
   const rows = parent
-    ? withFoot(foot, actions, [...adds, ...(primary ? [primary] : [])])
+    ? withFoot(foot, actions, [
+        ...adds,
+        ...(primary ? [primary, ...flatten(primary.menu ?? [])] : []),
+      ])
     : actions;
   const hasGroup = !!status || adds.length > 0 || rows.length > 0;
   // On the narrowest phones the main action is its glyph alone, so the title
@@ -454,11 +475,23 @@ function Bar({
     <>
       <primary.icon
         // "Download" is longer than "Submit": on a 360 px phone the word and
-        // the glyph together cut the title "Waypoints" short.
-        className={cn("size-4", primary.menu && "min-[360px]:max-[374px]:hidden")}
+        // the glyph together cut the title "Waypoints" short. Beside a + the
+        // word stands alone on every phone, for the same reason.
+        className={cn(
+          "size-4",
+          primary.menu && "min-[360px]:max-[374px]:hidden",
+          adds.length > 0 && "min-[360px]:max-sm:hidden"
+        )}
         aria-hidden
       />
-      <span className="max-[359px]:hidden">{primary.word}</span>
+      {primary.short ? (
+        <>
+          <span className="max-[359px]:hidden sm:hidden">{primary.short}</span>
+          <span className="max-sm:hidden">{primary.word}</span>
+        </>
+      ) : (
+        <span className="max-[359px]:hidden">{primary.word}</span>
+      )}
     </>
   ) : null;
   const trailing = (
@@ -521,10 +554,20 @@ function Bar({
             {menuItems(primary.menu)}
           </Menu>
         </MenuTrigger>
-      ) : (
-        <LinkButton href={primary.to} aria-label={primary.label} className={primaryClass}>
+      ) : primary.to !== undefined ? (
+        <LinkButton
+          href={primary.to}
+          download={primary.download}
+          onPress={primary.onPress}
+          aria-label={primary.label}
+          className={primaryClass}
+        >
           {primaryFace}
         </LinkButton>
+      ) : (
+        <Button aria-label={primary.label} className={primaryClass} onPress={primary.onAction}>
+          {primaryFace}
+        </Button>
       )}
       {/* Signed out, a top-level page has Sign in where a page's main action is. */}
       {!cancel && !parent && !commit && !user && !loading ? (

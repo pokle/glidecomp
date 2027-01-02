@@ -82,8 +82,11 @@ test("the organiser's address bar is the share link", async ({ page }) => {
   await expect.poll(() => urlCompId(page)).toBe(`${fixture.compId}_${shareKey}`);
   // The organiser can still submit to their own hidden comp — which is what
   // makes the visitor's missing button below a real finding.
-  // It is the bar's own button, after ⋯.
-  await expect(page.locator("header").getByRole("link", { name: "Submit your track" })).toBeVisible();
+  // At the foot, and so in ⋯: an organiser's button in the bar is the next
+  // thing to set up.
+  await expect(
+    page.getByRole("navigation", { name: "Next steps" }).getByRole("link", { name: "Submit your track" })
+  ).toBeVisible();
 });
 
 test("a visitor with the link reads the comp signed out and keeps the key", async ({

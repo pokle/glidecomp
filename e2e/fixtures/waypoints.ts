@@ -92,9 +92,10 @@ export const reviewWaypointUrl = /\/comp\/[^/]+\/waypoints\/altitudes\/\d+$/;
 export async function onEditorList(page: Page, rows: number): Promise<void> {
   await expect(page).toHaveURL(listUrl, { timeout: 20_000 });
   // Save is the organiser's, and is in the bar only once the waypoints are in.
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible({
-    timeout: 20_000,
-  });
+  // With none, and nothing to save, Upload file has its place.
+  await expect(
+    page.getByRole("button", { name: rows === 0 ? /^(Save|Upload file)$/ : "Save", exact: true })
+  ).toBeVisible({ timeout: 20_000 });
   if (rows === 0) {
     // An empty GridList renders its empty state as a row of its own.
     await expect(page.getByText(/^No waypoints yet\./)).toBeVisible({ timeout: 20_000 });

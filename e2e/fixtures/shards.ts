@@ -182,6 +182,7 @@ export const E2E_SHARDS = {
     "comp-new.spec.ts", // 4.7s (chromium + mobile)
     "comp-copy.spec.ts", // 15.2s (chromium + mobile)
     "task-new-page.spec.ts", // 9.8s (chromium + mobile)
+    "organiser-action.spec.ts", // new — measure (chromium + mobile)
     "task-test-igc.spec.ts", // 10.3s (chromium + mobile)
     "hidden-comp-share-link.spec.ts", // 2.8s
     "results-record.spec.ts", // 2.7s

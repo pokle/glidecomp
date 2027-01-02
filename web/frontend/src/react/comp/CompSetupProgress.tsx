@@ -4,11 +4,11 @@
  * steps, each linked to the surface where it's done. Condition-based, not
  * stored — every signal comes from the already-fetched comp payload, and the
  * card disappears on the refresh after the last step completes. "Hide guide"
- * sets a per-comp localStorage key (client-only state for a client-only
- * component: the guide renders only when isAdmin, which is false during SSR
- * and the first client paint, so it never appears in server markup).
+ * sets a per-comp localStorage key, which the page holds
+ * (`useSetupGuideHidden`), because the bar's main button follows the guide
+ * and stops with it (comp/organiser-action.ts).
  */
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Circle } from "lucide-react";
 import { Button } from "@/react/rac/button";
@@ -132,16 +132,38 @@ function readHidden(compId: string): boolean {
   }
 }
 
+/** Whether this reader has hidden the guide on this competition, and the way to. */
+export function useSetupGuideHidden(compId: string): [hidden: boolean, hide: () => void] {
+  // Kept with the competition it was read for: the page stays mounted when
+  // only the id in its URL changes.
+  const id = bareCompId(compId);
+  const [pressedOn, setPressedOn] = useState<string | null>(null);
+  const stored = useMemo(() => readHidden(id), [id]);
+  const hide = () => {
+    try {
+      window.localStorage.setItem(hideKey(id), "1");
+    } catch {
+      // Private mode etc. — the guide still hides for this visit.
+    }
+    setPressedOn(id);
+  };
+  return [stored || pressedOn === id, hide];
+}
+
 export function CompSetupProgress({
   urlId,
   comp,
+  hidden,
+  onHide,
 }: {
   /** The comp's URL id (`compUrlId`): a hidden comp's share key goes with it. */
   urlId: string;
   comp: CompDetailData;
+  /** From `useSetupGuideHidden`, called by the page. */
+  hidden: boolean;
+  onHide: () => void;
 }) {
   const headingId = useId();
-  const [hidden, setHidden] = useState(() => readHidden(urlId));
 
   const steps = deriveSetupSteps(comp);
   // Progress and auto-hide track the *required* steps only; optional steps
@@ -154,12 +176,7 @@ export function CompSetupProgress({
     steps.find((s) => !s.complete && !s.optional) ?? steps.find((s) => !s.complete);
 
   function hide() {
-    try {
-      window.localStorage.setItem(hideKey(urlId), "1");
-    } catch {
-      // Private mode etc. — the guide still hides for this visit.
-    }
-    setHidden(true);
+    onHide();
     // Keep keyboard focus somewhere sensible once the card unmounts.
     document
       .querySelector<HTMLElement>('nav[aria-label="Sections"] a')

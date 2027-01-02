@@ -464,7 +464,7 @@ test("the title's menu lists the competition's pages, with the open one ticked",
   await expect(page).toHaveURL(new RegExp(`/comp/[^/]*${compId}/waypoints`));
 });
 
-test("the competition page's actions are in the bar's menu, and Submit your track is the bar's button", async ({
+test("the competition page's actions are in the bar's menu, and the next one is the bar's button", async ({
   page,
 }) => {
   await page.goto(`/comp/${compId}`);
@@ -478,19 +478,22 @@ test("the competition page's actions are in the bar's menu, and Submit your trac
   await page.getByRole("button", { name: "More actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible();
   const labels = await page.getByRole("menu").getByRole("menuitem").allInnerTexts();
-  // Submit your track is not a row: it is the bar's own button, after ⋯,
-  // until the competition's close date (this competition's has passed or
-  // not, as the fixture has it; task-submit-link.spec.ts presses it).
-  // The first three are at the foot of the page too.
+  // The results record is not a row: this competition is set up and over, so
+  // for its organiser that is the bar's own button, after ⋯
+  // (organiser-action.spec.ts has the other states; a pilot's is Submit your
+  // track, task-submit-link.spec.ts). The first two are at the foot too.
   expect(labels).toEqual([
     "Waypoints",
     "Comp analysis",
-    "Download the results record (PDF)",
     "Copy to a new competition…",
     "Settings",
   ]);
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/comp/[^/]*${compId}/settings`));
+  await page.goBack();
+  await expect(
+    page.locator("header").getByRole("link", { name: "Download the results record (PDF)" })
+  ).toBeVisible();
 });
 
 test("scores page: the bar's menu saves a long-form CSV and offers the Sheets formula", async ({

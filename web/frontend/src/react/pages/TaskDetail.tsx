@@ -15,7 +15,9 @@
  * The page is for information, and every action is in the bar (issue #863):
  * the task's name is the bar's title, the competition's other tasks are in
  * the title's menu (where "← Task 2" links were), and ⋯ holds sharing, then
- * the organisers' tools. Nothing on the page itself is a manage button. The
+ * the organisers' tools. The main action is the bar's labelled button: a
+ * pilot's is "Submit your track", and an organiser's is the route until there
+ * is one, then the settings (comp/organiser-action.ts). Nothing on the page itself is a manage button. The
  * other views of the flown task (the 3D replay, every track on one map, the
  * task analysis) are rows at the top of the page.
  */
@@ -77,6 +79,7 @@ import {
   TrophyIcon,
 } from "lucide-react";
 import { PracticeNote } from "../comp/PracticeDay";
+import { taskMainAction } from "../comp/organiser-action";
 import { submitTrackAction } from "../comp/submit-track";
 import { useTaskFileAction } from "../comp/use-task-file-action";
 import { useTracksZip } from "../comp/use-tracks-zip";
@@ -107,7 +110,13 @@ export function TaskDetail() {
   // address for good. The address is settled once both are this URL's own.
   // The task is the page: a dead task id is a dead URL, and a competition
   // that never came costs the organisers' tools, not the page.
-  const { comp, task, urlId, taskNotFound: notFound } = useTaskPage({
+  const {
+    comp,
+    task,
+    urlId,
+    taskNotFound: notFound,
+    notFound: eitherNotFound,
+  } = useTaskPage({
     compId,
     taskId,
     seed: initial ? { comp: initial.comp, task: initial.task } : null,
@@ -227,8 +236,9 @@ export function TaskDetail() {
   const isClosed = isPastCloseDate(comp?.close_date ?? null);
   const hasRoute = !!task?.xctsk && task.xctsk.turnpoints.length > 0;
 
-  // "Submit your track" is the bar's labelled button, beside ⋯: the one thing
-  // a pilot comes to this page to DO. Mount-gated: whether it shows depends
+  // "Submit your track" is a pilot's labelled button, beside ⋯: the one thing
+  // they come to this page to DO. An organiser has it at the foot and in ⋯.
+  // Mount-gated: whether it shows depends
   // on who is asking (an organiser keeps it on a closed or hidden task) and
   // on today's date, and the server renders this page for anyone, so the
   // markup must settle after hydration rather than before. It does not
@@ -252,6 +262,18 @@ export function TaskDetail() {
     (!notStarted || isAdmin) &&
     (!task.submissions_closed || isAdmin) &&
     (!comp?.test || isAdmin);
+
+  // The bar's main button. Not until the competition has answered, which says
+  // who is reading: an organiser would see Submit first, and press it as it
+  // changed. A competition that never came leaves the page, and a pilot's
+  // button, as they were.
+  const organise =
+    isAdmin && comp && task
+      ? taskMainAction({ urlId, compName: comp.name, taskId, taskName: task.name, hasRoute })
+      : undefined;
+  const primary =
+    organise ??
+    (canSubmit && (comp || eitherNotFound) ? submitTrackAction(submitHref) : undefined);
 
   // Every other action of the page, in the bar's ⋯ (issue #863: the page is
   // for information). Two groups, with a rule between them: the ways to take
@@ -277,18 +299,20 @@ export function TaskDetail() {
     const manage: BarAction[] = [];
     if (isAdmin && comp) {
       manage.push(
-        {
-          id: "route",
-          icon: RouteIcon,
-          label: hasRoute ? "Edit route" : "Create route",
-          to: taskRoutePath(urlId, comp.name, taskId, task.name),
-        },
-        {
-          id: "settings",
-          icon: SettingsIcon,
-          label: "Task settings",
-          to: taskSettingsPath(urlId, comp.name, taskId, task.name),
-        },
+        // The other of these two is the bar's main button.
+        hasRoute
+          ? {
+              id: "route",
+              icon: RouteIcon,
+              label: "Edit route",
+              to: taskRoutePath(urlId, comp.name, taskId, task.name),
+            }
+          : {
+              id: "settings",
+              icon: SettingsIcon,
+              label: "Task settings",
+              to: taskSettingsPath(urlId, comp.name, taskId, task.name),
+            },
         {
           id: "notes",
           icon: NotebookPenIcon,
@@ -370,10 +394,11 @@ export function TaskDetail() {
     }
   }
 
-  // What comes next, at the foot and in ⋯. "Submit your track" is the bar's
-  // button already, so ⋯ leaves it out.
+  // What comes next, at the foot and in ⋯, which leaves out the one that is
+  // the bar's button. With no route, an organiser's is the route here too.
   const foot: FootActions = task
     ? [
+        !hasRoute && organise,
         canSubmit && submitTrackAction(submitHref),
         hasRoute && {
           label: "QR code",
@@ -401,7 +426,7 @@ export function TaskDetail() {
       trail={underComp(urlId, comp?.name)}
       related={taskSiblings(urlId, comp?.name, comp?.tasks, taskId)}
       actions={actions}
-      primary={canSubmit ? submitTrackAction(submitHref) : undefined}
+      primary={primary}
     />
   );
 
@@ -540,7 +565,7 @@ export function TaskDetail() {
 
       {/* Public results: top-3 podium per class + the link to the comp's
           scores page (the canonical scores surface), plus the signed-in
-          pilot's own your-submission line. Submitting is the bar's button. The
+          pilot's own your-submission line. Submitting is in the bar. The
           management grid below is admin-only. */}
       <CompNameProvider value={comp?.name ?? null}>
         <TaskScoresPublic
