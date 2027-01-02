@@ -308,6 +308,8 @@ test.describe("a scoring input changes: audit entry + recomputed scores", () => 
       name: new RegExp(`Status for ${STATUS_PILOT}`),
     });
     await expect(status).toBeVisible({ timeout: 30_000 });
+    // The page says which status does what this test goes on to measure (#1045).
+    await expect(page.getByText("Absent does not count", { exact: false })).toBeVisible();
     await status.click();
     await page.getByRole("option", { name: "Did Not Fly" }).click();
 

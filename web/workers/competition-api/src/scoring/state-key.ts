@@ -86,7 +86,7 @@ export async function computeScoreStateKey(
       pilot_class: string;
     }>();
 
-  // Pilot statuses feed launch validity now (non-absent = present, FAI S7F
+  // Pilot statuses feed launch validity (Did Not Fly = present, FAI S7F
   // §10.1), so a status change must alter the served body's identity. Hash the
   // per-task statuses with the pilot's class (the count that matters is
   // per-class). Absent/DNF pilots typically have no track, so this is the
