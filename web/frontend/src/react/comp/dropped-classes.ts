@@ -66,7 +66,7 @@ export interface ClassRemoval {
 
 /**
  * What saving `compClasses` as the competition's classes will take off its
- * tasks, or null when it takes nothing. Mirrors `removeDroppedTaskClasses` on
+ * tasks, or null when it takes nothing. Mirrors `bringTaskClassesInLine` on
  * the server, so the question asked before the save describes the save.
  */
 export function classRemoval(
@@ -83,7 +83,7 @@ export function classRemoval(
 }
 
 /** `a`, `a and b`, `a, b and c`. */
-function listed(names: readonly string[]): string {
+export function listed(names: readonly string[]): string {
   return names.length <= 1
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;

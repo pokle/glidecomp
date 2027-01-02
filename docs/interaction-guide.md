@@ -1056,6 +1056,14 @@ failed save is never a toast and never an alert.
   it, so that save asks, and says how many tasks
   (`comp/settings/ClassesSettings.tsx`, with its words in
   `comp/dropped-classes.ts`). (Owner's decision, 5 December 2026.)
+- **A save that leaves out something its reader would expect asks too.** A
+  class added in Pilot classes is on none of the tasks that exist, and its
+  pilots have no scores there. So that save asks whether to add it to them,
+  says how many tasks, and says how many it leaves alone because they are only
+  for some classes (`comp/added-classes.ts`). (Owner's decision, 2 January
+  2027.) The question has three answers: **Add to tasks**, **Only add class**
+  and Cancel (`useChoice()` in `lib/confirm.tsx`). Cancel and Escape send
+  nothing.
 - On a page with no bar and in a dialog's footer, the primary button is
   last.
 - **A form with nothing to commit until its reader gives it one thing draws
@@ -1352,6 +1360,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | A row's body ([5.7](#57-lists)) | `RowContent` in `rac/grid-list.tsx` | `src/react/interaction-guide.test.ts` |
 | One row for each task ([5.7](#57-lists)) | `comp/task-list.ts` | `comp/task-list.test.ts`, `e2e/comp-settings-pages.spec.ts` |
 | A dropped class is shown and asked about ([5.6](#56-forms)) | `comp/dropped-classes.ts` | `comp/dropped-classes.test.ts`, `e2e/comp-settings-pages.spec.ts` |
+| An added class is offered to the tasks that exist ([5.6](#56-forms)) | `comp/added-classes.ts` | `comp/added-classes.test.ts`, `e2e/comp-settings-pages.spec.ts` |
 | Tab reaches a row's controls ([3.5](#35-keyboard)) | `rac/grid-list.tsx`, `rac/tree.tsx` | `e2e/user-files-upload.spec.ts` for the tree |
 | No editable grid ([5.7](#57-lists)) | No component exists to build one, and no grid library is installed | `src/react/interaction-guide.test.ts`: no grid library is installed or imported |
 | Waiting ([5.8](#58-waiting)) | `rac/progress.tsx` | `rac/progress.test.ts` |

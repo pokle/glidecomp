@@ -729,3 +729,107 @@ test("removing a pilot class asks first, takes it off the tasks, and warns where
     await page.request.delete(`/api/comp/${ownComp}`);
   }
 });
+
+/**
+ * A class the competition gains is on none of the tasks that exist, and its
+ * pilots have no scores there. The save asks whether to add it to them, with
+ * three ways to answer: add it to the tasks, add the class alone, or Cancel.
+ * A task that is only for some classes is never changed (issue #1049).
+ */
+test("adding a pilot class offers it to the tasks that exist, and leaves a task for some classes alone", async ({
+  page,
+}) => {
+  await devLogin(page, ADMIN_USER);
+  const created = await page.request.post("/api/comp", {
+    data: {
+      name: e2eCompName("Added Class"),
+      category: "hg",
+      pilot_classes: ["open", "sport"],
+      test: false,
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const ownComp = ((await created.json()) as { comp_id: string }).comp_id;
+
+  try {
+    for (const [name, task_date, pilot_classes] of [
+      ["Shared Day", "2020-12-01", ["open", "sport"]],
+      ["Sport Day", "2020-12-02", ["sport"]],
+    ] as const) {
+      const res = await page.request.post(`/api/comp/${ownComp}/task`, {
+        data: { name, task_date, pilot_classes },
+      });
+      expect(res.ok(), await res.text()).toBe(true);
+    }
+    const taskClasses = async () => {
+      const res = await page.request.get(`/api/comp/${ownComp}`);
+      const body = (await res.json()) as {
+        tasks: Array<{ name: string; pilot_classes: string[] }>;
+      };
+      return Object.fromEntries(body.tasks.map((t) => [t.name, [...t.pilot_classes].sort()]));
+    };
+
+    const classes = page.getByLabel("Pilot classes", { exact: true });
+    const save = page.getByRole("button", { name: "Save" }).first();
+    const dialog = page.getByRole("alertdialog");
+    const settings = page.getByRole("heading", { name: "Settings", exact: true });
+
+    await page.goto(`/comp/${ownComp}/settings/classes`);
+    await classes.fill("open, sport, floater");
+    await save.click();
+    await expect(dialog.getByText("Score floater on 1 existing task too?")).toBeVisible();
+    await expect(dialog).toContainText(
+      "Pilots in floater have no scores on this task until you do. " +
+        "1 other task is only for some classes and stays as it is. " +
+        "You can change this later in each task's settings."
+    );
+
+    // Escape is Cancel: nothing is sent, and the page keeps the change.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(classes).toHaveValue("open, sport, floater");
+
+    await save.click();
+    await dialog.getByRole("button", { name: "Add to tasks" }).click();
+    await expect(settings).toBeVisible();
+    expect(await taskClasses()).toEqual({
+      "Shared Day": ["floater", "open", "sport"],
+      "Sport Day": ["sport"],
+    });
+
+    // The class alone: the competition gains it and no task changes.
+    await page.goto(`/comp/${ownComp}/settings/classes`);
+    await classes.fill("open, sport, floater, kingpost");
+    await save.click();
+    await dialog.getByRole("button", { name: "Only add class" }).click();
+    await expect(settings).toBeVisible();
+    expect(await taskClasses()).toEqual({
+      "Shared Day": ["floater", "open", "sport"],
+      "Sport Day": ["sport"],
+    });
+
+    // One class off and one on asks twice, the removal first. The second
+    // question is a dialog of its own, with the focus on its own button.
+    await page.goto(`/comp/${ownComp}/settings/classes`);
+    await classes.fill("open, sport, floater");
+    await save.click();
+    // No task carries kingpost, so there is nothing to ask.
+    await expect(settings).toBeVisible();
+    await page.goto(`/comp/${ownComp}/settings/classes`);
+    await classes.fill("open, sport, kingpost");
+    await save.click();
+    await expect(dialog.getByText("Remove floater?")).toBeVisible();
+    await dialog.getByRole("button", { name: "Remove" }).click();
+    await expect(dialog.getByText("Score kingpost on 1 existing task too?")).toBeVisible();
+    await expect(dialog).toHaveCount(1);
+    await expect(dialog.getByRole("button", { name: "Add to tasks" })).toBeFocused();
+    await dialog.getByRole("button", { name: "Add to tasks" }).click();
+    await expect(settings).toBeVisible();
+    expect(await taskClasses()).toEqual({
+      "Shared Day": ["kingpost", "open", "sport"],
+      "Sport Day": ["sport"],
+    });
+  } finally {
+    await page.request.delete(`/api/comp/${ownComp}`);
+  }
+});
