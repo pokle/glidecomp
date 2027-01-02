@@ -208,6 +208,7 @@ test("the settings page is one flat form, and saving PATCHes only the task", asy
   // quietly widen every save.
   const body = patch.postDataJSON() as Record<string, unknown>;
   expect(Object.keys(body).sort()).toEqual([
+    "cancelled",
     "name",
     "pilot_classes",
     "practice",
