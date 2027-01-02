@@ -26,6 +26,7 @@ import { audit, auditAll, describeChange, excerpt } from "../audit";
 import { bumpAndRevalidateScores, taskIdsForComp } from "../score-store";
 import { taskListRouteFacts } from "../xctsk-summary";
 import { compMapStatement, paintCompMaps, reachOf, readCompMap } from "../comp-map";
+import { turnoutByTask, turnoutStatement, type TaskTurnout } from "../task-turnout";
 import { afterResponse } from "../lib/after-response";
 import {
   defaultsFor,
@@ -790,7 +791,8 @@ export const compRoutes = new Hono<AuthedEnv>()
         db.prepare(
           "SELECT json_array_length(features, '$.features') AS n FROM comp_area_features WHERE comp_id = ?"
         ).bind(compId),
-        compMapStatement(db, compId)
+        compMapStatement(db, compId),
+        turnoutStatement(db, compId)
       );
 
       // A hidden comp opens for its admins and for whoever holds its link.
@@ -798,7 +800,7 @@ export const compRoutes = new Hono<AuthedEnv>()
         return c.json({ error: "Competition not found" }, 404);
       }
       const { is_admin: isAdmin, ...comp } = read.comp;
-      const [adminRows, taskRows, classRows, pilotRows, waypointRows, areaFeatureRows, mapRows] =
+      const [adminRows, taskRows, classRows, pilotRows, waypointRows, areaFeatureRows, mapRows, turnoutRows] =
         read.rows;
       // A picture still to be painted is painted now that somebody wants it,
       // after this response, for the next reader.
@@ -821,6 +823,7 @@ export const compRoutes = new Hono<AuthedEnv>()
         taskClasses[row.task_id].push(row.pilot_class);
       }
 
+      const turnouts = turnoutByTask(allRows<TaskTurnout & { task_id: number }>(turnoutRows));
       const pilotCount = firstRow<{ cnt: number }>(pilotRows);
       const waypointCount = firstRow<{ n: number }>(waypointRows);
       const areaFeatureCount = firstRow<{ n: number }>(areaFeatureRows);
@@ -867,6 +870,9 @@ export const compRoutes = new Hono<AuthedEnv>()
             // and how far the flights went once somebody has drawn them.
             has_tracks: !!(t.has_tracks as number),
             reach: reachOf(t as Parameters<typeof reachOf>[0]),
+            // How many of its pilots flew, did not fly or were absent. Null
+            // when no pilot is registered in its classes.
+            turnout: turnouts.get(t.task_id as number) ?? null,
           };
         }),
         pilot_count: pilotCount?.cnt ?? 0,

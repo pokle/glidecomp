@@ -130,6 +130,10 @@ export interface TaskSummary {
   /** How far the flights went, [south, west, north, east] in degrees. Null
    * until the task's tracks have first been drawn. */
   reach?: [number, number, number, number] | null;
+  /** Of the pilots in the task's classes, how many flew (a track or a manual
+   * flight), did not fly or were absent; the rest have not been heard from.
+   * Null with no pilot in its classes, and absent from an older response. */
+  turnout?: { pilots: number; flew: number; dnf: number; absent: number } | null;
 }
 
 export interface TaskDetailData {

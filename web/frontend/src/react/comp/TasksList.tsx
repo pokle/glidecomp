@@ -123,7 +123,7 @@ function TaskGlyph({ task }: { task: TaskSummary }) {
 const taskBadgeClass =
   "ml-1.5 inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium";
 
-/** The row's second line: the classes, then anything the task's setup lacks. */
+/** The row's second line: the classes, anything the task's setup lacks, and who flew it. */
 function taskRowFacts(task: TaskSummary, pilotClasses: string[]) {
   const summary = taskRowSummary(task, pilotClasses);
   if (!summary) return null;
