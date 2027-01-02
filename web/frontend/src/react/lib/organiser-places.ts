@@ -52,10 +52,6 @@ const PLACES = {
   submit: { label: "Submit track", to: "/submit" },
 
   settings: { label: "competition → Settings", comp: compSettingsPath },
-  "settings/general": {
-    label: "competition → Settings → General",
-    comp: (id, name) => compSettingsPath(id, name, "general"),
-  },
   "settings/access": {
     label: "competition → Settings → Access",
     comp: (id, name) => compSettingsPath(id, name, "access"),

@@ -31,11 +31,16 @@ const contents = [
     <h2 id="pilots">Pilots</h2>
     <AppPlace to="pilots" />
 
-    {/* Workaround, #1048: two entries cannot be merged. */}
     <h3 id="listed-twice">The same pilot is on the list twice</h3>
     <p>
-      Keep the entry with the right email or ID. Upload the pilot's tracks to it, task by task, and
-      check its scores. Then remove the other entry. Removing it deletes its tracks.
+      Open one of the two entries, then ⋯ and <strong>Merge with another pilot…</strong>. Choose the
+      other entry, then which of the two to keep. The other's tracks, statuses, penalties and account
+      move to it. Where both have a result for a task, choose whose counts. A track you do not choose
+      is kept for 30 days under <strong>Earlier tracks</strong>, without its penalty.
+    </p>
+    <p>
+      A merge cannot be undone. Do not remove the other entry instead: that deletes its tracks. If the
+      two are linked to different accounts, unlink the one the pilot does not use first.
     </p>
 
     <h3 id="wrong-account">A pilot is linked to somebody else's account</h3>
@@ -73,11 +78,16 @@ const contents = [
     <h2 id="tracks">Tracks</h2>
     <AppPlace to="task/pilots" />
 
-    {/* Workaround, #1047: no button moves a track to another day. */}
     <h3 id="wrong-day">"A track can only be filed on the day it was flown"</h3>
     <p>
       Submit the file to that day's task. Nobody can override this. If it is the task's date that is
       wrong, correct the task.
+    </p>
+
+    <h3 id="wrong-task">A track is on file for the wrong task</h3>
+    <p>
+      Open the pilot from that task and choose <strong>Move to another day</strong>. The track's
+      penalty goes with it, and both tasks are scored again.
     </p>
 
     <h3 id="withheld">A track is withheld</h3>
@@ -91,12 +101,12 @@ const contents = [
       it.
     </p>
 
-    {/* Workaround, #1047: no button takes a track off a pilot. */}
     <h3 id="wrong-pilot">A track is on the wrong pilot</h3>
     <p>
       Upload the file to the right pilot. If it replaced the wrong pilot's own track, restore that
-      one under <strong>Earlier tracks</strong>. If they had none, set their status to Absent, then
-      back to Present. The track stays on file and is no longer scored.
+      one under <strong>Earlier tracks</strong>. If they had none, choose
+      <strong>Remove track</strong>. It deletes the file, its penalty and any earlier tracks, and
+      cannot be undone.
     </p>
 
     <h3 id="replaced">A good track was replaced by a bad one</h3>

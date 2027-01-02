@@ -122,15 +122,21 @@ const contents = [
     </ul>
   </section>
 
-  {/* Workaround, #1052: scores have no provisional or official mark. */}
   <section aria-labelledby="announce">
     <h2 id="announce">Announce them</h2>
-    <AppPlace to="settings/general" />
+    <AppPlace to="task/settings" />
     <ul>
       <li>
-        GlideComp has no mark for provisional or official scores. Say which they are at the briefing,
-        and when complaints close, and write it in <strong>Notes for every pilot</strong>.
+        Under <strong>Scores status</strong>, choose <strong>Provisional</strong> and enter when
+        complaints close. Pilots see both above the scores.
       </li>
+      <li>When complaints are settled, choose <strong>Official</strong>.</li>
+      <li>
+        Official does not lock the scores. If a late track, a penalty or a change to GlideComp's
+        scoring moves them, the page says they have changed since. You can then make them official
+        as they are.
+      </li>
+      <li>Each task has its own mark. The overall and team scores have none.</li>
       <li>
         When you declare them official, <a href="/organisers/finish#record">download the results
         record</a>. It is the copy of what they were.
