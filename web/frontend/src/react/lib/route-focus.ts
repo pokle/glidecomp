@@ -79,6 +79,17 @@ function focusHeading(main: HTMLElement): boolean {
   return true;
 }
 
+/**
+ * For a page that takes away the control the reader has just used, with no
+ * navigation: focus that fell to `<body>` goes to the page's heading, as it
+ * does on arrival. Focus that is anywhere else stays there.
+ */
+export function rescueLostFocus(): void {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const main = document.getElementById("main-content");
+  if (main) focusHeading(main);
+}
+
 export function useRouteFocus(): void {
   const location = useLocation();
   const navigationType = useNavigationType();

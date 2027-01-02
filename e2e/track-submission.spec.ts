@@ -972,7 +972,8 @@ test.describe("submitting a track without an account", () => {
       await page.goto(`${BASE_URL}/comp/${fixture.compId}/task/${fixture.taskId}`);
 
       // Task settings are a routed page since #637, and "Task settings" is a
-      // row of the task page's ⋯ menu (issue #863). The organiser's rows
+      // row of the task page's ⋯ menu (issue #863) while the task has no
+      // route, as this one has none. The organiser's rows
       // arrive once the session has resolved, so wait for the row's link in
       // the markup before opening the menu.
       await expect(
@@ -1044,7 +1045,11 @@ test.describe("submitting a track without an account", () => {
 
       // The organiser still can — the stop is aimed at pilots, not at them.
       await expect(page.getByText("You can still upload as an organiser.")).toBeVisible();
-      await expect(page.locator("header").getByRole("link", { name: "Submit your track" })).toBeVisible();
+      await expect(
+        page
+          .getByRole("navigation", { name: "Next steps" })
+          .getByRole("link", { name: "Submit your track" })
+      ).toBeVisible();
 
       // Put it back so the rest of the file's expectations still hold — and
       // CHECK that it went back. This task is shared with the test below,

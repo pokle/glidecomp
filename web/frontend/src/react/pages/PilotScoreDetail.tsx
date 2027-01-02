@@ -31,6 +31,7 @@ import {
   MapIcon,
   Rotate3dIcon,
   RouteIcon,
+  UserCogIcon,
 } from "lucide-react";
 import { boundsOf } from "@glidecomp/base-map/frame";
 import { lazy, useEffect, useMemo, useRef, useState } from "react";
@@ -42,7 +43,7 @@ import {
 } from "@glidecomp/engine";
 import { api } from "../../comp/api";
 import { gunzipResponse } from "../../analysis/storage";
-import { formatTaskDate, ordinal } from "../lib/format";
+import { formatTaskDate, isPastCloseDate, ordinal } from "../lib/format";
 import { zoneNameWithOffset } from "../lib/time";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import type { FootActions } from "@/react/rac/page-foot";
@@ -57,10 +58,12 @@ import {
   pilotMapPath,
   pilotPath,
   taskPath,
+  taskPilotPath,
   taskPilotsPath,
   taskTracksMapPath,
 } from "../lib/slug";
 import { useAdminView } from "../lib/user";
+import { useMounted } from "../lib/use-mounted";
 import { Button, LinkButton } from "@/react/rac/button";
 import { Tooltip, TooltipTrigger } from "@/react/rac/tooltip";
 import { useCanonicalPath } from "../lib/use-canonical-path";
@@ -599,6 +602,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // Organisers' actions appear once the user resolves, as the page's admin
   // controls always have: the server and the first client render agree.
   const isAdmin = useAdminView(!!readyData?.comp.is_admin);
+  const mounted = useMounted();
 
   if (!compId || !taskId || !pilotId) return null;
 
@@ -672,6 +676,26 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       ),
     });
   }
+  // The page for this pilot on this task, where an organiser who is asked
+  // about a score goes: their status, a penalty, their track. Nothing there
+  // changes once the competition has closed. After mount, because the close
+  // date is read against the visitor's clock.
+  const manage =
+    isAdmin && ready && mounted && !isPastCloseDate(ready.comp.close_date)
+      ? {
+          label: "Manage pilot",
+          word: "Manage",
+          icon: UserCogIcon,
+          to: taskPilotPath(
+            urlId,
+            ready.comp.name,
+            taskId,
+            ready.task.name,
+            pilotId,
+            ready.entry.pilot_name
+          ),
+        }
+      : undefined;
   const bar =
     view === "map" ? (
       // The map's own page: Back returns to the report card.
@@ -720,6 +744,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
             : undefined
         }
         actions={actions}
+        primary={manage}
       />
     );
 

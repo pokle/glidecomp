@@ -910,12 +910,33 @@ the foot of the page is there too.
   - "Submit your track" stays the bar's button. A foot may have it too.
 - Rows are grouped by rules. Rare rows go behind one row.
 - **"Submit your track" is a labelled button of the bar, after ⋯**, on the
-  competition and task pages while the reader may submit (the bar's
+  competition and task pages, for a pilot or a visitor who may submit (the bar's
   `primary`; owner's decision, 28 November 2026). As the first row of ⋯ it
   went unfound: a pilot is at a competition a few times a year and does not
   know the app. The button says "Submit", and its name for a screen reader
   is the action in full. Under 360px it is its glyph alone. A bar has one
   such button, and never beside a form's commit.
+- **An organiser's button there is the next thing to set up**, and what it is
+  changes as the work is done (owner's decision, 2 January 2027). An organiser
+  who has just made a task comes to its page to set the route, and the button
+  was Submit. Theirs is at the foot and in ⋯.
+
+  | Page | The button is the first of these that applies |
+  |---|---|
+  | Task | **Set route** while there is none, practice days too; then **Settings** ("Task settings") |
+  | Competition | **Add waypoints**; **Add pilots**; **Set route** for the next task, today or later, that has none; **New task**, in place of the +; **Make public**; **Download** the results record, once closed; **Settings** |
+  | Pilots, while there are none | **Add pilots**, a menu of the ways to |
+  | Waypoints, while there are none | **Upload**, until there is something to Save |
+  | A pilot's score card, until the competition closes | **Manage** ("Manage pilot") |
+
+  - The competition's steps are the setup guide's and the wrap-up card's. An
+    organiser who puts a card away is not asked by the button either, except
+    for the route of a day still to be flown.
+  - A bar does not show one reader's button and then change it to another's.
+    It waits until the page knows who is reading.
+  - Beside a + on a phone the word stands alone, without its glyph, and a long
+    one is shortened ("Waypoints" for "Add waypoints"), so the title keeps some
+    room.
 - **"Download waypoints" is that button on the waypoints page, for a reader
   who cannot edit them** (owner's decision, 1 January 2027). A pilot comes to
   the page for the file, and as a row of ⋯ it was hidden. The button says
@@ -964,6 +985,8 @@ from Lucide, and one icon means one thing everywhere.
 | `UsersIcon`, `CalendarDaysIcon`, `TrophyIcon`, `MapPinIcon` | A competition's pilots, tasks, scores and waypoints: the rows of its page |
 | `ShareIcon`, `QrCodeIcon` | Sharing |
 | `CloudUploadIcon` | Submit your track: the bar's button, or a ⋯ row where the bar has no such button |
+| `EyeIcon` | Make a hidden competition public |
+| `UserCogIcon` | What an organiser does to one pilot on one task |
 | `ArrowRightIcon` | The next one of these: a pilot, a section, a chart |
 | `ReceiptTextIcon` | A pilot's score card |
 | `RouteIcon` | The task's route, and the page that shows it |
@@ -1303,6 +1326,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | One bar, three slots ([5.3](#53-one-bar-no-tab-bar)) | `rac/page-bar.tsx`, `SiteHeader.astro` | `e2e/page-bar.spec.ts` |
 | The trail ([5.3](#53-one-bar-no-tab-bar)) | `lib/crumbs.ts` | `src/react/interaction-guide.test.ts`: no page starts a trail by hand |
 | Actions in ⋯ ([5.4](#54-actions-go-in-)) | `rac/page-bar.tsx` | `src/react/interaction-guide.test.ts`, for the files in `pages/`: it records every button a page draws for itself. A component under `comp/` is found only in review |
+| An organiser's main button ([5.4](#54-actions-go-in-)) | `comp/organiser-action.ts` for the competition and task pages | `comp/organiser-action.test.ts`, `e2e/organiser-action.spec.ts` on a phone and a desktop |
 | Places to look are rows on the page ([5.4](#54-actions-go-in-)) | `PlaceList` in `rac/nav-list.tsx` | `e2e/report-card.spec.ts`, `e2e/comp-detail.spec.ts`, `e2e/ssr.spec.ts` |
 | Buttons at the foot of a page ([5.4](#54-actions-go-in-)) | `foot` on `Page`, drawn by `rac/page-foot.tsx`, and as rows of ⋯ by `rac/page-bar.tsx`; `static/src/components/PageFoot.astro` on the content pages | `rac/page-foot.test.ts`, `e2e/page-foot.spec.ts` on a phone and a desktop. `src/react/interaction-guide.test.ts`: every page has a foot, or a recorded reason for none |
 | One icon, one meaning ([5.5](#55-every--row-has-an-icon)) | The table of icons, labels and meanings in `src/react/interaction-guide.test.ts` | `src/react/interaction-guide.test.ts` |

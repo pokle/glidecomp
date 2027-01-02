@@ -153,6 +153,9 @@ export const MOBILE_SPEC_FILES = [
   // Putting a replaced track back: the link is opened from an email, on the
   // phone the email arrived on.
   "track-restore.spec.ts",
+  // The bar's main button for an organiser: on a phone it shares the bar with
+  // +, ⋯ and a title.
+  "organiser-action.spec.ts",
   // Starting a new competition: a page rather than a dialog with a text
   // field, which is the shape the phone could not use (#818).
   "comp-new.spec.ts",

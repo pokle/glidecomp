@@ -337,10 +337,13 @@ test("the route editor is a route, and guards unsaved work", async ({ page }) =>
   await devLogin(page, ADMIN_USER);
   await page.goto(`/comp/${compId}/task/${taskId}`);
 
-  // "Edit route" is a row of the task page's ⋯ menu (issue #863): a link to
-  // the editor's own URL. The Route section itself has no button.
-  await expect(organiserRow(page, /^(Create|Edit) route$/)).toHaveCount(1, { timeout: 20_000 });
-  await barAction(page, /^(Create|Edit) route$/);
+  // This task has no route, so "Set route" is the bar's main button: a link
+  // to the editor's own URL. (With one, "Edit route" is a row of ⋯.) The
+  // Route section itself has no button.
+  await page
+    .locator("header")
+    .getByRole("link", { name: "Set route", exact: true })
+    .click({ timeout: 20_000 });
   await expect(page).toHaveURL(/\/route$/);
   await expect(
     page.getByRole("heading", { name: "Route", exact: true })
@@ -405,8 +408,7 @@ test("the whole journey fits a phone: no horizontal overflow", { tag: PHONE_ONLY
   expect(rowBox!.height).toBeGreaterThanOrEqual(44);
 
   // The route editor: the widest surface in the app, and the one that used to
-  // be a 100dvh modal. Reached from "Edit route" in the task page's ⋯ menu,
-  // which is the only way in.
+  // be a 100dvh modal. Reached from the task page's bar.
   await page.goto(`/comp/${compId}/task/${taskId}/route`);
   await expect(
     page.getByRole("heading", { name: "Route", exact: true })
