@@ -1234,7 +1234,9 @@ editable grid.
   on its second line (`comp/task-list.ts`): two rows that opened one task
   read as two tasks. (Owner's decision, 5 December 2026.) A task for every
   class says "All pilot classes" instead of naming them
-  (`comp/task-row-facts.ts`; owner's decision, 2 January 2027).
+  (`comp/task-row-facts.ts`; owner's decision, 2 January 2027). The line
+  ends with who flew: "5 flew, 3 DNF, 2 Absent out of 12", or one phrase when
+  every pilot did the same ("All pilots flew", "No tracks submitted yet").
 - **There is no editable grid.** An editable collection is a list of rows
   that each open a page: pilots, waypoints, a task's pilots. Work shaped
   like a spreadsheet goes to a real spreadsheet through CSV export and

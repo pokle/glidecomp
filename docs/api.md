@@ -175,7 +175,9 @@ curl "https://glidecomp.com/api/comp/$COMP_ID"
 ```
 
 Returns the competition plus its list of tasks (`tasks[]`, each with `task_id`,
-`name`, `task_date`, `has_xctsk`, …), pilot count, and admin list.
+`name`, `task_date`, `has_xctsk`, `turnout`, …), pilot count, and admin list.
+`turnout` counts the pilots in the task's classes: `pilots` in all, and how many
+`flew`, did not fly (`dnf`) or were `absent`. It is `null` when there are none.
 
 ### Get a task
 

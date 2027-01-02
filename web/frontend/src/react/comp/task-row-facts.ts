@@ -1,6 +1,6 @@
 /**
  * A task row's second line on the comp page (TasksList.tsx): the classes it
- * serves, then what its setup lacks, then its badges. Pure, so it is tested
+ * serves, what its setup lacks, who flew it, then its badges. Pure, so it is tested
  * (task-row-facts.test.ts).
  */
 import type { TaskSummary } from "./types";
@@ -24,18 +24,51 @@ function classesText(taskClasses: string[], compClasses: string[]): string {
   return isEveryClass ? "All pilot classes" : orderedClasses(taskClasses, compClasses).join(", ");
 }
 
+/**
+ * Who flew the task: "5 flew, 3 DNF, 2 Absent out of 12". The ones the counts
+ * leave over have not been heard from. When every pilot did the same it is
+ * said once, without the numbers. Null when there is nobody to count.
+ *
+ * "DNF" and not the "Did Not Fly" the pilot's own row says: the line has to
+ * fit a phone. (Owner's wording, 2 January 2027.)
+ */
+function turnoutText({
+  turnout,
+  has_tracks,
+}: Pick<TaskSummary, "turnout" | "has_tracks">): string | null {
+  if (!turnout || turnout.pilots === 0) return null;
+  const { pilots } = turnout;
+  const counts = [
+    { n: turnout.flew, word: "flew" },
+    { n: turnout.dnf, word: "DNF" },
+    { n: turnout.absent, word: "Absent" },
+  ].filter(({ n }) => n > 0);
+  // A track can be on file and count for nobody here (set aside, or its pilot
+  // has since changed class). Then "no tracks" would be untrue.
+  if (counts.length === 0) return has_tracks ? null : "No tracks submitted yet";
+  if (counts[0].n === pilots) return `All pilots ${counts[0].word}`;
+  return `${counts.map(({ n, word }) => `${n} ${word}`).join(", ")} out of ${pilots}`;
+}
+
 /** The row's second line, or null when it has nothing to say. */
 export function taskRowSummary(
   task: Pick<
     TaskSummary,
-    "pilot_classes" | "has_xctsk" | "practice" | "missing_sss" | "missing_ess" | "line_goal"
+    | "pilot_classes"
+    | "has_xctsk"
+    | "practice"
+    | "missing_sss"
+    | "missing_ess"
+    | "line_goal"
+    | "turnout"
+    | "has_tracks"
   >,
   pilotClasses: string[]
 ): { text: string; badges: TaskRowBadge[] } | null {
   const classes = classesText(task.pilot_classes, pilotClasses);
   // A practice day may never get a route, so it is not said to lack one.
   const routeless = task.has_xctsk || task.practice ? null : "Route not set yet";
-  const facts = [classes || null, routeless].filter((fact): fact is string => fact != null);
+  const facts = [classes || null, routeless, turnoutText(task)].filter((fact): fact is string => fact != null);
   const badges: TaskRowBadge[] = [];
   if (task.practice) badges.push("practice");
   if (task.missing_sss) badges.push("no-sss");

@@ -61,6 +61,59 @@ describe("taskRowSummary", () => {
     });
   });
 
+  describe("who flew", () => {
+    const text = (
+      counts: Partial<{ pilots: number; flew: number; dnf: number; absent: number }>,
+      over: { has_tracks?: boolean; has_xctsk?: boolean } = {}
+    ) =>
+      taskRowSummary(
+        {
+          ...task,
+          pilot_classes: [],
+          turnout: { pilots: 12, flew: 0, dnf: 0, absent: 0, ...counts },
+          ...over,
+        },
+        []
+      )?.text ?? null;
+
+    it("counts each outcome, out of every pilot", () => {
+      expect(text({ flew: 5, dnf: 3, absent: 2 })).toBe("5 flew, 3 DNF, 2 Absent out of 12");
+    });
+
+    it("leaves out an outcome nobody had", () => {
+      expect(text({ flew: 5 })).toBe("5 flew out of 12");
+      expect(text({ flew: 11, absent: 1 })).toBe("11 flew, 1 Absent out of 12");
+    });
+
+    it("is one phrase when every pilot did the same", () => {
+      expect(text({ flew: 12 })).toBe("All pilots flew");
+      expect(text({ dnf: 12 })).toBe("All pilots DNF");
+      expect(text({ absent: 12 })).toBe("All pilots Absent");
+      expect(text({})).toBe("No tracks submitted yet");
+    });
+
+    it("does not say there are no tracks when one is on file", () => {
+      expect(text({}, { has_tracks: true })).toBeNull();
+    });
+
+    it("says nothing with no pilots to count", () => {
+      expect(text({ pilots: 0 })).toBeNull();
+    });
+
+    it("comes after the classes and a missing route", () => {
+      expect(
+        taskRowSummary(
+          {
+            ...task,
+            has_xctsk: false,
+            turnout: { pilots: 2, flew: 1, dnf: 0, absent: 0 },
+          },
+          ["open", "sport"]
+        )?.text
+      ).toBe("All pilot classes · Route not set yet · 1 flew out of 2");
+    });
+  });
+
   it("is null with nothing to say", () => {
     expect(taskRowSummary({ ...task, pilot_classes: [] }, [])).toBeNull();
   });
