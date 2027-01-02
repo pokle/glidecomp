@@ -26,6 +26,8 @@ import {
 } from "@glidecomp/engine";
 import { Badge } from "@/react/rac/badge";
 import { Table, TableHeader, TableBody, Column, Row, Cell } from "@/react/rac/table";
+import { formatTimeRange } from "@/react/lib/time";
+import { useMounted } from "@/react/lib/use-mounted";
 import { cn } from "@/react/lib/utils";
 import {
   formatAltitude,
@@ -36,11 +38,12 @@ import {
 } from "../lib/units";
 import { unitDisplay } from "../analysis/units";
 import { buildTaskLegs } from "./task-legs";
-import { legWind, legWindWord, type TaskWind } from "./task-wind";
+import { legWind, legWindWord, MIN_WIND_LEG_M, type TaskWind } from "./task-wind";
 
 export function TurnpointsTable({
   xctsk,
   wind = null,
+  timezone = null,
   highlightIndex = null,
   onTurnpointHover,
   onTurnpointSelect,
@@ -53,6 +56,9 @@ export function TurnpointsTable({
    * empty, promising a figure the page may never get).
    */
   wind?: TaskWind | null;
+  /** Competition IANA zone, for the hours the wind covers (viewer-local when
+   * null, as the weather charts are). */
+  timezone?: string | null;
   /**
    * Turnpoint to mark as the one under the reader's attention — the task
    * diagram beside the table sets this when a turnpoint is hovered, tapped or
@@ -73,6 +79,8 @@ export function TurnpointsTable({
   onTurnpointSelect?: (index: number) => void;
 }) {
   const units = useUnits();
+  // A zone abbreviation waits for mount: the server's may differ (lib/time).
+  const mounted = useMounted();
   const { directions, legs, totalM, bearings } = useMemo(() => {
     const directions = computeTurnpointDirections(xctsk);
     // legs[i] is the optimized segment INTO turnpoint i+1; turnpoint 0
@@ -90,12 +98,19 @@ export function TurnpointsTable({
     // show. buildTaskLegs returns null on a half-defined route — the same
     // case the distances above already tolerate — and the wind goes quiet.
     const course = buildTaskLegs(xctsk);
-    const bearings = course ? course.legs.map((leg) => leg.bearingDeg) : [];
+    // A leg too short to have a direction of its own has no bearing here, and
+    // so no wind (MIN_WIND_LEG_M).
+    const bearings = course
+      ? course.legs.map((leg) => (leg.meters >= MIN_WIND_LEG_M ? leg.bearingDeg : null))
+      : [];
     return { directions, legs, totalM, bearings };
   }, [xctsk]);
 
   const lastIndex = xctsk.turnpoints.length - 1;
-  const showWind = wind !== null && bearings.length > 0;
+  // With no leg long enough to state a wind for, the column would be dashes.
+  const showWind = wind !== null && bearings.some((b) => b !== null);
+  const hasShortLeg = bearings.includes(null);
+  const windSpeed = unitDisplay("km/h", units);
 
   // Keyboard half of the tie-in. The grid moves focus a CELL at a time and
   // RAC's Row takes no focus handlers, so the listing listens once at the top
@@ -157,6 +172,7 @@ export function TurnpointsTable({
         </TableHeader>
         <TableBody>
           {xctsk.turnpoints.map((tp, i) => {
+            const bearing = bearings[i - 1] ?? null;
             // The last turnpoint is the goal in GAP scoring even when the
             // xctsk leaves its type unset, so label it rather than blank.
             const role = tp.type ?? (i === lastIndex ? "GOAL" : null);
@@ -244,15 +260,16 @@ export function TurnpointsTable({
                 </Cell>
                 {showWind ? (
                   <Cell className="px-1.5 text-right align-top tabular-nums whitespace-normal">
-                    {wind && bearings[i - 1] !== undefined ? (
+                    {wind && bearing !== null ? (
                       <LegWindReading
                         wind={wind}
-                        bearingDeg={bearings[i - 1]}
+                        bearingDeg={bearing}
                         units={units}
                       />
                     ) : (
-                      // Take-off has no leg into it, and neither has a route
-                      // the geometry could not be read off.
+                      // Take-off has no leg into it, a very short leg has no
+                      // direction worth the name, and a route the geometry
+                      // could not be read off has neither.
                       <span className="text-muted-foreground">—</span>
                     )}
                   </Cell>
@@ -270,15 +287,29 @@ export function TurnpointsTable({
           </span>
         </div>
       ) : null}
-      {/* What the wind column IS. One vector for the whole task, said out
-          loud: an unflown task has no per-leg timing to hang hourly wind on,
-          so a reader must not take these for a forecast leg by leg. */}
+      {/* What the wind column IS. One vector for the whole task, over hours
+          it names, said out loud: an unflown task has no per-leg timing to
+          hang hourly wind on, so a reader must not take these for a forecast
+          leg by leg. */}
       {showWind && wind ? (
         <p className="mt-1 px-2 text-xs text-muted-foreground">
-          Leg wind is the modelled mean over the task window
-          {wind.heightM !== null ? ` at about ${wind.heightM} m` : " at the surface"},
-          from {Math.round(wind.fromDeg)}°, resolved against each leg's true
-          bearing — one figure for the whole task.
+          One modelled wind for{" "}
+          {formatTimeRange(
+            new Date(wind.fromMs).toISOString(),
+            new Date(wind.toMs).toISOString(),
+            timezone ?? undefined,
+            mounted
+          )}
+          :{" "}
+          {Math.round(wind.speedKmh * windSpeed.factor)} {windSpeed.unit} from{" "}
+          {Math.round(wind.fromDeg)}°,{" "}
+          {wind.heightM !== null
+            ? `at about ${formatAltitude(wind.heightM, { prefs: units }).withUnit}`
+            : "at the surface"}
+          . Each leg shows the headwind, tailwind or crosswind part of it.
+          {hasShortLeg
+            ? ` Legs under ${formatDistance(MIN_WIND_LEG_M, { decimals: 1, prefs: units }).withUnit} show none.`
+            : null}
         </p>
       ) : null}
     </div>

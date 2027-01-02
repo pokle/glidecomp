@@ -90,6 +90,25 @@ describe("taskWindFromWeather", () => {
     expect(wind.fromDeg).toBeCloseTo(0, 4);
   });
 
+  it("leaves out the night of a whole-day answer", () => {
+    // A stored answer for a Corryong task with no times set: one UTC day, 11:00 AEDT to 11:00 the
+    // next morning. The sun sets at about 20:30, so 20:00 is the last hour.
+    const dayMs = Date.UTC(2027, 0, 2);
+    const hours = Array.from({ length: 24 }, (_, i) => ({
+      ...hour({ level: i < 10 ? { dir: 312, kmh: 15 } : { dir: 250, kmh: 25 } }),
+      t: new Date(dayMs + i * 3_600_000).toISOString(),
+    }));
+    const wind = taskWindFromWeather({
+      ...weather(hours),
+      resolved: { lat: -36.17, lon: 147.97, elevationM: 600, fromMs: dayMs, toMs: dayMs + 86_400_000 },
+    })!;
+    expect(wind.fromDeg).toBeCloseTo(312, 5);
+    expect(wind.speedKmh).toBeCloseTo(15, 5);
+    expect(wind.hours).toBe(10);
+    expect(new Date(wind.fromMs).toISOString()).toBe("2027-01-02T00:00:00.000Z");
+    expect(new Date(wind.toMs).toISOString()).toBe("2027-01-02T10:00:00.000Z");
+  });
+
   it("keeps the median speed when directions scatter", () => {
     // The engine's combineWindEstimates policy: a vector mean's LENGTH
     // collapses as directions scatter (here 300° and 60° at 20 km/h would
@@ -108,6 +127,8 @@ describe("legWind", () => {
     fromDeg: 270,
     speedKmh: 20,
     hours: 4,
+    fromMs: Date.UTC(2026, 0, 5, 1),
+    toMs: Date.UTC(2026, 0, 5, 5),
     level: "flying",
     heightM: 1500,
   };

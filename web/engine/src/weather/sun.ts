@@ -5,12 +5,12 @@
  * (NOAA/Meeus simplification), sun centre at −0.833° to fold in atmospheric
  * refraction and the solar semi-diameter.
  *
- * Exists so the UI can clamp a whole-day weather answer to the hours a
- * free-flying pilot could actually have been airborne: a task with no
- * launch-window or deadline times falls back to a full-day weather query
- * (see task-query.ts), and charting that answer raw draws an axis out to
- * midnight. Accuracy is a minute or three, which is far inside an hourly
- * chart's resolution; this is presentation, not astronomy.
+ * Exists so the weather is about the hours a free-flying pilot could actually
+ * have been airborne: sunset ends the window asked about for a task with no
+ * launch-window or deadline times (see task-query.ts), and the UI clamps an
+ * answer to daylight, for a task whose padded times run past sunset. Accuracy is a
+ * minute or three, which is far inside an hourly chart's resolution; this is
+ * presentation, not astronomy.
  *
  * Pure math — no Date-zone dependence (everything is epoch ms / UTC), so it
  * behaves identically in workerd, the browser and a test.
@@ -77,7 +77,7 @@ export function sunTimes(lat: number, lon: number, dayMs: number): SunTimes | nu
  * horizon there (polar day/night) — callers should then skip clamping
  * rather than invent a window.
  *
- * One window rather than "any daylight", deliberately: a whole-UTC-day
+ * One window rather than "any daylight", deliberately: a stored whole-UTC-day
  * weather answer for an Australian task runs from late morning through
  * local midnight into the NEXT day's dawn. Filtering hour-by-hour against
  * all daylight would keep that next morning too — a gap in the axis and a

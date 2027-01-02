@@ -37,6 +37,7 @@ import {
   type WeatherFetchFn,
   type WeatherProvider,
 } from "@glidecomp/engine";
+import { timezoneForXctsk } from "@glidecomp/engine/timezone";
 import type { Env } from "./env";
 import { afterResponse, type BackgroundContext } from "./lib/after-response";
 import { withTaskLease } from "./lib/lease";
@@ -162,6 +163,9 @@ export async function readWeatherRow(
 interface TaskWeatherInputs {
   xctsk: string | null;
   task_date: string | null;
+  /** The competition's IANA zone: where a task with no times starts its day.
+   * Required, because a caller that left it out would derive another key. */
+  timezone: string | null;
 }
 
 /**
@@ -176,7 +180,9 @@ export function queryForTaskRow(task: TaskWeatherInputs) {
     // prefix), which is exactly what the `xctsk` column holds — do not
     // JSON.parse it first.
     const parsed = parseXCTask(task.xctsk);
-    return weatherQueryForTask(parsed, task.task_date);
+    return weatherQueryForTask(parsed, task.task_date, {
+      timeZone: task.timezone ?? timezoneForXctsk(task.xctsk) ?? null,
+    });
   } catch (err) {
     console.error("weather query derivation failed", err);
     return null;
@@ -188,7 +194,11 @@ export async function readTaskWeatherInputs(
   taskId: number
 ): Promise<TaskWeatherInputs | null> {
   return db
-    .prepare(`SELECT xctsk, task_date FROM task WHERE task_id = ?`)
+    .prepare(
+      `SELECT t.xctsk, t.task_date, c.timezone
+       FROM task t JOIN comp c ON c.comp_id = t.comp_id
+       WHERE t.task_id = ?`
+    )
     .bind(taskId)
     .first<TaskWeatherInputs>();
 }

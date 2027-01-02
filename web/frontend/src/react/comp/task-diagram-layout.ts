@@ -35,6 +35,7 @@ import {
   type TurnpointDirection,
   type XCTask,
 } from "@glidecomp/engine";
+import { covers, crosses, labelBox, overlaps, type Box } from "./label-geometry";
 
 /** Turnpoint role, using the same rule as the turnpoint listing: the declared
  *  type, or GOAL for the last turnpoint of a task that leaves it unset. */
@@ -204,7 +205,7 @@ const MIN_CYLINDER_UNITS = 3.5;
 /** A cylinder wider than this fraction of the box swamps it, so it isn't drawn. */
 const MAX_CYLINDER_FRACTION = 0.55;
 /** Rough mean glyph advance as a fraction of font size, for label boxes. */
-const GLYPH_ADVANCE = 0.58;
+export const GLYPH_ADVANCE = 0.58;
 /** Used when a task is a single point (open distance): metres of view to show. */
 const DEGENERATE_SPAN_M = 2000;
 
@@ -581,6 +582,48 @@ export function gateTickPlacement(
     // Perpendicular to the leg — the gate is crossed, not followed.
     angle: Math.atan2(legY, legX) + Math.PI / 2,
   };
+}
+
+/** A corner of the diagram, as the wind arrow and its words sit in one. */
+export type DiagramCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
+/** In order of preference: the top-left is where a reader looks for it. */
+const CORNERS: DiagramCorner[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
+
+/**
+ * The corner for a `size` box (the wind arrow and its words) that covers the
+ * least of the drawing.
+ *
+ * It was always the top-left, and a route that ends there had its turnpoint
+ * names printed through the wind. The box moves rather than the names, because
+ * the wind arrives after the page does and names must not jump when it lands.
+ *
+ * A name covered is worst (neither can be read), then a marker, then a leg. A
+ * cylinder is a hairline the words' halo already deals with, so it does not
+ * count. Ties go to the first corner in {@link CORNERS}.
+ */
+export function clearestCorner(
+  layout: Pick<TaskDiagramLayout, "width" | "height" | "path" | "labels" | "goalLine">,
+  size: { width: number; height: number },
+  /** The names' font size, and how far a marker reaches from its point. */
+  drawn: { labelFontSize: number; markerRadius: number }
+): DiagramCorner {
+  const { width, height, path, labels, goalLine } = layout;
+  const names = labels.map((l) =>
+    labelBox(l.x, l.y, l.text.length * GLYPH_ADVANCE * drawn.labelFontSize, drawn.labelFontSize, l.anchor)
+  );
+  const cost = (corner: DiagramCorner): number => {
+    const x0 = corner.endsWith("left") ? 0 : width - size.width;
+    const y0 = corner.startsWith("top") ? 0 : height - size.height;
+    const box: Box = { x0, y0, x1: x0 + size.width, y1: y0 + size.height };
+    const covered =
+      names.filter((name) => overlaps(box, name)).length * 100 +
+      path.filter((p) => covers(box, p, drawn.markerRadius)).length * 10;
+    const legs = path.slice(1).filter((p, i) => crosses(box, path[i], p)).length;
+    return covered + legs + (goalLine && crosses(box, goalLine[0], goalLine[1]) ? 1 : 0);
+  };
+  const costs = CORNERS.map(cost);
+  return CORNERS[costs.indexOf(Math.min(...costs))];
 }
 
 /** Signed distance from a label's anchor point to its box centre, in half-widths. */

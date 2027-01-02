@@ -35,9 +35,12 @@ import { unitDisplay } from "../analysis/units";
 import { CHART_LABEL_PX, useChartLabelSize } from "@/react/charts/use-chart-label-size";
 import {
   buildTaskDiagram,
+  clearestCorner,
   describeTaskRoute,
   gateTickPlacement,
+  GLYPH_ADVANCE,
   TASK_DIAGRAM_PRESETS as PRESETS,
+  type DiagramCorner,
   type TaskDiagramPreset as SizePreset,
   type TaskDiagramSize,
   type TaskDiagramTurnpoint,
@@ -90,6 +93,7 @@ export function TaskDiagram({
   wind = null,
 }: TaskDiagramProps) {
   const preset = PRESETS[size];
+  const speed = unitDisplay("km/h", useUnits());
   const [hovered, setHovered] = useState<number | null>(null);
   // Roving tabindex: which turnpoint currently owns the group's single tab
   // stop. Follows focus, so arrowing along the route leaves the tab stop where
@@ -153,6 +157,16 @@ export function TaskDiagram({
     setHovered(turnpoint?.index ?? null);
     onTurnpointHover?.(turnpoint);
   };
+
+  // Where the wind goes: the corner the route and its names leave clear.
+  const windCorner =
+    wind && labelFontSize > 0
+      ? clearestCorner(layout, windRoseSize(wind, speed, labelFontSize), {
+          labelFontSize,
+          // The ring round a start or a goal (see TurnpointMarker).
+          markerRadius: preset.dotRadius * 2.3,
+        })
+      : null;
 
   const d = layout.path
     .map((p, i) => `${i === 0 ? "M" : "L"}${p.x} ${p.y}`)
@@ -252,9 +266,15 @@ export function TaskDiagram({
         ))}
       </g>
 
-      {/* The day's wind, top-left, so the route can be read against it. */}
-      {wind && labelFontSize > 0 ? (
-        <WindRose wind={wind} fontSize={labelFontSize} />
+      {/* The day's wind, in a clear corner, so the route can be read against
+          it. */}
+      {wind && windCorner ? (
+        <WindRose
+          wind={wind}
+          fontSize={labelFontSize}
+          corner={windCorner}
+          frame={layout}
+        />
       ) : null}
 
       {/* Names. Painted over the geometry with a background-coloured halo so a
@@ -343,17 +363,29 @@ export function TaskDiagram({
  * convention is exactly the thing people get backwards and a met direction is
  * always a from-direction. Belt and braces on purpose: a pilot misreading the
  * wind by 180° is not a cosmetic error.
+ *
+ * In a right-hand corner the arrow is against the edge and the words run back
+ * from it, so the words' true width never decides whether they fit the frame.
  */
 export function WindRose({
   wind,
   fontSize,
+  corner = "top-left",
+  frame,
 }: {
   wind: { fromDeg: number; speedKmh: number };
   fontSize: number;
+  corner?: DiagramCorner;
+  /** The diagram's size, for any corner but the top-left. */
+  frame?: { width: number; height: number };
 }) {
   const r = fontSize * 1.15;
-  const cx = fontSize * 1.6;
-  const cy = fontSize * 1.6;
+  const inset = fontSize * 1.6;
+  const right = frame !== undefined && corner.endsWith("right");
+  const bottom = frame !== undefined && corner.startsWith("bottom");
+  const cx = round2(right ? frame.width - inset : inset);
+  const cy = round2(bottom ? frame.height - inset : inset);
+  const toWords = r + fontSize * 0.45;
   // SVG rotate(0) points the glyph up = north. The arrow is drawn pointing up
   // and rotated to the DOWNWIND heading (from + 180).
   const downwind = (wind.fromDeg + 180) % 360;
@@ -381,7 +413,13 @@ export function WindRose({
           d={`M0 ${round2(r * 0.65)} L0 ${round2(-r * 0.65)} M${round2(-r * 0.32)} ${round2(-r * 0.25)} L0 ${round2(-r * 0.65)} L${round2(r * 0.32)} ${round2(-r * 0.25)}`}
         />
       </g>
-      <WindRoseLabel wind={wind} x={cx + r + fontSize * 0.45} y={cy + fontSize * 0.36} fontSize={fontSize} />
+      <WindRoseLabel
+        wind={wind}
+        x={right ? cx - toWords : cx + toWords}
+        y={cy + fontSize * 0.36}
+        anchor={right ? "end" : "start"}
+        fontSize={fontSize}
+      />
     </g>
   );
 }
@@ -397,16 +435,33 @@ export function windRoseText(
   return `${Math.round(wind.speedKmh * speed.factor)} ${speed.unit} from ${Math.round(wind.fromDeg)}°`;
 }
 
+/**
+ * The corner box the rose and its words fill, for keeping that corner clear:
+ * the arrow's inset and gap (3.2 em), the words, and a hair of margin.
+ */
+export function windRoseSize(
+  wind: { fromDeg: number; speedKmh: number },
+  speed: { unit: string; factor: number },
+  fontSize: number
+): { width: number; height: number } {
+  return {
+    width: fontSize * 3.2 + windRoseText(wind, speed).length * GLYPH_ADVANCE * fontSize * 0.92 + 2,
+    height: fontSize * 3,
+  };
+}
+
 /** The rose's reading, in the viewer's speed unit. */
 function WindRoseLabel({
   wind,
   x,
   y,
+  anchor,
   fontSize,
 }: {
   wind: { fromDeg: number; speedKmh: number };
   x: number;
   y: number;
+  anchor: "start" | "end";
   fontSize: number;
 }) {
   const speed = unitDisplay("km/h", useUnits());
@@ -414,6 +469,7 @@ function WindRoseLabel({
     <text
       x={round2(x)}
       y={round2(y)}
+      textAnchor={anchor}
       fontSize={round2(fontSize * 0.92)}
       className="fill-current tabular-nums"
       style={{
