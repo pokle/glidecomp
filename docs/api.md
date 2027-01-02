@@ -315,7 +315,7 @@ yet are scheduled and reported as `pending` rather than computed inline.
 | `PUT` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Record a manual flight — **admin**, or the pilot |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Supersede it — **admin**, or the pilot |
 | `POST` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/restore/:manual_flight_id` | Reinstate an earlier version — **admin** |
-| `GET` | `/api/comp/:comp_id/task/:task_id/pilot-status` | Who is absent, DNF or landed — these feed launch validity |
+| `GET` | `/api/comp/:comp_id/task/:task_id/pilot-status` | Who is absent, DNF or landed. Only DNF counts in launch validity |
 | `PUT` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Set a pilot's status — **admin**, or the pilot |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Amend it — **admin**, or the pilot |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Clear it — **admin**, or the pilot |

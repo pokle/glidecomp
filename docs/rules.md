@@ -120,8 +120,9 @@ The writing rules (Australian English, never respelling code) are in
   write (never before), beside `audit()`, under the same "part of done" rule.
   - Scoring inputs are: tracks/uploads, penalties, task xctsk/date/classes, comp
     `category`/`scoring_format`/`gap_params`, pilot name/class, and pilot status
-    (absent/DNF/landed feed launch validity, S7F §10.1). Roster metadata like team
-    names is read live and needs no bump.
+    (Did Not Fly counts in launch validity, S7F §10.1, and a status can take a
+    flight out of the scores). Roster metadata like team names is read live and
+    needs no bump.
   - **One bump covers every derived table.** `bumpScoreInputs()` batches an upsert
     for `task_scores` *and* `task_analysis`, so call sites stay unaware of
     the second table — anything new that derives from scoring inputs belongs in
