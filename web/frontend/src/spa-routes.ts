@@ -34,6 +34,9 @@ export function isSpaRoute(path: string): boolean {
     // Account settings: a page per group (/settings/profile), and the form
     // that makes an API key (/settings/api-keys/new).
     path.startsWith("/settings/") ||
+    // The organiser guide's links into the app. The guide itself is at
+    // /organisers, a content page.
+    path.startsWith("/organise/") ||
     /^\/admin\/(users|cache)\/?$/.test(path)
   );
 }

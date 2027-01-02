@@ -6,6 +6,7 @@ Disallow: /u/
 Disallow: /settings
 Disallow: /onboarding
 Disallow: /admin/
+Disallow: /organise/
 Disallow: /api/
 
 Sitemap: https://glidecomp.com/sitemap.xml

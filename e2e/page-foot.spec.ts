@@ -255,6 +255,12 @@ const CONTENT: Array<[string, string[]]> = [
   ["/scoring/open-distance", ["Browse competitions", "How GAP scoring works", "How track data cleaning works"]],
   ["/scoring/data-cleaning", ["How track validity checks work", "How GAP scoring works"]],
   ["/scoring/track-validity", ["How track data cleaning works", "How GAP scoring works", "Submit your track"]],
+  ["/organisers", ["Set up the competition", "Start a new competition"]],
+  ["/organisers/set-up", ["Next: Set a task", "Put something right"]],
+  ["/organisers/tasks", ["Next: Score the day", "Put something right"]],
+  ["/organisers/scoring", ["Put something right", "Set a task", "Finish, and start the next one"]],
+  ["/organisers/fix", ["Organiser guide", "How scoring works"]],
+  ["/organisers/finish", ["Start a new competition", "Organiser guide"]],
   ["/nothing-here", ["Browse competitions", "Submit your track", "Home page"]],
 ];
 

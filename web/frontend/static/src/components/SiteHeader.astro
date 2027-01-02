@@ -44,6 +44,12 @@ export type PageId =
   | "open-distance"
   | "data-cleaning"
   | "track-validity"
+  | "organisers"
+  | "organisers-set-up"
+  | "organisers-tasks"
+  | "organisers-scoring"
+  | "organisers-fix"
+  | "organisers-finish"
   | "not-found";
 
 interface Props {
@@ -78,13 +84,39 @@ const PAGES: Record<PageId, PageInfo> = {
     parent: "scoring",
   },
   "track-validity": { label: "Track validity", href: "/scoring/track-validity", parent: "scoring" },
+  organisers: { label: "Organiser guide", href: "/organisers", parent: "home" },
+  "organisers-set-up": { label: "Set up", href: "/organisers/set-up", parent: "organisers" },
+  "organisers-tasks": { label: "Set a task", href: "/organisers/tasks", parent: "organisers" },
+  "organisers-scoring": {
+    label: "Score the day",
+    href: "/organisers/scoring",
+    parent: "organisers",
+  },
+  "organisers-fix": {
+    label: "Put something right",
+    href: "/organisers/fix",
+    parent: "organisers",
+  },
+  "organisers-finish": { label: "Finish", href: "/organisers/finish", parent: "organisers" },
   "not-found": { label: "Page not found", href: "/404", parent: "home" },
 };
 
-/** The content sections, in the order the menus list them. */
+/**
+ * The content sections, in the order the menus list them. "organisers" joins
+ * them when the guide is written (layouts/OrganiserGuide.astro).
+ */
 const SECTIONS: PageId[] = ["about", "scoring", "assistant", "legal"];
-/** The guides under Scoring. */
-const GUIDES: PageId[] = ["gap", "open-distance", "data-cleaning", "track-validity"];
+/** The pages under a section, in the order its menu lists them. */
+const CHILDREN: Partial<Record<PageId, PageId[]>> = {
+  scoring: ["gap", "open-distance", "data-cleaning", "track-validity"],
+  organisers: [
+    "organisers-set-up",
+    "organisers-tasks",
+    "organisers-scoring",
+    "organisers-fix",
+    "organisers-finish",
+  ],
+};
 /** The places the app starts from (react/rac/page-bar.tsx, `useTopLevel`). */
 const APP = [
   { label: "Competitions", href: "/comp" },
@@ -102,16 +134,17 @@ for (let id = here.parent; id; id = PAGES[id].parent) trail.unshift(id);
 const parent = trail.length > 0 ? PAGES[trail[trail.length - 1]] : undefined;
 
 /**
- * One more level of the tree, as in the app's bar: the guides under Scoring,
- * or beside the guide that is open. Beside, the list holds this page, so the
+ * One more level of the tree, as in the app's bar: the pages under a section,
+ * or beside the one that is open. Beside, the list holds this page, so the
  * row for "this page" is not drawn twice.
  */
-const related =
-  page === "scoring"
-    ? { as: "children" as const, items: GUIDES }
-    : GUIDES.includes(page)
-      ? { as: "siblings" as const, items: GUIDES }
-      : undefined;
+const children = CHILDREN[page];
+const siblings = here.parent && CHILDREN[here.parent];
+const related = children
+  ? { as: "children" as const, items: children }
+  : siblings
+    ? { as: "siblings" as const, items: siblings }
+    : undefined;
 const relatedDepth = trail.length + (related?.as === "children" ? 1 : 0);
 
 /** The sections the trail does not already hold. */

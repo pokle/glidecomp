@@ -5,10 +5,10 @@
  * indexable, so it is 301'd to the real domain. Branch previews don't match
  * the exact-host check and are untouched. This middleware only sees requests
  * routed to Functions — _routes.json includes the indexable static content
- * pages (/, /about, /assistant, /legal, /scoring/*) alongside /api/*, /comp* and
- * /sitemap.xml precisely so they get this redirect (Pages _redirects can't
- * match on host); on any other hostname next() falls through to the asset, or
- * for / to index.ts, which adds the competitions list to it.
+ * pages (/, /about, /assistant, /legal, /scoring/*, /organisers/*) alongside
+ * /api/*, /comp* and /sitemap.xml precisely so they get this redirect (Pages
+ * _redirects can't match on host); on any other hostname next() falls through
+ * to the asset, or for / to index.ts, which adds the competitions list to it.
  *
  * It also gives HTML the site's security headers, CSP included. Pages applies
  * public/_headers to static assets only, never to a Function's response, so
