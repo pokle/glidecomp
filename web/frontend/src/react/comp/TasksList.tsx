@@ -16,7 +16,8 @@ import { taskRowSummary } from "./task-row-facts";
  * to, "which day am I looking at?" is the question the page should answer,
  * not "which day does the page think I want?".
  *
- * The classes a task serves are on its second line. Two classes routinely fly
+ * The classes a task serves are on its second line, or "All pilot classes"
+ * when it is for every one (comp/task-row-facts.ts). Two classes routinely fly
  * different tasks on the same day, and then the day has a row for each task;
  * a task flown by several classes is still one row, because it is one task.
  * It was a row per class until 5 December 2026, and two rows that opened the
