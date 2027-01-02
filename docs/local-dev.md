@@ -562,14 +562,17 @@ means you are about to test somebody else's tree.
 
 ## Testing on a phone (dev tunnel)
 
-`TUNNEL=1 bun run dev` plus a `cloudflared` tunnel to `localhost:3000`
-exposes the local Vite server with HMR intact. Only Vite needs exposing;
-`/api/*` and Astro are proxied server-side. `TUNNEL` gates `allowedHosts` and
-`hmr.clientPort: 443` in `web/frontend/vite.config.ts`, **deliberately not
-unconditional**, because `clientPort: 443` breaks HMR on plain localhost.
+`TUNNEL=1 bun run dev` plus a named `cloudflared` tunnel to `localhost:3000`
+serves the local Vite server at `https://<word>-dev.glidecomp.com` with HMR
+intact. The hostname is behind Cloudflare Access, and `cloudflared` checks the
+Access token on every request, so only the owner reaches it. Only Vite needs
+exposing; `/api/*` and Astro are proxied server-side. `TUNNEL` gates
+`allowedHosts` and `hmr.clientPort: 443` in `web/frontend/vite.config.ts`,
+**deliberately not unconditional**, because `clientPort: 443` breaks HMR on
+plain localhost.
 
-The steps (a named tunnel on `<word>.glidecomp.com` by default, where sign-in
-works) are in the `dev-tunnel` skill, `.claude/skills/dev-tunnel/SKILL.md`.
+The steps, and the checks to run before sharing the URL, are in the
+`dev-tunnel` skill, `.claude/skills/dev-tunnel/SKILL.md`.
 
 ## Branch preview deploys
 
