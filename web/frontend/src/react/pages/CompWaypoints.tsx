@@ -88,7 +88,6 @@ import { cn } from "@/react/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import {
-  CalendarPlusIcon,
   DownloadIcon,
   EyeOffIcon,
   ImportIcon,
@@ -140,7 +139,6 @@ import {
   compAltitudeReviewPath,
   compHazardPath,
   compHazardsImportPath,
-  compNewTaskPath,
   compPath,
   compScoresPath,
   compWaypointPath,
@@ -489,8 +487,8 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
   ];
 
   // The foot of the list. A pilot wants the waypoints in their instrument or
-  // on paper. An organiser has the set ready and goes on to a task, but not
-  // while there are changes to save: Save, in the bar, is what comes next.
+  // on paper, and an organiser the map to print, but not while there are
+  // changes to save: Save, in the bar, is what comes next.
   const areaMap = editor.saved.length > 0 && {
     label: "Area map (PDF)",
     icon: DownloadIcon,
@@ -501,10 +499,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
     editor.loading || editor.loadError || (isAdmin && dirty)
       ? undefined
       : isAdmin
-        ? [
-            { label: "New task", icon: CalendarPlusIcon, to: compNewTaskPath(urlId, compName) },
-            areaMap,
-          ]
+        ? [areaMap]
         : [
             device.openQR && { label: "QR code", icon: QrCodeIcon, onAction: device.openQR },
             areaMap,
