@@ -19,7 +19,8 @@ Together, in two prominent places, **notes first**:
 The task page's **Route** card also carries one wind: the modelled mean at
 flying height (`src/react/comp/task-wind.ts`) over the same daylight hours the
 charts draw (`src/react/weather/daylight-hours.ts`). The note under the
-turnpoints table names those hours.
+turnpoints table names those hours. Both it and the diagram give the direction as
+a compass point ("from NW", `compassPoint()`), not in degrees.
 
 - The turnpoints table resolves it against each leg as a headwind, tailwind or
   crosswind. A leg under 500 m (`MIN_WIND_LEG_M`) gets a dash: where cylinders

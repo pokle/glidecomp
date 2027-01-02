@@ -54,7 +54,7 @@ describe("TurnpointsTable's leg wind", () => {
   it("says what the wind is, once, and nothing about short legs when there are none", () => {
     const out = text(race([tp("ELLIOT", ...ELLIOT, 400, "TAKEOFF"), tp("L01", ...L01, 400)]));
     expect(readings(out)).toEqual(["headwind head"]);
-    expect(out).toContain("One modelled wind for 11:00–21:00 GMT+11: 16 km/h from 312°, at about 1457 m. Each leg");
+    expect(out).toContain("One modelled wind for 11:00–21:00 GMT+11: 16 km/h from NW, at about 1457 m. Each leg");
     expect(out).not.toContain("show none");
   });
 

@@ -37,7 +37,7 @@ import {
   type UnitPreferences,
 } from "../lib/units";
 import { unitDisplay } from "../analysis/units";
-import { buildTaskLegs } from "./task-legs";
+import { buildTaskLegs, compassPoint } from "./task-legs";
 import { legWind, legWindWord, MIN_WIND_LEG_M, type TaskWind } from "./task-wind";
 
 export function TurnpointsTable({
@@ -302,7 +302,7 @@ export function TurnpointsTable({
           )}
           :{" "}
           {Math.round(wind.speedKmh * windSpeed.factor)} {windSpeed.unit} from{" "}
-          {Math.round(wind.fromDeg)}°,{" "}
+          {compassPoint(wind.fromDeg)},{" "}
           {wind.heightM !== null
             ? `at about ${formatAltitude(wind.heightM, { prefs: units }).withUnit}`
             : "at the surface"}
