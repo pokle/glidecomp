@@ -1340,7 +1340,9 @@ test.describe("SSR — the sign-in page's Last used pill", () => {
       await route.fulfill({ json: { url: callbackURL, redirect: true } });
     });
     await page.getByRole("button", { name: /Continue with Google/ }).click();
-    await expect(page).toHaveURL(/\/comp$/);
+    // Parsed, not only arrived at: the URL changes when the navigation commits,
+    // and the data block read below is at the end of the HTML.
+    await page.waitForURL(/\/comp$/, { waitUntil: "domcontentloaded" });
 
     // The production shape: the destination arrived with the user already in
     // its SSR payload.

@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { API_URL, API_READY_URL } from "./e2e/fixtures/stack";
+import { API_READY_URL, WRANGLER_SHUTDOWN } from "./e2e/fixtures/stack";
 
 // Must match the port web/scripts/ssr-e2e-serve.sh serves on — both default to
 // 3100 and both honour SSR_PORT (the webServer command inherits our env), so
@@ -51,13 +51,21 @@ export default defineConfig({
       url: API_READY_URL,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
+      gracefulShutdown: WRANGLER_SHUTDOWN,
     },
     {
       command: "bash web/scripts/ssr-e2e-serve.sh",
-      url: `${SSR_URL}/comp`,
+      // A path that crosses a service binding, because that is what has to be
+      // ready. /comp is no proof: when its API call fails it still answers 200,
+      // with the plain app shell. This one answers 500 or 503 until the Pages
+      // runtime can reach the Workers, and Playwright keeps waiting. After a
+      // session that was killed outright that can take 90 s (WRANGLER_SHUTDOWN
+      // in e2e/fixtures/stack.ts has the reason).
+      url: `${SSR_URL}/api/auth/me`,
       reuseExistingServer: !process.env.CI,
-      // Build + seed + wrangler startup — allow generous time.
+      // Build + seed + wrangler startup, and that wait — allow generous time.
       timeout: 180_000,
+      gracefulShutdown: WRANGLER_SHUTDOWN,
     },
   ],
 });
