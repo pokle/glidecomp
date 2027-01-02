@@ -66,7 +66,7 @@ describe("loadTaskScore", () => {
 
   test("a 422 is a task without a route, asked once", async () => {
     const fetcher = vi.fn(async () => res(422));
-    expect((await load(fetcher)).state).toBe("no-route");
+    expect((await load(fetcher)).state).toBe("not-scored");
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 

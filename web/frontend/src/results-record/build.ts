@@ -44,6 +44,7 @@ import {
 import { AFRelationship } from "pdf-lib";
 import { encode as encodeQr } from "uqr";
 import type { PilotScoreEntry, TaskDetailData, ClassScore } from "../react/comp/types";
+import { CANCELLED_LABEL, CANCELLED_NOT_COUNTED } from "../react/comp/cancelled-words";
 import { PRACTICE_LABEL, PRACTICE_NOT_COUNTED } from "../react/comp/practice-words";
 import { buildTaskLegs } from "../react/comp/task-legs";
 import { penaltyFigures } from "../react/comp/ruling-strings";
@@ -221,6 +222,7 @@ export async function buildResultsRecord(
       [
         label.label,
         formatTaskDate(task.task_date),
+        task.cancelled ? CANCELLED_LABEL : null,
         task.practice ? PRACTICE_LABEL : null,
         task.pilot_classes.length ? `Classes: ${task.pilot_classes.join(", ")}` : null,
       ]
@@ -242,9 +244,11 @@ export async function buildResultsRecord(
     if (!score) {
       w.space(4);
       w.text(
-        task.xctsk
-          ? "This task has no scores."
-          : "No route was set for this task, so it was not scored.",
+        task.cancelled
+          ? CANCELLED_NOT_COUNTED
+          : task.xctsk
+            ? "This task has no scores."
+            : "No route was set for this task, so it was not scored.",
         { muted: true }
       );
       continue;
@@ -328,6 +332,7 @@ function drawCover(
 
   const dates = data.tasks.map((t) => t.task.task_date).sort();
   const scored = data.tasks.filter((t) => t.score).length;
+  const cancelled = data.tasks.filter((t) => t.task.cancelled).length;
   const practice = data.tasks.filter((t) => t.task.practice).length;
   w.text(
     [
@@ -376,7 +381,7 @@ function drawCover(
       ],
       ["Classes", comp.pilot_classes.join(", ") || "—"],
       ["Pilots", String(comp.pilot_count)],
-      ["Tasks", `${data.tasks.length} (${scored} scored)`],
+      ["Tasks", `${data.tasks.length} (${scored} scored${cancelled > 0 ? `, ${cancelled} cancelled` : ""})`],
       ...(practice > 0
         ? [["Practice days", `${practice} of the tasks. Their points are in no total.`] as [string, string]]
         : []),

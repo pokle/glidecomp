@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { deriveWrapUpSteps, isCompClosedForWrapUp } from "./CompWrapUp";
+import { deriveWrapUpSteps, isCompClosedForWrapUp, wrapUpDue } from "./CompWrapUp";
+import type { TaskSummary } from "./types";
 
 describe("isCompClosedForWrapUp", () => {
   const comp = { close_date: "2020-12-20", timezone: "Australia/Melbourne" };
@@ -34,5 +35,25 @@ describe("deriveWrapUpSteps", () => {
 
   test("downloading the record completes it", () => {
     expect(deriveWrapUpSteps({ close_date: "2020-12-20" }, true).every((s) => s.complete)).toBe(true);
+  });
+});
+
+describe("wrapUpDue", () => {
+  const due = (over: Partial<TaskSummary>) =>
+    wrapUpDue(
+      {
+        close_date: "2020-12-20",
+        timezone: null,
+        tasks: [{ has_xctsk: true, ...over } as TaskSummary],
+      },
+      false,
+      new Date("2020-12-22T00:00:00Z")
+    );
+
+  test("needs a task that was scored and counts", () => {
+    expect(due({})).toBe(true);
+    expect(due({ has_xctsk: false })).toBe(false);
+    expect(due({ practice: true })).toBe(false);
+    expect(due({ cancelled: true })).toBe(false);
   });
 });

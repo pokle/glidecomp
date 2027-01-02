@@ -122,6 +122,13 @@ describe("deriveSetupSteps", () => {
     expect(taskStep.routeTaskId).toBeUndefined();
   });
 
+  it("a cancelled task is not asked for a route", () => {
+    const off = task({ cancelled: true, has_xctsk: false });
+    const step = (tasks: TaskSummary[]) => deriveSetupSteps(comp({ tasks })).find((s) => s.key === "task")!;
+    expect(step([off]).label).toBe(step([]).label);
+    expect(step([{ ...off, has_xctsk: true }]).complete).toBe(true);
+  });
+
   it("a practice day is not the first task, with a route or without", () => {
     for (const has_xctsk of [true, false]) {
       const steps = deriveSetupSteps(comp({ tasks: [task({ practice: true, has_xctsk })] }));

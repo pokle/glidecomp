@@ -60,6 +60,7 @@ import {
 } from "../lib/slug";
 import { RULING_STRINGS } from "../comp/ruling-strings";
 import { penaltyRowWords, trackRuling } from "../comp/track-ruling";
+import { unscoredReason } from "../comp/cancelled-words";
 import { submittedBy } from "../comp/submitted-by";
 import { formatDate } from "../lib/format";
 import { formatInstant } from "../lib/time";
@@ -156,7 +157,9 @@ export function TaskPilotPage() {
         <p className="text-sm text-muted-foreground">
           {pilots.score
             ? "Every change here recomputes the task\u2019s scores."
-            : "This task has no route, so nothing here is scored."}
+            : task.cancelled
+              ? "This task was cancelled, so nothing here is scored."
+              : "This task has no route, so nothing here is scored."}
         </p>
         {pilots.score ? (
           <ScoreFreshness
@@ -179,7 +182,9 @@ export function TaskPilotPage() {
           isOpenDistance={isOpenDistance}
           isClosed={isPastCloseDate(comp.close_date ?? null)}
           timezone={comp.timezone ?? null}
-          hasRoute={!!task.xctsk && task.xctsk.turnpoints.length > 0}
+          isScored={
+            unscoredReason(!!task.xctsk && task.xctsk.turnpoints.length > 0, task.cancelled) === null
+          }
           statuses={pilots.statuses}
           onMutated={pilots.afterMutation}
         />
@@ -201,7 +206,7 @@ function PilotActions({
   isOpenDistance,
   isClosed,
   timezone,
-  hasRoute,
+  isScored,
   statuses,
   onMutated,
 }: {
@@ -216,9 +221,9 @@ function PilotActions({
   isClosed: boolean;
   /** The competition's zone, for when a track was filed. */
   timezone: string | null;
-  /** A manual flight needs a route to measure against, and a penalty needs
-   * a score to come off. */
-  hasRoute: boolean;
+  /** The task has a route and was not cancelled. A manual flight needs a route
+   * to measure against, and a penalty needs a score to come off. */
+  isScored: boolean;
   statuses: Map<string, PilotStatusEntry>;
   /** Names the lists the action changed, so only those are fetched again. */
   onMutated: (changed?: readonly AuxList[]) => void;
@@ -392,7 +397,7 @@ function PilotActions({
         {/* Did Not Fly is the one status that moves another pilot's points
             (numPresentIn() in the worker's task-score.ts). Open distance has
             no launch validity. */}
-        {hasRoute && !isOpenDistance ? (
+        {isScored && !isOpenDistance ? (
           <p className="mt-2 text-sm text-muted-foreground">
             Mark a pilot Did Not Fly if they were at launch and chose not to fly. It counts
             towards the task&rsquo;s launch validity, so it can lower everyone&rsquo;s points.
@@ -418,7 +423,7 @@ function PilotActions({
             pendingLabel={`Uploading ${row.name}'s track`}
             isDisabled={busy && action.pendingKey !== "upload"}
           />
-          {hasRoute ? (
+          {isScored ? (
             // A link: recording a manual flight is a page of its own (#637).
             <NavRow
               to={manualFlightPath(compId, compName, taskId, taskName, row.compPilotId, row.name)}
@@ -426,7 +431,7 @@ function PilotActions({
               description="For a pilot with no tracklog"
             />
           ) : null}
-          {hasRoute && penalty && row.evidence === "track" ? (
+          {isScored && penalty && row.evidence === "track" ? (
             // A page: the points and the reason are a form (#799).
             <NavRow
               to={taskPilotPenaltyPath(compId, compName, taskId, taskName, row.compPilotId, row.name)}

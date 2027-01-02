@@ -60,8 +60,8 @@ export function useTaskPilots({
 }: {
   compId: string;
   taskId: string;
-  /** The task's classes. A task with no route has no scores to read them
-   * from, and its pilots are listed under these. */
+  /** The task's classes. A task that is not scored (no route, or cancelled)
+   * has no scores to read them from, and its pilots are listed under these. */
   pilotClasses?: readonly string[];
   /** Parent bump to refetch scores (route edits). */
   refresh?: number;
@@ -189,7 +189,7 @@ export function useTaskPilots({
       etag,
       greyed: false,
       classes:
-        scoreState === "no-route"
+        scoreState === "not-scored"
           ? buildClassRows(
               { class_scores: pilotClasses.map((c) => ({ pilot_class: c, pilots: [] })) },
               lists

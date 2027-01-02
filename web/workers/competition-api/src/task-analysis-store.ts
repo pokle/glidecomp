@@ -126,9 +126,9 @@ export async function readTaskAnalysisRow(
   return taskAnalysisRowStatement(db, taskId).first<TaskAnalysisRow>();
 }
 
-/** The analyses of a comp's tasks that count (a route, and not a practice
- * day: `countedTasksStatement()` in score-store.ts), as a statement to batch
- * with other reads; {@link taskAnalysisRowsByTask} reads its result. */
+/** The analyses of a comp's tasks that count (a route, and neither a practice
+ * day nor cancelled: `countedTasksStatement()` in score-store.ts), as a
+ * statement to batch with other reads; {@link taskAnalysisRowsByTask} reads its result. */
 export function taskAnalysisRowsForCompStatement(
   db: D1Database,
   compId: number
@@ -137,7 +137,7 @@ export function taskAnalysisRowsForCompStatement(
     .prepare(
       `SELECT fa.* FROM task_analysis fa
        JOIN task t ON t.task_id = fa.task_id
-       WHERE t.comp_id = ? AND t.xctsk IS NOT NULL AND t.practice = 0`
+       WHERE t.comp_id = ? AND t.xctsk IS NOT NULL AND t.practice = 0 AND t.cancelled = 0`
     )
     .bind(compId);
 }
@@ -360,9 +360,9 @@ export async function revalidateTaskAnalysis(
             "inputs_rev" | "computed_rev" | "engine_version" | "analysis_version"
           >
         >();
-      const task = await env.DB.prepare(`SELECT xctsk FROM task WHERE task_id = ?`)
+      const task = await env.DB.prepare(`SELECT xctsk, cancelled FROM task WHERE task_id = ?`)
         .bind(taskId)
-        .first<{ xctsk: string | null }>();
+        .first<{ xctsk: string | null; cancelled: number }>();
       if (!row || !task) return; // task deleted under us — cascade cleans up
       if (
         row.computed_rev >= 0 &&
@@ -374,7 +374,7 @@ export async function revalidateTaskAnalysis(
         // observing staleness and us taking the lock.
         return;
       }
-      if (!task.xctsk) return;
+      if (!task.xctsk || task.cancelled) return;
       await computeAndStoreTaskAnalysis(env, taskId, row.inputs_rev);
     }
   );

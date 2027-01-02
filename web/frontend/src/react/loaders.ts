@@ -29,6 +29,7 @@ import {
   type WaypointFileRecord,
 } from "@glidecomp/engine";
 import type { AuditEntry, AuditResponse } from "./comp/types";
+import { isScoredTask } from "./comp/cancelled-words";
 import { todayInZone } from "./lib/format";
 import { fetchWithRetry, retry } from "./lib/retry";
 
@@ -149,7 +150,7 @@ export async function loadCompPilotScores(
 /** One task as the results record shows it: its route and its scores. */
 interface ResultsRecordTask {
   task: TaskDetailData;
-  /** null when the task has no route, so nothing was scored. */
+  /** null when the task has no route or was cancelled, so nothing was scored. */
   score: TaskScoreData | null;
   /**
    * Every pilot's tracklog, thinned for paper: an open-distance comp's PDF
@@ -223,11 +224,12 @@ export async function loadResultsRecord(
         const tid = encodeURIComponent(summary.task_id);
         const [taskRes, scoreRes] = await Promise.all([
           get(`/api/comp/${cid}/task/${tid}`),
-          summary.has_xctsk ? get(`/api/comp/${cid}/task/${tid}/score`) : null,
+          isScoredTask(summary) ? get(`/api/comp/${cid}/task/${tid}/score`) : null,
         ]);
         if (!taskRes.ok) throw new Error(`task ${summary.task_id} -> ${taskRes.status}`);
         const task = (await taskRes.json()) as TaskDetailData;
-        // 422 is the route's own "this task has no route" — a real answer.
+        // 422 is the route's own "this task is not scored" (no route, or
+        // cancelled) — a real answer.
         if (!scoreRes || scoreRes.status === 422) return { task, score: null };
         if (!scoreRes.ok) throw new Error(`task ${summary.task_id} score -> ${scoreRes.status}`);
         return { task, score: (await scoreRes.json()) as TaskScoreData };
@@ -444,7 +446,7 @@ export async function loadCompAnalysis(
 export interface TaskAnalysisLoaderData {
   /** GET /api/comp/:id/task/:id/analysis. A warm report, a `pending`
    *  placeholder (cold — a background compute was just scheduled), or an
-   *  `error` body (422: the task has no route to analyse). */
+   *  `error` body (422: the task has no route to analyse, or was cancelled). */
   analysis: TaskAnalysisData;
   analysisEtag: string | null;
   /** GET …/analysis/thermals: the thermal shapes, which the report leaves
@@ -478,7 +480,7 @@ export async function loadTaskAnalysis(
     throw new NotFoundError(`/api/comp/${cid}/task/${tid}/analysis`);
   let analysis: TaskAnalysisData;
   if (analysisRes.status === 422) {
-    // Task exists but has no route to analyse — a real, renderable page (the
+    // Task exists but has no route to analyse, or was cancelled — a real, renderable page (the
     // "No analysis for this task" state), not a 404. Mirror the client fetch.
     const body = (await analysisRes.json()) as { error?: string };
     analysis = {

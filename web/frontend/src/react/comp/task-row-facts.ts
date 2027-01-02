@@ -6,8 +6,8 @@
 import type { TaskSummary } from "./types";
 import { orderedClasses } from "./task-list";
 
-/** A badge after the facts: a practice day, a scoring fallback, or a goal line. */
-export type TaskRowBadge = "practice" | "no-sss" | "no-ess" | "goal-line";
+/** A badge after the facts: a cancelled task, a practice day, a scoring fallback, or a goal line. */
+export type TaskRowBadge = "cancelled" | "practice" | "no-sss" | "no-ess" | "goal-line";
 
 /**
  * The classes a task serves, in the comp's order. A task for every class says
@@ -67,6 +67,7 @@ export function taskRowSummary(
     | "pilot_classes"
     | "has_xctsk"
     | "practice"
+    | "cancelled"
     | "missing_sss"
     | "missing_ess"
     | "line_goal"
@@ -76,10 +77,17 @@ export function taskRowSummary(
   pilotClasses: string[]
 ): { text: string; badges: TaskRowBadge[] } | null {
   const classes = classesText(task.pilot_classes, pilotClasses);
+  const badges: TaskRowBadge[] = [];
+  // Nobody is waiting for a cancelled task's route, its tracks or its start:
+  // the row says only whose it was and that it is off.
+  if (task.cancelled) {
+    badges.push("cancelled");
+    if (task.practice) badges.push("practice");
+    return { text: classes, badges };
+  }
   // A practice day may never get a route, so it is not said to lack one.
   const routeless = task.has_xctsk || task.practice ? null : "Route not set yet";
   const facts = [classes || null, routeless, turnoutText(task)].filter((fact): fact is string => fact != null);
-  const badges: TaskRowBadge[] = [];
   if (task.practice) badges.push("practice");
   if (task.missing_sss) badges.push("no-sss");
   if (task.missing_ess) badges.push("no-ess");

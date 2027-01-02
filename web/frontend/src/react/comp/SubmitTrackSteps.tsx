@@ -376,7 +376,8 @@ export function TracksAccepted({ results }: { results: readonly SubmitTrackResul
 
 /**
  * The way to what a submission made: the pilot's score card for the task, or
- * the flight itself where the task has no route and so no score card.
+ * the flight itself where the task has no score card: it has no route, or was
+ * cancelled.
  */
 export function outcomeOf(result: SubmitTrackResult): {
   label: string;
@@ -483,7 +484,11 @@ function TrackReceipt({ result }: { result: SubmitTrackResult }) {
                 asking the pilot to check a flight they checked the first
                 time. */}
             {result.duplicate ? S.alreadySubmittedBody : "Check this is the right flight."}
-            {result.unscored ? " This task has no route, so the flight is not scored." : ""}
+            {result.unscored === "no-route"
+              ? " This task has no route, so the flight is not scored."
+              : result.unscored === "cancelled"
+                ? " This task was cancelled, so the flight is not scored."
+                : ""}
           </p>
         </AlertDescription>
       </Alert>

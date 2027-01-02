@@ -6,6 +6,7 @@ import { taskPath } from "../lib/slug";
 import { TaskDiagram } from "./TaskDiagram";
 import type { TaskSummary } from "./types";
 import { tasksByDay } from "./task-list";
+import { CancelledBadge } from "./CancelledTask";
 import { PracticeBadge } from "./PracticeDay";
 import { taskRowSummary } from "./task-row-facts";
 
@@ -131,6 +132,7 @@ function taskRowFacts(task: TaskSummary, pilotClasses: string[]) {
   return (
     <>
       {text}
+      {badges.includes("cancelled") ? <CancelledBadge className={text ? "ml-1.5" : undefined} /> : null}
       {badges.includes("practice") ? <PracticeBadge className={text ? "ml-1.5" : undefined} /> : null}
       {badges.includes("no-sss") ? (
         <span

@@ -259,8 +259,8 @@ export function buildServer(env: ToolsEnv, caller: Caller, authInfo: AuthInfo, o
       title: "Get a competition",
       description:
         "One competition: category, scoring format, pilot classes, timezone, organisers and every task " +
-        "(date, classes, whether it has a route yet, and whether it is a practice day, whose points do not count " +
-        "towards the competition).",
+        "(date, classes, whether it has a route yet, whether it is a practice day, whose points do not count " +
+        "towards the competition, and whether it was cancelled, so that nobody is scored on it).",
       inputSchema: z.object({ comp_id: ID }),
       annotations: READ_ONLY,
     },
@@ -297,7 +297,8 @@ export function buildServer(env: ToolsEnv, caller: Caller, authInfo: AuthInfo, o
       description:
         "One task: its date and classes, and its route — the turnpoints, the route as the route editor's " +
         "one-line quick-task text, the start configuration, the optimised distance, and route_rev (changes " +
-        "whenever the route does). The route is null until one is set.",
+        "whenever the route does). The route is null until one is set. A cancelled task keeps its route and scores " +
+        "nobody.",
       inputSchema: z.object({ comp_id: ID, task_id: ID }),
       annotations: READ_ONLY,
     },
@@ -306,7 +307,7 @@ export function buildServer(env: ToolsEnv, caller: Caller, authInfo: AuthInfo, o
         const cid = encodeURIComponent(comp_id);
         const [comp, task] = await Promise.all([
           api<{ comp_id: string; name: string; timezone?: string | null }>(`/api/comp/${cid}`),
-          api<{ task_id: string; name: string; task_date: string; xctsk: unknown } & Record<string, unknown>>(
+          api<{ task_id: string; name: string; task_date: string; xctsk: unknown; cancelled?: boolean } & Record<string, unknown>>(
             `/api/comp/${cid}/task/${encodeURIComponent(task_id)}`
           ),
         ]);
@@ -315,10 +316,11 @@ export function buildServer(env: ToolsEnv, caller: Caller, authInfo: AuthInfo, o
           : null;
         const taskUrl = url(taskPath(comp.comp_id, comp.name, task.task_id, task.name));
         const { xctsk: _raw, ...rest } = task;
+        const cancelled = task.cancelled ? " It was cancelled, so it is not scored." : "";
         return answer(
           route
-            ? `${task.name} (${task.task_date}): ${route.quick_task}${route.distance_km !== null ? ` — ${route.distance_km} km` : ""}. ${taskUrl}`
-            : `${task.name} (${task.task_date}) has no route yet. ${taskUrl}`,
+            ? `${task.name} (${task.task_date}): ${route.quick_task}${route.distance_km !== null ? ` — ${route.distance_km} km` : ""}.${cancelled} ${taskUrl}`
+            : `${task.name} (${task.task_date}) has no route yet.${cancelled} ${taskUrl}`,
           { ...rest, competition: comp.name, timezone: comp.timezone ?? null, route, url: taskUrl },
           [taskLink({ url: taskUrl, name: task.name }, comp.name)]
         );

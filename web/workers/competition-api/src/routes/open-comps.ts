@@ -74,6 +74,8 @@ interface OpenTask {
   task_date: string;
   pilot_classes: string[];
   has_xctsk: boolean;
+  /** Called off. It still takes tracks, and the form's list says so. */
+  cancelled: boolean;
 }
 
 export const openCompsRoutes = new Hono<BareEnv>().get(
@@ -100,7 +102,7 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
     const rows = await c.env.DB.prepare(
       `SELECT c.comp_id, c.name, c.category, c.timezone, c.close_date,
               t.task_id, t.name AS task_name, t.task_date,
-              (t.xctsk IS NOT NULL) AS has_xctsk
+              (t.xctsk IS NOT NULL) AS has_xctsk, t.cancelled
        FROM comp c
        JOIN task t ON t.comp_id = c.comp_id
        WHERE c.test = 0
@@ -126,6 +128,7 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
         task_name: string;
         task_date: string;
         has_xctsk: number;
+        cancelled: number;
       }>();
 
     // Group into comps, keeping the SQL's task order.
@@ -137,7 +140,13 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
         category: string;
         timezone: string | null;
         close_date: string | null;
-        tasks: { task_id: number; name: string; task_date: string; has_xctsk: boolean }[];
+        tasks: {
+          task_id: number;
+          name: string;
+          task_date: string;
+          has_xctsk: boolean;
+          cancelled: boolean;
+        }[];
       }
     >();
     for (const row of rows.results) {
@@ -164,6 +173,7 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
           name: row.task_name,
           task_date: row.task_date,
           has_xctsk: !!row.has_xctsk,
+          cancelled: !!row.cancelled,
         });
       }
     }
@@ -237,6 +247,7 @@ export const openCompsRoutes = new Hono<BareEnv>().get(
             task_date: t.task_date,
             pilot_classes: classes[t.task_id] ?? [],
             has_xctsk: t.has_xctsk,
+            cancelled: t.cancelled,
           }));
         // The most recent task: today's when there is one, else the last
         // one flown. Every listed task has started (see above), and "started"

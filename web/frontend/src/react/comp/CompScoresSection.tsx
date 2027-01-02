@@ -28,6 +28,7 @@ import {
 } from "../../scores-views";
 import { ScoresSection } from "./ScoresSection";
 import { PracticeNote } from "./PracticeDay";
+import { isScoredTask } from "./cancelled-words";
 import { ClassPicker } from "../analysis/ClassPicker";
 import { toast } from "../lib/toast";
 import { useAction, type ActionState } from "@/react/rac/form";
@@ -181,9 +182,10 @@ export function ScoresEmptyState({
   );
 }
 
-/** A practice day that can have scores: one with a route, and a track on it. */
+/** A practice day that can have scores: one with a route, not
+ * cancelled, and a track on it. */
 export function hasPracticeScores(tasks: readonly TaskSummary[]): boolean {
-  return tasks.some((t) => t.practice && t.has_xctsk && t.has_tracks !== false);
+  return tasks.some((t) => t.practice && isScoredTask(t) && t.has_tracks !== false);
 }
 
 /**
@@ -306,7 +308,7 @@ export function useScoresViews({
   const classScores = scores && scores.class_scores.length > 0 ? scores.class_scores : null;
   const teams = classScores ? aggregateTeams(classScores, scores?.team_best_count ?? null) : [];
   const groups = classScores ? buildClassGroups(classScores) : [];
-  const scorableTasks = tasks.filter((t) => t.has_xctsk);
+  const scorableTasks = tasks.filter(isScoredTask);
   const hasScorableTasks = scorableTasks.length > 0;
   const pickedTask =
     scorableTasks.find((t) => t.task_id === query.task) ??

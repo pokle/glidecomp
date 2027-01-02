@@ -38,7 +38,12 @@ const COMP = {
     frame: { lat0: -36.15, lon0: 147.95, metresPerUnit: 60, width: 1600, height: 1200 },
     towns: [{ name: "Walwa", x: 700, y: 450 }],
   },
-  tasks: [task("t0", "Not flown", { has_tracks: false }), task("t1", "Task 1"), task("t2", "Task 2")],
+  tasks: [
+    task("t0", "Not flown", { has_tracks: false }),
+    task("tx", "Called off", { cancelled: true }),
+    task("t1", "Task 1"),
+    task("t2", "Task 2"),
+  ],
 };
 
 const pilot = (id: string, rank: number, over: object = {}) => ({

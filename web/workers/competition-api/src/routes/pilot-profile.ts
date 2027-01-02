@@ -29,6 +29,7 @@ interface FlightRow {
   task_name: string;
   task_date: string;
   practice: number;
+  cancelled: number;
   pilot_class: string;
   comp_id: number;
   comp_name: string;
@@ -52,6 +53,8 @@ interface FlightEntry {
   task_date: string;
   /** A practice day: the rank is the day's, and counts towards nothing. */
   practice: boolean;
+  /** The task was cancelled: nobody has a rank on it. */
+  cancelled: boolean;
   pilot_class: string;
   comp_pilot_id: string;
   kind: "track" | "manual";
@@ -241,7 +244,7 @@ export const pilotProfileRoutes = new Hono<AuthedEnv>()
     // visitors, so a link here would be a dead end.
     const flightArm = (table: string, kind: string, timeCol: string) =>
       `SELECT f.task_id, f.comp_pilot_id, f.${timeCol} AS recorded_at,
-              '${kind}' AS kind, t.name AS task_name, t.task_date, t.practice,
+              '${kind}' AS kind, t.name AS task_name, t.task_date, t.practice, t.cancelled,
               cp.pilot_class, c.comp_id, c.name AS comp_name
        FROM comp_pilot cp
        JOIN ${table} f ON f.comp_pilot_id = cp.comp_pilot_id AND f.active = 1
@@ -296,7 +299,8 @@ export const pilotProfileRoutes = new Hono<AuthedEnv>()
 
     const entries: FlightEntry[] = flights.map((f) => {
       const sqid = encodeId(alphabet, f.comp_pilot_id);
-      const score = rankByFlight.get(`${f.task_id}:${sqid}`) ?? null;
+      // A task scored before it was cancelled still holds those scores.
+      const score = f.cancelled ? null : (rankByFlight.get(`${f.task_id}:${sqid}`) ?? null);
       return {
         comp_id: encodeId(alphabet, f.comp_id),
         comp_name: f.comp_name,
@@ -304,6 +308,7 @@ export const pilotProfileRoutes = new Hono<AuthedEnv>()
         task_name: f.task_name,
         task_date: f.task_date,
         practice: !!f.practice,
+        cancelled: !!f.cancelled,
         pilot_class: f.pilot_class,
         comp_pilot_id: sqid,
         kind: f.kind,
