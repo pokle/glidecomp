@@ -44,6 +44,21 @@ export const API_URL = process.env.DEV_API_ORIGIN || "http://localhost:8790";
  */
 export const API_READY_URL = `${API_URL}/__ready`;
 
+/**
+ * How Playwright stops a server that runs wrangler: ask first.
+ *
+ * Playwright's default is SIGKILL, and a killed wrangler cannot withdraw its
+ * Workers from the dev registry, the folder of files through which
+ * `wrangler pages dev` finds them. The next session then leaves those entries
+ * alone until they are 90 s old (miniflare's WORKER_STALE_MS), so for that long
+ * the Pages runtime calls a port nobody listens on. Every `/api/*` request it
+ * proxies answers 500, "Network connection lost", and the auth worker logs
+ * nothing, because the request never reaches it. A second e2e run started
+ * straight after a first failed that way every time. On SIGTERM wrangler
+ * removes its entries.
+ */
+export const WRANGLER_SHUTDOWN = { signal: "SIGTERM", timeout: 10_000 } as const;
+
 /** Super admin — administers every comp, so it can clean up anything. */
 export const SUPER_ADMIN = {
   name: "Tushar Pokle",

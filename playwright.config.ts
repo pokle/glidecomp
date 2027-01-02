@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { FRONTEND_URL, API_READY_URL } from "./e2e/fixtures/stack";
+import { FRONTEND_URL, API_READY_URL, WRANGLER_SHUTDOWN } from "./e2e/fixtures/stack";
 import {
   DESKTOP_ONLY,
   MOBILE_SPEC_FILES,
@@ -163,6 +163,7 @@ export default defineConfig({
       url: API_READY_URL,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
+      gracefulShutdown: WRANGLER_SHUTDOWN,
     },
     {
       // Both read the port from DEV_FRONTEND_PORT (vite.config.ts and
