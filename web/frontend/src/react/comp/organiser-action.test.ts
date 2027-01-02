@@ -62,10 +62,10 @@ describe("taskMainAction", () => {
   const base = { urlId: "abc", compName: "Cup", taskId: "t1", taskName: "Task 1" };
 
   it("is the route until there is one, then the settings", () => {
-    const before = taskMainAction({ ...base, hasRoute: false });
+    const before = taskMainAction({ ...base, needsRoute: true });
     expect(before.label).toBe("Set route");
     expect(before.to).toMatch(/\/task\/task-1-t1\/route$/);
-    const after = taskMainAction({ ...base, hasRoute: true });
+    const after = taskMainAction({ ...base, needsRoute: false });
     expect(after.label).toBe("Task settings");
     expect(after.to).toMatch(/\/task\/task-1-t1\/settings$/);
   });
@@ -98,6 +98,15 @@ describe("compMainAction", () => {
     expect(main(c).id).toBe("public");
     c.test = false;
     expect(main(c).id).toBe("settings");
+  });
+
+  it("asks for no route for a cancelled task, today's or the only one", () => {
+    const off = task({ cancelled: true, has_xctsk: false });
+    expect(nextRoutelessTask([off], TODAY)).toBeUndefined();
+    expect(main(comp({ tasks: [off] })).id).toBe("new-task");
+    expect(main(comp({ tasks: [off, task({ task_id: "t2", name: "Task 2", has_xctsk: false })] })).label).toBe(
+      "Set route for Task 2"
+    );
   });
 
   it("asks for the route of today's practice day, then for a task that counts", () => {

@@ -47,8 +47,8 @@ function validateTaskGeometryForFormat(
  * What each updatable task field means: where it is stored, and what a change
  * to it does to the audit log and to the published scores.
  *
- * Read the `bumpsScores` column down: the task's date, its scored classes and
- * its route feed the scored output; weather notes, the submissions-closed
+ * Read the `bumpsScores` column down: the task's date, its scored classes, its
+ * route, a stop and a cancellation feed the scored output; weather notes, the submissions-closed
  * flag and the practice flag deliberately do not. Weather notes are prose about the day and change
  * no score. Closing the task is not a scoring input either — nothing the
  * scorer reads depends on whether further evidence may arrive, and closing the
@@ -149,6 +149,18 @@ function taskFieldTable(
         now
           ? "Made the task a practice day — its points do not count towards the competition"
           : "Made the task count towards the competition — it was a practice day",
+    },
+    // Nothing is computed while the task is cancelled. The bump matters when it
+    // is put back: what changed meanwhile is scored then.
+    cancelled: {
+      column: "cancelled",
+      toDb: boolToDb,
+      fromDb: boolFromDb,
+      describe: (_was, now) =>
+        now
+          ? "Cancelled the task — it is not scored and does not count towards the competition; its tracks are kept"
+          : "Put the task back — it was cancelled, and is scored again",
+      bumpsScores: true,
     },
   };
 }
@@ -261,6 +273,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
           xctsk: body.xctsk ?? null,
           has_xctsk: !!body.xctsk,
           practice: body.practice ?? false,
+          cancelled: false,
           pilot_classes: body.pilot_classes,
         },
         201
@@ -287,7 +300,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
         "name",
         db.prepare(
           `SELECT task_id, comp_id, name, task_date, creation_date, xctsk,
-                  stop_announcement_time, weather_notes, submissions_closed, practice
+                  stop_announcement_time, weather_notes, submissions_closed, practice, cancelled
            FROM task WHERE task_id = ? AND comp_id = ?`
         ).bind(taskId, compId),
         db.prepare("SELECT pilot_class FROM task_class WHERE task_id = ?").bind(taskId),
@@ -321,6 +334,8 @@ export const taskRoutes = new Hono<AuthedEnv>()
         // Public: a pilot has to know that these points are not part of the
         // competition.
         practice: !!task.practice,
+        // Public: why a day with a route and tracks has no scores.
+        cancelled: !!task.cancelled,
         pilot_classes: tc.results.map((r) => r.pilot_class),
         track_count: trackCount?.cnt ?? 0,
       });
@@ -343,7 +358,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
       // Verify task exists and belongs to comp; capture current state for audit
       const task = await c.env.DB.prepare(
         `SELECT task_id, name, task_date, xctsk, stop_announcement_time,
-                weather_notes, submissions_closed, practice
+                weather_notes, submissions_closed, practice, cancelled
          FROM task WHERE task_id = ? AND comp_id = ?`
       )
         .bind(taskId, compId)
@@ -356,6 +371,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
           weather_notes: string | null;
           submissions_closed: number;
           practice: number;
+          cancelled: number;
         }>();
 
       if (!task) {
@@ -476,7 +492,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
       // Return updated task
       const updated = await c.env.DB.prepare(
         `SELECT task_id, comp_id, name, task_date, creation_date, xctsk,
-                stop_announcement_time, weather_notes, submissions_closed, practice
+                stop_announcement_time, weather_notes, submissions_closed, practice, cancelled
          FROM task WHERE task_id = ?`
       )
         .bind(taskId)
@@ -502,6 +518,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
         weather_notes: (updated.weather_notes as string | null) ?? "",
         submissions_closed: !!updated.submissions_closed,
         practice: !!updated.practice,
+        cancelled: !!updated.cancelled,
         pilot_classes: tc.results.map((r) => r.pilot_class),
       });
     }
@@ -515,8 +532,8 @@ export const taskRoutes = new Hono<AuthedEnv>()
   // moves on to the first one no task holds, and the date moves on by the
   // same number of days ("Day 1" on 20 Jan → "Day 2" on 21 Jan). What
   // belongs to the day that was flown stays behind: tracks, statuses,
-  // penalties, the stop, the weather notes, the official results, and a
-  // closed submissions switch. See docs/comp-copy.md.
+  // penalties, the stop, a cancellation, the weather notes, the official
+  // results, and a closed submissions switch. See docs/comp-copy.md.
   .post(
     "/api/comp/:comp_id/task/:task_id/clone",
     requireAuth,
@@ -642,6 +659,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
           xctsk,
           has_xctsk: !!xctsk,
           practice: !!source.practice,
+          cancelled: false,
           pilot_classes: pilotClasses,
         },
         201

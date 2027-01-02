@@ -674,4 +674,7 @@ export const updateTaskSchema = z.object({
   // Moves the task in or out of the competition's totals. Not an input to the
   // task's own score.
   practice: z.boolean().optional(),
+  // The day was called off (migration 0052): the task keeps its route and its
+  // tracks, scores nobody and counts for nothing. A scoring input.
+  cancelled: z.boolean().optional(),
 });

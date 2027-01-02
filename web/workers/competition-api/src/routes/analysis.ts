@@ -129,7 +129,7 @@ async function serveTaskAnalysis(
     compId,
     "name",
     c.env.DB.prepare(
-      `SELECT task_id, (xctsk IS NOT NULL) AS has_xctsk
+      `SELECT task_id, (xctsk IS NOT NULL) AS has_xctsk, cancelled
        FROM task WHERE task_id = ? AND comp_id = ?`
     ).bind(taskId, compId),
     taskAnalysisRowStatement(c.env.DB, taskId)
@@ -137,13 +137,16 @@ async function serveTaskAnalysis(
   if (!read) return c.json({ error: "Not found" }, 404);
   const [taskRows, analysisRows] = read.rows;
 
-  const task = firstRow<{ task_id: number; has_xctsk: number }>(taskRows);
+  const task = firstRow<{ task_id: number; has_xctsk: number; cancelled: number }>(taskRows);
   if (!task) return c.json({ error: "Task not found" }, 404);
   if (!task.has_xctsk) {
     return c.json(
       { error: "Task has no route defined — nothing to analyse" },
       422
     );
+  }
+  if (task.cancelled) {
+    return c.json({ error: "This task was cancelled, so it is not analysed" }, 422);
   }
 
   const row = firstRow<TaskAnalysisRow>(analysisRows);
@@ -292,7 +295,7 @@ export const analysisRoutes = new Hono<AuthedEnv>()
         compId,
         "comp_id, name, category, scoring_format, series_scoring, ftv_factor",
         // The tasks that count: a practice day has its own analysis page and
-        // no place in the competition's.
+        // no place in the competition's, and a cancelled task has none.
         countedTasksStatement(db, compId),
         taskAnalysisRowsForCompStatement(db, compId),
         // For the official comp ranking, below

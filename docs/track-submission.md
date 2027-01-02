@@ -595,6 +595,7 @@ person, in this state, do this thing". The signed-in state picks a
 | `comp.close_date` | none | Closes the whole competition, for everyone including admins |
 | `task.submissions_closed` (0028) | **off** | Closes one task. Admins bypass it on both signed-in routes; a hard stop anonymously |
 | `task.practice` (0051) | **off** | Nothing about submission. The task's points do not count towards the competition: see [A practice day](#a-practice-day) |
+| `task.cancelled` (0052) | **off** | Nothing about submission. The task is not scored: see [A cancelled task](#a-cancelled-task) |
 | `task.task_date` | — | A task takes no tracks until its day begins in the competition's zone. Admins bypass it; a hard stop anonymously |
 | `comp.test` (hidden comp) | **off** | Hides the competition from everyone but its admins. Every submission route — including `registration/resolve` — answers a non-admin with its own not-found body, never a 403 |
 
@@ -1310,6 +1311,45 @@ from the waypoint file, whichever is saved first. The zone it finds is
 audit-logged, and an organiser can set another in General settings.
 
 Tests: `competition-api/test/practice-day.test.ts`, `e2e/practice-day.spec.ts`.
+
+## A cancelled task
+
+`task.cancelled` (migration 0052), "Cancelled" in Task settings, off by
+default. A day is called off after its task was set, and some pilots may have
+flown and sent tracks. Before this setting the organiser could delete the task,
+tracks and all, or leave it, and an empty task still counted towards the FTV
+discard.
+
+**It keeps everything and scores nobody.** The task stays in the list, marked
+"Cancelled", with its route and its tracks. Its page lists the flights, as a
+task with no route does (`comp/TaskFlights.tsx`). Its score and its analysis
+answer 422. It is not one of the tasks that count (`countedTasksStatement()`),
+so it is in no total and is not one of the tasks the FTV discard is worked out
+from.
+
+**Turning it off scores it again.** The setting is a scoring input, so each
+change is audit-logged and bumps the task's scores. While it is on nothing is
+computed: the stored scores stay in `task_scores` and no route serves them.
+Changes made meanwhile, to a pilot, a penalty or the GAP settings, are all read
+when the task is put back.
+
+**It still takes tracks.** Whether pilots may submit is the setting above it,
+"Open for track submissions". The submit page marks the task "Cancelled" where
+it is picked, and the receipt says the flight is not scored.
+
+**It can still be its classes' task for the day.** The competition warns when a
+class has no task on a day that others fly. A cancelled task answers for its
+classes, unless the other tasks that day cover all of them.
+
+**It is not a stopped task.** A task stopped mid-flight is scored under the
+stopped-task rules, from "Stopped mid-flight". Cancelled is for a day that does
+not count at all.
+
+"Delete this task?" says how many tracks go with the task, and names this
+setting as the way to keep them (`comp/settings/delete-task-message.ts`).
+
+Tests: `competition-api/test/cancelled-task.test.ts`,
+`comp/cancelled-task.test.ts`, `e2e/cancelled-task.spec.ts`.
 
 ## Anonymous submission
 

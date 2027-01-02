@@ -193,7 +193,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         // Verify task exists, belongs to comp, and has an xctsk. Only the
         // route's existence matters here, not the route.
         c.env.DB.prepare(
-          `SELECT task_id, (xctsk IS NOT NULL) AS has_xctsk, official_results
+          `SELECT task_id, (xctsk IS NOT NULL) AS has_xctsk, cancelled, official_results
            FROM task WHERE task_id = ? AND comp_id = ?`
         ).bind(taskId, compId),
         taskScoreRowStatement(c.env.DB, taskId)
@@ -204,6 +204,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
       const task = firstRow<{
         task_id: number;
         has_xctsk: number;
+        cancelled: number;
         official_results: string | null;
       }>(taskRows);
 
@@ -214,6 +215,11 @@ export const scoreRoutes = new Hono<AuthedEnv>()
           { error: "Task has no xctsk defined — cannot score without a task definition" },
           422
         );
+      }
+      // The stored scores of a task cancelled after it was scored are still in
+      // the row, and are nobody's scores now.
+      if (task.cancelled) {
+        return c.json({ error: "This task was cancelled, so it is not scored" }, 422);
       }
 
       // The official annotation rides OUTSIDE the cached score blob (it is
@@ -297,6 +303,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         compId,
         "comp_id, pilot_classes, scoring_format, series_scoring, ftv_factor, team_best_count, category",
         // The tasks that count: those with a route, less the practice days
+        // and the cancelled tasks
         countedTasksStatement(db, compId),
         // Team assignments are embedded in the response (for the Teams view).
         // Read fresh every time and folded into the comp ETag — a team edit

@@ -767,7 +767,7 @@ export const compRoutes = new Hono<AuthedEnv>()
         // below; it is not echoed back in the response)
         db.prepare(
           `SELECT t.task_id, t.name, t.task_date, t.creation_date,
-                  (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk, t.practice,
+                  (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk, t.practice, t.cancelled,
                   EXISTS (SELECT 1 FROM task_track tt WHERE tt.task_id = t.task_id) AS has_tracks,
                   r.south, r.west, r.north, r.east
            FROM task t LEFT JOIN task_reach r ON r.task_id = t.task_id WHERE t.comp_id = ?
@@ -829,12 +829,28 @@ export const compRoutes = new Hono<AuthedEnv>()
       const areaFeatureCount = firstRow<{ n: number }>(areaFeatureRows);
 
       // Compute class coverage warnings. A practice day scores nobody towards
-      // the competition, so a class it leaves out misses nothing.
+      // the competition, so a class it leaves out misses nothing. A cancelled
+      // task still says its classes had a task that day, unless another task
+      // that day took its place.
       const pilotClasses = JSON.parse(comp.pilot_classes as string) as string[];
       const classCoverageWarnings = computeClassCoverageWarnings(
         (
-          tasks.results as Array<{ task_id: number; task_date: string; practice: number }>
-        ).filter((t) => !t.practice),
+          tasks.results as Array<{
+            task_id: number;
+            task_date: string;
+            practice: number;
+            cancelled: number;
+          }>
+        ).filter((t, _i, all) => {
+          if (t.practice) return false;
+          if (!t.cancelled) return true;
+          const flownInstead = new Set(
+            all
+              .filter((o) => !o.practice && !o.cancelled && o.task_date === t.task_date)
+              .flatMap((o) => taskClasses[o.task_id] ?? [])
+          );
+          return !(taskClasses[t.task_id] ?? []).every((cls) => flownInstead.has(cls));
+        }),
         taskClasses,
         pilotClasses
       );
@@ -859,6 +875,8 @@ export const compRoutes = new Hono<AuthedEnv>()
             has_xctsk: !!(t.has_xctsk as number),
             // A practice day: scored, and never counted towards the comp.
             practice: !!(t.practice as number),
+            // The day was called off: listed, and scored for nobody.
+            cancelled: !!(t.cancelled as number),
             pilot_classes: taskClasses[t.task_id as number] ?? [],
             missing_sss: route.missing_sss,
             missing_ess: route.missing_ess,

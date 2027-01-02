@@ -99,6 +99,16 @@ describe("buildResultsRecord", () => {
     expect(json.tasks.map((t: { practice: boolean }) => t.practice)).toEqual([true, false]);
   });
 
+  test("a cancelled task is in the record, and marked in the data file", async () => {
+    const data = fixture();
+    data.tasks[1].task.cancelled = true;
+    data.tasks[1].score = null;
+    const { bookmarks, attachments } = await build(data);
+    expect(bookmarks.at(-1)).toBe("T2 · Task 2 — 13 Dec");
+    const json = JSON.parse(attachments.get("competition.json")!.text);
+    expect(json.tasks.map((t: { cancelled: boolean }) => t.cancelled)).toEqual([false, true]);
+  });
+
   test("a route attachment reads back as the same task", async () => {
     const data = fixture();
     const { attachments } = await build(data);

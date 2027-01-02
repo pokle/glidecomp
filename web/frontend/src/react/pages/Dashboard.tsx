@@ -571,6 +571,7 @@ function CompetitionFlightsSection() {
                       month: "short",
                       day: "numeric",
                     })}
+                    {f.cancelled ? " · cancelled" : ""}
                     {f.practice ? " · practice day" : ""}
                     {f.kind === "manual" ? " · manual flight report" : ""}
                   </span>
@@ -585,8 +586,9 @@ function CompetitionFlightsSection() {
                       </Link>
                     ) : (
                       <span className="text-muted-foreground">
-                        {/* A practice day may never have a route to score. */}
-                        {f.practice ? "Not scored" : "Not scored yet"}
+                        {/* A practice day may never have a route to score, and
+                            a cancelled task is not scored. */}
+                        {f.practice || f.cancelled ? "Not scored" : "Not scored yet"}
                       </span>
                     )}
                   </span>

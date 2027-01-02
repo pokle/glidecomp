@@ -31,7 +31,7 @@ describe("the receipt of a track", () => {
 
   it("leads to the score card otherwise, and for an answer that does not say", () => {
     for (const r of [receipt(true), receipt(undefined)]) {
-      expect(r.unscored).toBe(false);
+      expect(r.unscored).toBeNull();
       expect(outcomeOf(r)).toMatchObject({
         label: "View provisional score card",
         to: "/comp/corryong-cup-vzuq_key/task/practice-day-1-t1/pilot/jo-smith-p1",

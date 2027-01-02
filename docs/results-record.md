@@ -117,6 +117,11 @@ competition.", because the record says what happened. The cover gives the
 number of them. The overall and team tables leave them out, as the scores page
 does ([track-submission.md](track-submission.md#a-practice-day)).
 
+**A cancelled task is in the record with no scores.** Its page is marked
+"Cancelled" and says it is not scored and does not count. The cover gives the
+number of them, and `competition.json` has `cancelled` on each task
+([track-submission.md](track-submission.md#a-cancelled-task)).
+
 **The tracks are not in it.** CIVL asks for each task's IGC files, in a ZIP,
 with its results (FAI Sporting Code Common Section 7 §7.3.9). An organiser
 saves them one task at a time: "Tracks (ZIP)" in the task page's ⋯ menu

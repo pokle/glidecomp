@@ -90,13 +90,15 @@ export interface CountedTask {
 
 /**
  * The tasks that count towards a competition, in date order: those with a
- * route, less the practice days. The ONE place that decides it. Everything
- * added up across tasks starts from this list (the overall and team scores,
- * the number of tasks the FTV discard comes from, the comp analysis), so a
- * practice day cannot be left out of one total and counted in another.
+ * route, less the practice days and the cancelled tasks. The ONE place that
+ * decides it. Everything added up across tasks starts from this list (the
+ * overall and team scores, the number of tasks the FTV discard comes from,
+ * the comp analysis), so a practice day cannot be left out of one total and
+ * counted in another.
  *
  * A practice day is still scored, rescored and analysed on its own page:
- * {@link taskIdsForComp} includes it.
+ * {@link taskIdsForComp} includes it. A cancelled task scores nobody, so
+ * nothing computes it until it is put back.
  */
 export function countedTasksStatement(
   db: D1Database,
@@ -105,7 +107,7 @@ export function countedTasksStatement(
   return db
     .prepare(
       `SELECT task_id, name, task_date FROM task
-       WHERE comp_id = ? AND xctsk IS NOT NULL AND practice = 0
+       WHERE comp_id = ? AND xctsk IS NOT NULL AND practice = 0 AND cancelled = 0
        ORDER BY task_date, task_id`
     )
     .bind(compId);
@@ -122,7 +124,7 @@ export function taskScoreRowsForCompStatement(
     .prepare(
       `SELECT ts.* FROM task_scores ts
        JOIN task t ON t.task_id = ts.task_id
-       WHERE t.comp_id = ? AND t.xctsk IS NOT NULL AND t.practice = 0`
+       WHERE t.comp_id = ? AND t.xctsk IS NOT NULL AND t.practice = 0 AND t.cancelled = 0`
     )
     .bind(compId);
 }
@@ -227,14 +229,16 @@ export async function taskIdsForPilots(
 }
 
 /** All scoreable task IDs of a comp, practice days included — for comp-wide
- * scoring-input changes (scoring_format, gap_params). */
+ * scoring-input changes (scoring_format, gap_params). A cancelled task is not
+ * one: putting it back bumps it, and it is scored from the inputs as they
+ * are then. */
 export async function taskIdsForComp(
   db: D1Database,
   compId: number
 ): Promise<number[]> {
   const rows = await db
     .prepare(
-      `SELECT task_id FROM task WHERE comp_id = ? AND xctsk IS NOT NULL`
+      `SELECT task_id FROM task WHERE comp_id = ? AND xctsk IS NOT NULL AND cancelled = 0`
     )
     .bind(compId)
     .all<{ task_id: number }>();
@@ -314,10 +318,10 @@ export async function revalidateTaskScores(
         .bind(taskId)
         .first<Pick<TaskScoreRow, "inputs_rev" | "computed_rev" | "engine_version">>();
       const task = await env.DB.prepare(
-        `SELECT xctsk FROM task WHERE task_id = ?`
+        `SELECT xctsk, cancelled FROM task WHERE task_id = ?`
       )
         .bind(taskId)
-        .first<{ xctsk: string | null }>();
+        .first<{ xctsk: string | null; cancelled: number }>();
       if (!row || !task) return; // task deleted under us — cascade cleans up
       if (
         row.computed_rev >= 0 &&
@@ -328,9 +332,9 @@ export async function revalidateTaskScores(
         // the row as stale and before we took the lock. Do not recompute.
         return;
       }
-      // Not scoreable (route cleared / never set). Leave the placeholder —
-      // the endpoint 422s before ever reading it.
-      if (!task.xctsk) return;
+      // Not scoreable (route cleared / never set, or the task was cancelled).
+      // Leave the row — the endpoint 422s before ever reading it.
+      if (!task.xctsk || task.cancelled) return;
       // Storing the result clears the lock. The store skips the write when
       // a newer result is already in place, and withTaskLease then clears
       // the lock.

@@ -128,7 +128,7 @@ endpoints return an `ETag`; send it back as `If-None-Match` to get a cheap
 | `POST` | `/api/comp/:comp_id/clone` | Start a new hidden comp from this one: its settings, and its waypoints (with its hazards and areas of interest), pilots and other admins unless `waypoints`, `pilots` or `admins` is `false`. Never its tasks — **admin** |
 | `POST` | `/api/comp/:comp_id/task` | Add a task — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id` | Task metadata and its `xctsk` definition |
-| `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes, route or `practice` (scored, but its points do not count towards the competition) — **admin**. Each class must be one of the competition's, or one the task already carries |
+| `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes, route, `practice` (scored, but its points do not count towards the competition) or `cancelled` (not scored; its tracks are kept, and its score and analysis answer 422) — **admin**. Each class must be one of the competition's, or one the task already carries |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id` | Delete the task — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/clone` | Add a copy of the task — its route, classes and scoring parameters — under the next free number in its name, dated that many days later ("Day 1" on 20 Jan → "Day 2" on 21 Jan) — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/route-sources` | Other tasks' saved routes to copy into this one, nearest first; `?q=` narrows by comp or task name — **admin** |

@@ -29,42 +29,44 @@ import {
 import { deriveSetupSteps } from "./CompSetupProgress";
 import type { CompDetailData, TaskSummary } from "./types";
 
-/** A task with no route needs one before anything else. Then, its settings. */
+/** A task with no route needs one before anything else, unless it was
+ * cancelled. Then, its settings. */
 export function taskMainAction({
   urlId,
   compName,
   taskId,
   taskName,
-  hasRoute,
+  needsRoute,
 }: {
   urlId: string;
   compName: string;
   taskId: string;
   taskName: string;
-  hasRoute: boolean;
+  /** No route yet, and not cancelled. */
+  needsRoute: boolean;
 }): BarPrimaryLink {
-  return hasRoute
+  return needsRoute
     ? {
-        label: "Task settings",
-        word: "Settings",
-        icon: SettingsIcon,
-        to: taskSettingsPath(urlId, compName, taskId, taskName),
-      }
-    : {
         label: "Set route",
         word: "Set route",
         icon: RouteIcon,
         to: taskRoutePath(urlId, compName, taskId, taskName),
+      }
+    : {
+        label: "Task settings",
+        word: "Settings",
+        icon: SettingsIcon,
+        to: taskSettingsPath(urlId, compName, taskId, taskName),
       };
 }
 
-/** The next task to be flown that has no route: today's, or the soonest after. */
+/** The next task to be flown that needs a route: today's, or the soonest after. */
 export function nextRoutelessTask(
   tasks: readonly TaskSummary[],
   today: string
 ): TaskSummary | undefined {
   return tasks
-    .filter((t) => !t.has_xctsk && t.task_date >= today)
+    .filter((t) => !t.has_xctsk && !t.cancelled && t.task_date >= today)
     .sort((a, b) => a.task_date.localeCompare(b.task_date))[0];
 }
 
@@ -124,7 +126,7 @@ export function compMainAction({
   // has a route the guide asks for the first one's, whatever its date.
   const routeless =
     nextRoutelessTask(comp.tasks, today) ??
-    (todo.has("task") ? comp.tasks.find((t) => !t.practice && !t.has_xctsk) : undefined);
+    (todo.has("task") ? comp.tasks.find((t) => !t.practice && !t.cancelled && !t.has_xctsk) : undefined);
   if (routeless) {
     return {
       id: "route",

@@ -29,6 +29,7 @@ import { ProgressBar } from "@/react/rac/progress";
 import { formatTaskDate, todayInZone } from "../lib/format";
 import { useFocusRescue } from "../lib/route-focus";
 import { compScoresPdfPath, bareCompId } from "../lib/slug";
+import { isScoredTask } from "./cancelled-words";
 import type { CompDetailData } from "./types";
 
 export interface WrapUpStep {
@@ -130,7 +131,7 @@ export function wrapUpDue(
     !over &&
     isCompClosedForWrapUp(comp, now) &&
     // Nothing that counts was ever scored: there is no record to keep.
-    comp.tasks.some((t) => t.has_xctsk && !t.practice)
+    comp.tasks.some((t) => isScoredTask(t) && !t.practice)
   );
 }
 

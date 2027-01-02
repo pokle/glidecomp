@@ -111,6 +111,10 @@ export interface TaskSummary {
   /** Scored, and never counted towards the competition (comp/PracticeDay.tsx).
    * Absent from an older worker's answer: read it as false. */
   practice?: boolean;
+  /** Called off: listed with its route and tracks, scored for nobody
+   * (comp/CancelledTask.tsx). Absent from an older worker's answer: read it as
+   * false. */
+  cancelled?: boolean;
   pilot_classes: string[];
   /** GAP task defined without an SSS-typed turnpoint (scoring falls back to the first turnpoint). */
   missing_sss: boolean;
@@ -157,6 +161,10 @@ export interface TaskDetailData {
   /** Scored, and never counted towards the competition (comp/PracticeDay.tsx).
    * Absent from an older worker's answer: read it as false. */
   practice?: boolean;
+  /** Called off: listed with its route and tracks, scored for nobody
+   * (comp/CancelledTask.tsx). Absent from an older worker's answer: read it as
+   * false. */
+  cancelled?: boolean;
   pilot_classes: string[];
   track_count: number;
 }

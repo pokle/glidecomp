@@ -5,7 +5,7 @@
  * read positively (#649).
  *
  * FLAT, where the competition's settings are an index of grouped sub-pages
- * (comp/settings/CompSettingsIndex.tsx): a task has five settings, which is a
+ * (comp/settings/CompSettingsIndex.tsx): a task has seven settings, which is a
  * form and not a hierarchy — an index of two rows would be a tap that buys
  * nothing. The `NavList` at the foot is therefore not a group index; it holds
  * the destructive action alone, at the foot of the column under the fields
@@ -37,7 +37,9 @@ import {
 } from "@/react/lib/time";
 import type { CompDetailData, TaskDetailData } from "../types";
 import { droppedClasses } from "../dropped-classes";
+import { CancelledSwitch } from "../CancelledTask";
 import { PracticeSwitch } from "../PracticeDay";
+import { deleteTaskMessage } from "./delete-task-message";
 import { taskDateMessage } from "./task-date-message";
 
 interface TaskSettingsProps {
@@ -99,12 +101,15 @@ export function TaskSettings({
   );
   const [practice, setPractice] = useState(!!task.practice);
 
+  const [cancelled, setCancelled] = useState(!!task.cancelled);
+
   const dirty =
     name !== task.name ||
     taskDate !== task.task_date ||
     stopTime !== savedStopTime ||
     submissionsOpen !== !task.submissions_closed ||
     practice !== !!task.practice ||
+    cancelled !== !!task.cancelled ||
     selectedClasses.length !== savedClasses.length ||
     selectedClasses.some((cls) => !savedClasses.includes(cls));
 
@@ -121,7 +126,7 @@ export function TaskSettings({
   async function deleteTask() {
     const confirmed = await confirm({
       title: "Delete this task?",
-      message: "This cannot be undone.",
+      message: deleteTaskMessage(task),
       confirmLabel: "Delete",
       destructive: true,
     });
@@ -159,6 +164,7 @@ export function TaskSettings({
             stop_announcement_time: stopIso,
             submissions_closed: !submissionsOpen,
             practice,
+            cancelled,
           },
         })
       }
@@ -223,7 +229,8 @@ export function TaskSettings({
           onChange={setStopTime}
         />
         <Description>
-          Only for a task stopped mid-flight. Leave empty otherwise.{" "}
+          Only for a task stopped mid-flight. For a day that was called off, turn
+          on Cancelled below.{" "}
           <Explain label="Stopped tasks" className="align-middle">
             <p>
               Scores are recomputed under the stopped-task rules (FAI S7F
@@ -243,6 +250,7 @@ export function TaskSettings({
           label="Open for track submissions"
           hint="When off, only organisers can add tracks or manual flights."
         />
+        <CancelledSwitch checked={cancelled} onChange={setCancelled} />
       </SwitchList>
 
       {/* No nav rows for the route or the weather notes, though both are

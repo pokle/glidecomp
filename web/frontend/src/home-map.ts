@@ -77,7 +77,7 @@ async function drawable(f: Fetch, compId: string): Promise<Drawable | null> {
   if (comp.test) return null;
   const task = comp.tasks.find(
     (t): t is Drawable["task"] =>
-      !!t.route && t.route.turnpoints.length > 0 && t.has_tracks !== false && t.pilot_classes.length === 1
+      !!t.route && t.route.turnpoints.length > 0 && !t.cancelled && t.has_tracks !== false && t.pilot_classes.length === 1
   );
   const bounds = task && groundOf([{ turnpoints: task.route.turnpoints, reach: task.reach ?? null }]);
   if (!bounds) return null;
