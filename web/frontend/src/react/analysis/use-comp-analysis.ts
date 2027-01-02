@@ -85,8 +85,9 @@ export function useCompAnalysis() {
           setStatus("error");
           return;
         }
-        setEtag(res.headers.get("ETag"));
         const body = (await res.json()) as CompAnalysisData;
+        if (cancelled) return;
+        setEtag(res.headers.get("ETag"));
         setData(body);
         document.title = `GlideComp - Comp analysis: ${body.comp_name}`;
         setStatus("ready");

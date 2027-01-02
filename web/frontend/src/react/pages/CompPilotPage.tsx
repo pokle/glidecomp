@@ -69,7 +69,9 @@ export function CompPilotPage() {
           setRosterError(true);
           return;
         }
-        setRoster((await res.json()).pilots);
+        const body = await res.json();
+        if (cancelled) return;
+        setRoster(body.pilots);
       } catch {
         if (!cancelled) setRosterError(true);
       }

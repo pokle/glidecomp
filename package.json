@@ -41,7 +41,7 @@
     "typecheck:dev-router": "bun run --filter dev-router typecheck",
     "typecheck:mcp": "bun run --filter mcp-api typecheck",
     "typecheck:browser-errors": "bun run --filter browser-errors typecheck",
-    "deploy:all": "bun run deploy && bun run deploy:worker && bun run deploy:comp && bun run deploy:mcp && bun run deploy:browser-errors",
+    "deploy:all": "bun run deploy && bun run deploy:worker && bun run deploy:auth && bun run deploy:comp && bun run deploy:mcp && bun run deploy:browser-errors",
     "deployments": "wrangler pages deployment list --project-name=glidecomp --json | jq .",
     "typecheck": "bun run engine:fingerprint --quiet && tsc --noEmit",
     "typecheck:engine": "bun run engine:fingerprint --quiet && tsc --noEmit -p web/engine/tsconfig.json",

@@ -128,6 +128,6 @@ the preview and production paths can't drift:
 [docs/civl-rankings.md](docs/civl-rankings.md)) and deliberately deploys
 nothing and applies no migrations.
 
-Manual deploys, if you need one: `bun run deploy:all` (Pages + all three
-Workers), or `deploy` / `deploy:auth` / `deploy:comp` / `deploy:worker`
-individually.
+Manual deploys, if you need one: `bun run deploy:all` (Pages + every Worker),
+or `deploy` / `deploy:worker` / `deploy:auth` / `deploy:comp` / `deploy:mcp` /
+`deploy:browser-errors` individually. None of them applies D1 migrations.
