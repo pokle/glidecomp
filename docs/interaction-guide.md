@@ -903,6 +903,9 @@ the foot of the page is there too.
   - Say what it does: "Next: Thermals", not "Next".
   - Pass only the buttons this reader may use. The first one left is the main
     one.
+  - An organiser's Pilots and Waypoints pages do not offer "New task"
+    (owner's decision, 2 January 2027). Most visits are to correct an entry,
+    and the next step of the setup is the competition page's button.
   - It is in the page's flow, after everything else, and never stuck to the
     screen ([2.8](#28-the-keyboard-and-the-screens-edges)). It is not drawn
     while the page loads.

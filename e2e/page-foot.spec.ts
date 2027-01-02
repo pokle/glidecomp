@@ -210,17 +210,19 @@ test("a behaviour's chart goes on to the next in the ranking", async ({ page }) 
 test("an organiser's pages offer the organiser's next step", async ({ page }) => {
   await signIn(page);
   await page.goto(`/comp/${own.comp}/pilots`);
-  expect(await labels(page)).toEqual(["Add pilot", "Import CSV…", "New task"]);
+  expect(await labels(page)).toEqual(["Add pilot", "Import CSV…"]);
   await foot(page).getByRole("button", { name: "Import CSV…" }).click();
   await expect(page).toHaveURL(/\/pilots\/import$/);
   // A form ends in its commit button, and has no foot beside it.
   await expect(foot(page)).toHaveCount(0);
 
-  // A set with no waypoints has no map to print.
+  // A set with no waypoints has no map to print, and so no foot. Upload is
+  // the bar's while the set is empty, and says the page has loaded.
   await page.goto(`/comp/${own.comp}/waypoints`);
-  expect(await labels(page)).toEqual(["New task"]);
+  await expect(page.locator("header").getByRole("button", { name: /^Upload/ })).toBeVisible();
+  await expect(foot(page)).toHaveCount(0);
   await page.goto(`/comp/${sample.comp}/waypoints`);
-  expect(await labels(page)).toEqual(["New task", "Area map (PDF)"]);
+  expect(await labels(page)).toEqual(["Area map (PDF)"]);
 
   await page.goto("/u/me");
   await expect(foot(page)).toBeVisible();
