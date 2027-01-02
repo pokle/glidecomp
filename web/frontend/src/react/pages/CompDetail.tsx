@@ -440,7 +440,9 @@ function CompDetailView({
           {/* Organiser credit sits with the facts: who runs the day is a
               companion to what kind of day it is. The scores page's "Ask the
               comp admins" links to #admins here. Names are the mailto — no
-              separate address, so the line stays one compact sentence. */}
+              separate address, so the line stays one compact sentence.
+              The subject is the comp's name, so an organiser who runs several
+              knows which one the email is about. */}
           {organisers.length > 0 ? (
             <p id="admins" className="scroll-mt-24 text-sm text-muted-foreground">
               Organised by{" "}
@@ -453,7 +455,7 @@ function CompDetailView({
                     : null}
                   <a
                     className="text-foreground underline underline-offset-4"
-                    href={`mailto:${admin.email}`}
+                    href={`mailto:${admin.email}?subject=${encodeURIComponent(comp.name)}`}
                   >
                     {admin.name}
                   </a>

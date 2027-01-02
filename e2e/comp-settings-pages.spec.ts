@@ -460,8 +460,10 @@ test("Access: an address with no account is named, and the admins are credited i
 }) => {
   // The super admin runs this one, so it also pins that they are credited.
   await devLogin(page, SUPER_ADMIN);
+  // The "&" would cut the email's subject short if it were not encoded.
+  const name = e2eCompName("Admin order & credit");
   const created = await page.request.post("/api/comp", {
-    data: { name: e2eCompName("Admin order"), category: "hg", pilot_classes: ["open"], test: false },
+    data: { name, category: "hg", pilot_classes: ["open"], test: false },
   });
   expect(created.ok(), await created.text()).toBe(true);
   const { comp_id: id } = (await created.json()) as { comp_id: string };
@@ -469,6 +471,10 @@ test("Access: an address with no account is named, and the admins are credited i
   const credit = page.locator("#admins");
   await page.goto(`/comp/${id}`);
   await expect(credit).toHaveText(`Organised by ${SUPER_ADMIN.name}`);
+  await expect(credit.getByRole("link")).toHaveAttribute(
+    "href",
+    `mailto:${SUPER_ADMIN.email}?subject=${encodeURIComponent(name)}`
+  );
 
   const admins = page.getByRole("textbox", { name: "Admin emails" });
   const save = page.getByRole("button", { name: "Save" }).first();
