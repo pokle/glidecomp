@@ -126,7 +126,8 @@ export function CompDetail() {
   const mounted = useMounted();
 
   // What this browser remembers of the two cards an organiser can put away.
-  // Held here because the bar's main button follows the same two.
+  // Held here because the bar's main button follows the same two. The server
+  // cannot know it, so nothing drawn from it may show before `mounted`.
   const [guideHidden, hideGuide] = useSetupGuideHidden(compId);
   const wrapUp = useWrapUpMemory(compId);
 
@@ -220,6 +221,7 @@ export function CompDetail() {
           compId={compId}
           comp={comp}
           isAdmin={isAdmin}
+          mounted={mounted}
           onChanged={reload}
           guideHidden={guideHidden}
           onHideGuide={hideGuide}
@@ -283,6 +285,7 @@ function CompDetailView({
   compId,
   comp,
   isAdmin,
+  mounted,
   onChanged,
   guideHidden,
   onHideGuide,
@@ -294,6 +297,8 @@ function CompDetailView({
   compId: string;
   comp: CompDetailData;
   isAdmin: boolean;
+  /** False on the server and in the first render (`useMounted`). */
+  mounted: boolean;
   /** Reloads the competition after a change made on this page. */
   onChanged: () => Promise<void>;
   /** The reader put the setup guide away. */
@@ -486,14 +491,15 @@ function CompDetailView({
           appears once the user resolves. */}
       <PlaceList label="This competition" places={places} className="mt-4" />
 
-      {/* Admin-only, so absent from SSR markup and the first client paint —
-          it pops in after auth resolves, like the organiser's rows of ⋯. */}
-      {isAdmin ? (
+      {/* After mount, like the bar's main button. The server knows an
+          organiser from their cookies but not that they put a card away, so
+          drawing one there failed to hydrate for everyone who had (#1069). */}
+      {isAdmin && mounted ? (
         <CompSetupProgress urlId={urlId} comp={comp} hidden={guideHidden} onHide={onHideGuide} />
       ) : null}
       {/* The other end of the same idea: after the close date, the next job
-          is keeping the results record. Admin-only and client-only too. */}
-      {isAdmin ? <CompWrapUp compId={compId} comp={comp} memory={wrapUp} /> : null}
+          is keeping the results record. */}
+      {isAdmin && mounted ? <CompWrapUp compId={compId} comp={comp} memory={wrapUp} /> : null}
 
       {/* The card stack owns the rhythm between sections, which is why
           SectionHeader no longer carries a margin of its own. */}
