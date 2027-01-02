@@ -196,3 +196,25 @@ test("the organiser turns the setting on for a new task, and off again", async (
   await expect(page.getByText("This day does not count towards the competition.")).toHaveCount(0);
   await expect(page.getByText(/Route not set yet/)).toBeVisible();
 });
+
+test("moving the day of a task that has tracks warns before Save, and Clone task is named", async ({ page }) => {
+  await devLogin(page);
+  await page.goto(`${taskUrl(scored)}/settings`);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("gridcell").first()).toBeVisible({ timeout: 15_000 });
+  const warning = main.getByText(/This task has \d+ tracks on file\./);
+  await expect(warning).toHaveCount(0);
+
+  const day = (n: number) => main.getByRole("gridcell").getByRole("button", { name: new RegExp(`\\b${n} December 2020|December ${n}, 2020`) });
+  const saved = Number(TASK_DATE.slice(8));
+  await day(saved + 1).click();
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText("will score 0");
+  await expect(warning).toContainText("Clone task");
+  await expectNoSidewaysScroll(page);
+
+  // It is about the change, so putting the day back takes it away.
+  await day(saved).click();
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save", exact: true }).first()).toBeDisabled();
+});
