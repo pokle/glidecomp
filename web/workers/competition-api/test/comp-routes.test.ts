@@ -1165,9 +1165,9 @@ describe("PATCH /api/comp/:comp_id", () => {
   });
 });
 
-// ── A class that comes off the comp comes off its tasks ────────────────────
+// ── The comp's classes change, and its tasks' with them ────────────────────
 
-describe("PATCH /api/comp/:comp_id — a dropped class and the tasks that carry it", () => {
+describe("PATCH /api/comp/:comp_id — a dropped or added class and the tasks", () => {
   /** A task's classes as stored, sorted. */
   async function taskClasses(taskId: number): Promise<string[]> {
     const rows = await env.DB.prepare(
@@ -1280,6 +1280,124 @@ describe("PATCH /api/comp/:comp_id — a dropped class and the tasks that carry 
     expect(res.status).toBe(200);
 
     expect(await taskClasses(taskId)).toEqual(["floater", "open"]);
+  });
+
+  // ── The other way: a class the comp gains (issue #1049) ──
+
+  test("a new class goes on the tasks set for the whole comp, when the save says so", async () => {
+    const compId = await createComp({
+      pilot_classes: ["open", "sport"],
+      default_pilot_class: "open",
+    });
+    const all = id(await createTask(compId, { name: "Day 1", pilot_classes: ["open", "sport"] }));
+    const some = id(await createTask(compId, { name: "Day 2", pilot_classes: ["sport"] }));
+    const before = await lastAuditId();
+    const allRev = await inputsRev(all);
+    const someRev = await inputsRev(some);
+
+    const res = await authRequest("PATCH", `/api/comp/${compId}`, {
+      pilot_classes: ["open", "sport", "floater"],
+      add_classes_to_tasks: ["floater"],
+    });
+    expect(res.status).toBe(200);
+
+    expect(await taskClasses(all)).toEqual(["floater", "open", "sport"]);
+    expect(await inputsRev(all)).not.toBe(allRev);
+    // A task that is only for some classes stays as it is.
+    expect(await taskClasses(some)).toEqual(["sport"]);
+    expect(await inputsRev(some)).toBe(someRev);
+    expect(await taskAuditLines(before)).toEqual([
+      "Day 1: Changed pilot classes from [open, sport] to [floater, open, sport]",
+    ]);
+  });
+
+  test("a new class stays off the tasks when the save does not say so", async () => {
+    const compId = await createComp({ pilot_classes: ["open"] });
+    const taskId = id(await createTask(compId, { name: "Day 1", pilot_classes: ["open"] }));
+    const before = await lastAuditId();
+    const rev = await inputsRev(taskId);
+
+    const res = await authRequest("PATCH", `/api/comp/${compId}`, {
+      pilot_classes: ["open", "floater"],
+    });
+    expect(res.status).toBe(200);
+
+    expect(await taskClasses(taskId)).toEqual(["open"]);
+    expect(await taskAuditLines(before)).toEqual([]);
+    expect(await inputsRev(taskId)).toBe(rev);
+  });
+
+  test("the same save sent again after the comp already has the class still adds it", async () => {
+    const compId = await createComp({
+      pilot_classes: ["open", "floater"],
+      default_pilot_class: "open",
+    });
+    const taskId = id(await createTask(compId, { name: "Day 1", pilot_classes: ["open"] }));
+    const body = { pilot_classes: ["open", "floater"], add_classes_to_tasks: ["floater"] };
+
+    expect((await authRequest("PATCH", `/api/comp/${compId}`, body)).status).toBe(200);
+    expect(await taskClasses(taskId)).toEqual(["floater", "open"]);
+
+    // And once it is there, again changes nothing.
+    const before = await lastAuditId();
+    const rev = await inputsRev(taskId);
+    expect((await authRequest("PATCH", `/api/comp/${compId}`, body)).status).toBe(200);
+    expect(await taskAuditLines(before)).toEqual([]);
+    expect(await inputsRev(taskId)).toBe(rev);
+  });
+
+  test("one class off and one on is one change and one line for the task", async () => {
+    const compId = await createComp({
+      pilot_classes: ["open", "floater"],
+      default_pilot_class: "open",
+    });
+    const taskId = id(
+      await createTask(compId, { name: "Day 1", pilot_classes: ["open", "floater"] })
+    );
+    const before = await lastAuditId();
+
+    const res = await authRequest("PATCH", `/api/comp/${compId}`, {
+      pilot_classes: ["open", "sport"],
+      add_classes_to_tasks: ["sport"],
+    });
+    expect(res.status).toBe(200);
+
+    expect(await taskClasses(taskId)).toEqual(["open", "sport"]);
+    expect(await taskAuditLines(before)).toEqual([
+      "Day 1: Changed pilot classes from [floater, open] to [open, sport]",
+    ]);
+  });
+
+  test("a task's only class is kept when the comp swaps it for the new one", async () => {
+    // The organiser was asked about adding, not about taking the old one off.
+    const compId = await createComp({ pilot_classes: ["open"] });
+    const taskId = id(await createTask(compId, { name: "Day 1", pilot_classes: ["open"] }));
+
+    const res = await authRequest("PATCH", `/api/comp/${compId}`, {
+      pilot_classes: ["sport"],
+      default_pilot_class: "sport",
+      add_classes_to_tasks: ["sport"],
+    });
+    expect(res.status).toBe(200);
+    expect(await taskClasses(taskId)).toEqual(["open", "sport"]);
+  });
+
+  test("refuses to add a class the comp does not have, and saves nothing", async () => {
+    const compId = await createComp({ pilot_classes: ["open"] });
+    const taskId = id(await createTask(compId, { name: "Day 1", pilot_classes: ["open"] }));
+    const before = await lastAuditId();
+
+    const res = await authRequest("PATCH", `/api/comp/${compId}`, {
+      pilot_classes: ["open", "sport"],
+      add_classes_to_tasks: ["floater"],
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: '"floater" is not one of this competition\'s pilot classes (open, sport).',
+      field: "pilot_classes",
+    });
+    expect(await taskClasses(taskId)).toEqual(["open"]);
+    expect(await compAuditLines(before)).toEqual([]);
   });
 });
 
