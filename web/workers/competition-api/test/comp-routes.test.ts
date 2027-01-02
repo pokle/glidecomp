@@ -726,7 +726,7 @@ describe("PATCH /api/comp/:comp_id", () => {
     expect(res.status).toBe(400);
     const data = (await res.json()) as { error: string; field?: string };
     expect(data.error).toBe(
-      "No GlideComp account uses nobody@test.com. Every admin must have a GlideComp account."
+      "No GlideComp account uses nobody@test.com. Check the spelling, or ask them to sign in to GlideComp once, then save again."
     );
     // So the Access page puts it under the Admin emails field.
     expect(data.field).toBe("admin_emails");
@@ -743,7 +743,7 @@ describe("PATCH /api/comp/:comp_id", () => {
     });
     expect(many.status).toBe(400);
     expect(((await many.json()) as { error: string }).error).toBe(
-      "No GlideComp account uses nobody@test.com or nobody-else@test.com. Every admin must have a GlideComp account."
+      "No GlideComp account uses nobody@test.com or nobody-else@test.com. Check the spelling, or ask them to sign in to GlideComp once, then save again."
     );
 
     // One of them an account and one not: refused too, naming the one that is
@@ -753,7 +753,7 @@ describe("PATCH /api/comp/:comp_id", () => {
     });
     expect(mixed.status).toBe(400);
     expect(await mixed.json()).toEqual({
-      error: "No GlideComp account uses nobody@test.com. Every admin must have a GlideComp account.",
+      error: "No GlideComp account uses nobody@test.com. Check the spelling, or ask them to sign in to GlideComp once, then save again.",
       field: "admin_emails",
     });
     expect((await admins()).results).toEqual(adminsBefore);

@@ -58,13 +58,17 @@ export async function resolveAdmins(
   return { ids, unknown };
 }
 
-/** What an organiser reads when their admin list names addresses with no account. */
+/**
+ * What an organiser reads when their admin list names addresses with no
+ * account: which ones, and the two ways to put it right. The address is
+ * mistyped, or its owner has never signed in, which is what makes an account.
+ */
 export function unknownAdminsError(unknown: string[]): string {
   const named =
     unknown.length === 1
       ? unknown[0]
       : `${unknown.slice(0, -1).join(", ")} or ${unknown[unknown.length - 1]}`;
-  return `No GlideComp account uses ${named}. Every admin must have a GlideComp account.`;
+  return `No GlideComp account uses ${named}. Check the spelling, or ask them to sign in to GlideComp once, then save again.`;
 }
 
 /** The rows for these accounts as a competition's admins, in this order. */
