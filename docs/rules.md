@@ -120,8 +120,9 @@ The writing rules (Australian English, never respelling code) are in
   write (never before), beside `audit()`, under the same "part of done" rule.
   - Scoring inputs are: tracks/uploads, penalties, task xctsk/date/classes, comp
     `category`/`scoring_format`/`gap_params`, pilot name/class, and pilot status
-    (absent/DNF/landed feed launch validity, S7F §10.1). Roster metadata like team
-    names is read live and needs no bump.
+    (Did Not Fly counts in launch validity, S7F §10.1, and a status can take a
+    flight out of the scores). Roster metadata like team names is read live and
+    needs no bump.
   - **One bump covers every derived table.** `bumpScoreInputs()` batches an upsert
     for `task_scores` *and* `task_analysis`, so call sites stay unaware of
     the second table — anything new that derives from scoring inputs belongs in
@@ -136,12 +137,17 @@ The writing rules (Australian English, never respelling code) are in
       launch order, never a task score, so it takes no bump.
 - **Which tasks count has one owner.** A practice day (`task.practice`) is
   scored like any task, and its points never reach the competition
-  ([track-submission.md](track-submission.md#a-practice-day)).
+  ([track-submission.md](track-submission.md#a-practice-day)). A cancelled task
+  (`task.cancelled`) keeps its tracks, is not scored, and never counts
+  ([track-submission.md](track-submission.md#a-cancelled-task)).
   `countedTasksStatement()` in `web/workers/competition-api/src/score-store.ts`
   is the list of the tasks that count, and everything added up across tasks
   starts from it. A second query would let one total count what another leaves
   out. Every page that shows a practice day's points says they do not count
-  (`comp/PracticeDay.tsx`).
+  (`comp/PracticeDay.tsx`), and every page of a cancelled task says it is not
+  scored (`comp/CancelledTask.tsx`). Ask `isScoredTask()` or `unscoredReason()`
+  (`comp/cancelled-words.ts`) whether a task is scored: having a route is no
+  longer enough.
 - **A failure to ask is not an answer** (issue #481). Identity and page data are
   each fetched once per page load, and every downstream decision keys off the
   result — so a *transient* failure must never be recorded as a *fact*. A dropped

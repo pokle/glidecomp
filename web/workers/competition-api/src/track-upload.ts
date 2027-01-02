@@ -484,7 +484,7 @@ export interface TrackSubmission {
    */
   settleEntry?: () => Promise<number | TrackSubmissionRejection>;
   comp: { name: string; timezone: string | null };
-  task: { name: string; task_date: string; has_xctsk: number };
+  task: { name: string; task_date: string; has_xctsk: number; cancelled: number };
   /** The gzip-compressed request body, already read. */
   body: ArrayBuffer;
   /**
@@ -545,6 +545,8 @@ export interface TrackSubmissionResult {
    * and has no score card, so the receipt must not promise one.
    */
   task_has_route: boolean;
+  /** The task was cancelled: the track is kept, and has no score card. */
+  task_cancelled: boolean;
   /**
    * Set when the file's logger last flew for ANOTHER pilot of this
    * competition. A fact for the submitter to check and the organiser to see,
@@ -829,6 +831,7 @@ async function ingest(
         notified: { emailed: false, reason: "already_submitted" },
         pilot_name: filedForName,
         task_has_route: !!sub.task.has_xctsk,
+        task_cancelled: !!sub.task.cancelled,
       },
     };
   }
@@ -1031,6 +1034,7 @@ async function ingest(
       notified,
       pilot_name: filedForName,
       task_has_route: !!sub.task.has_xctsk,
+      task_cancelled: !!sub.task.cancelled,
       ...(loggerLastFlewFor
         ? {
             logger_last_flew_for: {

@@ -217,6 +217,9 @@ class DetailNotFoundError extends Error {
   readonly notFound = true;
 }
 
+/** The task is there and nothing on it is scored: an answer, not asked again. */
+class NotScoredError extends Error {}
+
 
 /**
  * How hard to chase a score that has not landed yet. Same shape as the rescore
@@ -263,6 +266,9 @@ async function loadDetail(
   // Not a 404: the task may well exist, and we failed to load it.
   if (!compRes.ok || !taskRes.ok)
     throw new Error("This task could not be loaded. Try again in a moment.");
+  // A link to a card read before the task was cancelled.
+  if (scoreRes.status === 422)
+    throw new NotScoredError("This task has no route or was cancelled, so it has no score cards");
   if (!scoreRes.ok) throw new Error("Scores are not available for this task");
   // A missing analysis means this pilot has no result on this task — either the
   // id is dead or they never flew it. Both are "no such page", not a failure.
@@ -471,7 +477,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
     // spuriously on a cold DB) so we don't flash a false "not found". "Being
     // recomputed" is an answer, not a blip: the poll below asks again, slower.
     retry(() => loadDetail(compId, taskId, pilotId), {
-      isAnswer: (err) => err instanceof ScorePendingError,
+      isAnswer: (err) => err instanceof ScorePendingError || err instanceof NotScoredError,
     })
       .then((data) => {
         if (!cancelled) setState({ kind: "ready", data });

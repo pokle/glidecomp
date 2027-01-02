@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { encodeXctskQR, parseXCTask, xctaskTurnpointsToRecords } from "@glidecomp/engine";
+import { encodeTaskQR, parseXCTask } from "@glidecomp/engine";
 import { buildResultsRecord, resultsRecordFilename, routeQr } from "./build";
 import { drawTaskDiagram } from "./task-diagram-pdf";
 import { PdfWriter } from "./pdf-writer";
@@ -99,6 +99,16 @@ describe("buildResultsRecord", () => {
     expect(json.tasks.map((t: { practice: boolean }) => t.practice)).toEqual([true, false]);
   });
 
+  test("a cancelled task is in the record, and marked in the data file", async () => {
+    const data = fixture();
+    data.tasks[1].task.cancelled = true;
+    data.tasks[1].score = null;
+    const { bookmarks, attachments } = await build(data);
+    expect(bookmarks.at(-1)).toBe("T2 · Task 2 — 13 Dec");
+    const json = JSON.parse(attachments.get("competition.json")!.text);
+    expect(json.tasks.map((t: { cancelled: boolean }) => t.cancelled)).toEqual([false, true]);
+  });
+
   test("a route attachment reads back as the same task", async () => {
     const data = fixture();
     const { attachments } = await build(data);
@@ -164,7 +174,7 @@ describe("routeQr", () => {
 
   test("carries exactly what the task page's QR code does", () => {
     const qr = routeQr(xctsk)!;
-    expect(qr.payload).toBe(encodeXctskQR(xctaskTurnpointsToRecords(xctsk.turnpoints)));
+    expect(qr.payload).toBe(encodeTaskQR(xctsk));
     expect(qr.payload.startsWith("XCTSK:")).toBe(true);
     // A square module matrix, at least a version-1 QR, sized for paper.
     expect(qr.modules.length).toBeGreaterThanOrEqual(21);

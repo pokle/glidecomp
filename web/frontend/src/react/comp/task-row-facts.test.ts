@@ -54,6 +54,12 @@ describe("taskRowSummary", () => {
     });
   });
 
+  it("says only whose a cancelled task was: no route, no tracks and no scoring fallback to wait for", () => {
+    const off = { ...task, cancelled: true, has_xctsk: false, missing_sss: true, has_tracks: false };
+    expect(taskRowSummary(off, ["open", "sport"])).toEqual({ text: "All pilot classes", badges: ["cancelled"] });
+    expect(taskRowSummary({ ...off, practice: true }, ["open", "sport"])?.badges).toEqual(["cancelled", "practice"]);
+  });
+
   it("is a badge alone when there are no facts", () => {
     expect(taskRowSummary({ ...task, pilot_classes: [], missing_ess: true }, [])).toEqual({
       text: "",

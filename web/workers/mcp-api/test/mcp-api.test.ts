@@ -470,7 +470,11 @@ describe("the tools", () => {
     expect(r.isError).toBeUndefined();
     const qrText = r.structuredContent!.qr_text as string;
     expect(qrText.startsWith("XCTSK:")).toBe(true);
-    expect(JSON.parse(qrText.slice(6)).t.map((t: { n: string }) => t.n)).toEqual(["ELLIOT", "ELLIOT", "TOWONG", "GRGGRG", "CORRY"]);
+    const code = JSON.parse(qrText.slice(6));
+    expect(code.t.map((t: { n: string }) => t.n)).toEqual(["ELLIOT", "ELLIOT", "TOWONG", "GRGGRG", "CORRY"]);
+    // The start and goal are in the code too, not only the turnpoints (issue #1051).
+    expect(code.s).toEqual({ g: ["02:15:00Z"], d: 2, t: 1 });
+    expect(code.g).toEqual({ d: "07:00:00Z", t: 2 });
     const image = r.content.find((c) => c.type === "image")!;
     expect(image.mimeType).toBe("image/png");
     expect(Buffer.from(image.data!, "base64").subarray(1, 4).toString()).toBe("PNG");

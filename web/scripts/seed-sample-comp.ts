@@ -1151,7 +1151,7 @@ async function seed(store: SeedStore, where: string, ref: CompRef): Promise<void
       await store.exec(
         `UPDATE task SET task_date = ${q(t.date)}, xctsk = ${q(t.xctsk)},
            gap_params = ${q(gapParamsJson)}, official_results = ${q(officialJson)},
-           stop_announcement_time = NULL, weather_notes = '', practice = 0
+           stop_announcement_time = NULL, weather_notes = '', practice = 0, cancelled = 0
          WHERE task_id = ${taskId};`,
       );
     } else {

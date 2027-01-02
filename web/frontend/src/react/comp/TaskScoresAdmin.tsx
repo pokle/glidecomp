@@ -55,7 +55,7 @@ export function TaskScoresAdmin({
   /** The score the page's public section holds, so this list does not fetch
    * it a second time. */
   published?: PublishedScore;
-  /** The task's classes, which list its pilots while it has no route. */
+  /** The task's classes, which list its pilots while it is not scored. */
   pilotClasses: string[];
 }) {
   const { state, score, etag, greyed, classes } = useTaskPilots({
@@ -73,7 +73,7 @@ export function TaskScoresAdmin({
   if (state === "loading") {
     return <p className="mt-8 text-muted-foreground">Loading pilots…</p>;
   }
-  // With no route there is no score to show, and the pilots and their tracks
+  // With no route, or cancelled, there is no score to show, and the pilots and their tracks
   // are managed all the same.
   if (state === "unavailable") {
     return <p className="mt-8 text-muted-foreground">Pilot management not available</p>;

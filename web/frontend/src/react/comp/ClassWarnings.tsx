@@ -28,7 +28,9 @@ export function ClassWarnings({
   // still score via engine fallbacks, but it's almost always a mistake.
   // (LINE goals are scored natively against the goal line, so they get an
   // informational badge on the task list rather than a warning here.)
+  // A cancelled task is not scored at all.
   const setupWarnings = tasks
+    .filter((t) => !t.cancelled)
     .map((t) => {
       const parts: string[] = [];
       if (t.missing_sss) {

@@ -155,8 +155,8 @@ several in a row.
 
 **Not copied**, because each belongs to the day that was flown: tracks,
 manual flights, statuses and penalties, the stop announcement time, the
-weather notes, the official results, and a closed submissions switch (the copy
-is open for submissions).
+weather notes, the official results, a closed submissions switch (the copy is
+open for submissions), and [Cancelled](track-submission.md#a-cancelled-task).
 
 Start gates, the goal deadline and the take-off window keep their **local**
 time, as when a route is copied (`rebaseXctskTimes()`, the server's copy of

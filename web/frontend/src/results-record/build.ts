@@ -31,19 +31,19 @@
  * through the same fixed-locale helpers the site uses.
  */
 import {
-  encodeXctskQR,
+  encodeTaskQR,
   resolveStartGates,
   resolveTaskDeadline,
   resolveTimeOfDayNear,
   resolveTimeTrialGate,
   parseTimeOfDayUTC,
-  xctaskTurnpointsToRecords,
   XCTSK_QR_MAX_BYTES,
   type XCTask,
 } from "@glidecomp/engine";
 import { AFRelationship } from "pdf-lib";
 import { encode as encodeQr } from "uqr";
 import type { PilotScoreEntry, TaskDetailData, ClassScore } from "../react/comp/types";
+import { CANCELLED_LABEL, CANCELLED_NOT_COUNTED } from "../react/comp/cancelled-words";
 import { PRACTICE_LABEL, PRACTICE_NOT_COUNTED } from "../react/comp/practice-words";
 import { buildTaskLegs } from "../react/comp/task-legs";
 import { penaltyFigures } from "../react/comp/ruling-strings";
@@ -221,6 +221,7 @@ export async function buildResultsRecord(
       [
         label.label,
         formatTaskDate(task.task_date),
+        task.cancelled ? CANCELLED_LABEL : null,
         task.practice ? PRACTICE_LABEL : null,
         task.pilot_classes.length ? `Classes: ${task.pilot_classes.join(", ")}` : null,
       ]
@@ -242,9 +243,11 @@ export async function buildResultsRecord(
     if (!score) {
       w.space(4);
       w.text(
-        task.xctsk
-          ? "This task has no scores."
-          : "No route was set for this task, so it was not scored.",
+        task.cancelled
+          ? CANCELLED_NOT_COUNTED
+          : task.xctsk
+            ? "This task has no scores."
+            : "No route was set for this task, so it was not scored.",
         { muted: true }
       );
       continue;
@@ -328,6 +331,7 @@ function drawCover(
 
   const dates = data.tasks.map((t) => t.task.task_date).sort();
   const scored = data.tasks.filter((t) => t.score).length;
+  const cancelled = data.tasks.filter((t) => t.task.cancelled).length;
   const practice = data.tasks.filter((t) => t.task.practice).length;
   w.text(
     [
@@ -376,7 +380,7 @@ function drawCover(
       ],
       ["Classes", comp.pilot_classes.join(", ") || "—"],
       ["Pilots", String(comp.pilot_count)],
-      ["Tasks", `${data.tasks.length} (${scored} scored)`],
+      ["Tasks", `${data.tasks.length} (${scored} scored${cancelled > 0 ? `, ${cancelled} cancelled` : ""})`],
       ...(practice > 0
         ? [["Practice days", `${practice} of the tasks. Their points are in no total.`] as [string, string]]
         : []),
@@ -737,9 +741,9 @@ async function drawRoute(
  *
  * The QR is there so a past task can be scanned straight back into a flight
  * app. It is the SAME payload the task page's "QR code" shows
- * (TaskExportButtons): the turnpoints and radii as an XCTrack `XCTSK:` task.
- * Gates and the SSS/ESS roles are not in it — they are in the attached
- * .xctsk — so the caption says what it loads.
+ * (TaskQrPage): the whole task, start and goal too, as an XCTrack `XCTSK:`
+ * code. Some apps load only the turnpoints and radii from it, so the caption
+ * says to check the rest, which is in the summary above it.
  */
 async function drawRaceBlock(
   w: PdfWriter,
@@ -773,7 +777,7 @@ async function drawRaceBlock(
     let captionTop = qrTop;
     const captionX = MARGIN_X + qr.size + 12;
     for (const line of w.wrap(
-      "Scan with XCTrack to load this route's turnpoints. The attached .xctsk has the whole task, gates included.",
+      "Scan with XCTrack to load this task. Some apps load only the turnpoints and radii, so check the start and goal. The attached .xctsk has the whole task too.",
       8,
       leftWidth - qr.size - 12
     )) {
@@ -833,7 +837,7 @@ export function routeQr(
   xctsk: XCTask
 ): { payload: string; modules: boolean[][]; size: number } | null {
   if (xctsk.turnpoints.length === 0) return null;
-  const payload = encodeXctskQR(xctaskTurnpointsToRecords(xctsk.turnpoints));
+  const payload = encodeTaskQR(xctsk);
   if (new TextEncoder().encode(payload).length > XCTSK_QR_MAX_BYTES) return null;
   // Level L, as on the task page: the most data per module, and print is clean.
   const modules = encodeQr(payload, { ecc: "L", border: 0 }).data;

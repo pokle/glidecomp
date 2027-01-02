@@ -927,8 +927,8 @@ the foot of the page is there too.
 
   | Page | The button is the first of these that applies |
   |---|---|
-  | Task | **Set route** while there is none, practice days too; then **Settings** ("Task settings") |
-  | Competition | **Add waypoints**; **Add pilots**; **Set route** for the next task, today or later, that has none; **New task**, in place of the +; **Make public**; **Download** the results record, once closed; **Settings** |
+  | Task | **Set route** while there is none, practice days too, but not for a cancelled task; then **Settings** ("Task settings") |
+  | Competition | **Add waypoints**; **Add pilots**; **Set route** for the next task, today or later, that has none and was not cancelled; **New task**, in place of the +; **Make public**; **Download** the results record, once closed; **Settings** |
   | Pilots, while there are none | **Add pilots**, a menu of the ways to |
   | Waypoints, while there are none | **Upload**, until there is something to Save |
   | A pilot's score card, until the competition closes | **Manage** ("Manage pilot") |

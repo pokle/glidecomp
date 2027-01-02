@@ -267,6 +267,7 @@ export function buildCompetitionJson(data: ResultsRecordLoaderData, meta: Record
           name: task.name,
           task_date: task.task_date,
           practice: !!task.practice,
+          cancelled: !!task.cancelled,
           url: meta.origin + taskPath(comp.comp_id, comp.name, task.task_id, task.name),
           pilot_classes: task.pilot_classes,
           stop_announcement_time: task.stop_announcement_time,

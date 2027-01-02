@@ -23,6 +23,7 @@ import { useFormState } from "@/react/rac/form";
 import { Loading } from "@/react/rac/progress";
 import { formatTaskDate } from "../lib/format";
 import { useUnits } from "../lib/units";
+import { CANCELLED_LABEL } from "./cancelled-words";
 import {
   flightDayIn,
   type FilePilot,
@@ -52,10 +53,12 @@ export const COMPETITION_FIELD = "competition";
 /** The kit-form fields that say who a file's pilot is, on the file's card. */
 const WHO_FIELDS = [SUBMIT_FIELD.identifier, SUBMIT_FIELD.registration] as const;
 
-/** "Task 3 (sport)": a task's name, with the class its name leaves out. */
+/** "Task 3 (sport)": a task's name, with the class its name leaves out, and
+ * whether it was cancelled: another task may have been flown that day. */
 function taskLabel(task: OpenTask): string {
   const extra = unnamedClasses(task.name, task.pilot_classes);
-  return extra ? `${task.name} (${extra})` : task.name;
+  const label = extra ? `${task.name} (${extra})` : task.name;
+  return task.cancelled ? `${label} · ${CANCELLED_LABEL}` : label;
 }
 
 /** One figure of a flight, on a line with the others: its name, then it. */

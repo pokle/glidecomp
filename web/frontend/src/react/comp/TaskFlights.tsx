@@ -1,8 +1,9 @@
 /**
- * The flights of a task with no route: who has sent a track, each a row that
+ * The flights of a task that is not scored, having no route or having been
+ * cancelled (comp/cancelled-words.ts): who has sent a track, each a row that
  * opens that flight on the analysis page. It stands where the scores would,
- * because with no route there is nothing to score against. A practice day is
- * the usual one (comp/PracticeDay.tsx); an ordinary task has these until its
+ * because nothing on the task is scored. A practice day is the usual one with
+ * no route (comp/PracticeDay.tsx); an ordinary task has these until its
  * route is set.
  *
  * Fetched in the browser: the server says how many tracks there are

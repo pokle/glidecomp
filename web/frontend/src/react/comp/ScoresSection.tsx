@@ -56,7 +56,10 @@ export function ScoresSection({
   const { state, score, etag } = useTaskScore({ compId, taskId: task.task_id });
 
   if (state === "loading") return <p className="text-muted-foreground">Loading scores…</p>;
-  if (state === "no-route") return <p className="text-muted-foreground">No scores yet — no route set.</p>;
+  // The list offers scored tasks only, so this one changed since it loaded.
+  if (state === "not-scored") {
+    return <p className="text-muted-foreground">This task has no route or was cancelled, so it is not scored.</p>;
+  }
   if (state === "unavailable" || !score) return <p className="text-muted-foreground">Scores not available</p>;
 
   const classes = score.class_scores;

@@ -128,7 +128,7 @@ endpoints return an `ETag`; send it back as `If-None-Match` to get a cheap
 | `POST` | `/api/comp/:comp_id/clone` | Start a new hidden comp from this one: its settings, and its waypoints (with its hazards and areas of interest), pilots and other admins unless `waypoints`, `pilots` or `admins` is `false`. Never its tasks — **admin** |
 | `POST` | `/api/comp/:comp_id/task` | Add a task — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id` | Task metadata and its `xctsk` definition |
-| `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes, route or `practice` (scored, but its points do not count towards the competition) — **admin**. Each class must be one of the competition's, or one the task already carries |
+| `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes, route, `practice` (scored, but its points do not count towards the competition) or `cancelled` (not scored; its tracks are kept, and its score and analysis answer 422) — **admin**. Each class must be one of the competition's, or one the task already carries |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id` | Delete the task — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/clone` | Add a copy of the task — its route, classes and scoring parameters — under the next free number in its name, dated that many days later ("Day 1" on 20 Jan → "Day 2" on 21 Jan) — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/route-sources` | Other tasks' saved routes to copy into this one, nearest first; `?q=` narrows by comp or task name — **admin** |
@@ -315,7 +315,7 @@ yet are scheduled and reported as `pending` rather than computed inline.
 | `PUT` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Record a manual flight — **admin**, or the pilot |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id` | Supersede it — **admin**, or the pilot |
 | `POST` | `/api/comp/:comp_id/task/:task_id/manual-flight/:comp_pilot_id/restore/:manual_flight_id` | Reinstate an earlier version — **admin** |
-| `GET` | `/api/comp/:comp_id/task/:task_id/pilot-status` | Who is absent, DNF or landed — these feed launch validity |
+| `GET` | `/api/comp/:comp_id/task/:task_id/pilot-status` | Who is absent, DNF or landed. Only DNF counts in launch validity |
 | `PUT` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Set a pilot's status — **admin**, or the pilot |
 | `PATCH` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Amend it — **admin**, or the pilot |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id/pilot-status/:comp_pilot_id` | Clear it — **admin**, or the pilot |

@@ -59,7 +59,7 @@ import {
   type OpenDistanceTrack,
   type OpenDistanceWaypoint,
 } from "../comp/open-distance-diagram-layout";
-import { goalSummary, startConfigSummary } from "../comp/route";
+import { TaskSummary } from "../comp/TaskSummary";
 import { isPastCloseDate } from "../comp/types";
 import { useInitialData } from "../lib/initial-data";
 import { useMounted } from "../lib/use-mounted";
@@ -79,6 +79,8 @@ import {
   TrophyIcon,
 } from "lucide-react";
 import { PracticeNote } from "../comp/PracticeDay";
+import { CancelledNote } from "../comp/CancelledTask";
+import { unscoredReason } from "../comp/cancelled-words";
 import { taskMainAction } from "../comp/organiser-action";
 import { submitTrackAction } from "../comp/submit-track";
 import { useTaskFileAction } from "../comp/use-task-file-action";
@@ -235,6 +237,9 @@ export function TaskDetail() {
 
   const isClosed = isPastCloseDate(comp?.close_date ?? null);
   const hasRoute = !!task?.xctsk && task.xctsk.turnpoints.length > 0;
+  const unscored = unscoredReason(hasRoute, task?.cancelled);
+  // A cancelled task is not waiting for its route.
+  const needsRoute = unscored === "no-route";
 
   // "Submit your track" is a pilot's labelled button, beside ⋯: the one thing
   // they come to this page to DO. An organiser has it at the foot and in ⋯.
@@ -269,7 +274,7 @@ export function TaskDetail() {
   // button, as they were.
   const organise =
     isAdmin && comp && task
-      ? taskMainAction({ urlId, compName: comp.name, taskId, taskName: task.name, hasRoute })
+      ? taskMainAction({ urlId, compName: comp.name, taskId, taskName: task.name, needsRoute })
       : undefined;
   const primary =
     organise ??
@@ -298,21 +303,25 @@ export function TaskDetail() {
     // pilot. Each is a routed page (#637, #822), so each is a link.
     const manage: BarAction[] = [];
     if (isAdmin && comp) {
+      // The bar's main button is the route while the task needs one, and the
+      // settings after that; the other is here. A cancelled task that never
+      // had a route is not offered one.
+      if (hasRoute) {
+        manage.push({
+          id: "route",
+          icon: RouteIcon,
+          label: "Edit route",
+          to: taskRoutePath(urlId, comp.name, taskId, task.name),
+        });
+      } else if (needsRoute) {
+        manage.push({
+          id: "settings",
+          icon: SettingsIcon,
+          label: "Task settings",
+          to: taskSettingsPath(urlId, comp.name, taskId, task.name),
+        });
+      }
       manage.push(
-        // The other of these two is the bar's main button.
-        hasRoute
-          ? {
-              id: "route",
-              icon: RouteIcon,
-              label: "Edit route",
-              to: taskRoutePath(urlId, comp.name, taskId, task.name),
-            }
-          : {
-              id: "settings",
-              icon: SettingsIcon,
-              label: "Task settings",
-              to: taskSettingsPath(urlId, comp.name, taskId, task.name),
-            },
         {
           id: "notes",
           icon: NotebookPenIcon,
@@ -327,8 +336,9 @@ export function TaskDetail() {
           onAction: () => void cloneTask(),
         }
       );
-      // Nothing is scored without a route, or without a track.
-      if (task.xctsk && task.track_count > 0) {
+      // Nothing is scored without a route, without a track, or on a cancelled
+      // task, and the file is of the tracks that are scored.
+      if (!unscored && task.track_count > 0) {
         manage.push({
           id: "tracks-zip",
           icon: FileArchiveIcon,
@@ -381,10 +391,10 @@ export function TaskDetail() {
         to: taskTracksMapPath(urlId, taskId),
       }
     );
-    // It reads the ranks, so a task with no route has none. A page of its own
+    // It reads the ranks, so a task that is not scored has none. A page of its own
     // under this task; the comp analysis collects every task's, and is linked
     // from its foot.
-    if (task.xctsk) {
+    if (!unscored) {
       places.push({
         label: TASK_ANALYSIS_LABEL,
         description: "What went with a better rank",
@@ -398,7 +408,7 @@ export function TaskDetail() {
   // the bar's button. With no route, an organiser's is the route here too.
   const foot: FootActions = task
     ? [
-        !hasRoute && organise,
+        needsRoute && organise,
         canSubmit && submitTrackAction(submitHref),
         hasRoute && {
           label: "QR code",
@@ -409,8 +419,8 @@ export function TaskDetail() {
         {
           label: "Scores",
           icon: TrophyIcon,
-          // Without a route this task has no scores there to open on.
-          to: hasRoute
+          // Unscored, this task has no scores there to open on.
+          to: !unscored
             ? `${compScoresPath(urlId, comp?.name)}?task=${encodeURIComponent(taskId)}`
             : compScoresPath(urlId, comp?.name),
         },
@@ -471,10 +481,12 @@ export function TaskDetail() {
             {/* Only the negative case is worth words — a defined route shows
                 itself in the turnpoint table below. */}
             {!task.xctsk ? (
-              <span>{task.practice ? " · No route" : " · Route not set yet"}</span>
+              <span>{task.practice || task.cancelled ? " · No route" : " · Route not set yet"}</span>
             ) : null}
           </p>
-          {task.practice ? (
+          {task.cancelled ? <CancelledNote className="mt-1" /> : null}
+          {/* A cancelled task's note has said it does not count. */}
+          {task.practice && !task.cancelled ? (
             <PracticeNote className="mt-1">
               {hasRoute ? undefined : "This day does not count towards the competition."}
             </PracticeNote>
@@ -489,7 +501,7 @@ export function TaskDetail() {
               </span>
             </p>
           ) : null}
-          {task.stop_announcement_time ? (
+          {task.stop_announcement_time && !task.cancelled ? (
             // Stopped task (FAI S7F §13.4): surface the stop prominently —
             // it reshapes every score. Comp-zone (or UTC) rendering keeps
             // the SSR markup deterministic.
@@ -573,7 +585,7 @@ export function TaskDetail() {
           compUrlId={urlId}
           taskId={taskId}
           taskName={task.name}
-          hasRoute={hasRoute}
+          unscored={unscored}
           pilotClasses={task.pilot_classes}
           timezone={comp?.timezone ?? null}
           isOpenDistance={comp?.scoring_format === "open_distance"}
@@ -624,46 +636,6 @@ export function TaskDetail() {
  * from the route geometry by the engine — the same inference the scorer uses —
  * so what pilots read here can never disagree with how the task is scored.
  */
-/**
- * Compact start/goal summary above the turnpoint list — the XCTrack "FLY tab"
- * header: the speed-section start on the left, the goal on the right, both
- * scannable rather than buried in a sentence. Rendered deterministically
- * (comp-local when a zone is set, UTC otherwise) so the SSR markup matches.
- */
-function TaskSummaryHeader({
-  xctsk,
-  taskDate,
-  timezone,
-}: {
-  xctsk: XCTask;
-  taskDate: string;
-  timezone: string | null;
-}) {
-  const goal = xctsk.goal;
-  if (!xctsk.sss && !goal) return null;
-
-  return (
-    <dl className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(15rem,100%),1fr))] gap-x-6 gap-y-2 rounded-lg border bg-muted/30 p-3 text-sm">
-      {xctsk.sss ? (
-        <div>
-          <dt className="text-xs text-muted-foreground">Start of speed section</dt>
-          <dd className="font-medium">
-            {startConfigSummary(xctsk.sss, { timeZone: timezone, taskDate })}
-          </dd>
-        </div>
-      ) : null}
-      {goal ? (
-        <div>
-          <dt className="text-xs text-muted-foreground">Goal</dt>
-          <dd className="font-medium">
-            {goalSummary(goal, { timeZone: timezone, taskDate })}
-          </dd>
-        </div>
-      ) : null}
-    </dl>
-  );
-}
-
 /**
  * The task's route — headed "Route", because it is the start/goal summary and
  * the diagram as well as the turnpoint listing (the component keeps its older
@@ -728,7 +700,7 @@ function TurnpointsSection({
         </div>
       ) : xctsk && xctsk.turnpoints.length > 0 ? (
         <>
-          <TaskSummaryHeader
+          <TaskSummary
             xctsk={xctsk}
             taskDate={taskDate}
             timezone={timezone}

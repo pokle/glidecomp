@@ -18,6 +18,7 @@ import {
   type UnitPreferences,
 } from "@glidecomp/engine";
 import { countOf } from "../lib/format";
+import { unscoredReason, type Unscored } from "./cancelled-words";
 
 /** How the submitter names themselves. Mirrors the worker's kind union. */
 export type IdentifierKind =
@@ -53,6 +54,8 @@ export interface OpenTask {
   task_date: string;
   pilot_classes: string[];
   has_xctsk: boolean;
+  /** Called off. Absent from an older worker's answer: read it as false. */
+  cancelled?: boolean;
 }
 
 export interface OpenComp {
@@ -495,6 +498,9 @@ export interface SubmitAcceptedWire {
   /** False for a task with no route: nothing scores the track. Absent from an
    * older worker's answer: read it as true. */
   task_has_route?: boolean;
+  /** The task was cancelled: nothing scores the track. Absent from an older
+   * worker's answer: read it as false. */
+  task_cancelled?: boolean;
   flight_summary?: FlightSummaryWire | null;
   track_quality?: TrackQualityWire | null;
   notified?: { emailed: boolean; reason?: string; masked_to?: string };
@@ -513,8 +519,9 @@ export interface SubmitTrackResult {
   replaced: boolean;
   /** These exact bytes were already this pilot's track: nothing changed. */
   duplicate: boolean;
-  /** The task has no route, so there is a flight to see and no score card. */
-  unscored: boolean;
+  /** Why there is a flight to see and no score card: the task has no route,
+   * or was cancelled. Null when the track is scored. */
+  unscored: Unscored | null;
   /** The file's logger last flew for this other pilot of the competition. */
   loggerLastFlewFor: string | null;
   flightSummary: FlightSummaryWire | null;
@@ -549,7 +556,7 @@ export function resultFromAccepted(
     pilotName: data.pilot_name ?? about.submitterName ?? null,
     replaced: !!data.replaced,
     duplicate: !!data.duplicate,
-    unscored: data.task_has_route === false,
+    unscored: unscoredReason(data.task_has_route !== false, data.task_cancelled),
     loggerLastFlewFor: data.logger_last_flew_for?.name ?? null,
     flightSummary: data.flight_summary ?? null,
     trackQuality: data.track_quality ?? { hard_failed: false, findings: [] },

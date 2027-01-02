@@ -17,7 +17,7 @@
  * the left, and its commit on the right where it has one. The states before
  * the page is ready carry the same bar, so the page does not jump.
  */
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, type ReactElement } from "react";
 import { useParams } from "react-router-dom";
 import { useLeave } from "../lib/leave";
 import { NotFound } from "@/react/components/NotFound";
@@ -26,11 +26,12 @@ import { Page, PageBar } from "@/react/rac/page-bar";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
 import { underCompPilots, type Crumb } from "../lib/crumbs";
-import { compPilotsPath, compScoresPath, idFromSegment } from "../lib/slug";
+import { bareCompId, compPilotsPath, compScoresPath, idFromSegment } from "../lib/slug";
 import { useUser } from "../lib/user";
 import type { CompPilot } from "./csv";
 import { fetchWithRetry, type CompDetailData } from "./types";
 import { useCompPage } from "../lib/use-comp-page";
+import { useStateFor } from "../lib/use-state-for";
 
 export type RosterAdminPage<R extends CompPilot[] | null = CompPilot[]> =
   | { ready: false; element: ReactElement }
@@ -85,14 +86,21 @@ export function useRosterAdminPage({
   const { loading, user } = useUser();
   const leave = useLeave();
 
-  const { comp, urlId, notFound, isAdmin, setComp } = useCompPage({
+  const loaded = useCompPage({
     compId,
     title: (c) => `GlideComp - ${c.name} pilots`,
     path: (id, c) => canonicalPath(id, c.name),
   });
 
-  const [roster, setRoster] = useState<CompPilot[] | null>(null);
-  const [rosterError, setRosterError] = useState(false);
+  const { notFound, isAdmin, setComp } = loaded;
+  // react-router keeps the page mounted when only the comp in the URL changes.
+  // Another comp, or its roster, is never shown as this one's: these pages
+  // write to the roster they show. By the id without its share key, so that a
+  // hidden comp's URL gaining its key is not a change of comp.
+  const comp = loaded.comp?.comp_id === bareCompId(compId) ? loaded.comp : null;
+  const urlId = comp ? loaded.urlId : compId;
+  const [roster, setRoster] = useStateFor<CompPilot[] | null>(bareCompId(compId), null);
+  const [rosterError, setRosterError] = useStateFor(bareCompId(compId), false);
   useEffect(() => {
     if (!compId || !withRoster) return;
     let cancelled = false;
@@ -107,7 +115,9 @@ export function useRosterAdminPage({
           setRosterError(true);
           return;
         }
-        setRoster((await res.json()).pilots);
+        const body = await res.json();
+        if (cancelled) return;
+        setRoster(body.pilots);
       } catch {
         if (!cancelled) setRosterError(true);
       }

@@ -165,6 +165,7 @@ export async function askLinkedNames(
       pilot_classes?: string[];
       xctsk?: unknown;
       submissions_closed?: boolean;
+      cancelled?: boolean;
     }>(ask.task),
   ]);
   const linked: LinkedTask | null =
@@ -184,6 +185,7 @@ export async function askLinkedNames(
             task_date: task.task_date,
             pilot_classes: task.pilot_classes ?? [],
             has_xctsk: task.xctsk != null,
+            cancelled: !!task.cancelled,
           },
           closed: !!task.submissions_closed,
         }

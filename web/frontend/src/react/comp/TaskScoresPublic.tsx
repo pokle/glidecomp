@@ -32,6 +32,7 @@ import { HistoricalRulesNotice, RulesEditionBadge } from "./RulesEdition";
 import { SectionHeader } from "../components/SectionHeader";
 import { ScoreFreshness } from "./ScoreFreshness";
 import { TaskFlights } from "./TaskFlights";
+import type { Unscored } from "./cancelled-words";
 import type { PublishedScore } from "./use-task-score";
 import { Card } from "@/react/rac/card";
 import type { ClassScore, TaskScoreData } from "./types";
@@ -80,7 +81,7 @@ export function TaskScoresPublic({
   compUrlId,
   taskId,
   taskName = null,
-  hasRoute,
+  unscored,
   pilotClasses,
   timezone,
   isOpenDistance,
@@ -96,8 +97,9 @@ export function TaskScoresPublic({
   taskId: string;
   /** Task name, for canonical pilot links. */
   taskName?: string | null;
-  /** Without one there is nothing to score against: the flights are listed. */
-  hasRoute: boolean;
+  /** Why there are no scores, and the flights are listed instead: no route to
+   * score against, or a cancelled task. Null when it is scored. */
+  unscored: Unscored | null;
   /** The task's classes. */
   pilotClasses: string[];
   timezone: string | null;
@@ -165,9 +167,10 @@ export function TaskScoresPublic({
       {/* No Submit button here: "Submit your track" is the bar's button. The
           sentence below that says a track is missing carries the link to the
           same form, because that is where a pilot reads that it is. */}
-      <SectionHeader title={hasRoute ? "Scores" : "Flights"} />
+      <SectionHeader title={unscored ? "Flights" : "Scores"} />
 
-      {mounted && mySubmission?.registered ? (
+      {/* Nobody is asked for a track of a cancelled task. */}
+      {mounted && mySubmission?.registered && (mySubmission.hasTrack || unscored !== "cancelled") ? (
         <p className="mt-2 text-sm text-muted-foreground" role="status">
           {mySubmission.hasTrack ? (
             <>
@@ -195,10 +198,12 @@ export function TaskScoresPublic({
         </p>
       ) : null}
 
-      {!hasRoute ? (
+      {unscored ? (
         <>
           <p className="mt-2 text-muted-foreground">
-            This task has no route, so its flights are not scored.
+            {unscored === "cancelled"
+              ? "This task was cancelled, so its flights are not scored."
+              : "This task has no route, so its flights are not scored."}
           </p>
           <TaskFlights
             compId={compId}

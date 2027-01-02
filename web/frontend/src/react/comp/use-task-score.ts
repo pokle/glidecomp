@@ -23,12 +23,12 @@ import { api } from "../../comp/api";
 import { fetchWithRetry, type TaskScoreData } from "./types";
 
 /**
- * The task's score with how its fetch went. "no-route" is the 422 a task
- * without a route answers with; "unavailable" is any other refusal, or no
- * answer after the retries.
+ * The task's score with how its fetch went. "not-scored" is the 422 a task
+ * with no route, or a cancelled one, answers with; "unavailable" is any other
+ * refusal, or no answer after the retries.
  */
 export interface PublishedScore {
-  state: "loading" | "no-route" | "unavailable" | "ok";
+  state: "loading" | "not-scored" | "unavailable" | "ok";
   score: TaskScoreData | null;
   etag: string | null;
 }
@@ -49,7 +49,7 @@ export async function loadTaskScore(
 ): Promise<PublishedScore> {
   try {
     const res = await fetchWithRetry(fetcher);
-    if (res.status === 422) return { state: "no-route", score: null, etag: null };
+    if (res.status === 422) return { state: "not-scored", score: null, etag: null };
     if (!res.ok) return { state: "unavailable", score: null, etag: null };
     const score = (await res.json()) as TaskScoreData;
     return { state: "ok", score, etag: res.headers.get("ETag") };

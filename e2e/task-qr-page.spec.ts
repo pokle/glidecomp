@@ -104,6 +104,12 @@ test("the task page links to the QR page; a reload keeps it and Back leaves it",
   );
   await expect(heading(page)).toBeVisible();
   await expect(qr(page)).toBeVisible();
+  // The start and goal in words, to check against the instrument: not every
+  // app reads them from the code (issue #1051).
+  const check = page.getByRole("region", { name: /^Check the start and goal on your instrument/ });
+  await expect(check).toContainText("Race to goal");
+  await expect(check).toContainText("1 start gate");
+  await expect(check).toContainText("deadline");
   // A page, not an overlay over the task page. A read page with nothing to
   // do on it: the bar has Back to the task and no Done, and ⋯ has only what is
   // at the foot.

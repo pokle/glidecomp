@@ -61,9 +61,11 @@ task. The record contains, in this order:
      edge, not the page's tinted pane, because it is printed), a scannable QR
      code, and the turnpoint table with optimised legs
    - the QR is the same XCTrack `XCTSK:` payload as the task page's "QR code":
-     the turnpoints and radii, without gates or the SSS/ESS roles (those are in
-     the attached `.xctsk`). Scan it to reuse a past route. A route too long
-     for one QR (`XCTSK_QR_MAX_BYTES`) gets none, as on the task page
+     the whole task, with its start, gates, goal and deadline. Some apps load
+     only the turnpoints and radii from it, so the caption says to check the
+     start and goal, which are in the summary above it. Scan it to reuse a
+     past route. A route too long for one QR (`XCTSK_QR_MAX_BYTES`) gets none,
+     as on the task page
    - **an open-distance comp's tasks are different.** The route is one
      take-off cylinder, so the route diagram shows only a ring and a name,
      and the QR loads only that cylinder. Neither tells the reader anything.
@@ -116,6 +118,11 @@ marked "Practice day" and "These points do not count towards the
 competition.", because the record says what happened. The cover gives the
 number of them. The overall and team tables leave them out, as the scores page
 does ([track-submission.md](track-submission.md#a-practice-day)).
+
+**A cancelled task is in the record with no scores.** Its page is marked
+"Cancelled" and says it is not scored and does not count. The cover gives the
+number of them, and `competition.json` has `cancelled` on each task
+([track-submission.md](track-submission.md#a-cancelled-task)).
 
 **The tracks are not in it.** CIVL asks for each task's IGC files, in a ZIP,
 with its results (FAI Sporting Code Common Section 7 §7.3.9). An organiser
