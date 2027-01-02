@@ -177,6 +177,27 @@ export async function hiddenFromCaller(
 }
 
 /**
+ * Whether this caller may write to the competition at all: it exists, and it
+ * is not hidden from them (`hiddenFromCaller`). A route answers both failures
+ * with the same 404, so a refusal does not say which it was.
+ *
+ * For a write route that needs nothing else from the comp's row. Whether the
+ * caller may make this particular change is a separate question
+ * (entry-rights.ts).
+ */
+export async function compOpenToWriter(
+  db: D1Database,
+  compId: number,
+  user: Pick<AuthUser, "id" | "email">
+): Promise<boolean> {
+  const comp = await db
+    .prepare("SELECT test FROM comp WHERE comp_id = ?")
+    .bind(compId)
+    .first<{ test: number }>();
+  return !!comp && !(await hiddenFromCaller(db, compId, comp.test, user));
+}
+
+/**
  * SQL restricting a query to the comps this caller may see, plus its binds.
  * `compAlias` is the alias the `comp` table has in the caller's query.
  *

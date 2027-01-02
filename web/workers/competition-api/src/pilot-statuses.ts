@@ -11,8 +11,8 @@
  *   dnf      → Did Not Fly (FAI DNF) — present but chose not to launch.
  *                         Counts among "pilots present", not "pilots flying".
  *   landed   → Landed    — took off (has a track). Set automatically when a
- *                         track is uploaded; also selectable by admins for
- *                         the rare no-tracklog case.
+ *                         track is uploaded or a manual flight is recorded;
+ *                         nobody selects it (issue #306).
  *
  * Only the three non-default statuses are ever stored as rows; Present is
  * the absence of a row (so selecting Present clears the row). Keys are the

@@ -9,8 +9,7 @@
 
 import { compassPoint, ellipsoidDistance } from "@glidecomp/engine";
 import type { TaskWeather, WeatherHour } from "../../../weather/types";
-
-const HOUR_MS = 3_600_000;
+import { HOUR_MS } from "./time-axis";
 
 /**
  * How far the provider's grid point sits from the point we asked about, in
@@ -99,6 +98,31 @@ export function weatherInstants(hours: readonly { t: string }[]): number[] {
     out.push(t, t + HOUR_MS);
   }
   return out;
+}
+
+/**
+ * SVG path through the points that have a value. A gap in the data LIFTS the
+ * pen (the next segment starts with M, not L) rather than bridging it: an
+ * interpolated straight line across a missing hour would be a claim the
+ * provider never made.
+ */
+export function seriesPath<P extends { cx: number }>(
+  points: readonly P[],
+  pick: (p: P) => number | null,
+  y: (v: number) => number
+): string {
+  let d = "";
+  let penDown = false;
+  for (const p of points) {
+    const v = pick(p);
+    if (v === null) {
+      penDown = false;
+      continue;
+    }
+    d += `${penDown ? "L" : "M"}${p.cx.toFixed(1)},${y(v).toFixed(1)}`;
+    penDown = true;
+  }
+  return d;
 }
 
 /**

@@ -23,10 +23,8 @@
  */
 import { useRef, useState } from "react";
 import { formatTimeRange } from "@/react/lib/time";
-import type { TimeAxis } from "./time-axis";
+import { HOUR_MS, type TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
-
-const HOUR_MS = 3_600_000;
 
 /** The column an instant falls in. The selection is an instant, not a
  * column: two charts in one stack may bucket their hours differently. */

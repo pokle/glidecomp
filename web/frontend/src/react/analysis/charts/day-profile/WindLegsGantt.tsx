@@ -39,7 +39,7 @@ import { useMounted } from "@/react/lib/use-mounted";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
-import type { TimeAxis } from "./time-axis";
+import { HOUR_MS, type TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
 import { TimeTickLabels } from "./TimeAxisParts";
 import { ChartHeader } from "./MetSourceTag";
@@ -47,7 +47,6 @@ import type { LegendEntry } from "./MetLegend";
 import { windArrowPath, windArrowTransform, windLabel } from "./shared";
 import { countOf } from "../../../lib/format";
 
-const HOUR_MS = 3_600_000;
 /** Below either of these, a leg's wind is one or two pilots' few minutes and
  * the row prints the counts rather than leaving the reader to ask. */
 const THIN_ESTIMATES = 20;

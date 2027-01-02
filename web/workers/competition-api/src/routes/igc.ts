@@ -58,6 +58,7 @@ import {
   uploadRejection,
 } from "../submission-gate";
 import { firstRow, readVisibleComp, visibleComp } from "../comp-visibility";
+import { entryInComp, taskInComp } from "../comp-members";
 
 /**
  * Ensure a `pilot` row exists for the given user. Returns the pilot_id. Two
@@ -368,11 +369,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
       const { task } = opened;
 
       // Verify comp_pilot exists and belongs to this comp
-      const cp = await c.env.DB.prepare(
-        "SELECT comp_pilot_id, registered_pilot_name FROM comp_pilot WHERE comp_pilot_id = ? AND comp_id = ?"
-      )
-        .bind(compPilotId, compId)
-        .first<{ comp_pilot_id: number; registered_pilot_name: string }>();
+      const cp = await entryInComp(c.env.DB, compId, compPilotId);
 
       if (!cp) {
         return c.json({ error: "Pilot not found in this competition" }, 404);
@@ -430,13 +427,7 @@ export const igcRoutes = new Hono<AuthedEnv>()
       if (!comp) return c.json({ error: "Not found" }, 404);
 
       // Verify task belongs to comp
-      const task = await c.env.DB.prepare(
-        "SELECT task_id FROM task WHERE task_id = ? AND comp_id = ?"
-      )
-        .bind(taskId, compId)
-        .first();
-
-      if (!task) {
+      if (!(await taskInComp(c.env.DB, compId, taskId))) {
         return c.json({ error: "Task not found" }, 404);
       }
 

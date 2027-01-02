@@ -21,18 +21,17 @@ import type { WindHourlySeries } from "../../types";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
-import type { TimeAxis } from "./time-axis";
+import { HOUR_MS, type TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
-import { TimeGridColumns, TimeTickLabels } from "./TimeAxisParts";
+import { TimeGridColumns, TimeTickLabels, ValueAxis } from "./TimeAxisParts";
 import { ChartHeader } from "./MetSourceTag";
 import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
+import { seriesPath } from "./met-shared";
 import { windArrowPath, windArrowTransform } from "./shared";
 import { useMounted } from "@/react/lib/use-mounted";
 import { linearScale, niceTicks } from "@/react/charts/scale";
 import { countOf } from "../../../lib/format";
-
-const HOUR_MS = 3_600_000;
 
 /** One stroke definition per series, shared by the mark and its legend
  * swatch. */
@@ -100,9 +99,7 @@ export function WindHourlyChart({
     Math.max(5 * wind.factor, ...points.map((p) => p.speed), wholeTaskSpeed ?? 0) * 1.08;
   const y = linearScale([0, yMax], [plot.bottom, plot.top]);
   const yTicks = niceTicks([0, yMax], 3);
-  const linePath = points
-    .map((p, i) => `${i === 0 ? "M" : "L"}${p.cx.toFixed(1)},${y(p.speed).toFixed(1)}`)
-    .join("");
+  const linePath = seriesPath(points, (p) => p.speed, y);
 
   const sel = columnAt(points, selectedMs);
   const legend: LegendEntry[] = [
@@ -155,33 +152,14 @@ export function WindHourlyChart({
         {...pointer}
       >
         <TimeGridColumns axis={axis} top={plot.top} bottom={plot.bottom} />
-        {yTicks.map((t) => (
-          <line
-            key={`gy${t}`}
-            x1={frame.plotLeft}
-            x2={frame.plotRight}
-            y1={y(t)}
-            y2={y(t)}
-            className="stroke-border"
-            strokeWidth={1}
-          />
-        ))}
-        <g aria-hidden fontSize={em} className="text-muted-foreground">
-          {yTicks.map((t) => (
-            <text
-              key={`ty${t}`}
-              x={frame.plotLeft - em * 0.6}
-              y={y(t) + em * 0.35}
-              textAnchor="end"
-              className="fill-current"
-            >
-              {formatMetricValue(wind.unit, t).replace(/\.0+$/, "")}
-            </text>
-          ))}
-          <text x={0} y={plot.top - em * 0.3} className="fill-current">
-            {wind.unit}
-          </text>
-        </g>
+        <ValueAxis
+          ticks={yTicks}
+          y={y}
+          format={(v) => formatMetricValue(wind.unit, v)}
+          unit={wind.unit}
+          top={plot.top}
+          frame={frame}
+        />
 
         {/* Whole-task vector mean — the baseline the hours vary around. */}
         {wholeTaskSpeed !== null ? (

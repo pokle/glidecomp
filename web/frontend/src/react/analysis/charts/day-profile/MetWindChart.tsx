@@ -32,18 +32,17 @@ import { useMounted } from "@/react/lib/use-mounted";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
-import type { TimeAxis } from "./time-axis";
+import { HOUR_MS, type TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
-import { TimeGridColumns, TimeTickLabels } from "./TimeAxisParts";
+import { TimeGridColumns, TimeTickLabels, ValueAxis } from "./TimeAxisParts";
 import { ChartHeader, sourceSentence } from "./MetSourceTag";
 import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
 import { flyingHeightLabel, windReading } from "./met-readout";
+import { seriesPath } from "./met-shared";
 import { windArrowPath, windArrowTransform } from "./shared";
 import { linearScale, niceTicks } from "@/react/charts/scale";
 import { countOf } from "../../../lib/format";
-
-const HOUR_MS = 3_600_000;
 
 /** One stroke definition per series, shared by the line and its legend swatch
  * so the swatch cannot come to describe a line that has since changed. */
@@ -149,27 +148,6 @@ export function MetWindChart({
   const y = linearScale([0, yMax], [plot.bottom, plot.top]);
   const yTicks = niceTicks([0, yMax], 3);
 
-  /**
-   * A line through the points that have a value. A gap in the data LIFTS the
-   * pen (the next segment starts with M, not L) rather than bridging it —
-   * an interpolated straight line across a missing hour would be a claim the
-   * provider never made.
-   */
-  const path = (pick: (p: Point) => number | null): string => {
-    let d = "";
-    let penDown = false;
-    for (const p of points) {
-      const v = pick(p);
-      if (v === null) {
-        penDown = false;
-        continue;
-      }
-      d += `${penDown ? "L" : "M"}${p.cx.toFixed(1)},${y(v).toFixed(1)}`;
-      penDown = true;
-    }
-    return d;
-  };
-
   // The arrow lane shows flying-height direction where we have it, surface
   // otherwise — one lane, never two, or the panel's alignment stops reading.
   const arrowDir = (p: Point): number | null => (hasLevels ? p.levelDir : p.surfaceDir);
@@ -242,42 +220,19 @@ export function MetWindChart({
         {...pointer}
       >
         <TimeGridColumns axis={axis} top={plot.top} bottom={plot.bottom} />
-        {yTicks.map((t) => (
-          <line
-            key={`gy${t}`}
-            x1={frame.plotLeft}
-            x2={frame.plotRight}
-            y1={y(t)}
-            y2={y(t)}
-            className="stroke-border"
-            strokeWidth={1}
-          />
-        ))}
-        {/* Bare numbers, with the unit stamped once above them: "30 km/h" on
-            every tick is a margin a phone cannot spare. */}
-        <g aria-hidden fontSize={em} className="text-muted-foreground">
-          {yTicks.map((t) => (
-            <text
-              key={`ty${t}`}
-              x={frame.plotLeft - em * 0.6}
-              y={y(t) + em * 0.35}
-              textAnchor="end"
-              className="fill-current"
-            >
-              {formatMetricValue(wind.unit, t).replace(/\.0+$/, "")}
-            </text>
-          ))}
-          {/* From the chart's left edge, not right-aligned to the ticks as
-              `AxisUnit` is: the stamp can be wider than the margin. */}
-          <text x={0} y={plot.top - em * 0.3} className="fill-current">
-            {wind.unit}
-          </text>
-        </g>
+        <ValueAxis
+          ticks={yTicks}
+          y={y}
+          format={(v) => formatMetricValue(wind.unit, v)}
+          unit={wind.unit}
+          top={plot.top}
+          frame={frame}
+        />
 
         {/* Surface wind: faint, and always the LOWER of the two on a normal
             day. Drawn first so the flying-height line sits over it. */}
         <path
-          d={path((p) => p.surfaceSpeed)}
+          d={seriesPath(points, (p) => p.surfaceSpeed, y)}
           fill="none"
           style={{ stroke: SURFACE_STROKE.stroke }}
           strokeWidth={SURFACE_STROKE.strokeWidth}
@@ -288,7 +243,7 @@ export function MetWindChart({
         />
         {hasLevels ? (
           <path
-            d={path((p) => p.levelSpeed)}
+            d={seriesPath(points, (p) => p.levelSpeed, y)}
             fill="none"
             style={{ stroke: LEVEL_STROKE.stroke }}
             strokeWidth={LEVEL_STROKE.strokeWidth}
