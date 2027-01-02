@@ -132,7 +132,8 @@ function readHidden(compId: string): boolean {
   }
 }
 
-/** Whether this reader has hidden the guide on this competition, and the way to. */
+/** Whether this reader has hidden the guide on this competition, and the way to.
+ * Always false on the server: show nothing that follows from it before mount. */
 export function useSetupGuideHidden(compId: string): [hidden: boolean, hide: () => void] {
   // Kept with the competition it was read for: the page stays mounted when
   // only the id in its URL changes.

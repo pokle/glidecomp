@@ -305,6 +305,16 @@ a year). Only the words and the punctuation differed. So the rules are:
    argument of `formatInstant`, `zoneLabel`, `zoneAbbrev`, `formatTimeOfDay`
    and `formatTimeRange`: the server and the first render print the numeric
    offset, and the abbreviation replaces it after mount.
+4. **What the browser remembers waits for mount too.** The server knows who
+   the visitor is, from their cookies, so a signed-in organiser gets the
+   organiser's page in the HTML. It does not know what is in `localStorage` or
+   `sessionStorage`. Show nothing that depends on either until `useMounted()`
+   is true. The setup guide and the wrap-up card broke this rule until
+   2027-01: the server drew the card, and a browser whose organiser had put it
+   away did not ([#1069](https://github.com/pokle/glidecomp/issues/1069)).
+   This is not a Safari fault. It fails in every browser, but only signed in
+   and only after the card was put away, so a check that is signed out with an
+   empty browser passes.
 
 `formatTimeInZone` (HH:MM:SS, the report card and the scores' ESS times)
 reads a competition with no `timezone` in UTC, never the viewer's zone.

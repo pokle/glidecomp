@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from "./fixtures/test";
+import { test, expect, type APIRequestContext, type Page } from "./fixtures/test";
 import {
   compPath,
   compScoresPath,
@@ -1132,6 +1132,29 @@ test.describe("sitemap", () => {
 });
 
 /**
+ * The hydration errors a page reports from here on. Call it before `goto`.
+ *
+ * Listens on BOTH channels. This harness serves a production build, where
+ * hydrateRoot's default onRecoverableError hands a mismatch to
+ * window.reportError: it arrives as "Minified React error #418" on
+ * `pageerror` and never reaches `console` at all. Listening on `console`
+ * alone passed every page with a planted mismatch (#744). `console` stays
+ * for a development build, which logs the full message there.
+ */
+function collectHydrationErrors(page: Page): string[] {
+  const isHydrationError = (text: string) =>
+    /hydrat|did not match|#418|#423|server rendered/i.test(text);
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && isHydrationError(msg.text())) errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => {
+    if (isHydrationError(err.message)) errors.push(err.message);
+  });
+  return errors;
+}
+
+/**
  * These assert no hydration mismatch on the real hydrated pages. NOTE the
  * corpus caveat: the seeded sample comp is Australian, and `AEST`/`AEDT`
  * resolve identically on the workerd SSR runtime and in the browser, so this
@@ -1210,26 +1233,91 @@ test.describe("SSR — hydration is clean (real browser)", () => {
       };
       const url = urls[path];
 
-      // Listen on BOTH channels. This harness serves a production build, where
-      // hydrateRoot's default onRecoverableError hands a mismatch to
-      // window.reportError: it arrives as "Minified React error #418" on
-      // `pageerror` and never reaches `console` at all. Listening on `console`
-      // alone passed every page with a planted mismatch (#744). `console` stays
-      // for a development build, which logs the full message there.
-      const isHydrationError = (text: string) =>
-        /hydrat|did not match|#418|#423|server rendered/i.test(text);
-      const hydrationErrors: string[] = [];
-      page.on("console", (msg) => {
-        if (msg.type() === "error" && isHydrationError(msg.text())) {
-          hydrationErrors.push(msg.text());
-        }
-      });
-      page.on("pageerror", (err) => {
-        if (isHydrationError(err.message)) hydrationErrors.push(err.message);
-      });
+      const hydrationErrors = collectHydrationErrors(page);
       await page.goto(url);
       // Give hydration a beat to run and surface any mismatch.
       await page.waitForLoadState("networkidle");
+      expect(hydrationErrors, hydrationErrors.join("\n")).toHaveLength(0);
+    });
+  }
+});
+
+/**
+ * An organiser's competition page. The server knows who the visitor is, so it
+ * renders the organiser's view, but it cannot know what their browser
+ * remembers: that the setup guide or the wrap-up card was put away. Every
+ * page above is opened signed out, so none of them would show a mismatch here
+ * (#1069). A comp of its own, hidden, closed and with a route, so both cards
+ * are due.
+ */
+test.describe("SSR — the cards an organiser has put away", () => {
+  const GUIDE = "Set up your competition";
+  const WRAP_UP = "Keep a record of the results";
+  let admin: APIRequestContext;
+  let compId: string;
+
+  test.beforeAll(async ({ playwright }) => {
+    const baseURL = test.info().project.use.baseURL;
+    admin = await playwright.request.newContext({ baseURL });
+    const signIn = await admin.post("/api/auth/dev-login", { data: SUPER_ADMIN });
+    expect(signIn.ok(), `dev-login failed: ${signIn.status()}`).toBeTruthy();
+    const res = await admin.post("/api/comp", {
+      data: {
+        name: e2eCompName("SSR organiser cards"),
+        category: "hg",
+        pilot_classes: ["open"],
+        close_date: "2026-01-07",
+        test: true,
+      },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    compId = ((await res.json()) as { comp_id: string }).comp_id;
+    const turnpoint = (name: string, lat: number, lon: number) => ({
+      radius: 400,
+      waypoint: { name, lat, lon, altSmoothed: 400 },
+    });
+    const task = await admin.post(`/api/comp/${compId}/task`, {
+      data: {
+        name: "Day 1",
+        task_date: "2026-01-05",
+        pilot_classes: ["open"],
+        xctsk: {
+          taskType: "CLASSIC",
+          version: 1,
+          turnpoints: [
+            { type: "TAKEOFF", ...turnpoint("ELLIOT", -36.186, 147.976) },
+            turnpoint("KANGCK", -36.27, 147.9),
+          ],
+        },
+      },
+    });
+    expect(task.ok(), await task.text()).toBeTruthy();
+  });
+
+  test.afterAll(async () => {
+    if (compId) await admin.delete(`/api/comp/${compId}`);
+    await admin.dispose();
+  });
+
+  for (const { remembered, key, shown, gone } of [
+    { remembered: "nothing", key: null, shown: [GUIDE, WRAP_UP], gone: [] },
+    { remembered: "the guide hidden", key: "setup-guide-hidden", shown: [WRAP_UP], gone: [GUIDE] },
+    { remembered: "the wrap-up hidden", key: "wrap-up-hidden", shown: [GUIDE], gone: [WRAP_UP] },
+    { remembered: "the record downloaded", key: "wrap-up-saved", shown: [GUIDE], gone: [WRAP_UP] },
+  ]) {
+    test(`no hydration mismatch with ${remembered}`, async ({ page }) => {
+      const signIn = await page.request.post("/api/auth/dev-login", { data: SUPER_ADMIN });
+      expect(signIn.ok(), `dev-login failed: ${signIn.status()}`).toBeTruthy();
+      if (key) {
+        await page.addInitScript((k) => localStorage.setItem(k, "1"), `glidecomp:${key}:${compId}`);
+      }
+      const hydrationErrors = collectHydrationErrors(page);
+      const res = await page.goto(`/comp/${compId}`);
+      // The server did render the organiser's view, or this proves nothing.
+      expect(await res!.text()).toContain("Who is registered");
+      for (const name of shown) await expect(page.getByRole("heading", { name })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      for (const name of gone) await expect(page.getByRole("heading", { name })).toHaveCount(0);
       expect(hydrationErrors, hydrationErrors.join("\n")).toHaveLength(0);
     });
   }
