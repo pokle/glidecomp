@@ -22,7 +22,7 @@
 import type { WeatherHour, WeatherSource } from "@/react/weather/types";
 import { formatTimeRange } from "@/react/lib/time";
 import { useMounted } from "@/react/lib/use-mounted";
-import type { TimeAxis } from "./time-axis";
+import { HOUR_MS, type TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
 import { TimeTickLabels } from "./TimeAxisParts";
 import { ChartHeader, sourceSentence } from "./MetSourceTag";
@@ -31,8 +31,6 @@ import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } fro
 import { cloudReading } from "./met-readout";
 import { coverOpacity } from "./met-shared";
 import { countOf } from "../../../lib/format";
-
-const HOUR_MS = 3_600_000;
 
 /** The layers in DRAWING order: high at the top, low at the bottom, so the
  * lanes are stacked the way the sky is — and so this chart sitting above the

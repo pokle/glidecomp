@@ -11,7 +11,7 @@ import { linearScale } from "../../../charts/scale";
 import { hhmmInZone, zoneOffsetMinutes } from "../../../lib/time";
 
 const MIN_MS = 60_000;
-const HOUR_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
 
 export interface TimeAxisTick {
   ms: number;

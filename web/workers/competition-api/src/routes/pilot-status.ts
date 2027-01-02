@@ -4,7 +4,8 @@ import { authorizeStatusMutation } from "../entry-rights";
 import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth } from "../middleware/auth";
-import { hiddenFromCaller, visibleComp } from "../comp-visibility";
+import { compOpenToWriter, visibleComp } from "../comp-visibility";
+import { entryInComp, taskInComp } from "../comp-members";
 import {
   upsertPilotStatusSchema,
   updatePilotStatusNoteSchema,
@@ -27,6 +28,26 @@ interface StatusRow {
   note: string | null;
   set_by_name: string;
   set_at: string;
+  pilot_name: string;
+}
+
+/** A status with its pilot's name; the caller adds the WHERE. */
+const STATUS_SELECT = `SELECT tps.task_pilot_status_id, tps.task_id, tps.comp_pilot_id,
+                tps.status_key, tps.note, tps.set_by_name, tps.set_at,
+                cp.registered_pilot_name AS pilot_name
+         FROM task_pilot_status tps
+         JOIN comp_pilot cp ON tps.comp_pilot_id = cp.comp_pilot_id`;
+
+/** One pilot's stored status on a task, or null while they are Present. */
+async function loadStatus(
+  db: D1Database,
+  taskId: number,
+  compPilotId: number
+): Promise<StatusRow | null> {
+  return db
+    .prepare(`${STATUS_SELECT} WHERE tps.task_id = ? AND tps.comp_pilot_id = ?`)
+    .bind(taskId, compPilotId)
+    .first<StatusRow>();
 }
 
 /**
@@ -34,10 +55,7 @@ interface StatusRow {
  * vocabulary is fixed (see pilot-statuses.ts), so the human-readable label
  * is derived from the stored key rather than joined from per-comp config.
  */
-function serializeStatus(
-  alphabet: string,
-  row: StatusRow & { pilot_name: string }
-) {
+function serializeStatus(alphabet: string, row: StatusRow) {
   return {
     task_pilot_status_id: encodeId(alphabet, row.task_pilot_status_id),
     task_id: encodeId(alphabet, row.task_id),
@@ -69,23 +87,15 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       if (!comp) return c.json({ error: "Not found" }, 404);
 
       // Verify task belongs to this comp
-      const task = await c.env.DB.prepare(
-        "SELECT task_id FROM task WHERE task_id = ? AND comp_id = ?"
-      )
-        .bind(taskId, compId)
-        .first();
-      if (!task) return c.json({ error: "Task not found" }, 404);
+      if (!(await taskInComp(c.env.DB, compId, taskId))) {
+        return c.json({ error: "Task not found" }, 404);
+      }
 
       const rows = await c.env.DB.prepare(
-        `SELECT tps.task_pilot_status_id, tps.task_id, tps.comp_pilot_id,
-                tps.status_key, tps.note, tps.set_by_name, tps.set_at,
-                cp.registered_pilot_name AS pilot_name
-         FROM task_pilot_status tps
-         JOIN comp_pilot cp ON tps.comp_pilot_id = cp.comp_pilot_id
-         WHERE tps.task_id = ?`
+        `${STATUS_SELECT} WHERE tps.task_id = ?`
       )
         .bind(taskId)
-        .all<StatusRow & { pilot_name: string }>();
+        .all<StatusRow>();
 
       return c.json({
         statuses: rows.results.map((r) => serializeStatus(alphabet, r)),
@@ -113,35 +123,21 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       const body = c.req.valid("json");
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number }>();
-      if (!comp) return c.json({ error: "Competition not found" }, 404);
-
       // A hidden test comp answers as a missing one, exactly as this file's
       // own GET does. A status is a scoring input — absent/DNF/landed feed
       // launch validity (S7F §10.1) — so writing one into somebody's
       // unpublished rehearsal is not the harmless annotation it looks like.
-      if (await hiddenFromCaller(c.env.DB, compId, comp.test, user)) {
+      if (!(await compOpenToWriter(c.env.DB, compId, user))) {
         return c.json({ error: "Competition not found" }, 404);
       }
 
       // Verify task belongs to this comp
-      const task = await c.env.DB.prepare(
-        "SELECT task_id FROM task WHERE task_id = ? AND comp_id = ?"
-      )
-        .bind(taskId, compId)
-        .first();
-      if (!task) return c.json({ error: "Task not found" }, 404);
+      if (!(await taskInComp(c.env.DB, compId, taskId))) {
+        return c.json({ error: "Task not found" }, 404);
+      }
 
       // Verify pilot belongs to this comp and get display name
-      const cp = await c.env.DB.prepare(
-        "SELECT comp_pilot_id, registered_pilot_name FROM comp_pilot WHERE comp_pilot_id = ? AND comp_id = ?"
-      )
-        .bind(compPilotId, compId)
-        .first<{ comp_pilot_id: number; registered_pilot_name: string }>();
+      const cp = await entryInComp(c.env.DB, compId, compPilotId);
       if (!cp) return c.json({ error: "Pilot not found in this competition" }, 404);
 
       const refused = await authorizeStatusMutation(
@@ -154,16 +150,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       if (refused) return c.json(refused.body, refused.status);
 
       // Load previous row for audit diff
-      const prev = await c.env.DB.prepare(
-        `SELECT task_pilot_status_id, status_key, note
-         FROM task_pilot_status WHERE task_id = ? AND comp_pilot_id = ?`
-      )
-        .bind(taskId, compPilotId)
-        .first<{
-          task_pilot_status_id: number;
-          status_key: string;
-          note: string | null;
-        }>();
+      const prev = await loadStatus(c.env.DB, taskId, compPilotId);
 
       const now = new Date().toISOString();
       const note = body.note ?? null;
@@ -253,17 +240,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       });
 
       // Return the fresh row
-      const row = await c.env.DB.prepare(
-        `SELECT tps.task_pilot_status_id, tps.task_id, tps.comp_pilot_id,
-                tps.status_key, tps.note, tps.set_by_name, tps.set_at,
-                cp.registered_pilot_name AS pilot_name
-         FROM task_pilot_status tps
-         JOIN comp_pilot cp ON tps.comp_pilot_id = cp.comp_pilot_id
-         WHERE tps.task_id = ? AND tps.comp_pilot_id = ?`
-      )
-        .bind(taskId, compPilotId)
-        .first<StatusRow & { pilot_name: string }>();
-
+      const row = await loadStatus(c.env.DB, taskId, compPilotId);
       return c.json(serializeStatus(alphabet, row!));
     }
   )
@@ -285,32 +262,18 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       const body = c.req.valid("json");
       const alphabet = c.env.SQIDS_ALPHABET;
 
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number }>();
-      if (!comp) return c.json({ error: "Competition not found" }, 404);
-
       // Same gate as the upsert above: a hidden test comp is missing to
       // everyone but its admins.
-      if (await hiddenFromCaller(c.env.DB, compId, comp.test, user)) {
+      if (!(await compOpenToWriter(c.env.DB, compId, user))) {
         return c.json({ error: "Competition not found" }, 404);
       }
 
-      const cp = await c.env.DB.prepare(
-        "SELECT comp_pilot_id, registered_pilot_name FROM comp_pilot WHERE comp_pilot_id = ? AND comp_id = ?"
-      )
-        .bind(compPilotId, compId)
-        .first<{ comp_pilot_id: number; registered_pilot_name: string }>();
+      const cp = await entryInComp(c.env.DB, compId, compPilotId);
       if (!cp) return c.json({ error: "Pilot not found in this competition" }, 404);
 
-      const task = await c.env.DB.prepare(
-        "SELECT task_id FROM task WHERE task_id = ? AND comp_id = ?"
-      )
-        .bind(taskId, compId)
-        .first();
-      if (!task) return c.json({ error: "Task not found" }, 404);
+      if (!(await taskInComp(c.env.DB, compId, taskId))) {
+        return c.json({ error: "Task not found" }, 404);
+      }
 
       const refused = await authorizeStatusMutation(
         c.env.DB,
@@ -321,16 +284,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       );
       if (refused) return c.json(refused.body, refused.status);
 
-      const prev = await c.env.DB.prepare(
-        `SELECT task_pilot_status_id, status_key, note
-         FROM task_pilot_status WHERE task_id = ? AND comp_pilot_id = ?`
-      )
-        .bind(taskId, compPilotId)
-        .first<{
-          task_pilot_status_id: number;
-          status_key: string;
-          note: string | null;
-        }>();
+      const prev = await loadStatus(c.env.DB, taskId, compPilotId);
       if (!prev) {
         return c.json(
           { error: "No status set for this pilot; PUT first to create one" },
@@ -360,17 +314,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
         });
       }
 
-      const row = await c.env.DB.prepare(
-        `SELECT tps.task_pilot_status_id, tps.task_id, tps.comp_pilot_id,
-                tps.status_key, tps.note, tps.set_by_name, tps.set_at,
-                cp.registered_pilot_name AS pilot_name
-         FROM task_pilot_status tps
-         JOIN comp_pilot cp ON tps.comp_pilot_id = cp.comp_pilot_id
-         WHERE tps.task_id = ? AND tps.comp_pilot_id = ?`
-      )
-        .bind(taskId, compPilotId)
-        .first<StatusRow & { pilot_name: string }>();
-
+      const row = await loadStatus(c.env.DB, taskId, compPilotId);
       return c.json(serializeStatus(alphabet, row!));
     }
   )
@@ -387,32 +331,18 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       const compPilotId = c.var.ids.comp_pilot_id!;
       const user = c.var.user;
 
-      const comp = await c.env.DB.prepare(
-        "SELECT comp_id, test FROM comp WHERE comp_id = ?"
-      )
-        .bind(compId)
-        .first<{ comp_id: number; test: number }>();
-      if (!comp) return c.json({ error: "Competition not found" }, 404);
-
       // Same gate as the upsert above: a hidden test comp is missing to
       // everyone but its admins.
-      if (await hiddenFromCaller(c.env.DB, compId, comp.test, user)) {
+      if (!(await compOpenToWriter(c.env.DB, compId, user))) {
         return c.json({ error: "Competition not found" }, 404);
       }
 
-      const cp = await c.env.DB.prepare(
-        "SELECT comp_pilot_id, registered_pilot_name FROM comp_pilot WHERE comp_pilot_id = ? AND comp_id = ?"
-      )
-        .bind(compPilotId, compId)
-        .first<{ comp_pilot_id: number; registered_pilot_name: string }>();
+      const cp = await entryInComp(c.env.DB, compId, compPilotId);
       if (!cp) return c.json({ error: "Pilot not found in this competition" }, 404);
 
-      const task = await c.env.DB.prepare(
-        "SELECT task_id FROM task WHERE task_id = ? AND comp_id = ?"
-      )
-        .bind(taskId, compId)
-        .first();
-      if (!task) return c.json({ error: "Task not found" }, 404);
+      if (!(await taskInComp(c.env.DB, compId, taskId))) {
+        return c.json({ error: "Task not found" }, 404);
+      }
 
       const refused = await authorizeStatusMutation(
         c.env.DB,
@@ -423,12 +353,7 @@ export const pilotStatusRoutes = new Hono<AuthedEnv>()
       );
       if (refused) return c.json(refused.body, refused.status);
 
-      const prev = await c.env.DB.prepare(
-        `SELECT status_key FROM task_pilot_status
-         WHERE task_id = ? AND comp_pilot_id = ?`
-      )
-        .bind(taskId, compPilotId)
-        .first<{ status_key: string }>();
+      const prev = await loadStatus(c.env.DB, taskId, compPilotId);
       if (!prev) return c.json({ success: true });
 
       await c.env.DB.prepare(

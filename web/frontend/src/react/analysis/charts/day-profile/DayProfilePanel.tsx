@@ -48,7 +48,7 @@ import type { TaskWeather } from "@/react/weather/types";
 import { zoneAbbrev } from "@/react/lib/time";
 import { useMounted } from "@/react/lib/use-mounted";
 import { METRIC_DETAILS_LABEL } from "../../sections";
-import { buildTimeAxis } from "./time-axis";
+import { HOUR_MS, buildTimeAxis } from "./time-axis";
 import { TimeAxisTitle } from "./TimeAxisParts";
 import { WindHourlyChart } from "./WindHourlyChart";
 import { ClimbHourlyChart } from "./ClimbHourlyChart";
@@ -56,8 +56,6 @@ import { WindLegsGantt } from "./WindLegsGantt";
 import { MetChartsGroup, MetAttribution } from "./MetChartsGroup";
 import { useChartFrame } from "./frame";
 import { weatherInstants } from "./met-shared";
-
-const HOUR_MS = 3_600_000;
 
 /** How far the axis extends past the field's own flying, each side. An hour
  * shows the air before the first launch and after the last landing; two

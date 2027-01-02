@@ -183,7 +183,8 @@ The writing rules (Australian English, never respelling code) are in
   migration 0041, `competition-api/src/share-key.ts`), so the organiser's
   address bar IS the link to share and nobody hunts for a share button.
   - **Every read route gates through `hiddenFromViewer()`, every write route
-    through `hiddenFromCaller()`** (`src/comp-visibility.ts`). A link is for
+    through `hiddenFromCaller()`** (`src/comp-visibility.ts`), or
+    `compOpenToWriter()`, which also checks the comp exists. A link is for
     looking at a draft: registration, uploads and statuses stay admin-only
     (SEC-37/38). Discovery is unchanged — list, search, lookup, sitemap and
     MCP never name a hidden comp to a non-admin, key or no key.

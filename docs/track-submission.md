@@ -1094,7 +1094,7 @@ refusals are `anonymous_too_late`, which offers the sign-in, and
 `others_too_late`, which names the organisers.
 
 The same limit applies to a pilot who sets another pilot's status, or enters
-their manual flight (`authorizeStatusMutation()` in `routes/pilot-status.ts`):
+their manual flight (`authorizeStatusMutation()` in `src/entry-rights.ts`):
 either can take a track out of the scores.
 
 ## A track is filed on the day it was flown

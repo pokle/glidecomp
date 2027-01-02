@@ -5,6 +5,7 @@ import {
   coverOpacity,
   isBlueHour,
   sampleOffset,
+  seriesPath,
   usableCeilingM,
   weatherInstants,
 } from "./met-shared";
@@ -215,5 +216,30 @@ describe("approxTextWidth", () => {
 
   it("is empty for an empty string", () => {
     expect(approxTextWidth("", 9)).toBe(0);
+  });
+});
+
+describe("seriesPath", () => {
+  const path = (values: (number | null)[]) =>
+    seriesPath(
+      values.map((v, i) => ({ cx: i * 10, v })),
+      (p) => p.v,
+      (v) => 100 - v
+    );
+
+  it("joins neighbouring values", () => {
+    expect(path([1, 2, 3])).toBe("M0.0,99.0L10.0,98.0L20.0,97.0");
+  });
+
+  it("lifts the pen across a missing hour, and never bridges it", () => {
+    expect(path([1, null, 3, 4])).toBe("M0.0,99.0M20.0,97.0L30.0,96.0");
+  });
+
+  it("reads zero as a value, not a gap", () => {
+    expect(path([null, 0, 1])).toBe("M10.0,100.0L20.0,99.0");
+  });
+
+  it("is empty when nothing has a value", () => {
+    expect(path([null, null])).toBe("");
   });
 });
