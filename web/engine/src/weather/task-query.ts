@@ -12,6 +12,7 @@
 
 import type { XCTask } from "../xctsk-parser";
 import { resolveLaunchWindowOpen, resolveStartGates, resolveTaskDeadline } from "../time-gates";
+import { zonedDayStartMs, zoneOffsetMs } from "../zone-offset";
 import { sunTimes } from "./sun";
 import type { WeatherQuery } from "./types";
 
@@ -26,25 +27,52 @@ const DAY_MS = 86_400_000;
  */
 const PAD_HOURS = 1;
 
+/** When the day of a task with no times is taken to start, on the
+ * competition's clock. Nobody launches earlier, and the dawn wind is not the
+ * wind they fly in. */
+const UNTIMED_START_HOUR = 10;
+
 /**
- * The window for a task that defines no times: sunrise to sunset on the task's
- * date at the task, out to whole hours. Nobody flies a competition at night.
+ * The window for a task that defines no times: 10:00 on the competition's
+ * clock to sunset, on the task's date at the task, out to whole hours. Nobody
+ * flies a competition at night.
  *
- * It was the whole UTC day, which for an Australian task began at 11:00, ran
- * through the night to 11:00 the next morning, and left out the task's own
- * morning. The sun says which local day a place is in without the
- * competition's time zone, which a query does not carry.
+ * It was the whole UTC day, which for an Australian task began at 11:00 and
+ * ran through the night to 11:00 the next morning.
  *
- * Where the sun does not rise or set that day there is no such window, and the
- * UTC day stands.
+ * It starts at sunrise instead where that is later than 10:00, and where the
+ * time zone is not known. Where the sun does not rise or set that day there is
+ * no such window, and the UTC day stands.
  */
-function daylightOn(dayStartMs: number, at: { lat: number; lon: number }) {
+function untimedWindow(
+  taskDate: string,
+  dayStartMs: number,
+  at: { lat: number; lon: number },
+  timeZone: string | null
+) {
   const sun = sunTimes(at.lat, at.lon, dayStartMs);
   if (!sun) return { fromMs: dayStartMs, toMs: dayStartMs + DAY_MS };
+  const tenMs = timeZone === null ? null : wallHourMs(taskDate, UNTIMED_START_HOUR, timeZone);
+  const startMs =
+    tenMs !== null && tenMs > sun.sunriseMs && tenMs < sun.sunsetMs ? tenMs : sun.sunriseMs;
   return {
-    fromMs: Math.floor(sun.sunriseMs / HOUR_MS) * HOUR_MS,
+    fromMs: Math.floor(startMs / HOUR_MS) * HOUR_MS,
     toMs: Math.ceil(sun.sunsetMs / HOUR_MS) * HOUR_MS,
   };
+}
+
+/** Epoch ms of `hour`:00 on `dateISO` in `timeZone`, or null when the runtime
+ * does not know the zone. Asks for the offset at that hour, not at midnight,
+ * which differ on the day the clocks change. */
+function wallHourMs(dateISO: string, hour: number, timeZone: string): number | null {
+  const midnightMs = zonedDayStartMs(dateISO, timeZone);
+  if (midnightMs === null) return null;
+  const hourMs = hour * HOUR_MS;
+  try {
+    return Date.parse(`${dateISO}T00:00:00Z`) + hourMs - zoneOffsetMs(midnightMs + hourMs, timeZone);
+  } catch {
+    return null;
+  }
 }
 
 /** Mean position of a task's turnpoints — the point the weather is asked
@@ -91,8 +119,9 @@ export function taskElevationM(task: XCTask): number | null {
  *
  * The window runs from the earliest of (launch window open, first start
  * gate) to the goal deadline, padded by an hour each way. A task missing
- * those fields — plenty of real ones do — falls back to the daylight hours of
- * `taskDate` at the task ({@link daylightOn}).
+ * those fields — plenty of real ones do — falls back to 10:00 to sunset on
+ * `taskDate` ({@link untimedWindow}), which needs `timeZone`, the
+ * competition's IANA zone.
  *
  * `taskDate` is the task's ISO date (YYYY-MM-DD); it anchors the
  * time-of-day gates, which carry no date of their own.
@@ -100,7 +129,7 @@ export function taskElevationM(task: XCTask): number | null {
 export function weatherQueryForTask(
   task: XCTask,
   taskDate: string,
-  opts?: { elevationM?: number | null; padHours?: number }
+  opts?: { elevationM?: number | null; padHours?: number; timeZone?: string | null }
 ): WeatherQuery | null {
   const centre = taskCentroid(task);
   if (!centre) return null;
@@ -120,7 +149,8 @@ export function weatherQueryForTask(
   ].filter((v): v is number => v !== null);
   const deadline = resolveTaskDeadline(task, referenceMs);
 
-  let { fromMs, toMs } = daylightOn(dayStartMs, centre);
+  const untimed = untimedWindow(taskDate, dayStartMs, centre, opts?.timeZone ?? null);
+  let { fromMs, toMs } = untimed;
   if (candidatesStart.length > 0 && deadline !== null) {
     fromMs = Math.min(...candidatesStart) - padMs;
     toMs = deadline + padMs;
@@ -129,7 +159,7 @@ export function weatherQueryForTask(
   // A malformed task can resolve to a backwards or absurd window; clamp to
   // the task's own day rather than requesting a decade of hourly data.
   if (!(toMs > fromMs) || toMs - fromMs > 2 * DAY_MS) {
-    ({ fromMs, toMs } = daylightOn(dayStartMs, centre));
+    ({ fromMs, toMs } = untimed);
   }
 
   return {

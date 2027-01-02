@@ -143,7 +143,8 @@ synchronously: a page render must not depend on a third party's uptime.
 **The hours asked about** (`weatherQueryForTask()`, `weather/task-query.ts`) run
 from an hour before the launch window opens, or the first start gate if that is
 earlier, to an hour after the goal deadline. A task without those times gets
-sunrise to sunset on its own date. Nobody flies a competition at night.
+10:00 on the competition's clock to sunset, on its own date. Nobody flies a
+competition at night, and the dawn wind is not the wind they fly in.
 
 ## Weather notes
 

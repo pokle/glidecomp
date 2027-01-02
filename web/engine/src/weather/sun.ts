@@ -6,9 +6,9 @@
  * refraction and the solar semi-diameter.
  *
  * Exists so the weather is about the hours a free-flying pilot could actually
- * have been airborne: it is the window asked about for a task with no
+ * have been airborne: sunset ends the window asked about for a task with no
  * launch-window or deadline times (see task-query.ts), and the UI clamps an
- * answer to it, for a task whose padded times run past sunset. Accuracy is a
+ * answer to daylight, for a task whose padded times run past sunset. Accuracy is a
  * minute or three, which is far inside an hourly chart's resolution; this is
  * presentation, not astronomy.
  *

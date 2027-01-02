@@ -259,8 +259,28 @@ describe('weatherQueryForTask', () => {
   });
   const span = (q: WeatherQuery) => [q.fromMs, q.toMs].map((ms) => new Date(ms).toISOString().slice(0, 16));
 
-  it("falls back to the task date's daylight when the task defines no times", () => {
-    // 06:00 to 21:00 AEDT on the 10th: no night, and none of the 11th.
+  it('runs from 10:00 to sunset when the task defines no times', () => {
+    // 10:00 to 21:00 AEDT on the 10th: no dawn, no night, and none of the 11th.
+    const timeZone = 'Australia/Melbourne';
+    expect(span(weatherQueryForTask(bare, '2026-01-10', { timeZone })!)).toEqual(['2026-01-09T23:00', '2026-01-10T10:00']);
+    // The day the clocks go forward, when midnight is still AEST.
+    expect(span(weatherQueryForTask(bare, '2026-10-04', { timeZone })!)[0]).toBe('2026-10-03T23:00');
+  });
+
+  it('starts in the hour that holds 10:00 where the zone is on a half hour', () => {
+    // Bir, India: 10:00 IST is 04:30Z.
+    expect(span(weatherQueryForTask(at(32, 76.7), '2026-10-20', { timeZone: 'Asia/Kolkata' })!)[0]).toBe('2026-10-20T04:00');
+  });
+
+  it('starts at sunrise where that is after 10:00', () => {
+    // Reykjavik in December: the sun is up from about 11:20 to 15:30.
+    const q = weatherQueryForTask(at(64.1, -21.9), '2026-12-21', { timeZone: 'Atlantic/Reykjavik' })!;
+    expect(span(q)).toEqual(['2026-12-21T11:00', '2026-12-21T16:00']);
+  });
+
+  it('starts at sunrise when the zone is missing or unknown', () => {
+    expect(weatherQueryForTask(bare, '2026-01-10', { timeZone: 'Nowhere/Special' })).toEqual(weatherQueryForTask(bare, '2026-01-10'));
+    // 06:00 to 21:00 AEDT on the 10th.
     expect(span(weatherQueryForTask(bare, '2026-01-10')!)).toEqual(['2026-01-09T19:00', '2026-01-10T10:00']);
   });
 

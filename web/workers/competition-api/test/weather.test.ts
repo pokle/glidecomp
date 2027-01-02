@@ -21,6 +21,7 @@ import {
   backoffMsFor,
   isWeatherRowStale,
   queryForTaskRow,
+  readTaskWeatherInputs,
   readWeatherRow,
   refreshTaskWeather,
   shouldFetchWeather,
@@ -241,18 +242,30 @@ describe("weather freshness", () => {
 
 describe("query derivation", () => {
   test("a task with no route has no query, so nothing to fetch", () => {
-    expect(queryForTaskRow({ xctsk: null, task_date: "2026-01-15" })).toBeNull();
-    expect(queryForTaskRow({ xctsk: JSON.stringify(xctsk()), task_date: null })).toBeNull();
+    expect(queryForTaskRow({ xctsk: null, task_date: "2026-01-15", timezone: null })).toBeNull();
+    expect(queryForTaskRow({ xctsk: JSON.stringify(xctsk()), task_date: null, timezone: null })).toBeNull();
   });
 
   test("unparseable stored route degrades to null rather than throwing", () => {
-    expect(queryForTaskRow({ xctsk: "{not json", task_date: "2026-01-15" })).toBeNull();
+    expect(queryForTaskRow({ xctsk: "{not json", task_date: "2026-01-15", timezone: null })).toBeNull();
   });
 
   test("the key moves when the task date moves", () => {
-    const a = queryForTaskRow({ xctsk: JSON.stringify(xctsk()), task_date: "2026-01-15" })!;
-    const b = queryForTaskRow({ xctsk: JSON.stringify(xctsk()), task_date: "2026-01-16" })!;
+    const a = queryForTaskRow({ xctsk: JSON.stringify(xctsk()), task_date: "2026-01-15", timezone: null })!;
+    const b = queryForTaskRow({ xctsk: JSON.stringify(xctsk()), task_date: "2026-01-16", timezone: null })!;
     expect(weatherQueryKey(a)).not.toBe(weatherQueryKey(b));
+  });
+
+  test("a task with no times starts at 10:00 in the comp's zone, else the route's", () => {
+    const untimed = { ...xctsk(), sss: undefined, goal: undefined, takeoff: undefined };
+    const from = (timezone: string | null) =>
+      new Date(
+        queryForTaskRow({ xctsk: JSON.stringify(untimed), task_date: "2026-01-15", timezone })!.fromMs
+      ).toISOString();
+    expect(from("Australia/Melbourne")).toBe("2026-01-14T23:00:00.000Z");
+    expect(from("Australia/Brisbane")).toBe("2026-01-15T00:00:00.000Z");
+    // No zone on the comp yet: the route is in Victoria.
+    expect(from(null)).toBe("2026-01-14T23:00:00.000Z");
   });
 });
 
@@ -281,11 +294,7 @@ describe("refreshTaskWeather", () => {
     expect(row.fetching_until).toBe("");
     expect(JSON.parse(row.weather_json).hours).toHaveLength(1);
 
-    const task = await env.DB.prepare(
-      "SELECT xctsk, task_date FROM task WHERE task_id = ?"
-    )
-      .bind(taskId)
-      .first<{ xctsk: string; task_date: string }>();
+    const task = await readTaskWeatherInputs(env.DB, taskId);
     expect(row.query_key).toBe(weatherQueryKey(queryForTaskRow(task!)!));
   });
 
@@ -529,11 +538,7 @@ describe("GET /weather", () => {
       .bind(
         taskId,
         weatherQueryKey(
-          queryForTaskRow(
-            (await env.DB.prepare("SELECT xctsk, task_date FROM task WHERE task_id = ?")
-              .bind(taskId)
-              .first<{ xctsk: string; task_date: string }>())!
-          )!
+          queryForTaskRow((await readTaskWeatherInputs(env.DB, taskId))!)!
         ),
         WEATHER_SCHEMA_VERSION,
         new Date().toISOString(),
