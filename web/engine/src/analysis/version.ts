@@ -667,4 +667,11 @@
 //       (coarseLoggerGate).
 //     - Served on its own route (`…/analysis/climbs`), not in the main
 //       report.
-export const TASK_ANALYSIS_VERSION = 41;
+// 42: a direction is written as a compass point, not in degrees. No metric
+//     value, ρ, floor or verdict moves; the bump rolls stored reports onto
+//     the new text.
+//     - day.wind: the "Dir (°)" column of both tables is "Wind from", and
+//       holds "NW". The series still carry the degrees, for the arrows.
+//     - dist.direction: the summary lines and each pilot's note name the
+//       compass point. Its value is still an angle, in degrees.
+export const TASK_ANALYSIS_VERSION = 42;

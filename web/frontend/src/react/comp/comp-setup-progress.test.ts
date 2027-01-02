@@ -16,6 +16,7 @@ function comp(overrides: Partial<CompDetailData> = {}): CompDetailData {
     scoring_format: "gap",
     series_scoring: "total",
     ftv_factor: null,
+    team_best_count: null,
     timezone: null,
     open_igc_upload: true,
     open_registration: true,
@@ -119,6 +120,15 @@ describe("deriveSetupSteps", () => {
     const taskStep = steps.find((s) => s.key === "task")!;
     expect(taskStep.complete).toBe(true);
     expect(taskStep.routeTaskId).toBeUndefined();
+  });
+
+  it("a practice day is not the first task, with a route or without", () => {
+    for (const has_xctsk of [true, false]) {
+      const steps = deriveSetupSteps(comp({ tasks: [task({ practice: true, has_xctsk })] }));
+      const taskStep = steps.find((s) => s.key === "task")!;
+      expect(taskStep).toMatchObject({ complete: false, label: "Create the first task" });
+      expect(taskStep.routeTaskId).toBeUndefined();
+    }
   });
 
   it("the settings step is optional (doesn't gate completion)", () => {

@@ -77,6 +77,8 @@ interface TaskRow {
   xctsk: string | null;
   task_date: string | null;
   weather_notes: string | null;
+  /** The competition's zone. */
+  timezone: string | null;
 }
 
 export const weatherRoutes = new Hono<AuthedEnv>()
@@ -95,8 +97,9 @@ export const weatherRoutes = new Hono<AuthedEnv>()
       if (!comp) return c.json({ error: "Not found" }, 404);
 
       const task = await c.env.DB.prepare(
-        `SELECT task_id, name, xctsk, task_date, weather_notes
-         FROM task WHERE task_id = ? AND comp_id = ?`
+        `SELECT t.task_id, t.name, t.xctsk, t.task_date, t.weather_notes, c.timezone
+         FROM task t JOIN comp c ON c.comp_id = t.comp_id
+         WHERE t.task_id = ? AND t.comp_id = ?`
       )
         .bind(taskId, compId)
         .first<TaskRow>();

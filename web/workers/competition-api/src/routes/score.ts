@@ -28,12 +28,14 @@ import {
   storedBodyCacheControl,
   taskScoreRowStatement,
   taskScoreRowsByTask,
+  countedTasksStatement,
   taskScoreRowsForCompStatement,
   rowHasResult,
   scheduleTaskRevalidation,
   taskIdsForComp,
   toEtag,
   bodyIdentity,
+  type CountedTask,
   type StoredTaskScore,
   type TaskScoreRow,
 } from "../score-store";
@@ -288,17 +290,14 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         scoring_format: string;
         series_scoring: string;
         ftv_factor: number | null;
+        team_best_count: number | null;
         category: string | null;
       }>(
         c,
         compId,
-        "comp_id, pilot_classes, scoring_format, series_scoring, ftv_factor, category",
-        // All tasks with xctsk for this comp
-        db.prepare(
-          `SELECT task_id, name, task_date FROM task
-           WHERE comp_id = ? AND xctsk IS NOT NULL
-           ORDER BY task_date, task_id`
-        ).bind(compId),
+        "comp_id, pilot_classes, scoring_format, series_scoring, ftv_factor, team_best_count, category",
+        // The tasks that count: those with a route, less the practice days
+        countedTasksStatement(db, compId),
         // Team assignments are embedded in the response (for the Teams view).
         // Read fresh every time and folded into the comp ETag — a team edit
         // needs no cache handling at all.
@@ -316,7 +315,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
       const [taskRows, teamResult, scoreResult] = read.rows;
 
       const tasks = {
-        results: allRows<{ task_id: number; name: string; task_date: string }>(taskRows),
+        results: allRows<CountedTask>(taskRows),
       };
       const teamRows = {
         results: allRows<{ comp_pilot_id: number; team_name: string | null }>(teamResult),
@@ -393,6 +392,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         ...teamRows.results.map((r) => `${r.comp_pilot_id}=${r.team_name ?? ""}`),
         `series=${comp.series_scoring}`,
         `ftvf=${comp.ftv_factor ?? "auto"}`,
+        `team=${comp.team_best_count ?? "all"}`,
         // The standings follow the comp's class order, which no task's
         // state_key carries.
         `classes=${compClassOrder.join(",")}`,
@@ -429,6 +429,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         stale: anyStale,
         series_scoring: ftvActive ? "ftv" : "total",
         ...(ftvFactor !== null ? { ftv_factor: ftvFactor } : {}),
+        team_best_count: comp.team_best_count,
       };
 
       return c.json(result, 200, headers);

@@ -54,6 +54,7 @@ Tables referenced from the auth-api worker:
   - scoring_format (TEXT NOT NULL DEFAULT 'gap') — 'gap' or 'open_distance' (migration 0009).
   - series_scoring (TEXT NOT NULL DEFAULT 'total') — how per-task scores combine into competition scores (migration 0022): 'total' (sum of task scores) or 'ftv' (Fixed Total Validity, FAI S7F §15). FTV applies only to GAP comps with more than one task. New PG GAP comps are created with 'ftv'; the DB default stays 'total' so existing comps are unchanged.
   - ftv_factor (REAL) — the FTV discard fraction (0<f<1). NULL auto-derives it from the scoreable-task count per S7A §5.2.5.1 (0.2 for ≤6 tasks, 0.25 for ≥7). Changing series_scoring / ftv_factor is audit-logged but does **not** bump per-task scores (FTV is a pure aggregation over stored task scores, computed live in `/scores`, whose ETag folds these fields in).
+  - team_best_count (INTEGER) — how many of a team's pilots count on each task (migration 0049). NULL, the default, adds up every pilot's competition total. N counts the team's N best scores on each task, and the team's total is the sum of those tasks (FAI S7A §5.2.4.2, §5.2.5.2), so FTV plays no part. Audit-logged and folded into the `/scores` ETag; bumps nothing, because no pilot's score reads it. The team table is added up by `aggregateTeams()` in `web/frontend/src/scores-views.ts`.
   - open_igc_upload (INTEGER NOT NULL DEFAULT 1) — boolean. When 1, any registered pilot in the comp can upload an IGC on behalf of any other pilot. Admins can always upload regardless.
 
 - **comp_admin**: Join table for competition administrators. Replaces the previous `admin_ids` column on comp.
@@ -204,7 +205,7 @@ Auth verification via service binding to auth-api (Option A in `docs/auth.md`). 
 
 `GET /api/comp/:comp_id` returns the comp with its tasks array and admin list inline, avoiding separate requests.
 
-Admin management is handled via `PATCH` — the client sends the desired admin list (as emails). The server resolves emails to user IDs, validates at least one admin remains, and updates the `comp_admin` table accordingly.
+Admin management is handled via `PATCH` — the client sends the desired admin list (as emails). The server resolves emails to user IDs, refuses the whole save if any address has no GlideComp account (naming it), and replaces the `comp_admin` rows in the order the list gave (`position`). Every admin on the list is credited under "Organised by" on the competition's page, in that order.
 
 #### Tasks
 
@@ -268,7 +269,7 @@ same test-comp visibility rules as the rest of the API.
 | ~~POST~~ | ~~`/api/comp/:comp_id/task/:task_id/reprocess`~~ | — | **Never shipped** (see the note above and Iteration 6/7 below). No such route exists. |
 | GET | `/api/comp/:comp_id/task/:task_id/score` | Public | Return scores for a single task. ~~No stored results — computed fresh each request.~~ — **superseded:** the read serves a materialized `task_scores` row in one D1 query (`src/score-store.ts`), with `computed_at` / `stale` fields and ETag/304 support; mutations bump `inputs_rev` and recompute in the background. Ranked pilot list with individual point breakdowns. No auth required. |
 | POST | `/api/comp/:comp_id/rescore` | Admin | Force revalidation of every task in the comp (the "Re-score" button). |
-| GET | `/api/comp/:comp_id/scores` | Public | Compute and return competition-level scores on-demand. Aggregates each task's stored scores into per-class scores (S7A §5.2.5.4 shared ranks on ties). When the comp's `series_scoring` is `ftv`, the total is the Fixed Total Validity result (S7F §15) instead of the plain sum, and each pilot's per-task entries carry `ftv_status` (full/partial/discarded), `ftv_counted_score`, and `validity`. Every per-task entry also carries what the pilot did that day — `made_goal`, `flown_distance` (m) and `speed_section_time` (s, or null) — copied from the task's own scores for the pilot's scores page (`/comp/:id/scores/:pilot`); a body served before they were added has none, and readers treat them as optional. Response includes `series_scoring` and the resolved `ftv_factor`. No auth required. |
+| GET | `/api/comp/:comp_id/scores` | Public | Compute and return competition-level scores on-demand. Aggregates each task's stored scores into per-class scores (S7A §5.2.5.3 shared ranks on ties). When the comp's `series_scoring` is `ftv`, the total is the Fixed Total Validity result (S7F §15) instead of the plain sum, and each pilot's per-task entries carry `ftv_status` (full/partial/discarded), `ftv_counted_score`, and `validity`. Every per-task entry also carries what the pilot did that day — `made_goal`, `flown_distance` (m) and `speed_section_time` (s, or null) — copied from the task's own scores for the pilot's scores page (`/comp/:id/scores/:pilot`); a body served before they were added has none, and readers treat them as optional. Response includes `series_scoring` and the resolved `ftv_factor`. No auth required. |
 
 **Scoring pipeline:** Scoring is split into two concerns:
 

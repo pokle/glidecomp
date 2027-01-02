@@ -6,6 +6,7 @@ import { taskPath } from "../lib/slug";
 import { TaskDiagram } from "./TaskDiagram";
 import type { TaskSummary } from "./types";
 import { tasksByDay } from "./task-list";
+import { PracticeBadge } from "./PracticeDay";
 import { taskRowSummary } from "./task-row-facts";
 
 /**
@@ -15,7 +16,8 @@ import { taskRowSummary } from "./task-row-facts";
  * to, "which day am I looking at?" is the question the page should answer,
  * not "which day does the page think I want?".
  *
- * The classes a task serves are on its second line. Two classes routinely fly
+ * The classes a task serves are on its second line, or "All pilot classes"
+ * when it is for every one (comp/task-row-facts.ts). Two classes routinely fly
  * different tasks on the same day, and then the day has a row for each task;
  * a task flown by several classes is still one row, because it is one task.
  * It was a row per class until 5 December 2026, and two rows that opened the
@@ -121,7 +123,7 @@ function TaskGlyph({ task }: { task: TaskSummary }) {
 const taskBadgeClass =
   "ml-1.5 inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium";
 
-/** The row's second line: the classes, then anything the task's setup lacks. */
+/** The row's second line: the classes, anything the task's setup lacks, and who flew it. */
 function taskRowFacts(task: TaskSummary, pilotClasses: string[]) {
   const summary = taskRowSummary(task, pilotClasses);
   if (!summary) return null;
@@ -129,6 +131,7 @@ function taskRowFacts(task: TaskSummary, pilotClasses: string[]) {
   return (
     <>
       {text}
+      {badges.includes("practice") ? <PracticeBadge className={text ? "ml-1.5" : undefined} /> : null}
       {badges.includes("no-sss") ? (
         <span
           className={cn(taskBadgeClass, "bg-warning/10 text-caution")}

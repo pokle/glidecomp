@@ -51,6 +51,7 @@ describe("POST /api/comp/:comp_id/clone", () => {
       scoring_format: "gap",
       series_scoring: "ftv",
       ftv_factor: 0.25,
+      team_best_count: 2,
       timezone: "Australia/Melbourne",
     });
     await authRequest("PATCH", `/api/comp/${from}`, {
@@ -105,6 +106,7 @@ describe("POST /api/comp/:comp_id/clone", () => {
       default_pilot_class: "sport",
       series_scoring: "ftv",
       ftv_factor: 0.25,
+      team_best_count: 2,
       timezone: "Australia/Melbourne",
       open_registration: false,
       waypoint_count: 2,
@@ -169,6 +171,22 @@ describe("POST /api/comp/:comp_id/clone", () => {
     expect((await request("GET", `/api/comp/${without.comp_id}`, { user: "user-2" })).status).toBe(
       404
     );
+  });
+
+  test("lists the organiser who copied first, then the others in their order", async () => {
+    const from = await createComp();
+    await authRequest("PATCH", `/api/comp/${from}`, {
+      admin_emails: ["pilot3@test.com", "admin2@test.com", "pilot@test.com"],
+    });
+    const made = (await (await clone(from, { name: "Copy" })).json()) as { comp_id: string };
+    const copy = (await (
+      await authRequest("GET", `/api/comp/${made.comp_id}`)
+    ).json()) as { admins: Array<{ email: string }> };
+    expect(copy.admins.map((a) => a.email)).toEqual([
+      "pilot@test.com",
+      "pilot3@test.com",
+      "admin2@test.com",
+    ]);
   });
 
   test("keeps a pilot's link to their account", async () => {

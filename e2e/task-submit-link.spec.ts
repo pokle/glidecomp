@@ -205,12 +205,18 @@ test("a hidden competition's share key survives the trip to /submit", async ({ p
     timeout: 20_000,
   });
 
-  const link = submitLink(page);
+  // An organiser's button in the bar is the route; submitting is at the foot
+  // and in ⋯.
+  const link = page
+    .getByRole("navigation", { name: "Next steps" })
+    .getByRole("link", { name: "Submit your track" });
   await expect(link).toHaveCount(1, { timeout: 20_000 });
   const keyed = `${hidden.compId}_${shareKey}`;
   await expect(link).toHaveAttribute("href", `/submit?comp=${keyed}&task=${hidden.taskId}`);
+  await expect(submitLink(page)).toHaveCount(0);
 
-  await pressSubmit(page);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Submit your track" }).click();
   await expect(page).toHaveURL(new RegExp(`/submit\\?comp=${keyed}&task=${hidden.taskId}$`));
   // The keyed id resolves the comp: the task is named, not "Selected task".
   await chooseFileAndSeeLinkedTask(page, hidden);

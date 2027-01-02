@@ -16,6 +16,7 @@ const comp = {
   scoring_format: "gap" as const,
   series_scoring: "total" as const,
   ftv_factor: null,
+  team_best_count: null,
   pilot_classes: ["open", "sport"],
 };
 
@@ -35,6 +36,17 @@ describe("scoring settings", () => {
     expect(body.gap_params.leadingTimeRatio).toBeCloseTo(0.175);
     expect(body.gap_params.hgClass2Classes).toEqual([]);
     expect(body.ftv_factor).toBeNull();
+  });
+
+  it("team scores: blank counts every pilot, a number is saved in either format", () => {
+    const v = scoringFormValues(comp);
+    expect(Number.isNaN(v.teamBestCount)).toBe(true);
+    expect(scoringPatch(v, comp).team_best_count).toBeNull();
+    expect(scoringPatch({ ...v, teamBestCount: 2 }, comp).team_best_count).toBe(2);
+    expect(
+      scoringPatch({ ...v, teamBestCount: 3, scoringFormat: "open_distance" as const }, comp).team_best_count
+    ).toBe(3);
+    expect(scoringFormValues({ ...comp, team_best_count: 3 }).teamBestCount).toBe(3);
   });
 
   it("an open-distance comp sends no GAP parameters, and sums its tasks", () => {

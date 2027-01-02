@@ -99,7 +99,8 @@ async function expectBigEnoughToTap(target: Locator): Promise<void> {
 }
 
 /**
- * The first device row of ⋯. It says "Download" on every device; what its
+ * The first device row of an organiser's ⋯ (a visitor's is a button of the
+ * bar, "Download waypoints"). It says "Download" on every device; what its
  * format rows do depends on the pointer: a coarse pointer gets hosted links
  * to open in a flight app, a fine one gets client-side downloads
  * (WaypointDeviceExport).
@@ -237,6 +238,13 @@ test("the editor lists waypoints, edits one on its own page, and blocks bad coor
  * A waypoint is a page: Back and Done both return to the list, and the list
  * comes back where it was scrolled to (lib/scroll-restoration.ts). Restoration
  * runs before late content lands, so the scroll is compared with a tolerance.
+ *
+ * The list is scrolled by script once only, before anything is compared. A
+ * second `scrollIntoView` after Back made the result depend on timing: inside
+ * the restorer's first second (FOREIGN_GRACE_MS) it was undone, as a scroll
+ * nobody asked for, and after that it stood. It also went somewhere else. The
+ * phone's floating map, which was not up the first time, adds scroll padding,
+ * and the middle of what is left is 136px further up.
  */
 test("Back and Done leave a waypoint's page for the list, at its scroll", async ({
   page,
@@ -254,31 +262,28 @@ test("Back and Done leave a waypoint's page for the list, at its scroll", async 
   // of the map's window at the foot.
   const index = waypoints.length - 1;
   const lastCode = waypoints[index].code;
-  const centre = async () => {
-    const row = editorRows(page).nth(index);
-    await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
-    return row;
-  };
-  const last = await centre();
+  const last = editorRows(page).nth(index);
+  await last.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await expect(last).toContainText(lastCode);
   const scrolled = await page.evaluate(() => window.scrollY);
   expect(scrolled, "the list must scroll for this test to mean anything").toBeGreaterThan(0);
 
+  const expectScrollRestored = async () => {
+    await onEditorList(page, waypoints.length);
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY), { timeout: 10_000 })
+      .toBeGreaterThan(scrolled - 120);
+  };
+
   // Back.
   await openWaypoint(page, last, lastCode);
   await page.goBack();
-  await onEditorList(page, waypoints.length);
-  await expect
-    .poll(() => page.evaluate(() => window.scrollY), { timeout: 10_000 })
-    .toBeGreaterThan(scrolled - 120);
+  await expectScrollRestored();
 
-  // Done.
-  await openWaypoint(page, await centre(), lastCode);
+  // Done. The row is where it was pressed the first time, so press it there.
+  await openWaypoint(page, last, lastCode);
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await onEditorList(page, waypoints.length);
-  await expect
-    .poll(() => page.evaluate(() => window.scrollY), { timeout: 10_000 })
-    .toBeGreaterThan(scrolled - 120);
+  await expectScrollRestored();
 
   // Done went BACK rather than forward to a second copy of the list: one more
   // Back leaves the editor.
@@ -940,6 +945,12 @@ test("Expand map opens the map's own page with the SAME map, and the draft goes 
   expect(mutated()).toBe(false);
 });
 
+test("an organiser keeps Save in the bar and Download in ⋯", async ({ page }) => {
+  await expect(saveButton(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download waypoints" })).toHaveCount(0);
+  expect(await barActionLabels(page)).toContain("Download");
+});
+
 test("the device rows follow the SAVED set, not the editor's rows", async ({ page }) => {
   // A file parsed into the editor is not yet on the server, so the device
   // rows — whose links are hosted endpoints — must not offer it.
@@ -1113,13 +1124,23 @@ test("anonymous visitors get the same list, read-only, and no editor pages", asy
 
   await expectNoSidewaysScroll(page);
 
-  // No admin chrome, no Tabulator: ⋯ holds what is at the foot of the page,
-  // then the device rows, all for everyone, and nothing else; and there is no
-  // Save.
-  const labels = await barActionLabels(page);
-  expect(labels).toHaveLength(4);
-  expect(labels.slice(0, 3)).toEqual(["QR code", "Area map (PDF)", "Scores"]);
-  expect(labels[3]).toMatch(DEVICE_FILES);
+  // No admin chrome, no Tabulator: ⋯ holds what is at the foot of the page
+  // and nothing else; and there is no Save.
+  expect(await barActionLabels(page)).toEqual(["QR code", "Area map (PDF)", "Scores"]);
+  // Where an organiser has Save, a visitor has Download, over the formats.
+  const download = page.getByRole("button", { name: "Download waypoints", exact: true });
+  await expectBigEnoughToTap(download);
+  await download.click();
+  const cup = page.getByRole("menuitem", { name: "SeeYou (.cup)", exact: true });
+  await expect(cup).toBeVisible();
+  if (isMobile) {
+    await expect(cup).toHaveAttribute("href", `/api/comp/${compId}/waypoints/seeyou-cup`);
+    await page.keyboard.press("Escape");
+  } else {
+    const [file] = await Promise.all([page.waitForEvent("download"), cup.click()]);
+    expect(file.suggestedFilename()).toMatch(/-waypoints\.cup$/);
+  }
+  await expect(page.getByRole("menu")).toHaveCount(0);
   // The map to print is public like the waypoints (results-record/waypoints-map.ts).
   const pdf = await page.request.get(`/comp/${compId}/waypoints.pdf`);
   expect(pdf.status()).toBe(200);

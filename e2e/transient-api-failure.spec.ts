@@ -217,13 +217,15 @@ test("a dropped comp fetch on the task page still gives the organiser their tool
   page,
 }) => {
   // The task page fetched its comp with a bare call: one failure lost the
-  // organisers' rows in ⋯, the analysis link and the canonical address.
+  // organisers' rows in ⋯, the analysis link and the canonical address. The
+  // bar's main button waits for the same answer.
   const broken = await breakFirst(page, `/api/comp/${compId}`, "drop", 2);
 
   await page.goto(`/comp/${compId}/task/${taskId}`);
   await expect(
-    page.getByRole("navigation", { name: "Page actions" }).getByRole("link", { name: "Task settings" })
+    page.getByRole("navigation", { name: "Page actions" }).getByRole("link", { name: "Edit route" })
   ).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.getByRole("link", { name: "Task settings", exact: true })).toBeVisible();
   expect(broken()).toBe(2);
 });
 

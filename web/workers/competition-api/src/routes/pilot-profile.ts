@@ -28,6 +28,7 @@ interface FlightRow {
   kind: "track" | "manual";
   task_name: string;
   task_date: string;
+  practice: number;
   pilot_class: string;
   comp_id: number;
   comp_name: string;
@@ -49,6 +50,8 @@ interface FlightEntry {
   task_id: string;
   task_name: string;
   task_date: string;
+  /** A practice day: the rank is the day's, and counts towards nothing. */
+  practice: boolean;
   pilot_class: string;
   comp_pilot_id: string;
   kind: "track" | "manual";
@@ -238,7 +241,7 @@ export const pilotProfileRoutes = new Hono<AuthedEnv>()
     // visitors, so a link here would be a dead end.
     const flightArm = (table: string, kind: string, timeCol: string) =>
       `SELECT f.task_id, f.comp_pilot_id, f.${timeCol} AS recorded_at,
-              '${kind}' AS kind, t.name AS task_name, t.task_date,
+              '${kind}' AS kind, t.name AS task_name, t.task_date, t.practice,
               cp.pilot_class, c.comp_id, c.name AS comp_name
        FROM comp_pilot cp
        JOIN ${table} f ON f.comp_pilot_id = cp.comp_pilot_id AND f.active = 1
@@ -300,6 +303,7 @@ export const pilotProfileRoutes = new Hono<AuthedEnv>()
         task_id: encodeId(alphabet, f.task_id),
         task_name: f.task_name,
         task_date: f.task_date,
+        practice: !!f.practice,
         pilot_class: f.pilot_class,
         comp_pilot_id: sqid,
         kind: f.kind,

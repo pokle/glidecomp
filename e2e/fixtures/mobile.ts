@@ -61,6 +61,9 @@ export const MOBILE_SPEC_FILES = [
   // The comp page's task list: a row opens its task, and Back has to return
   // the list at the same scroll, on a screen where it runs well past the fold.
   "comp-tasks-list.spec.ts",
+  // A practice day: pilots submit and read it on launch, on a phone, and the
+  // organiser's switch sits on two of the mobile-first task pages.
+  "practice-day.spec.ts",
   // The buttons every page ends in: full width and stacked on a phone, a row
   // on a desktop. A phone's reader is the one furthest from the bar.
   "page-foot.spec.ts",
@@ -153,6 +156,9 @@ export const MOBILE_SPEC_FILES = [
   // Putting a replaced track back: the link is opened from an email, on the
   // phone the email arrived on.
   "track-restore.spec.ts",
+  // The bar's main button for an organiser: on a phone it shares the bar with
+  // +, ⋯ and a title.
+  "organiser-action.spec.ts",
   // Starting a new competition: a page rather than a dialog with a text
   // field, which is the shape the phone could not use (#818).
   "comp-new.spec.ts",

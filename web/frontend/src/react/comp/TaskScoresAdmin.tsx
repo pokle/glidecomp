@@ -19,7 +19,6 @@
  */
 import { useNavigate } from "react-router-dom";
 import { ChevronRightIcon } from "lucide-react";
-import { Card } from "@/react/rac/card";
 import { GridList, GridListItem } from "@/react/rac/grid-list";
 import { taskPilotPath } from "../lib/slug";
 import { useHashScroll } from "../lib/use-hash-scroll";
@@ -38,6 +37,7 @@ export function TaskScoresAdmin({
   refresh,
   onMutated,
   published,
+  pilotClasses,
 }: {
   compId: string;
   taskId: string;
@@ -55,6 +55,8 @@ export function TaskScoresAdmin({
   /** The score the page's public section holds, so this list does not fetch
    * it a second time. */
   published?: PublishedScore;
+  /** The task's classes, which list its pilots while it has no route. */
+  pilotClasses: string[];
 }) {
   const { state, score, etag, greyed, classes } = useTaskPilots({
     compId,
@@ -62,6 +64,7 @@ export function TaskScoresAdmin({
     refresh,
     onMutated,
     published,
+    pilotClasses,
   });
 
   // The organiser guide's links land here (lib/organiser-places.ts).
@@ -70,17 +73,9 @@ export function TaskScoresAdmin({
   if (state === "loading") {
     return <p className="mt-8 text-muted-foreground">Loading pilots…</p>;
   }
-  if (state === "no-route") {
-    return (
-      <Card id="manage-pilots" className="scroll-mt-20">
-        <h2 className="text-lg font-bold">Manage pilots &amp; tracks</h2>
-        <p className="mt-2 text-muted-foreground">
-          Set the route first, then you can manage pilots and tracks.
-        </p>
-      </Card>
-    );
-  }
-  if (state === "unavailable" || !score) {
+  // With no route there is no score to show, and the pilots and their tracks
+  // are managed all the same.
+  if (state === "unavailable") {
     return <p className="mt-8 text-muted-foreground">Pilot management not available</p>;
   }
 
@@ -105,13 +100,15 @@ export function TaskScoresAdmin({
         </p>
       ) : null}
 
-      <ScoreFreshness
-        computedAt={score.computed_at}
-        stale={greyed}
-        timezone={timezone}
-        etag={etag}
-        pollUrl={`/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}/score`}
-      />
+      {score ? (
+        <ScoreFreshness
+          computedAt={score.computed_at}
+          stale={greyed}
+          timezone={timezone}
+          etag={etag}
+          pollUrl={`/api/comp/${encodeURIComponent(compId)}/task/${encodeURIComponent(taskId)}/score`}
+        />
+      ) : null}
 
       {classes.map((cls) => (
         <ClassList

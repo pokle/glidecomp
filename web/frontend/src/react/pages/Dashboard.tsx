@@ -1,6 +1,6 @@
 /**
  * My Flights dashboard — React port of dashboard.ts / dashboard.html.
- * Local IGC/XCTSK library backed by the same IndexedDB storage module the
+ * The account's IGC/XCTSK library, through the same storage module the
  * (vanilla, imperative-map) analysis page uses.
  */
 import { CloudUploadIcon, ListIcon, PlusIcon } from "lucide-react";
@@ -571,6 +571,7 @@ function CompetitionFlightsSection() {
                       month: "short",
                       day: "numeric",
                     })}
+                    {f.practice ? " · practice day" : ""}
                     {f.kind === "manual" ? " · manual flight report" : ""}
                   </span>
                   <span className="ml-auto text-sm">
@@ -583,7 +584,10 @@ function CompetitionFlightsSection() {
                         {ordinal(f.rank)} of {f.class_size}
                       </Link>
                     ) : (
-                      <span className="text-muted-foreground">Not scored yet</span>
+                      <span className="text-muted-foreground">
+                        {/* A practice day may never have a route to score. */}
+                        {f.practice ? "Not scored" : "Not scored yet"}
+                      </span>
                     )}
                   </span>
                 </TreeItemContent>

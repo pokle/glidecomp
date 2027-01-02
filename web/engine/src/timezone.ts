@@ -51,6 +51,24 @@ export function timezoneForXctsk(xctsk: unknown): string | undefined {
 }
 
 /**
+ * Best-effort IANA zone for a competition's waypoint set: the zone most of
+ * the waypoints are in, so one mistyped coordinate cannot name the zone.
+ * Undefined for an empty set.
+ */
+export function timezoneForWaypoints(
+  waypoints: Iterable<{ latitude: number; longitude: number }>
+): string | undefined {
+  const count = new Map<string, number>();
+  for (const { latitude, longitude } of waypoints) {
+    const zone = timezoneForCoords(latitude, longitude);
+    if (zone) count.set(zone, (count.get(zone) ?? 0) + 1);
+  }
+  let best: string | undefined;
+  for (const [zone, n] of count) if (best === undefined || n > count.get(best)!) best = zone;
+  return best;
+}
+
+/**
  * True when `zone` is a timezone identifier the runtime's Intl accepts —
  * IANA names plus (per modern ECMA-402) bare offsets like "+11:00". Every
  * consumer is Intl itself, so "Intl accepts it" is the correct contract.

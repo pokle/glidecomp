@@ -403,7 +403,7 @@ describe('dist.direction', () => {
     const report = evaluateField(field);
     const m = metric(report, 'dist.direction');
     // The climbs drifted east at 4 m/s: a wind of about 14 km/h from 270°.
-    expect(m.fieldSummary!.join(' ')).toMatch(/Straight downwind was 0(8\d|9\d)°/);
+    expect(m.fieldSummary!.join(' ')).toMatch(/Straight downwind was towards E: the whole-task wind was [\d.]+ km\/h from W\./);
     const angle = (name: string) => valueFor(report, 'dist.direction', name)!;
     expect(angle('downwind')).toBeLessThan(8);
     // 'across' flew north from where the climb left it, 1.6 km east of the
@@ -412,7 +412,7 @@ describe('dist.direction', () => {
     expect(angle('across')).toBeLessThan(95);
     expect(angle('between')).toBeGreaterThan(30);
     expect(angle('between')).toBeLessThan(50);
-    expect(m.fieldSummary![0]).toMatch(/^The 3 scored lines of 5 km or more ran on a mean bearing of \d{3}°/);
+    expect(m.fieldSummary![0]).toMatch(/^The 3 scored lines of 5 km or more ran towards [NESW]{1,3} on average, /);
   });
 
   it('has no value without a wind, and says why', () => {
@@ -425,7 +425,7 @@ describe('dist.direction', () => {
     expect(valueFor(report, 'dist.direction', 'a')).toBeNull();
     const summary = metric(report, 'dist.direction').fieldSummary!;
     // Both flew due east.
-    expect(summary[0]).toContain('mean bearing of 090°');
+    expect(summary[0]).toContain('ran towards E on average');
     expect(summary[1]).toBe('No angle to the wind: the field’s circling gave no wind estimate.');
   });
 

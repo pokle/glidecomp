@@ -39,6 +39,7 @@ import type {
   ReportCell,
   ReportTable,
 } from '../types';
+import { compassPoint } from '../../compass';
 import { bearingFromComponents, calculateBearing, ellipsoidDistance } from '../../geo';
 import { mean } from '../stats';
 import { HOUR_MS } from '../util';
@@ -441,11 +442,6 @@ function bearingSpread(bearings: number[]): { mean: number; arc: number } {
   return { mean: bearingFromComponents(east, north), arc: sorted.length > 1 ? 360 - widestGap : 0 };
 }
 
-/** "048°" — a bearing as pilots write one. */
-function bearingText(deg: number): string {
-  return `${String(Math.round(deg) % 360).padStart(3, '0')}°`;
-}
-
 const direction: MetricComputer = {
   id: 'dist.direction',
   label: 'Angle between the scored line and straight downwind',
@@ -495,7 +491,7 @@ const direction: MetricComputer = {
       return {
         trackFile: p.trackFile,
         value: angleBetween(b, downwind),
-        note: `scored line on ${bearingText(b)}`,
+        note: `scored line towards ${compassPoint(b)}`,
       };
     });
 
@@ -505,16 +501,16 @@ const direction: MetricComputer = {
       const spread = bearingSpread(bearings);
       fieldSummary.push(
         bearings.length === 1
-          ? `The one scored line of 5 km or more ran on ${bearingText(spread.mean)}.`
-          : `The ${bearings.length} scored lines of 5 km or more ran on a mean bearing of ` +
-              `${bearingText(spread.mean)}, all inside an arc of ` +
+          ? `The one scored line of 5 km or more ran towards ${compassPoint(spread.mean)}.`
+          : `The ${bearings.length} scored lines of 5 km or more ran towards ` +
+              `${compassPoint(spread.mean)} on average, all inside an arc of ` +
               `${Math.round(spread.arc) < 1 ? 'less than 1' : Math.round(spread.arc)}°.`,
       );
     }
     if (downwind !== null && wind !== null) {
       fieldSummary.push(
-        `Straight downwind was ${bearingText(downwind)}: the whole-task wind was ` +
-          `${(wind.speed * 3.6).toFixed(1)} km/h from ${bearingText(wind.direction)}.`,
+        `Straight downwind was towards ${compassPoint(downwind)}: the whole-task wind was ` +
+          `${(wind.speed * 3.6).toFixed(1)} km/h from ${compassPoint(wind.direction)}.`,
       );
     } else if (wind === null) {
       fieldSummary.push('No angle to the wind: the field’s circling gave no wind estimate.');

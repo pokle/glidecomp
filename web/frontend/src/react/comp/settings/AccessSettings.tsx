@@ -182,7 +182,7 @@ export function AccessSettings({ compId, comp, onSaved }: SettingsGroupProps) {
         placeholder="admin1@example.com, admin2@example.com"
         value={adminsText}
         onChange={setAdminsText}
-        description="Comma-separated. At least one required."
+        description="Comma-separated. At least one required. Each needs a GlideComp account. The competition’s page credits them in this order."
       />
     </FormPage>
   );

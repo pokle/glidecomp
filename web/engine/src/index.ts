@@ -184,6 +184,7 @@ export {
   type ForgeResult,
   type ForgeSabotage,
 } from './forge-igc';
+export { compassPoint } from './compass';
 export {
   ellipsoidDistance,
   chordLowerBound,

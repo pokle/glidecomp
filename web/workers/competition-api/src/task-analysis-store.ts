@@ -126,8 +126,9 @@ export async function readTaskAnalysisRow(
   return taskAnalysisRowStatement(db, taskId).first<TaskAnalysisRow>();
 }
 
-/** All rows for a comp's scoreable (route-bearing) tasks, as a statement
- * to batch with other reads; {@link taskAnalysisRowsByTask} reads its result. */
+/** The analyses of a comp's tasks that count (a route, and not a practice
+ * day: `countedTasksStatement()` in score-store.ts), as a statement to batch
+ * with other reads; {@link taskAnalysisRowsByTask} reads its result. */
 export function taskAnalysisRowsForCompStatement(
   db: D1Database,
   compId: number
@@ -136,7 +137,7 @@ export function taskAnalysisRowsForCompStatement(
     .prepare(
       `SELECT fa.* FROM task_analysis fa
        JOIN task t ON t.task_id = fa.task_id
-       WHERE t.comp_id = ? AND t.xctsk IS NOT NULL`
+       WHERE t.comp_id = ? AND t.xctsk IS NOT NULL AND t.practice = 0`
     )
     .bind(compId);
 }

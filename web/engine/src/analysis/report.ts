@@ -9,6 +9,7 @@
  * the correlation ranking.
  */
 
+import { compassPoint } from '../compass';
 import { FAMILY_LABELS, FAMILY_ORDER } from './registry';
 import { MIN_CORRELATION_N } from './evaluate';
 import { clusterPilotStyles, MIN_CLUSTER_PILOTS, type StyleClusterReport } from './clustering';
@@ -343,13 +344,13 @@ function renderThermals(thermals: FieldThermalsSummary, timeZone?: string): stri
       { v: 0, n: 0 },
     );
     const lean = s.lean
-      ? `${s.lean.tiltDeg.toFixed(0)}° to ${Math.round(s.lean.bearing)}°${s.lean.confounded ? '*' : ''}`
+      ? `${s.lean.tiltDeg.toFixed(0)}° to ${compassPoint(s.lean.bearing)}${s.lean.confounded ? '*' : ''}`
       : '—';
     const wind = s.wind
-      ? `${s.wind.speed.toFixed(1)} m/s @ ${Math.round(s.wind.direction)}°`
+      ? `${s.wind.speed.toFixed(1)} m/s ${compassPoint(s.wind.direction)}`
       : '—';
     const side = s.strongestSide
-      ? `${Math.round(s.strongestSide.bearing)}° (+${s.strongestSide.meanVario.toFixed(1)})`
+      ? `${compassPoint(s.strongestSide.bearing)} (+${s.strongestSide.meanVario.toFixed(1)})`
       : '—';
     return [
       { t: new Date(s.startMs).toISOString() },

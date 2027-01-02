@@ -79,6 +79,31 @@ function focusHeading(main: HTMLElement): boolean {
   return true;
 }
 
+/** Focus that fell to `<body>` goes to the page's heading. */
+function rescueLostFocus(): void {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const main = document.getElementById("main-content");
+  if (main) focusHeading(main);
+}
+
+/**
+ * For a page that takes away the control the reader has just used, with no
+ * navigation: a card with its own Hide button, say. `shown` is whether the
+ * control is on the page. When it goes and takes focus with it, focus goes to
+ * the page's heading, as it does on arrival. Focus that is anywhere else
+ * stays there.
+ *
+ * Call it from a component that outlives the control. It acts after the
+ * control has left the document, which is when focus is lost.
+ */
+export function useFocusRescue(shown: boolean): void {
+  const wasShown = useRef(false);
+  useEffect(() => {
+    if (wasShown.current && !shown) rescueLostFocus();
+    wasShown.current = shown;
+  }, [shown]);
+}
+
 export function useRouteFocus(): void {
   const location = useLocation();
   const navigationType = useNavigationType();

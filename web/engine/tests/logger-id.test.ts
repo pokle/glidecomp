@@ -87,6 +87,13 @@ describe('igcLoggerId', () => {
     expect(igcLoggerId('\r\nAXFMSFP Flymaster Live, V1.0, S/N 123456\r\n')).toBe('XFM:123456');
   });
 
+  // SEC-116 regression: the time taken grew with the square of the run.
+  it('reads a long run of dashes in one pass', () => {
+    const started = performance.now();
+    igcLoggerId(`AXFMx${'-'.repeat(200_000)}x\nHFDTE011226\n`);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('reads the bundled samples as their loggers wrote them', () => {
     const tracks = join(import.meta.dir, '../../frontend/public/data/tracks');
     const read = (name: string) => igcLoggerId(readFileSync(join(tracks, name), 'latin1'));

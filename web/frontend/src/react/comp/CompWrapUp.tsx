@@ -18,14 +18,16 @@
  * card stays (checked) for the rest of the visit, so the link the admin just
  * pressed does not vanish from under their focus, and is gone on the next.
  *
- * Client-only: it renders only for an admin, which is false during SSR and
- * the first client paint, so it never appears in server markup.
+ * Client-only: the page renders it after mount. The server knows an admin
+ * from their cookies, but not what this browser remembers, so a card in the
+ * server's HTML would not hydrate for an admin who had put it away (#1069).
  */
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Check, Circle } from "lucide-react";
 import { Button } from "@/react/rac/button";
 import { ProgressBar } from "@/react/rac/progress";
 import { formatTaskDate, todayInZone } from "../lib/format";
+import { useFocusRescue } from "../lib/route-focus";
 import { compScoresPdfPath, bareCompId } from "../lib/slug";
 import type { CompDetailData } from "./types";
 
@@ -84,28 +86,73 @@ function writeFlag(kind: "hidden" | "saved", compId: string): void {
   }
 }
 
-export function CompWrapUp({ compId, comp }: { compId: string; comp: CompDetailData }) {
+/** What this browser remembers of the wrap-up, and the ways to add to it. */
+export interface WrapUpMemory {
+  /** Put away, or the record was downloaded on an EARLIER visit. */
+  over: boolean;
+  /** The record was downloaded during this visit: the step is checked, and
+   * the card and the bar's button stay where they are. */
+  savedNow: boolean;
+  onHide: () => void;
+  onSaved: () => void;
+}
+
+/** Held by the page: the card and the bar's main button both read it, after
+ * mount only. */
+export function useWrapUpMemory(compId: string): WrapUpMemory {
+  // By the bare id, kept with the competition it is about: the page stays
+  // mounted when only the id in its URL changes.
+  const id = bareCompId(compId);
+  const before = useMemo(() => readFlag("hidden", id) || readFlag("saved", id), [id]);
+  const [hiddenOn, setHiddenOn] = useState<string | null>(null);
+  const [savedOn, setSavedOn] = useState<string | null>(null);
+  return {
+    over: before || hiddenOn === id,
+    savedNow: savedOn === id,
+    onHide: () => {
+      writeFlag("hidden", id);
+      setHiddenOn(id);
+    },
+    onSaved: () => {
+      writeFlag("saved", id);
+      setSavedOn(id);
+    },
+  };
+}
+
+/** Is keeping the results record this competition's next job? */
+export function wrapUpDue(
+  comp: Pick<CompDetailData, "close_date" | "timezone" | "tasks">,
+  over: boolean,
+  now?: Date
+): boolean {
+  return (
+    !over &&
+    isCompClosedForWrapUp(comp, now) &&
+    // Nothing that counts was ever scored: there is no record to keep.
+    comp.tasks.some((t) => t.has_xctsk && !t.practice)
+  );
+}
+
+export function CompWrapUp({
+  compId,
+  comp,
+  memory,
+}: {
+  compId: string;
+  comp: CompDetailData;
+  /** From `useWrapUpMemory`, called by the page. */
+  memory: WrapUpMemory;
+}) {
   const headingId = useId();
-  const [hidden, setHidden] = useState(() => readFlag("hidden", compId));
-  // Read once: a record saved on an EARLIER visit hides the card; one saved
-  // during this visit only checks the step.
-  const [savedBefore] = useState(() => readFlag("saved", compId));
-  const [savedNow, setSavedNow] = useState(false);
 
-  if (hidden || savedBefore) return null;
-  if (!isCompClosedForWrapUp(comp)) return null;
-  // Nothing was ever scored: there is no record to keep.
-  if (!comp.tasks.some((t) => t.has_xctsk)) return null;
+  const shown = wrapUpDue(comp, memory.over);
+  // Hide takes its own button away with the card.
+  useFocusRescue(shown);
+  if (!shown) return null;
 
-  const steps = deriveWrapUpSteps(comp, savedNow);
+  const steps = deriveWrapUpSteps(comp, memory.savedNow);
   const done = steps.filter((s) => s.complete).length;
-
-  function hide() {
-    writeFlag("hidden", compId);
-    setHidden(true);
-    // Keep keyboard focus somewhere sensible once the card unmounts.
-    document.querySelector<HTMLElement>('nav[aria-label="Sections"] a')?.focus();
-  }
 
   function stepControl(step: WrapUpStep) {
     if (step.key === "closed") return <span>{step.label}</span>;
@@ -120,10 +167,7 @@ export function CompWrapUp({ compId, comp }: { compId: string; comp: CompDetailD
             ? "underline-offset-4 hover:underline"
             : "font-medium underline underline-offset-4 hover:text-foreground"
         }
-        onClick={() => {
-          writeFlag("saved", compId);
-          setSavedNow(true);
-        }}
+        onClick={memory.onSaved}
       >
         {step.label}
       </a>
@@ -164,7 +208,7 @@ export function CompWrapUp({ compId, comp }: { compId: string; comp: CompDetailD
           ))}
         </ol>
         <div className="mt-3 flex justify-end">
-          <Button variant="ghost" size="sm" onPress={hide}>
+          <Button variant="ghost" size="sm" onPress={memory.onHide}>
             Hide
           </Button>
         </div>

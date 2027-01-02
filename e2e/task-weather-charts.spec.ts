@@ -261,7 +261,7 @@ test.describe("the task page", () => {
       figure.locator(`[data-met-chart="${chart}"] [data-chart-legend]`);
     await expect(legend("wind")).toContainText("flying height 23 km/h WNW");
     await expect(legend("wind")).toContainText("surface 12 km/h W, gusting 25");
-    await expect(legend("wind")).toContainText("direction 290°");
+    await expect(legend("wind")).toContainText("direction from WNW");
     // The hour leads the row, then the layers; the shading's scale is gone.
     await expect(legend("cloud")).toHaveText("14:00–15:00 AEDThigh 20%mid 40%low 0%");
     await expect(legend("height")).toContainText("thermal top 2950 m");
@@ -295,7 +295,7 @@ test.describe("the task page", () => {
     const column = wind.locator(`[data-hour="${CHOSEN_MS}"]`);
     await expect(column).toHaveAttribute(
       "aria-label",
-      "14:00–15:00 AEDT — 23 km/h from 290° (WNW) at ~1500 m, surface 12 km/h from 270° (W), gusting 25 km/h"
+      "14:00–15:00 AEDT — 23 km/h from WNW at ~1500 m, surface 12 km/h from W, gusting 25 km/h"
     );
     await column.focus();
     await expect(when).toContainText("14:00–15:00 AEDT");
@@ -355,7 +355,7 @@ test.describe("Task analysis → Weather", () => {
     await expect(climb.locator("[data-chart-legend]")).toContainText(/middle 80% [\d.]+–[\d.]+/);
     await expect(
       figure.locator('[data-day-chart="wind"] [data-chart-legend]')
-    ).toContainText(/wind speed [\d.]+ km\/h [NESW]+/);
+    ).toContainText(/wind speed [\d.]+ km\/h.*direction from [NESW]+/);
     await expect(figure.locator(`${WIND} [data-chart-when]`)).toHaveText(hour);
   });
 

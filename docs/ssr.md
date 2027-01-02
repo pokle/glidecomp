@@ -210,8 +210,8 @@ account: [waypoints-map.md](waypoints-map.md).
 
 ## The home page's competitions
 
-`/` is prerendered, except the list of six competitions near the top, which
-changes by the day. The built page carries a sentence between two comments
+`/` is prerendered, except the map behind the headline and the list of six
+competitions under it, which changes by the day. The built page carries a sentence between two comments
 (`<!--home-comps-->` in `static/src/pages/index.astro`), and
 `functions/index.ts` puts the list there as it sends the page. So the list is
 in the HTML and needs no script. `src/home-comps.ts` holds the choice of six,
@@ -222,8 +222,9 @@ their words and their markup. The page's own stylesheet styles them.
 - **Hidden competitions are never in it**, for anyone. The list is asked for
   with no cookie, so an admin gets the public list too, and `pickHomeComps()`
   drops a `test` comp as well.
-- **The page does not wait for the list.** The Function sends everything above
-  the list at once, then the rest when the list is known. The list is kept for
+- **The page does not wait for the list.** The Function sends the headline and
+  the button at once, then [the map](#the-home-pages-map), then the rest when
+  the list is known. The list is kept for
   60 seconds in the edge cache (`caches.default`), so a competition that is
   hidden or deleted leaves the page within a minute.
 - **No list, whole page.** After three seconds, or on an error, the sentence
@@ -234,12 +235,29 @@ their words and their markup. The page's own stylesheet styles them.
 
 ### The home page's map
 
-Under the list is a map of one task
+Behind the headline is a map of one task
 ([comp-map.md](comp-map.md#on-the-home-page)). It is put in the same way,
-between `<!--home-map-->` comments, by `src/home-map.ts`. It is asked for at
-the same time as the list, with no cookie, and has the same deadline and the
-same 60 seconds in the edge cache. The list does not wait for it. The built
-page has nothing there, so a page without the map has no gap.
+between `<!--home-map-->` comments after the headline, by `src/home-map.ts`.
+It is asked for at the same time as the list, with no cookie, and has the same
+60 seconds in the edge cache. The list is under it and waits for it, so it has
+a shorter deadline, one second.
+
+The headline is a card over the map, or stands on the page by itself when
+there is no map. It is sent before the Function knows which, and must not move
+afterwards:
+
+- **A map that is not in the edge cache is promised.** `.home-map-ground` goes
+  in before the headline, in place of a comment, and the hero is laid out for
+  a map from the first byte.
+- **"No map" is an answer too**, and is kept for 60 seconds as a map is. While
+  it is kept, the headline stands by itself from the start.
+- **A promised map that does not come** leaves `.home-map-none` after the
+  headline, and the hero is laid out again without one. This is the only case
+  in which the headline moves.
+
+The built page has only the comments, so a page without the map has no gap.
+"What is GlideComp?", the heading after the competitions, is not part of the
+map. It is in the built page, and is there with a map or without one.
 
 `vite dev` and the e2e server put both in too (`fillHomePage()` in
 `src/dev-routing.ts`), without the cache or the streaming.
@@ -287,6 +305,16 @@ a year). Only the words and the punctuation differed. So the rules are:
    argument of `formatInstant`, `zoneLabel`, `zoneAbbrev`, `formatTimeOfDay`
    and `formatTimeRange`: the server and the first render print the numeric
    offset, and the abbreviation replaces it after mount.
+4. **What the browser remembers waits for mount too.** The server knows who
+   the visitor is, from their cookies, so a signed-in organiser gets the
+   organiser's page in the HTML. It does not know what is in `localStorage` or
+   `sessionStorage`. Show nothing that depends on either until `useMounted()`
+   is true. The setup guide and the wrap-up card broke this rule until
+   2027-01: the server drew the card, and a browser whose organiser had put it
+   away did not ([#1069](https://github.com/pokle/glidecomp/issues/1069)).
+   This is not a Safari fault. It fails in every browser, but only signed in
+   and only after the card was put away, so a check that is signed out with an
+   empty browser passes.
 
 `formatTimeInZone` (HH:MM:SS, the report card and the scores' ESS times)
 reads a competition with no `timezone` in UTC, never the viewer's zone.

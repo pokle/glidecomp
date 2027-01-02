@@ -53,6 +53,7 @@ export const TASK_RESULTS_COLUMNS = [
   "competition",
   "task",
   "task_date",
+  "practice",
   "task_url",
   "pilot_class",
   "rank",
@@ -95,6 +96,7 @@ export function buildTaskResultsCsv(data: ResultsRecordLoaderData, origin: strin
           comp.name,
           task.name,
           task.task_date,
+          task.practice ? "yes" : "no",
           taskUrl,
           cls.pilot_class,
           p.rank,
@@ -249,6 +251,7 @@ export function buildCompetitionJson(data: ResultsRecordLoaderData, meta: Record
           scoring_format: comp.scoring_format,
           series_scoring: comp.series_scoring,
           ftv_factor: scores?.ftv_factor ?? comp.ftv_factor,
+          team_best_count: comp.team_best_count,
           pilot_classes: comp.pilot_classes,
           timezone: comp.timezone,
           creation_date: comp.creation_date,
@@ -263,6 +266,7 @@ export function buildCompetitionJson(data: ResultsRecordLoaderData, meta: Record
           task_id: task.task_id,
           name: task.name,
           task_date: task.task_date,
+          practice: !!task.practice,
           url: meta.origin + taskPath(comp.comp_id, comp.name, task.task_id, task.name),
           pilot_classes: task.pilot_classes,
           stop_announcement_time: task.stop_announcement_time,
@@ -321,7 +325,8 @@ export function buildRecordFiles(data: ResultsRecordLoaderData, meta: RecordMeta
       mimeType: "text/csv",
       description:
         "Every pilot on every scored task with each component of the score: distance, " +
-        "time, leading and arrival points, penalties and withheld tracks.",
+        "time, leading and arrival points, penalties and withheld tracks. A row whose " +
+        "practice column says yes is in no total.",
       content: buildTaskResultsCsv(data, meta.origin),
     },
     {

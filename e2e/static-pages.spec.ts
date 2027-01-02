@@ -61,7 +61,8 @@ test.describe("prerendered content (no browser)", () => {
       expect(body).toMatch(/<title>[^<]*GlideComp[^<]*<\/title>/);
       expect(body).toMatch(/<meta name="description" content="[^"]{40,}"/);
       // Agentic Resource Discovery: an assistant reading any page can find
-      // the MCP server's manifest (docs/mcp.md).
+      // the MCP server's manifest (docs/mcp.md), under either relation.
+      expect(body).toContain('<link rel="ai-catalog" href="/.well-known/ai-catalog.json">');
       expect(body).toContain('<link rel="ard" href="/.well-known/ard.json">');
     });
   }

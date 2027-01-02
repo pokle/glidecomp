@@ -89,6 +89,16 @@ describe("buildResultsRecord", () => {
     expect(json.tasks[1].scored).toBeNull();
   });
 
+  test("a practice day is marked in every file that lists tasks", async () => {
+    const data = fixture();
+    data.tasks[0].task.practice = true;
+    const { attachments } = await build(data);
+    const [header, first] = attachments.get("task-results.csv")!.text.split("\n").map((l) => l.split(","));
+    expect(first[header.indexOf("practice")]).toBe("yes");
+    const json = JSON.parse(attachments.get("competition.json")!.text);
+    expect(json.tasks.map((t: { practice: boolean }) => t.practice)).toEqual([true, false]);
+  });
+
   test("a route attachment reads back as the same task", async () => {
     const data = fixture();
     const { attachments } = await build(data);

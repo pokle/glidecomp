@@ -44,6 +44,7 @@ import {
 import { AFRelationship } from "pdf-lib";
 import { encode as encodeQr } from "uqr";
 import type { PilotScoreEntry, TaskDetailData, ClassScore } from "../react/comp/types";
+import { PRACTICE_LABEL, PRACTICE_NOT_COUNTED } from "../react/comp/practice-words";
 import { buildTaskLegs } from "../react/comp/task-legs";
 import { penaltyFigures } from "../react/comp/ruling-strings";
 import {
@@ -57,7 +58,7 @@ import {
 import { compPath, compScoresPath, pilotPath, slugify, taskPath } from "../react/lib/slug";
 import { formatInstant, hhmmInZone, zoneAbbrev, zoneOffsetMinutes } from "../react/lib/time";
 import type { ResultsRecordLoaderData } from "../react/loaders";
-import { aggregateTeams, type CompClassScore } from "../scores-views";
+import { aggregateTeams, teamRuleText, type CompClassScore } from "../scores-views";
 import { buildRecordFiles } from "./attachments";
 import {
   openDistanceFlights,
@@ -199,7 +200,7 @@ export async function buildResultsRecord(
       mark(`Standings — ${cls.pilot_class}`);
       drawStandings(w, data, cls, taskLabels, origin);
     }
-    const teams = aggregateTeams(scores.class_scores);
+    const teams = aggregateTeams(scores.class_scores, scores.team_best_count ?? null);
     if (teams.length > 0) {
       w.newPage();
       w.heading("Teams", 1);
@@ -220,6 +221,7 @@ export async function buildResultsRecord(
       [
         label.label,
         formatTaskDate(task.task_date),
+        task.practice ? PRACTICE_LABEL : null,
         task.pilot_classes.length ? `Classes: ${task.pilot_classes.join(", ")}` : null,
       ]
         .filter(Boolean)
@@ -247,6 +249,7 @@ export async function buildResultsRecord(
       );
       continue;
     }
+    if (task.practice) w.text(PRACTICE_NOT_COUNTED, { muted: true, after: 4 });
     if (score.stale) {
       w.notice(
         "These scores were being recomputed when this file was made. Download the record " +
@@ -325,6 +328,7 @@ function drawCover(
 
   const dates = data.tasks.map((t) => t.task.task_date).sort();
   const scored = data.tasks.filter((t) => t.score).length;
+  const practice = data.tasks.filter((t) => t.task.practice).length;
   w.text(
     [
       sportLabel(comp.category),
@@ -373,6 +377,9 @@ function drawCover(
       ["Classes", comp.pilot_classes.join(", ") || "—"],
       ["Pilots", String(comp.pilot_count)],
       ["Tasks", `${data.tasks.length} (${scored} scored)`],
+      ...(practice > 0
+        ? [["Practice days", `${practice} of the tasks. Their points are in no total.`] as [string, string]]
+        : []),
       ["Times shown in", comp.timezone ? `${comp.timezone} (${zoneAbbrev(generatedAt, comp.timezone)})` : "UTC"],
       [
         "Submissions",
@@ -580,7 +587,11 @@ function drawTeams(
 ): void {
   const tasks = data.scores!.tasks;
   const format = data.comp.scoring_format;
-  w.text("Each team scores the sum of its pilots' scores, task by task.", { muted: true, after: 6 });
+  w.text(
+    teamRuleText(data.scores!.team_best_count ?? null) ??
+      "Each team scores the sum of its pilots' scores, task by task.",
+    { muted: true, after: 6 }
+  );
   const taskBands = bands(tasks, RANK_COL + TOTAL_COL + 120, 150);
   taskBands.forEach((band, b) => {
     const last = b === taskBands.length - 1;

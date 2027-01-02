@@ -26,7 +26,6 @@ import { NotFound } from "@/react/components/NotFound";
 import { Card } from "@/react/rac/card";
 import { Loading } from "@/react/rac/progress";
 import { api } from "../../comp/api";
-import { isSuperAdminEmail } from "../lib/super-admin";
 import { categoryLabel, formatTaskDateRange, scoringFormatLabel, todayInZone } from "../lib/format";
 import { PlaceList, type Place } from "@/react/rac/nav-list";
 import { type BarAction, Page, PageBar } from "@/react/rac/page-bar";
@@ -50,8 +49,9 @@ import {
 import { SectionHeader } from "../components/SectionHeader";
 import { ActivitySection } from "../comp/ActivitySection";
 import { CompScoresSummary } from "../comp/CompScoresSummary";
-import { CompSetupProgress } from "../comp/CompSetupProgress";
-import { CompWrapUp } from "../comp/CompWrapUp";
+import { CompSetupProgress, useSetupGuideHidden } from "../comp/CompSetupProgress";
+import { CompWrapUp, useWrapUpMemory, wrapUpDue, type WrapUpMemory } from "../comp/CompWrapUp";
+import { compMainAction } from "../comp/organiser-action";
 import {
   type CompDetailData,
   fetchWithRetry,
@@ -115,12 +115,19 @@ export function CompDetail() {
   // after hydration rather than differ from the server's markup.
   const mounted = useMounted();
 
+  // What this browser remembers of the two cards an organiser can put away.
+  // Held here because the bar's main button follows the same two. The server
+  // cannot know it, so nothing drawn from it may show before `mounted`.
+  const [guideHidden, hideGuide] = useSetupGuideHidden(compId);
+  const wrapUp = useWrapUpMemory(compId);
+
   if (notFound) {
     return <NotFound title="Competition not found" />;
   }
 
   // Submitting is the one thing a pilot comes to a live comp to DO, so it is
-  // the bar's labelled button and not a row of ⋯. It goes to /submit with the
+  // their bar's labelled button and not a row of ⋯. An organiser has the next
+  // thing to set up there, and this at the foot and in ⋯. It goes to /submit with the
   // comp prefilled: from the comp page the task is still an open question, and
   // that page is where it is answered. Mount-gated because the close date is
   // read against the visitor's clock and this page is server-rendered. Not for
@@ -130,6 +137,21 @@ export function CompDetail() {
     comp && mounted && !isPastCloseDate(comp.close_date) && (!comp.test || isAdmin)
       ? submitTrackAction(submitTrackPath(urlId))
       : undefined;
+
+  // An organiser's main button (comp/organiser-action.ts). After mount, for
+  // the clock and for what the browser remembers.
+  const organise =
+    comp && isAdmin && mounted
+      ? compMainAction({
+          urlId,
+          comp,
+          today: todayInCompZone(comp.timezone),
+          guideHidden,
+          recordDue: wrapUpDue(comp, wrapUp.over),
+          onRecordSaved: wrapUp.onSaved,
+        })
+      : undefined;
+  const primary = isAdmin ? organise : submit;
 
   // The SSR seed ("today" + scores), when the server rendered this URL.
   const seeded = initial;
@@ -145,16 +167,20 @@ export function CompDetail() {
           title={comp?.name ?? "Competition"}
           trail={compCrumbs()}
           related={compPages(urlId, comp, isAdmin)}
-          actions={comp ? compActions(urlId, comp, isAdmin) : []}
+          // The bar's button is not a row of ⋯ as well.
+          actions={
+            comp ? compActions(urlId, comp, isAdmin).filter((a) => a.to !== primary?.to) : []
+          }
           // The page lists the competition's tasks, so making a new one is
           // the bar's +, as on every other page that lists what it adds to
-          // (owner's decision, 28 November 2026). It was a row of ⋯.
+          // (owner's decision, 28 November 2026). It was a row of ⋯. Not
+          // while it is the main button: one way to do a thing.
           add={
-            comp && isAdmin
+            comp && isAdmin && organise?.id !== "new-task"
               ? { label: "New task", to: compNewTaskPath(urlId, comp.name) }
               : undefined
           }
-          primary={submit}
+          primary={primary}
         />
       }
       foot={
@@ -185,7 +211,11 @@ export function CompDetail() {
           compId={compId}
           comp={comp}
           isAdmin={isAdmin}
+          mounted={mounted}
           onChanged={reload}
+          guideHidden={guideHidden}
+          onHideGuide={hideGuide}
+          wrapUp={wrapUp}
           today={seeded?.today}
           initialScores={seeded?.scores ?? undefined}
           initialScoresEtag={seeded?.scoresEtag ?? undefined}
@@ -207,8 +237,8 @@ const resultsRecord = (urlId: string, comp: CompDetailData) => ({
 
 /**
  * The competition page's actions, under ⋯ (issue #863): the page is for
- * information, and every action goes in the bar. "Submit your track" is the
- * bar's own button, beside ⋯, and "New task" is the bar's +.
+ * information, and every action goes in the bar. The main one is the bar's own
+ * button, beside ⋯, and "New task" is the bar's +.
  */
 function compActions(
   urlId: string,
@@ -245,7 +275,11 @@ function CompDetailView({
   compId,
   comp,
   isAdmin,
+  mounted,
   onChanged,
+  guideHidden,
+  onHideGuide,
+  wrapUp,
   today,
   initialScores,
   initialScoresEtag,
@@ -253,8 +287,14 @@ function CompDetailView({
   compId: string;
   comp: CompDetailData;
   isAdmin: boolean;
+  /** False on the server and in the first render (`useMounted`). */
+  mounted: boolean;
   /** Reloads the competition after a change made on this page. */
   onChanged: () => Promise<void>;
+  /** The reader put the setup guide away. */
+  guideHidden: boolean;
+  onHideGuide: () => void;
+  wrapUp: WrapUpMemory;
   /** SSR-computed "today" (comp tz) so the section order matches across
    *  hydration. Omitted on client navigations. */
   today?: string;
@@ -267,9 +307,9 @@ function CompDetailView({
   // Creating a task is a page of its own (#819), not a dialog over this one.
   const newTaskHref = compNewTaskPath(urlId, comp.name);
 
-  // Credit the people who run THIS competition — real `comp_admin` rows,
-  // never the site super admin (who can administer without organising).
-  const organisers = comp.admins.filter((a) => !isSuperAdminEmail(a.email));
+  // Credit the people who run THIS competition, in the order its settings
+  // list them. A site super admin is here only if an organiser listed them.
+  const organisers = comp.admins;
 
   const facts = [
     categoryLabel(comp.category),
@@ -363,6 +403,7 @@ function CompDetailView({
       initialScores={initialScores}
       initialScoresEtag={initialScoresEtag}
       isAdmin={isAdmin}
+      tasks={comp.tasks}
     />
   );
 
@@ -394,7 +435,9 @@ function CompDetailView({
           {/* Organiser credit sits with the facts: who runs the day is a
               companion to what kind of day it is. The scores page's "Ask the
               comp admins" links to #admins here. Names are the mailto — no
-              separate address, so the line stays one compact sentence. */}
+              separate address, so the line stays one compact sentence.
+              The subject is the comp's name, so an organiser who runs several
+              knows which one the email is about. */}
           {organisers.length > 0 ? (
             <p id="admins" className="scroll-mt-24 text-sm text-muted-foreground">
               Organised by{" "}
@@ -407,7 +450,7 @@ function CompDetailView({
                     : null}
                   <a
                     className="text-foreground underline underline-offset-4"
-                    href={`mailto:${admin.email}`}
+                    href={`mailto:${admin.email}?subject=${encodeURIComponent(comp.name)}`}
                   >
                     {admin.name}
                   </a>
@@ -438,14 +481,15 @@ function CompDetailView({
           appears once the user resolves. */}
       <PlaceList label="This competition" places={places} className="mt-4" />
 
-      {/* Admin-only, so absent from SSR markup and the first client paint —
-          it pops in after auth resolves, like the organiser's rows of ⋯. */}
-      {isAdmin ? (
-        <CompSetupProgress urlId={urlId} comp={comp} />
+      {/* After mount, like the bar's main button. The server knows an
+          organiser from their cookies but not that they put a card away, so
+          drawing one there failed to hydrate for everyone who had (#1069). */}
+      {isAdmin && mounted ? (
+        <CompSetupProgress urlId={urlId} comp={comp} hidden={guideHidden} onHide={onHideGuide} />
       ) : null}
       {/* The other end of the same idea: after the close date, the next job
-          is keeping the results record. Admin-only and client-only too. */}
-      {isAdmin ? <CompWrapUp compId={compId} comp={comp} /> : null}
+          is keeping the results record. */}
+      {isAdmin && mounted ? <CompWrapUp compId={compId} comp={comp} memory={wrapUp} /> : null}
 
       {/* The card stack owns the rhythm between sections, which is why
           SectionHeader no longer carries a margin of its own. */}
@@ -487,17 +531,19 @@ function isCompFinished(
   injectedToday?: string
 ): boolean {
   if (tasks.length === 0) return false;
-  let today: string;
-  if (injectedToday) {
-    today = injectedToday;
-  } else {
-    // A comp carrying a timezone the runtime doesn't know would throw — fall
-    // back to the visitor's own zone rather than blanking the page.
-    try {
-      today = todayInZone(timezone);
-    } catch {
-      today = todayInZone(null);
-    }
-  }
+  const today = injectedToday ?? todayInCompZone(timezone);
   return tasks.every((t) => t.task_date < today);
+}
+
+/**
+ * Today where the competition is flown. A comp carrying a timezone the
+ * runtime doesn't know would throw: fall back to the visitor's own zone
+ * rather than blanking the page.
+ */
+function todayInCompZone(timezone: string | null): string {
+  try {
+    return todayInZone(timezone);
+  } catch {
+    return todayInZone(null);
+  }
 }

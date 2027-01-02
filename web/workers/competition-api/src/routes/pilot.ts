@@ -4,6 +4,7 @@ import { encodeId, decodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
 import { allRows, readVisibleComp } from "../comp-visibility";
+import { entryInComp } from "../comp-members";
 import {
   updateCompPilotSchema,
   createCompPilotSchema,
@@ -1589,11 +1590,7 @@ export const pilotRoutes = new Hono<AuthedEnv>()
       const compId = c.var.ids.comp_id!;
       const compPilotId = c.var.ids.comp_pilot_id!;
 
-      const existing = await c.env.DB.prepare(
-        "SELECT comp_pilot_id, registered_pilot_name FROM comp_pilot WHERE comp_pilot_id = ? AND comp_id = ?"
-      )
-        .bind(compPilotId, compId)
-        .first<{ comp_pilot_id: number; registered_pilot_name: string }>();
+      const existing = await entryInComp(c.env.DB, compId, compPilotId);
 
       if (!existing) {
         return c.json({ error: "Pilot not found in this competition" }, 404);

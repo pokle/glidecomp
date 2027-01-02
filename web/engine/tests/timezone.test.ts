@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isValidTimezone,
   timezoneForCoords,
+  timezoneForWaypoints,
   timezoneForXctsk,
 } from "../src/timezone";
 
@@ -53,6 +54,20 @@ describe("timezoneForXctsk", () => {
     expect(
       timezoneForXctsk({ turnpoints: [{ waypoint: { lat: "x", lon: "y" } }] })
     ).toBeUndefined();
+  });
+});
+
+describe("timezoneForWaypoints", () => {
+  const corryong = { latitude: -36.195, longitude: 147.9 };
+
+  test("the zone most of the waypoints are in, whatever comes first", () => {
+    const mistyped = { latitude: 0, longitude: 0 };
+    expect(timezoneForWaypoints([mistyped, corryong, corryong])).toBe("Australia/Melbourne");
+  });
+
+  test("undefined for an empty set, and for one with no real place in it", () => {
+    expect(timezoneForWaypoints([])).toBeUndefined();
+    expect(timezoneForWaypoints([{ latitude: NaN, longitude: 0 }])).toBeUndefined();
   });
 });
 

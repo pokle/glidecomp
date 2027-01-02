@@ -259,7 +259,8 @@ export function buildServer(env: ToolsEnv, caller: Caller, authInfo: AuthInfo, o
       title: "Get a competition",
       description:
         "One competition: category, scoring format, pilot classes, timezone, organisers and every task " +
-        "(date, classes, whether it has a route yet).",
+        "(date, classes, whether it has a route yet, and whether it is a practice day, whose points do not count " +
+        "towards the competition).",
       inputSchema: z.object({ comp_id: ID }),
       annotations: READ_ONLY,
     },

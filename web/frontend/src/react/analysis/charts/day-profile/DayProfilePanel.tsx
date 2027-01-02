@@ -48,7 +48,7 @@ import type { TaskWeather } from "@/react/weather/types";
 import { zoneAbbrev } from "@/react/lib/time";
 import { useMounted } from "@/react/lib/use-mounted";
 import { METRIC_DETAILS_LABEL } from "../../sections";
-import { buildTimeAxis } from "./time-axis";
+import { HOUR_MS, buildTimeAxis } from "./time-axis";
 import { TimeAxisTitle } from "./TimeAxisParts";
 import { WindHourlyChart } from "./WindHourlyChart";
 import { ClimbHourlyChart } from "./ClimbHourlyChart";
@@ -57,13 +57,11 @@ import { MetChartsGroup, MetAttribution } from "./MetChartsGroup";
 import { useChartFrame } from "./frame";
 import { weatherInstants } from "./met-shared";
 
-const HOUR_MS = 3_600_000;
-
 /** How far the axis extends past the field's own flying, each side. An hour
  * shows the air before the first launch and after the last landing; two
  * spent a quarter of every chart on hours nobody flew, which on a phone is
- * 60px of a 270px plot. The whole-day weather answer is clamped into this
- * window rather than allowed to drag the axis out to midnight. */
+ * 60px of a 270px plot. The weather answer, which can run to sunset,
+ * is clamped into this window rather than allowed to drag the axis out. */
 const WINDOW_PAD_MS = HOUR_MS;
 
 /**
@@ -200,9 +198,9 @@ export function DayProfilePanel({
   }, [metrics]);
 
   // The axis window: when the field actually flew, plus an hour either
-  // side. The task's clock markers and the weather answer (which can span a
-  // whole day when the task defines no times) are clamped INTO this window
-  // rather than allowed to stretch it — an axis running to midnight is dead
+  // side. The task's clock markers and the weather answer (which runs
+  // from 10:00 to sunset when the task defines no times) are clamped INTO this window
+  // rather than allowed to stretch it — an axis running to sunset is dead
   // space on a chart about a flying day. With no flown series at all, the
   // weather hours are the only evidence and frame the window themselves.
   const { windowStartMs, windowEndMs, shownWeatherHours } = useMemo(() => {
@@ -353,8 +351,8 @@ export function DayProfilePanel({
               ? "Select an hour or a leg on a chart to see its exact figures."
               : "Select an hour on a chart to see its exact figures."}{" "}
           </span>
-          All charts share one time axis. Arrows fly WITH the wind —
-          direction figures are degrees the wind blows from.
+          All charts share one time axis. Arrows fly WITH the wind.
+          The compass point is where the wind blows FROM.
         </p>
         {showWeather && weather ? <MetAttribution weather={weather} /> : null}
         {tablesHref ? (

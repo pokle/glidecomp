@@ -31,6 +31,7 @@ import {
   MapIcon,
   Rotate3dIcon,
   RouteIcon,
+  UserCogIcon,
 } from "lucide-react";
 import { boundsOf } from "@glidecomp/base-map/frame";
 import { lazy, useEffect, useMemo, useRef, useState } from "react";
@@ -42,7 +43,7 @@ import {
 } from "@glidecomp/engine";
 import { api } from "../../comp/api";
 import { gunzipResponse } from "../../analysis/storage";
-import { formatTaskDate, ordinal } from "../lib/format";
+import { formatTaskDate, isPastCloseDate, ordinal } from "../lib/format";
 import { zoneNameWithOffset } from "../lib/time";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import type { FootActions } from "@/react/rac/page-foot";
@@ -57,9 +58,12 @@ import {
   pilotMapPath,
   pilotPath,
   taskPath,
+  taskPilotPath,
   taskPilotsPath,
+  taskTracksMapPath,
 } from "../lib/slug";
 import { useAdminView } from "../lib/user";
+import { useMounted } from "../lib/use-mounted";
 import { Button, LinkButton } from "@/react/rac/button";
 import { Tooltip, TooltipTrigger } from "@/react/rac/tooltip";
 import { useCanonicalPath } from "../lib/use-canonical-path";
@@ -94,6 +98,7 @@ import { ExplanationSection, sectionDomId } from "../score-detail/Explanation";
 import { useLeave } from "../lib/leave";
 import { ScoringGlossary } from "../components/ScoringGlossary";
 import { MasterDetail } from "../components/MasterDetail";
+import { PracticeNote } from "../comp/PracticeDay";
 import { TaskInCompScores } from "../comp/TaskInCompScores";
 import { HistoricalRulesNotice, RulesEditionBadge } from "../comp/RulesEdition";
 import type { MapFocus } from "../comp/ScoreDetailMap";
@@ -443,9 +448,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // foot and a row of ⋯. It was a button over the map, where it sat on top of
   // the map's own "Find my location", and then in ⋯ alone, where it went
   // unfound.
-  const analysisUrl = `/analysis?compId=${encodeURIComponent(
-    urlId,
-  )}&taskId=${encodeURIComponent(taskId)}&pilotId=${encodeURIComponent(pilotId)}`;
+  const analysisUrl = taskTracksMapPath(urlId, taskId, pilotId);
 
   useEffect(() => {
     if (!compId || !taskId || !pilotId) return;
@@ -599,6 +602,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
   // Organisers' actions appear once the user resolves, as the page's admin
   // controls always have: the server and the first client render agree.
   const isAdmin = useAdminView(!!readyData?.comp.is_admin);
+  const mounted = useMounted();
 
   if (!compId || !taskId || !pilotId) return null;
 
@@ -672,6 +676,26 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
       ),
     });
   }
+  // The page for this pilot on this task, where an organiser who is asked
+  // about a score goes: their status, a penalty, their track. Nothing there
+  // changes once the competition has closed. After mount, because the close
+  // date is read against the visitor's clock.
+  const manage =
+    isAdmin && ready && mounted && !isPastCloseDate(ready.comp.close_date)
+      ? {
+          label: "Manage pilot",
+          word: "Manage",
+          icon: UserCogIcon,
+          to: taskPilotPath(
+            urlId,
+            ready.comp.name,
+            taskId,
+            ready.task.name,
+            pilotId,
+            ready.entry.pilot_name
+          ),
+        }
+      : undefined;
   const bar =
     view === "map" ? (
       // The map's own page: Back returns to the report card.
@@ -720,6 +744,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
             : undefined
         }
         actions={actions}
+        primary={manage}
       />
     );
 
@@ -1053,6 +1078,8 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
           what identifies the score is near the foot (`ScoreFacts`). */}
       <div>
         <p className="text-lg font-semibold">{explanation.headline}</p>
+        {/* Before the points are read: they are the day's, and only the day's. */}
+        {data.task.practice ? <PracticeNote className="mt-1" /> : null}
         {/* The winner's bridging sentence — why the top score is still short
             of the points on offer. The one question the day's leader arrives
             with, answered before any scrolling. */}
@@ -1163,6 +1190,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
                 compName={data.comp.name}
                 taskId={taskId}
                 compPilotId={pilotId}
+                practice={!!data.task.practice}
               >
                 <ScoreFacts data={data} />
               </TaskInCompScores>

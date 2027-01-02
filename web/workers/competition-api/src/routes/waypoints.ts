@@ -16,6 +16,7 @@ import { firstRow, readVisibleComp } from "../comp-visibility";
 import { validated } from "../validators";
 import { audit } from "../audit";
 import { bumpTaskAnalysisInputs } from "../task-analysis-store";
+import { ensureCompTimezone } from "../comp-timezone";
 
 /** Filename-safe slug from a comp/task name (mirrors the frontend's slugify). */
 export function slugify(name: string): string {
@@ -83,7 +84,9 @@ const waypointsBodySchema = z.object({
 /**
  * Competition waypoint database (issue #312). One JSON blob per comp that
  * tasks pick from. Not a scoring input — tasks snapshot their turnpoints into
- * their own xctsk — so mutations audit but never bump scores.
+ * their own xctsk — so mutations audit but never bump scores. The one thing a
+ * set can start is the competition's time zone, when it has none
+ * (comp-timezone.ts, which does its own bump).
  */
 export const waypointsRoutes = new Hono<AuthedEnv>()
   // ── GET — the comp's waypoints (public, minus hidden test comps) ──
@@ -241,6 +244,8 @@ export const waypointsRoutes = new Hono<AuthedEnv>()
                 .join(", ")}${changes.length > 3 ? ", …" : ""})`
             : ""),
       });
+
+      await ensureCompTimezone(c, compId, []);
 
       return c.json({ ok: true, count: waypoints.length, updated_at: now, changes });
     }

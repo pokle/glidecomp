@@ -9,7 +9,7 @@
  * task page.
  */
 import { CloudUploadIcon } from "lucide-react";
-import type { BarPrimary } from "@/react/rac/page-bar";
+import type { BarPrimaryLink } from "@/react/rac/page-bar";
 import type { SubmitResponse } from "@/react/rac/form";
 import {
   formatAltitude,
@@ -492,6 +492,9 @@ export interface SubmitAcceptedWire {
   replaced?: boolean;
   /** These exact bytes were already this pilot's track: nothing changed. */
   duplicate?: boolean;
+  /** False for a task with no route: nothing scores the track. Absent from an
+   * older worker's answer: read it as true. */
+  task_has_route?: boolean;
   flight_summary?: FlightSummaryWire | null;
   track_quality?: TrackQualityWire | null;
   notified?: { emailed: boolean; reason?: string; masked_to?: string };
@@ -510,6 +513,8 @@ export interface SubmitTrackResult {
   replaced: boolean;
   /** These exact bytes were already this pilot's track: nothing changed. */
   duplicate: boolean;
+  /** The task has no route, so there is a flight to see and no score card. */
+  unscored: boolean;
   /** The file's logger last flew for this other pilot of the competition. */
   loggerLastFlewFor: string | null;
   flightSummary: FlightSummaryWire | null;
@@ -544,6 +549,7 @@ export function resultFromAccepted(
     pilotName: data.pilot_name ?? about.submitterName ?? null,
     replaced: !!data.replaced,
     duplicate: !!data.duplicate,
+    unscored: data.task_has_route === false,
     loggerLastFlewFor: data.logger_last_flew_for?.name ?? null,
     flightSummary: data.flight_summary ?? null,
     trackQuality: data.track_quality ?? { hard_failed: false, findings: [] },
@@ -851,7 +857,7 @@ export function formatTrackAltitude(
  * "Submit your track" as the bar's main action, on an open competition and on
  * its tasks: one definition, so the two pages cannot word it differently.
  */
-export function submitTrackAction(to: string): BarPrimary {
+export function submitTrackAction(to: string): BarPrimaryLink {
   return { label: "Submit your track", word: "Submit", to, icon: CloudUploadIcon };
 }
 

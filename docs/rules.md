@@ -134,6 +134,14 @@ The writing rules (Australian English, never respelling code) are in
       its source columns, migrations 0029/0030) is the other way round: it IS
       competition data an organiser entered, so it is audited — but it feeds
       launch order, never a task score, so it takes no bump.
+- **Which tasks count has one owner.** A practice day (`task.practice`) is
+  scored like any task, and its points never reach the competition
+  ([track-submission.md](track-submission.md#a-practice-day)).
+  `countedTasksStatement()` in `web/workers/competition-api/src/score-store.ts`
+  is the list of the tasks that count, and everything added up across tasks
+  starts from it. A second query would let one total count what another leaves
+  out. Every page that shows a practice day's points says they do not count
+  (`comp/PracticeDay.tsx`).
 - **A failure to ask is not an answer** (issue #481). Identity and page data are
   each fetched once per page load, and every downstream decision keys off the
   result — so a *transient* failure must never be recorded as a *fact*. A dropped
@@ -175,7 +183,8 @@ The writing rules (Australian English, never respelling code) are in
   migration 0041, `competition-api/src/share-key.ts`), so the organiser's
   address bar IS the link to share and nobody hunts for a share button.
   - **Every read route gates through `hiddenFromViewer()`, every write route
-    through `hiddenFromCaller()`** (`src/comp-visibility.ts`). A link is for
+    through `hiddenFromCaller()`** (`src/comp-visibility.ts`), or
+    `compOpenToWriter()`, which also checks the comp exists. A link is for
     looking at a draft: registration, uploads and statuses stay admin-only
     (SEC-37/38). Discovery is unchanged — list, search, lookup, sitemap and
     MCP never name a hidden comp to a non-admin, key or no key.
@@ -476,6 +485,9 @@ The writing rules (Australian English, never respelling code) are in
     print different words for the same `en-GB` options, so `Intl` may supply
     numbers, never words or punctuation
     ([the rules](ssr.md#text-the-server-and-the-browser-must-agree-on)).
+  - Nothing read from `localStorage` or `sessionStorage` shows before
+    `useMounted()` is true. The server renders a signed-in organiser's view,
+    so "only an admin sees it" does not keep it out of the HTML (#1069).
   - Keep the `entry-server`/`entry-client` React trees identical (the toaster
     lives in its own root).
   - Heavy browser-only libraries (mapbox, three) stay behind `lazy()`, out of

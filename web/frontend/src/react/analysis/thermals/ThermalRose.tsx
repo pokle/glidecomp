@@ -1,10 +1,9 @@
 import { InfoIcon } from "lucide-react";
-import type { ThermalShapeSummary } from "@glidecomp/engine";
+import { compassPoint, type ThermalShapeSummary } from "@glidecomp/engine";
 import { Button } from "@/react/rac/button";
 import { cn } from "@/react/lib/utils";
 import { Popover, PopoverTrigger } from "@/react/rac/popover";
 import { formatMetricValue } from "../types";
-import { degToCompass } from "../charts/day-profile/shared";
 import { useChartLabelSize } from "@/react/charts/use-chart-label-size";
 import {
   aggregateSectors,
@@ -105,7 +104,7 @@ export function ThermalRose({
   const diameters =
     `Working diameter ${distanceText(coreRadius * 2)}; the field ranged across ${distanceText(extent * 2)}.`;
   const label = strongest
-    ? `Top-down lift rose: strongest on the ${degToCompass(strongest.bearing)} side of the core at ` +
+    ? `Top-down lift rose: strongest on the ${compassPoint(strongest.bearing)} side of the core at ` +
       `${formatMetricValue(climbUnit, strongest.meanVario * climbFactor)} ${climbUnit}. ${diameters} Exact numbers per band are in the table below.`
     : `Top-down lift rose. ${diameters} Exact numbers per band are in the table below.`;
 

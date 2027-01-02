@@ -33,8 +33,10 @@ import {
   storedBodyCacheControl,
   rowHasResult,
   taskScoreRowsByTask,
+  countedTasksStatement,
   taskScoreRowsForCompStatement,
   toEtag,
+  type CountedTask,
   type StoredTaskScore,
 } from "../score-store";
 import {
@@ -289,11 +291,9 @@ export const analysisRoutes = new Hono<AuthedEnv>()
         c,
         compId,
         "comp_id, name, category, scoring_format, series_scoring, ftv_factor",
-        db.prepare(
-          `SELECT task_id, name, task_date FROM task
-           WHERE comp_id = ? AND xctsk IS NOT NULL
-           ORDER BY task_date, task_id`
-        ).bind(compId),
+        // The tasks that count: a practice day has its own analysis page and
+        // no place in the competition's.
+        countedTasksStatement(db, compId),
         taskAnalysisRowsForCompStatement(db, compId),
         // For the official comp ranking, below
         taskScoreRowsForCompStatement(db, compId)
@@ -303,7 +303,7 @@ export const analysisRoutes = new Hono<AuthedEnv>()
       const [taskRows, analysisResult, scoreResult] = read.rows;
 
       const tasks = {
-        results: allRows<{ task_id: number; name: string; task_date: string }>(taskRows),
+        results: allRows<CountedTask>(taskRows),
       };
       const rows = taskAnalysisRowsByTask(analysisResult);
 

@@ -7,10 +7,9 @@
  * cannot drift apart.
  */
 
-import { ellipsoidDistance } from "@glidecomp/engine";
+import { compassPoint, ellipsoidDistance } from "@glidecomp/engine";
 import type { TaskWeather, WeatherHour } from "../../../weather/types";
-
-const HOUR_MS = 3_600_000;
+import { HOUR_MS } from "./time-axis";
 
 /**
  * How far the provider's grid point sits from the point we asked about, in
@@ -102,6 +101,31 @@ export function weatherInstants(hours: readonly { t: string }[]): number[] {
 }
 
 /**
+ * SVG path through the points that have a value. A gap in the data LIFTS the
+ * pen (the next segment starts with M, not L) rather than bridging it: an
+ * interpolated straight line across a missing hour would be a claim the
+ * provider never made.
+ */
+export function seriesPath<P extends { cx: number }>(
+  points: readonly P[],
+  pick: (p: P) => number | null,
+  y: (v: number) => number
+): string {
+  let d = "";
+  let penDown = false;
+  for (const p of points) {
+    const v = pick(p);
+    if (v === null) {
+      penDown = false;
+      continue;
+    }
+    d += `${penDown ? "L" : "M"}${p.cx.toFixed(1)},${y(v).toFixed(1)}`;
+    penDown = true;
+  }
+  return d;
+}
+
+/**
  * The provenance clause after the grid coordinates: cell size, how far the
  * sample sits from the task, and how far its terrain is from the real
  * terrain.
@@ -145,16 +169,6 @@ export function sampleProvenance(weather: TaskWeather): string {
 
 // ── Wind glyphs ─────────────────────────────────────────────────────────
 
-const COMPASS_16 = [
-  "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
-  "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
-];
-
-/** 16-point compass name for a bearing, e.g. 312° → "NW". */
-export function degToCompass(deg: number): string {
-  return COMPASS_16[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
-}
-
 /**
  * An arrow of length `len` pointing UP (screen north), centred on the
  * origin: a shaft plus an open head. Rotate it by `directionDeg + 180` to
@@ -182,5 +196,5 @@ export function windArrowTransform(x: number, y: number, directionFromDeg: numbe
  * Speed arrives already converted to the display unit; the token is the
  * metric-unit vocabulary ('km/h', 'mph', 'kts'). */
 export function windLabel(speed: number, unit: string, directionFromDeg: number): string {
-  return `${speed.toFixed(0)} ${unit} ${degToCompass(directionFromDeg)}`;
+  return `${speed.toFixed(0)} ${unit} ${compassPoint(directionFromDeg)}`;
 }

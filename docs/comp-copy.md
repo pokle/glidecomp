@@ -35,7 +35,8 @@ timezone, open uploads and open registration.
   [area-features.md](area-features.md)). Both are what is known of the area,
   so one tick box, "Waypoints", brings both or neither;
 - the pilots (see "Copying pilots", below);
-- the other organisers (`comp_admin` rows).
+- the other organisers (`comp_admin` rows), in their order, after the
+  organiser who made the copy.
 
 **Never copied:**
 
@@ -147,8 +148,10 @@ ignored). The date moves on by the same number of days. Thus "Day 1" on
 A name with no number is the first of a series: "Practice" becomes
 "Practice 2", one day later. The organiser can change either in Task settings.
 
-**Copied:** the route (`xctsk`), the pilot classes, and the task's own scoring
-parameters (`task.gap_params`, which imported comps carry).
+**Copied:** the route (`xctsk`), the pilot classes, the task's own scoring
+parameters (`task.gap_params`, which imported comps carry), and whether it is a
+[practice day](track-submission.md#a-practice-day). Practice days are often
+several in a row.
 
 **Not copied**, because each belongs to the day that was flown: tracks,
 manual flights, statuses and penalties, the stop announcement time, the

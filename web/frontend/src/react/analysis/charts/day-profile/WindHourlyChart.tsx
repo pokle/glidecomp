@@ -16,22 +16,22 @@
  * multiple of its type size — see frame.ts.
  */
 import type { ReactNode } from "react";
+import { compassPoint } from "@glidecomp/engine";
 import type { WindHourlySeries } from "../../types";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
-import type { TimeAxis } from "./time-axis";
+import { HOUR_MS, type TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
-import { TimeGridColumns, TimeTickLabels } from "./TimeAxisParts";
+import { TimeGridColumns, TimeTickLabels, ValueAxis } from "./TimeAxisParts";
 import { ChartHeader } from "./MetSourceTag";
 import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
-import { degToCompass, windArrowPath, windArrowTransform } from "./shared";
+import { seriesPath } from "./met-shared";
+import { windArrowPath, windArrowTransform } from "./shared";
 import { useMounted } from "@/react/lib/use-mounted";
 import { linearScale, niceTicks } from "@/react/charts/scale";
 import { countOf } from "../../../lib/format";
-
-const HOUR_MS = 3_600_000;
 
 /** One stroke definition per series, shared by the mark and its legend
  * swatch. */
@@ -76,7 +76,7 @@ export function WindHourlyChart({
     tMs: p.tMs,
     label:
       `${hourRange(p.tMs, timeZone, mounted)} — ${formatMetricValue(wind.unit, p.speed)} ${wind.unit} ` +
-      `from ${Math.round(p.directionDeg)}° (${degToCompass(p.directionDeg)}), ${circles(p.n)}`,
+      `from ${compassPoint(p.directionDeg)}, ${circles(p.n)}`,
   }));
   const pointer = useHourPointer(frame, axis, columns, onSelect);
 
@@ -99,9 +99,7 @@ export function WindHourlyChart({
     Math.max(5 * wind.factor, ...points.map((p) => p.speed), wholeTaskSpeed ?? 0) * 1.08;
   const y = linearScale([0, yMax], [plot.bottom, plot.top]);
   const yTicks = niceTicks([0, yMax], 3);
-  const linePath = points
-    .map((p, i) => `${i === 0 ? "M" : "L"}${p.cx.toFixed(1)},${y(p.speed).toFixed(1)}`)
-    .join("");
+  const linePath = seriesPath(points, (p) => p.speed, y);
 
   const sel = columnAt(points, selectedMs);
   const legend: LegendEntry[] = [
@@ -109,7 +107,7 @@ export function WindHourlyChart({
       key: "speed",
       text: "wind speed",
       value: sel
-        ? `${formatMetricValue(wind.unit, sel.speed)} ${wind.unit} ${degToCompass(sel.directionDeg)}`
+        ? `${formatMetricValue(wind.unit, sel.speed)} ${wind.unit}`
         : null,
       ...SPEED_STROKE,
     },
@@ -125,7 +123,8 @@ export function WindHourlyChart({
     key: "direction",
     kind: "arrow",
     text: "direction",
-    value: sel ? `${Math.round(sel.directionDeg)}°` : null,
+    value: sel ? `from ${compassPoint(sel.directionDeg)}` : null,
+    directionFromDeg: sel?.directionDeg,
     ...ARROW_STROKE,
   });
   if (sel) legend.push({ key: "n", kind: "note", text: circles(sel.n) });
@@ -153,33 +152,14 @@ export function WindHourlyChart({
         {...pointer}
       >
         <TimeGridColumns axis={axis} top={plot.top} bottom={plot.bottom} />
-        {yTicks.map((t) => (
-          <line
-            key={`gy${t}`}
-            x1={frame.plotLeft}
-            x2={frame.plotRight}
-            y1={y(t)}
-            y2={y(t)}
-            className="stroke-border"
-            strokeWidth={1}
-          />
-        ))}
-        <g aria-hidden fontSize={em} className="text-muted-foreground">
-          {yTicks.map((t) => (
-            <text
-              key={`ty${t}`}
-              x={frame.plotLeft - em * 0.6}
-              y={y(t) + em * 0.35}
-              textAnchor="end"
-              className="fill-current"
-            >
-              {formatMetricValue(wind.unit, t).replace(/\.0+$/, "")}
-            </text>
-          ))}
-          <text x={0} y={plot.top - em * 0.3} className="fill-current">
-            {wind.unit}
-          </text>
-        </g>
+        <ValueAxis
+          ticks={yTicks}
+          y={y}
+          format={(v) => formatMetricValue(wind.unit, v)}
+          unit={wind.unit}
+          top={plot.top}
+          frame={frame}
+        />
 
         {/* Whole-task vector mean — the baseline the hours vary around. */}
         {wholeTaskSpeed !== null ? (

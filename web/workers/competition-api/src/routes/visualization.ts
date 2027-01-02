@@ -167,7 +167,7 @@ export function diagramTracksKey(bundleKey: string): string {
  */
 async function visibleTask(
   c: Context<AuthedEnv>
-): Promise<{ taskId: number; xctsk: string; measured: string | null } | Response> {
+): Promise<{ taskId: number; xctsk: string | null; measured: string | null } | Response> {
   const compId = c.var.ids.comp_id!;
   const taskId = c.var.ids.task_id!;
   // One D1 round trip: the gate and the task in one batch.
@@ -183,7 +183,6 @@ async function visibleTask(
   if (!read) return c.json({ error: "Not found" }, 404);
   const task = firstRow<{ xctsk: string | null; measured: string | null }>(read.rows[0]);
   if (!task) return c.json({ error: "Task not found" }, 404);
-  if (!task.xctsk) return c.json({ error: "Task has no xctsk defined" }, 422);
   return { taskId, xctsk: task.xctsk, measured: task.measured };
 }
 
@@ -253,7 +252,8 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
   })
 
   // ── GET /api/comp/:comp_id/task/:task_id/3dvis ── packed replay bundle for a
-  // task (public for non-test comps, like the score endpoint).
+  // task (public for non-test comps, like the score endpoint). A task with no
+  // route has one too: the flights, with no turnpoints among them.
   .get(
     "/api/comp/:comp_id/task/:task_id/3dvis",
     optionalAuth,
@@ -299,6 +299,8 @@ export const visualizationRoutes = new Hono<AuthedEnv>()
       const visible = await visibleTask(c);
       if (visible instanceof Response) return visible;
       const { taskId, xctsk, measured } = visible;
+      // The points are written from the take-off, which only a route names.
+      if (!xctsk) return c.json({ error: "Task has no route" }, 422);
 
       const overview = c.req.query("detail") === "overview";
       const key = diagramTracksKey(await compute3dvisCacheKey(taskId, c.env.DB));

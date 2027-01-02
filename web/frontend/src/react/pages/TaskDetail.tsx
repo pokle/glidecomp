@@ -15,7 +15,9 @@
  * The page is for information, and every action is in the bar (issue #863):
  * the task's name is the bar's title, the competition's other tasks are in
  * the title's menu (where "← Task 2" links were), and ⋯ holds sharing, then
- * the organisers' tools. Nothing on the page itself is a manage button. The
+ * the organisers' tools. The main action is the bar's labelled button: a
+ * pilot's is "Submit your track", and an organiser's is the route until there
+ * is one, then the settings (comp/organiser-action.ts). Nothing on the page itself is a manage button. The
  * other views of the flown task (the 3D replay, every track on one map, the
  * task analysis) are rows at the top of the page.
  */
@@ -24,7 +26,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { NotFound } from "@/react/components/NotFound";
 import { isOpenDistanceTask, type XCTask } from "@glidecomp/engine";
 import { Badge } from "@/react/rac/badge";
-import { Loading } from "@/react/rac/progress";
+import { Loading, ProgressBar } from "@/react/rac/progress";
 import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
 import type { FootActions } from "@/react/rac/page-foot";
 import { ActionErrorBanner, useAction } from "@/react/rac/form";
@@ -65,6 +67,7 @@ import type { TaskDetailLoaderData } from "../loaders";
 import {
   ChartColumnIcon,
   CopyPlusIcon,
+  FileArchiveIcon,
   FlaskConicalIcon,
   MapIcon,
   NotebookPenIcon,
@@ -75,10 +78,13 @@ import {
   ShareIcon,
   TrophyIcon,
 } from "lucide-react";
+import { PracticeNote } from "../comp/PracticeDay";
+import { taskMainAction } from "../comp/organiser-action";
 import { submitTrackAction } from "../comp/submit-track";
 import { useTaskFileAction } from "../comp/use-task-file-action";
+import { useTracksZip } from "../comp/use-tracks-zip";
 import { underComp, taskSiblings, TASK_ANALYSIS_LABEL } from "../lib/crumbs";
-import { compScoresPath, idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskWeatherPath } from "../lib/slug";
+import { compScoresPath, idFromSegment, submitTrackPath, taskPath, taskAnalysisPath, taskQrPath, taskSettingsPath, taskRoutePath, taskTestIgcPath, taskTracksMapPath, taskWeatherPath } from "../lib/slug";
 import { useTaskPage } from "../lib/use-task-page";
 import { Card } from "@/react/rac/card";
 import { PlaceList, type Place } from "@/react/rac/nav-list";
@@ -104,7 +110,13 @@ export function TaskDetail() {
   // address for good. The address is settled once both are this URL's own.
   // The task is the page: a dead task id is a dead URL, and a competition
   // that never came costs the organisers' tools, not the page.
-  const { comp, task, urlId, taskNotFound: notFound } = useTaskPage({
+  const {
+    comp,
+    task,
+    urlId,
+    taskNotFound: notFound,
+    notFound: eitherNotFound,
+  } = useTaskPage({
     compId,
     taskId,
     seed: initial ? { comp: initial.comp, task: initial.task } : null,
@@ -213,6 +225,10 @@ export function TaskDetail() {
 
   const taskFile = useTaskFileAction(urlId, taskId ?? "");
 
+  // "Tracks (ZIP)" in ⋯: the IGC files this task's scores came from, which
+  // CIVL asks for with the results.
+  const tracksZip = useTracksZip(urlId, taskId ?? "");
+
   if (notFound || !compId || !taskId) {
     return <NotFound title="Task not found" />;
   }
@@ -220,8 +236,9 @@ export function TaskDetail() {
   const isClosed = isPastCloseDate(comp?.close_date ?? null);
   const hasRoute = !!task?.xctsk && task.xctsk.turnpoints.length > 0;
 
-  // "Submit your track" is the bar's labelled button, beside ⋯: the one thing
-  // a pilot comes to this page to DO. Mount-gated: whether it shows depends
+  // "Submit your track" is a pilot's labelled button, beside ⋯: the one thing
+  // they come to this page to DO. An organiser has it at the foot and in ⋯.
+  // Mount-gated: whether it shows depends
   // on who is asking (an organiser keeps it on a closed or hidden task) and
   // on today's date, and the server renders this page for anyone, so the
   // markup must settle after hydration rather than before. It does not
@@ -245,6 +262,18 @@ export function TaskDetail() {
     (!notStarted || isAdmin) &&
     (!task.submissions_closed || isAdmin) &&
     (!comp?.test || isAdmin);
+
+  // The bar's main button. Not until the competition has answered, which says
+  // who is reading: an organiser would see Submit first, and press it as it
+  // changed. A competition that never came leaves the page, and a pilot's
+  // button, as they were.
+  const organise =
+    isAdmin && comp && task
+      ? taskMainAction({ urlId, compName: comp.name, taskId, taskName: task.name, hasRoute })
+      : undefined;
+  const primary =
+    organise ??
+    (canSubmit && (comp || eitherNotFound) ? submitTrackAction(submitHref) : undefined);
 
   // Every other action of the page, in the bar's ⋯ (issue #863: the page is
   // for information). Two groups, with a rule between them: the ways to take
@@ -270,18 +299,20 @@ export function TaskDetail() {
     const manage: BarAction[] = [];
     if (isAdmin && comp) {
       manage.push(
-        {
-          id: "route",
-          icon: RouteIcon,
-          label: hasRoute ? "Edit route" : "Create route",
-          to: taskRoutePath(urlId, comp.name, taskId, task.name),
-        },
-        {
-          id: "settings",
-          icon: SettingsIcon,
-          label: "Task settings",
-          to: taskSettingsPath(urlId, comp.name, taskId, task.name),
-        },
+        // The other of these two is the bar's main button.
+        hasRoute
+          ? {
+              id: "route",
+              icon: RouteIcon,
+              label: "Edit route",
+              to: taskRoutePath(urlId, comp.name, taskId, task.name),
+            }
+          : {
+              id: "settings",
+              icon: SettingsIcon,
+              label: "Task settings",
+              to: taskSettingsPath(urlId, comp.name, taskId, task.name),
+            },
         {
           id: "notes",
           icon: NotebookPenIcon,
@@ -296,6 +327,21 @@ export function TaskDetail() {
           onAction: () => void cloneTask(),
         }
       );
+      // Nothing is scored without a route, or without a track.
+      if (task.xctsk && task.track_count > 0) {
+        manage.push({
+          id: "tracks-zip",
+          icon: FileArchiveIcon,
+          label: "Tracks (ZIP)",
+          isDisabled: tracksZip.action.pending,
+          onAction: () =>
+            void tracksZip.save({
+              compName: comp.name,
+              taskName: task.name,
+              taskDate: task.task_date,
+            }),
+        });
+      }
       // A file to test submission and scoring with. Nothing here reaches the
       // server — the page makes a file and offers it as a download. A route
       // is required because there is nothing to fly without one.
@@ -318,7 +364,7 @@ export function TaskDetail() {
   // route. Read from the task and not from its score, which can arrive later
   // and would push the page down.
   const places: Place[] = [];
-  if (task?.xctsk && task.track_count > 0) {
+  if (task && task.track_count > 0) {
     places.push(
       // The replay and the analysis page are separate entries, not SPA
       // routes: the router bridge loads them for real (rac/router.tsx).
@@ -332,23 +378,27 @@ export function TaskDetail() {
         label: "All tracks",
         description: "Every track on one map",
         icon: MapIcon,
-        to: `/analysis.html?compId=${encodeURIComponent(urlId)}&taskId=${encodeURIComponent(taskId)}`,
-      },
-      // The task analysis is a page of its own under this task; the comp
-      // analysis collects every task's, and is linked from its foot.
-      {
+        to: taskTracksMapPath(urlId, taskId),
+      }
+    );
+    // It reads the ranks, so a task with no route has none. A page of its own
+    // under this task; the comp analysis collects every task's, and is linked
+    // from its foot.
+    if (task.xctsk) {
+      places.push({
         label: TASK_ANALYSIS_LABEL,
         description: "What went with a better rank",
         icon: ChartColumnIcon,
         to: taskAnalysisPath(urlId, comp?.name, taskId, task.name),
-      }
-    );
+      });
+    }
   }
 
-  // What comes next, at the foot and in ⋯. "Submit your track" is the bar's
-  // button already, so ⋯ leaves it out.
+  // What comes next, at the foot and in ⋯, which leaves out the one that is
+  // the bar's button. With no route, an organiser's is the route here too.
   const foot: FootActions = task
     ? [
+        !hasRoute && organise,
         canSubmit && submitTrackAction(submitHref),
         hasRoute && {
           label: "QR code",
@@ -359,7 +409,10 @@ export function TaskDetail() {
         {
           label: "Scores",
           icon: TrophyIcon,
-          to: `${compScoresPath(urlId, comp?.name)}?task=${encodeURIComponent(taskId)}`,
+          // Without a route this task has no scores there to open on.
+          to: hasRoute
+            ? `${compScoresPath(urlId, comp?.name)}?task=${encodeURIComponent(taskId)}`
+            : compScoresPath(urlId, comp?.name),
         },
       ]
     : [];
@@ -373,7 +426,7 @@ export function TaskDetail() {
       trail={underComp(urlId, comp?.name)}
       related={taskSiblings(urlId, comp?.name, comp?.tasks, taskId)}
       actions={actions}
-      primary={canSubmit ? submitTrackAction(submitHref) : undefined}
+      primary={primary}
     />
   );
 
@@ -388,6 +441,21 @@ export function TaskDetail() {
   return (
     <Page width="wide" bar={bar} foot={foot}>
       <ActionErrorBanner action={cloning} className="mb-3" />
+      <ActionErrorBanner action={tracksZip.action} className="mb-3" />
+      {tracksZip.progress ? (
+        <ProgressBar
+          className="mb-3"
+          aria-label="Tracks downloaded"
+          value={tracksZip.progress.done}
+          maxValue={tracksZip.progress.total}
+          label={
+            <span role="status" className="text-sm">
+              Downloading the tracks…
+            </span>
+          }
+          valueText={`${tracksZip.progress.done} of ${tracksZip.progress.total}`}
+        />
+      ) : null}
       {/* What the task is: its day, its state, its classes. The name is the
           bar's title. */}
       <div>
@@ -402,8 +470,15 @@ export function TaskDetail() {
             </span>
             {/* Only the negative case is worth words — a defined route shows
                 itself in the turnpoint table below. */}
-            {!task.xctsk ? <span> · Route not set yet</span> : null}
+            {!task.xctsk ? (
+              <span>{task.practice ? " · No route" : " · Route not set yet"}</span>
+            ) : null}
           </p>
+          {task.practice ? (
+            <PracticeNote className="mt-1">
+              {hasRoute ? undefined : "This day does not count towards the competition."}
+            </PracticeNote>
+          ) : null}
           {task.submissions_closed ? (
             // Above the fold, so a pilot learns the task stopped taking files
             // without first choosing one and being refused.
@@ -490,13 +565,16 @@ export function TaskDetail() {
 
       {/* Public results: top-3 podium per class + the link to the comp's
           scores page (the canonical scores surface), plus the signed-in
-          pilot's own your-submission line. Submitting is the bar's button. The
+          pilot's own your-submission line. Submitting is in the bar. The
           management grid below is admin-only. */}
       <CompNameProvider value={comp?.name ?? null}>
         <TaskScoresPublic
           compId={compId}
+          compUrlId={urlId}
           taskId={taskId}
           taskName={task.name}
+          hasRoute={hasRoute}
+          pilotClasses={task.pilot_classes}
           timezone={comp?.timezone ?? null}
           isOpenDistance={comp?.scoring_format === "open_distance"}
           isAuthenticated={user != null}
@@ -519,6 +597,7 @@ export function TaskDetail() {
           scoringFormat={comp.scoring_format === "open_distance" ? "open_distance" : "gap"}
           timezone={comp.timezone ?? null}
           submissionsClosed={task.submissions_closed}
+          pilotClasses={task.pilot_classes}
           refresh={scoresRefresh}
           onMutated={() => {
             setResultsRefresh((n) => n + 1);
@@ -645,7 +724,7 @@ function TurnpointsSection({
               className="h-auto max-w-full"
             />
           </div>
-          <TurnpointsTable xctsk={xctsk} wind={wind} />
+          <TurnpointsTable xctsk={xctsk} wind={wind} timezone={timezone} />
         </div>
       ) : xctsk && xctsk.turnpoints.length > 0 ? (
         <>
@@ -686,6 +765,7 @@ function TurnpointsSection({
                 <TurnpointsTable
                   xctsk={xctsk}
                   wind={wind}
+                  timezone={timezone}
                   highlightIndex={focused}
                   onTurnpointHover={setFocused}
                   onTurnpointSelect={setFocused}

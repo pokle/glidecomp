@@ -65,10 +65,16 @@
  * the page is the waypoints. For an organiser the bar holds Save — live only
  * while the draft differs from what is saved — Add waypoint and Add from map
  * as buttons beside ⋯, and, under ⋯, Upload file, Import hazards, Check
- * altitudes, the device rows and, while there are changes, Discard changes. A visitor's ⋯ has the device rows,
- * and Hide hazards when there are hazards to hide. The filter is the bar's second layer, so it stays in reach down a
- * long list. Save was in a bar stuck to the foot of the screen until 2026-11;
- * nothing sticks to the bottom now.
+ * altitudes, the device rows and, while there are changes, Discard changes.
+ * While the competition has no waypoints, Upload file is the bar's button in
+ * place of a Save with nothing to save (owner's decision, 2 January 2027).
+ * A visitor's bar has Download where an organiser's has Save: it is what a
+ * pilot comes to this page for, and as a ⋯ row it was hidden (owner's
+ * decision, 1 January 2027). Their ⋯ has the QR code, the area map and, when
+ * there are hazards, their KML and Hide hazards. The filter is the bar's
+ * second layer, so it stays in reach down a long list. Save was in a bar
+ * stuck to the foot of the screen until 2026-11; nothing sticks to the bottom
+ * now.
  *
  * The form is the bar and the refusal under it, and nothing else. The filter
  * is inside the bar, so it is inside the form, and Enter in it must not be
@@ -115,7 +121,14 @@ import {
   FullMapSlot,
 } from "../comp/FloatingMapFrame";
 import { Loading, Spinner } from "@/react/rac/progress";
-import { Page, PageBar, commitClass, type BarAction, type BarAdd } from "@/react/rac/page-bar";
+import {
+  Page,
+  PageBar,
+  commitClass,
+  type BarAction,
+  type BarAdd,
+  type BarPrimary,
+} from "@/react/rac/page-bar";
 import type { FootActions } from "@/react/rac/page-foot";
 import { SearchField } from "@/react/rac/field";
 import { Form, FormErrorBanner, SubmitButton, refusal } from "@/react/rac/form";
@@ -136,6 +149,7 @@ import {
   compWaypointsPath,
   compWaypointsPdfPath,
 } from "../lib/slug";
+import { useFocusRescue } from "../lib/route-focus";
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { newWaypointSearch } from "../comp/AddWaypointForm";
 import { WaypointList } from "../comp/WaypointList";
@@ -262,10 +276,16 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
     [rows]
   );
 
-  if (editor.notFound) return <NotFound title="Competition not found" />;
-
   /** The waypoints are here, and an organiser may edit them. */
   const editing = isAdmin && !editor.loading && !editor.loadError;
+  // Nothing here and nothing to save: the page waits for a file (see
+  // `upload`). The file that ends the wait takes the button it was chosen
+  // with away.
+  const waiting = editing && rows.length === 0 && !dirty;
+  useFocusRescue(waiting);
+
+  if (editor.notFound) return <NotFound title="Competition not found" />;
+
   const invalidCount = rows.filter((r) => fromRow(r) === null).length;
   const query = filter.trim().toLowerCase();
   const visibleRows = query ? rows.filter((r) => matchesFilter(r, query)) : rows;
@@ -369,18 +389,26 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
       ]
     : undefined;
 
+  // With no waypoints and nothing to save, a file is what the page waits for:
+  // it is the bar's button in place of a Save that cannot be pressed
+  // (owner's decision, 2 January 2027). Once there is something to save, Save
+  // is back and this is a row of ⋯.
+  const uploadFile = {
+    label: "Upload file",
+    icon: ImportIcon,
+    onAction: () => fileInput.current?.click(),
+  };
+  const upload: BarPrimary | undefined = waiting ? { ...uploadFile, word: "Upload" } : undefined;
+
   // ⋯: the editing actions (an organiser's, once the waypoints are here),
-  // then the device rows (everyone's), then the way to throw the draft away
-  // — only while there is one to throw away.
+  // then the device rows (everyone's, but a visitor's Download is a button of
+  // the bar), then the way to throw the draft away — only while there is one
+  // to throw away.
+  const deviceRows = [isAdmin ? device.files : undefined, device.qr].filter((a) => a != null);
   const actions: BarAction[] = [
     ...(editing
       ? [
-          {
-            id: "upload",
-            icon: ImportIcon,
-            label: "Upload file",
-            onAction: () => fileInput.current?.click(),
-          },
+          ...(upload ? [] : [{ id: "upload", ...uploadFile }]),
           // The hazards and areas of interest come from the map the
           // organiser already keeps, on a page of their own.
           {
@@ -417,7 +445,7 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
           },
         ]
       : []),
-    ...device.actions.map((a, i) => (i === 0 && (editing || features.length > 0) ? { ...a, group: true } : a)),
+    ...deviceRows.map((a, i) => (i === 0 && (editing || features.length > 0) ? { ...a, group: true } : a)),
     // The waypoints on one page to print, to get to know the area
     // (results-record/waypoints-map.ts). Of the SAVED set, like the device
     // rows: the server draws what is published, not this tab's draft.
@@ -702,11 +730,24 @@ export function CompWaypoints({ view = "list" }: { view?: "list" | "map" } = {})
             status={altitudeCheck.checking ? <Spinner label="Checking altitudes" /> : undefined}
             commit={
               // Live only while the draft differs from what is saved.
-              editing ? (
+              editing && !upload ? (
                 <SubmitButton className={commitClass} isDisabled={!dirty} pendingLabel="Saving">
                   Save
                 </SubmitButton>
               ) : undefined
+            }
+            primary={
+              // Download is a visitor's: an organiser has Save here, or Upload
+              // on an empty page, and Download in ⋯.
+              upload ??
+              (!isAdmin && device.files
+                ? {
+                    label: "Download waypoints",
+                    word: "Download",
+                    icon: DownloadIcon,
+                    menu: device.files.children,
+                  }
+                : undefined)
             }
             below={
               // Narrows a long set, for an organiser and a visitor alike.

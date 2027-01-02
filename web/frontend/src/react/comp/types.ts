@@ -49,6 +49,8 @@ export interface CompDetailData {
   series_scoring: SeriesScoring;
   /** FTV discard fraction (0<f<1); null = auto-derive from task count. */
   ftv_factor: number | null;
+  /** A team's best N pilots count on each task; null = every pilot's total (migration 0049). */
+  team_best_count: number | null;
   /**
    * Comp-local IANA zone (e.g. "Australia/Melbourne") for displaying times;
    * scoring runs on UTC regardless. Null until the first saved route derives
@@ -106,6 +108,9 @@ export interface TaskSummary {
   name: string;
   task_date: string;
   has_xctsk: boolean;
+  /** Scored, and never counted towards the competition (comp/PracticeDay.tsx).
+   * Absent from an older worker's answer: read it as false. */
+  practice?: boolean;
   pilot_classes: string[];
   /** GAP task defined without an SSS-typed turnpoint (scoring falls back to the first turnpoint). */
   missing_sss: boolean;
@@ -125,6 +130,10 @@ export interface TaskSummary {
   /** How far the flights went, [south, west, north, east] in degrees. Null
    * until the task's tracks have first been drawn. */
   reach?: [number, number, number, number] | null;
+  /** Of the pilots in the task's classes, how many flew (a track or a manual
+   * flight), did not fly or were absent; the rest have not been heard from.
+   * Null with no pilot in its classes, and absent from an older response. */
+  turnout?: { pilots: number; flew: number; dnf: number; absent: number } | null;
 }
 
 export interface TaskDetailData {
@@ -145,6 +154,9 @@ export interface TaskDetailData {
    * Distinct from the comp's close_date, which closes everything. Organisers
    * can still upload; everyone else is refused. */
   submissions_closed: boolean;
+  /** Scored, and never counted towards the competition (comp/PracticeDay.tsx).
+   * Absent from an older worker's answer: read it as false. */
+  practice?: boolean;
   pilot_classes: string[];
   track_count: number;
 }
@@ -534,6 +546,8 @@ export interface CompScores {
   series_scoring: "total" | "ftv";
   /** FTV comps only: the resolved discard fraction used (0<f<1). */
   ftv_factor?: number | null;
+  /** As CompDetailData.team_best_count. Absent from an older worker: every pilot counts. */
+  team_best_count?: number | null;
 }
 
 export { fetchWithRetry } from "../lib/retry";

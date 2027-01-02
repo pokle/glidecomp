@@ -484,7 +484,7 @@ export interface TrackSubmission {
    */
   settleEntry?: () => Promise<number | TrackSubmissionRejection>;
   comp: { name: string; timezone: string | null };
-  task: { name: string; task_date: string };
+  task: { name: string; task_date: string; has_xctsk: number };
   /** The gzip-compressed request body, already read. */
   body: ArrayBuffer;
   /**
@@ -540,6 +540,11 @@ export interface TrackSubmissionResult {
   flight_summary: FlightSummaryWire | null;
   notified: Awaited<ReturnType<typeof noticeOnUpload>>;
   pilot_name: string;
+  /**
+   * False when the task has no route. The flight is then on the task's page
+   * and has no score card, so the receipt must not promise one.
+   */
+  task_has_route: boolean;
   /**
    * Set when the file's logger last flew for ANOTHER pilot of this
    * competition. A fact for the submitter to check and the organiser to see,
@@ -823,6 +828,7 @@ async function ingest(
         flight_summary: flightSummaryOf(igc),
         notified: { emailed: false, reason: "already_submitted" },
         pilot_name: filedForName,
+        task_has_route: !!sub.task.has_xctsk,
       },
     };
   }
@@ -1024,6 +1030,7 @@ async function ingest(
       flight_summary: flightSummaryOf(igc),
       notified,
       pilot_name: filedForName,
+      task_has_route: !!sub.task.has_xctsk,
       ...(loggerLastFlewFor
         ? {
             logger_last_flew_for: {

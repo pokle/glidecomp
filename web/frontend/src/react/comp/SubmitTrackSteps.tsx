@@ -9,7 +9,7 @@
  * that uses them and ran to 1,180 lines. The flow's decisions still live in
  * submit-track.ts, DOM-free and directly tested; this is only the rendering.
  */
-import { CloudUploadIcon, ReceiptTextIcon, UserIcon } from "lucide-react";
+import { CloudUploadIcon, MapIcon, ReceiptTextIcon, UserIcon, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { Button, LinkButton } from "@/react/rac/button";
 import { Card } from "@/react/rac/card";
@@ -20,7 +20,7 @@ import type { FootActions } from "@/react/rac/page-foot";
 import { Loading } from "@/react/rac/progress";
 import { ChoiceList, SearchableChoiceList } from "@/react/rac/choice-list";
 import { useUnits } from "../lib/units";
-import { pilotPath } from "../lib/slug";
+import { pilotPath, taskTracksMapPath } from "../lib/slug";
 import type { PilotListEntry } from "./types";
 import {
   IDENTIFIER_KINDS,
@@ -356,8 +356,8 @@ export function TracksAccepted({ results }: { results: readonly SubmitTrackResul
           <Card key={`${result.taskId}/${result.compPilotId}/${i}`}>
             <TrackReceipt result={result} />
             <div>
-              <LinkButton variant="outline" href={scoreCardPath(result)}>
-                {SCORE_CARD_LABEL}
+              <LinkButton variant="outline" href={outcomeOf(result).to}>
+                {outcomeOf(result).label}
               </LinkButton>
             </div>
           </Card>
@@ -365,7 +365,7 @@ export function TracksAccepted({ results }: { results: readonly SubmitTrackResul
           <TrackReceipt key="only" result={result} />
         )
       )}
-      {results.length > 0 ? (
+      {results.some((r) => !r.unscored) ? (
         <p className="text-sm text-muted-foreground">
           Scores are provisional — they move as other pilots submit.
         </p>
@@ -374,17 +374,36 @@ export function TracksAccepted({ results }: { results: readonly SubmitTrackResul
   );
 }
 
-/** The way to what a submission made: the pilot's score card for the task. */
-export const SCORE_CARD_LABEL = "View provisional score card";
-export const scoreCardPath = (result: SubmitTrackResult) =>
-  pilotPath(
-    result.compId,
-    result.compName,
-    result.taskId,
-    result.taskName,
-    result.compPilotId,
-    result.pilotName
-  );
+/**
+ * The way to what a submission made: the pilot's score card for the task, or
+ * the flight itself where the task has no route and so no score card.
+ */
+export function outcomeOf(result: SubmitTrackResult): {
+  label: string;
+  icon: LucideIcon;
+  to: string;
+} {
+  if (result.unscored) {
+    return {
+      // The report card's name for the same page.
+      label: "Climbs and glides",
+      icon: MapIcon,
+      to: taskTracksMapPath(result.compId, result.taskId, result.compPilotId),
+    };
+  }
+  return {
+    label: "View provisional score card",
+    icon: ReceiptTextIcon,
+    to: pilotPath(
+      result.compId,
+      result.compName,
+      result.taskId,
+      result.taskName,
+      result.compPilotId,
+      result.pilotName
+    ),
+  };
+}
 
 /**
  * The buttons under the receipts. One track's score card is the main one: it
@@ -405,11 +424,7 @@ export function tracksAcceptedFoot({
   signedIn: boolean;
 }): FootActions {
   return [
-    results.length === 1 && {
-      label: SCORE_CARD_LABEL,
-      icon: ReceiptTextIcon,
-      to: scoreCardPath(results[0]!),
-    },
+    results.length === 1 && outcomeOf(results[0]!),
     { label: "Submit another track", icon: CloudUploadIcon, onAction: onAnother },
     signedIn && { label: "My Flights", icon: UserIcon, to: "/u/me" },
   ];
@@ -468,6 +483,7 @@ function TrackReceipt({ result }: { result: SubmitTrackResult }) {
                 asking the pilot to check a flight they checked the first
                 time. */}
             {result.duplicate ? S.alreadySubmittedBody : "Check this is the right flight."}
+            {result.unscored ? " This task has no route, so the flight is not scored." : ""}
           </p>
         </AlertDescription>
       </Alert>

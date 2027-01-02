@@ -81,10 +81,25 @@ the S7F, S7A and IGC entries are `research`:
 - Since November 2026, PDF links under
   `www.fai.org/sites/default/files/civl/documents/` also answer 403 to `curl`
   (a Cloudflare challenge, `cf-mitigated: challenge`), even for files that
-  exist. So a 403 says nothing about whether an edition exists. Probe a file
-  you know exists first. If that also answers 403, rely on the searches and
-  mirrors (national federations often re-host the PDFs). When you can get a
-  new PDF, compare it against `docs/reference/fai-s7f-xc-scoring-*/`.
+  exist. So a 403 says nothing about whether an edition exists.
+- **Fetch from `www-2025.fai.org` instead.** It is an FAI host that serves the
+  same files to `curl`, with real 200s and 404s. Its listing pages are frozen
+  at 2025, but its files are not. Since May 2026 the PDFs are under
+  `/sites/default/files/<yyyy-mm>/`, named as the FAI lists them, with the
+  spaces: `2026-05/Sporting%20Code%20S7%20A%20-%20Cross%20Country%202026%20v3.pdf`.
+  Get the exact title from a search for the Section 7 documents list
+  (`www.fai.org/page/sporting-code-section-7`), then probe that name in each
+  month's folder. Probe a file you know exists first. If this host stops
+  answering, rely on the searches and other mirrors (national federations
+  often re-host the PDFs).
+- A 404 for a file name you guessed is not evidence that an edition is
+  missing. Only the FAI's own list is.
+- When you can get a new PDF, compare it against
+  `docs/reference/fai-s7f-xc-scoring-*/`, or against the previous edition's
+  PDF.
+- **S7A colours the clauses that apply to one sport**: blue for hang gliding,
+  orange for paragliding. `pdftotext` loses the colour, so render the page
+  (`pdftoppm`) before you read two clauses as a contradiction.
 - If you can't confirm a new edition from a primary source, say so in the log
   rather than guess.
 

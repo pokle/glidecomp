@@ -37,6 +37,8 @@ import {
 } from "@/react/lib/time";
 import type { CompDetailData, TaskDetailData } from "../types";
 import { droppedClasses } from "../dropped-classes";
+import { PracticeSwitch } from "../PracticeDay";
+import { taskDateMessage } from "./task-date-message";
 
 interface TaskSettingsProps {
   compId: string;
@@ -95,12 +97,14 @@ export function TaskSettings({
   const [submissionsOpen, setSubmissionsOpen] = useState(
     !task.submissions_closed
   );
+  const [practice, setPractice] = useState(!!task.practice);
 
   const dirty =
     name !== task.name ||
     taskDate !== task.task_date ||
     stopTime !== savedStopTime ||
     submissionsOpen !== !task.submissions_closed ||
+    practice !== !!task.practice ||
     selectedClasses.length !== savedClasses.length ||
     selectedClasses.some((cls) => !savedClasses.includes(cls));
 
@@ -109,6 +113,8 @@ export function TaskSettings({
     stopTime && taskDate
       ? zonedDateTimeLocalToUtcISO(`${taskDate}T${stopTime}`, timezone)
       : null;
+
+  const dateMessage = taskDateMessage(task, taskDate);
 
   const deletion = useAction();
 
@@ -152,6 +158,7 @@ export function TaskSettings({
             pilot_classes: selectedClasses,
             stop_announcement_time: stopIso,
             submissions_closed: !submissionsOpen,
+            practice,
           },
         })
       }
@@ -177,6 +184,12 @@ export function TaskSettings({
           value={taskDate}
           onChange={setTaskDate}
         />
+        {/* Always mounted, so a screen reader hears the message arrive. */}
+        <div role="status" className="-mt-2">
+          {dateMessage ? (
+            <p className="mt-2 text-sm text-caution">⚠ {dateMessage}</p>
+          ) : null}
+        </div>
       </div>
 
       <CheckList
@@ -222,6 +235,7 @@ export function TaskSettings({
       </div>
 
       <SwitchList>
+        <PracticeSwitch checked={practice} onChange={setPractice} />
         <SwitchField
           name="submissions_closed"
           checked={submissionsOpen}

@@ -30,17 +30,15 @@ import { useMounted } from "@/react/lib/use-mounted";
 import { useUnits } from "@/react/lib/units";
 import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
-import type { TimeAxis } from "./time-axis";
+import { HOUR_MS, type TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
-import { TimeGridColumns, TimeTickLabels } from "./TimeAxisParts";
+import { TimeGridColumns, TimeTickLabels, ValueAxis } from "./TimeAxisParts";
 import { ChartHeader, sourceSentence } from "./MetSourceTag";
 import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
 import { heightReading } from "./met-readout";
-import { usableCeilingM } from "./met-shared";
+import { seriesPath, usableCeilingM } from "./met-shared";
 import { linearScale, niceTicks } from "@/react/charts/scale";
-
-const HOUR_MS = 3_600_000;
 
 /** One stroke definition per series, used by BOTH the line and its legend
  * swatch — the swatch is only trustworthy if it cannot drift from the line. */
@@ -112,22 +110,6 @@ export function MetThermalChart({
   const yMax = Math.max(...values) * 1.1;
   const y = linearScale([0, yMax], [plot.bottom, plot.top]);
   const yTicks = niceTicks([0, yMax], 3);
-
-  /** Line through the available points, lifting the pen across gaps. */
-  const path = (pick: (p: Point) => number | null): string => {
-    let d = "";
-    let penDown = false;
-    for (const p of points) {
-      const v = pick(p);
-      if (v === null) {
-        penDown = false;
-        continue;
-      }
-      d += `${penDown ? "L" : "M"}${p.cx.toFixed(1)},${y(v).toFixed(1)}`;
-      penDown = true;
-    }
-    return d;
-  };
 
   // The usable band: floor to the LOWER of the two ceilings, hour by hour.
   // Only drawn across a run of hours that have one, so a gap doesn't close
@@ -209,37 +191,15 @@ export function MetThermalChart({
         {...pointer}
       >
         <TimeGridColumns axis={axis} top={plot.top} bottom={plot.bottom} />
-        {yTicks.map((t) => (
-          <line
-            key={`gy${t}`}
-            x1={frame.plotLeft}
-            x2={frame.plotRight}
-            y1={y(t)}
-            y2={y(t)}
-            className="stroke-border"
-            strokeWidth={1}
-          />
-        ))}
-        {/* Bare numbers with the unit stamped once — and the stamp says AGL,
-            which the ticks never did. */}
-        <g aria-hidden fontSize={em} className="text-muted-foreground">
-          {yTicks.map((t) => (
-            <text
-              key={`ty${t}`}
-              x={frame.plotLeft - em * 0.6}
-              y={y(t) + em * 0.35}
-              textAnchor="end"
-              className="fill-current"
-            >
-              {formatMetricValue(alt.unit, t).replace(/\.0+$/, "")}
-            </text>
-          ))}
-          {/* From the chart's left edge, not right-aligned to the ticks as
-              `AxisUnit` is: the stamp can be wider than the margin. */}
-          <text x={0} y={plot.top - em * 0.3} className="fill-current">
-            {`${alt.unit} AGL`}
-          </text>
-        </g>
+        {/* The stamp says AGL, which the ticks alone do not. */}
+        <ValueAxis
+          ticks={yTicks}
+          y={y}
+          format={(v) => formatMetricValue(alt.unit, v)}
+          unit={`${alt.unit} AGL`}
+          top={plot.top}
+          frame={frame}
+        />
 
         {/* Usable band — floor to whichever ceiling is lower that hour. */}
         {usableRuns.map((r) => (
@@ -258,7 +218,7 @@ export function MetThermalChart({
 
         {hasBl ? (
           <path
-            d={path((p) => p.blTop)}
+            d={seriesPath(points, (p) => p.blTop, y)}
             fill="none"
             style={{ stroke: BL_STROKE.stroke }}
             strokeWidth={BL_STROKE.strokeWidth}
@@ -268,7 +228,7 @@ export function MetThermalChart({
         ) : null}
         {hasBase ? (
           <path
-            d={path((p) => p.base)}
+            d={seriesPath(points, (p) => p.base, y)}
             fill="none"
             style={{ stroke: BASE_STROKE.stroke }}
             strokeWidth={BASE_STROKE.strokeWidth}

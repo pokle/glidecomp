@@ -181,7 +181,7 @@ export async function loadFromQueryParams(
     return;
   }
 
-  // Load stored task from IndexedDB (e.g. from dashboard link)
+  // Load a task stored in the account (e.g. from dashboard link)
   if (plan.task?.kind === 'stored') {
     await loadStoredTask(plan.task.code);
   }
@@ -194,7 +194,7 @@ export async function loadFromQueryParams(
     }
   }
 
-  // Load stored track from IndexedDB (e.g. from dashboard link)
+  // Load a track stored in the account (e.g. from dashboard link)
   if (plan.track?.kind === 'stored') {
     await loadStoredTrack(plan.track.id);
   } else if (plan.track?.kind === 'invalid') {
@@ -744,7 +744,7 @@ export function createAnalysisLoaders(deps: AnalysisLoaderDeps): AnalysisLoaders
       return;
     }
 
-    // 4. Load all tracks (skip IndexedDB storage for sample data)
+    // 4. Load all tracks (sample data is not stored in the account)
     await deps.loadMultipleIGCFiles(files, true);
     showStatus(`Loaded ${comp.name}: ${files.length} tracks`, 'success');
   }

@@ -128,7 +128,7 @@ endpoints return an `ETag`; send it back as `If-None-Match` to get a cheap
 | `POST` | `/api/comp/:comp_id/clone` | Start a new hidden comp from this one: its settings, and its waypoints (with its hazards and areas of interest), pilots and other admins unless `waypoints`, `pilots` or `admins` is `false`. Never its tasks — **admin** |
 | `POST` | `/api/comp/:comp_id/task` | Add a task — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id` | Task metadata and its `xctsk` definition |
-| `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes or route — **admin**. Each class must be one of the competition's, or one the task already carries |
+| `PATCH` | `/api/comp/:comp_id/task/:task_id` | Edit the task's date, classes, route or `practice` (scored, but its points do not count towards the competition) — **admin**. Each class must be one of the competition's, or one the task already carries |
 | `DELETE` | `/api/comp/:comp_id/task/:task_id` | Delete the task — **admin** |
 | `POST` | `/api/comp/:comp_id/task/:task_id/clone` | Add a copy of the task — its route, classes and scoring parameters — under the next free number in its name, dated that many days later ("Day 1" on 20 Jan → "Day 2" on 21 Jan) — **admin** |
 | `GET` | `/api/comp/:comp_id/task/:task_id/route-sources` | Other tasks' saved routes to copy into this one, nearest first; `?q=` narrows by comp or task name — **admin** |
@@ -175,7 +175,9 @@ curl "https://glidecomp.com/api/comp/$COMP_ID"
 ```
 
 Returns the competition plus its list of tasks (`tasks[]`, each with `task_id`,
-`name`, `task_date`, `has_xctsk`, …), pilot count, and admin list.
+`name`, `task_date`, `has_xctsk`, `turnout`, …), pilot count, and admin list.
+`turnout` counts the pilots in the task's classes: `pilots` in all, and how many
+`flew`, did not fly (`dnf`) or were `absent`. It is `null` when there are none.
 
 ### Get a task
 
@@ -570,8 +572,8 @@ a crawler, and they are a contract all the same.
 | `GET` | `/api/civl-rankings.csv` | The same ranking data, under `/api/` |
 | `POST` | `/mcp` | The MCP endpoint (Streamable HTTP) an organiser's own assistant reads GlideComp through. Needs an OAuth access token from the provider under `/api/auth/oauth2/*`, never an API key; a request without one gets `401` and a challenge pointing at the metadata below — see [mcp.md](mcp.md) |
 | `GET` | `/mcp/server-card` | The MCP Server Card (SEP-2127): the endpoint's name, description and URL, and the protocol versions it speaks, so a client can find `/mcp` from the domain alone. Public, CORS-open, cached for an hour with an `ETag` |
-| `GET` | `/.well-known/ai-catalog.json` | The site's AI Catalog (AI Catalog spec v0.9 RC, which MCP's server-card discovery names; `specVersion` stays "1.0" to match MCP's discovery doc): lists the server card above. A static file |
-| `GET` | `/.well-known/ard.json` | The same listing for Agentic Resource Discovery (ARD v0.91), whose clients read this path rather than `ai-catalog.json`; adds the `displayName` and representative queries ARD asks for. Every content page links it as `rel="ard"`. A static file |
+| `GET` | `/.well-known/ai-catalog.json` | The site's AI Catalog (AI Catalog spec v0.9 RC, which MCP's server-card discovery names; `specVersion` stays "1.0" to match MCP's discovery doc): lists the server card above. Every content page links it as `rel="ai-catalog"`. A static file |
+| `GET` | `/.well-known/ard.json` | The same listing for Agentic Resource Discovery (ARD v1.0), whose clients read both this path and `ai-catalog.json`; adds the `displayName`, description and representative queries ARD asks for. Carries the same `specVersion` and is served as the same type, `application/ai-catalog+json`. Every content page links it as `rel="ard"`. A static file |
 | `GET` | `/llms.txt` | A plain-text guide to the site for language models, naming the MCP endpoint first. A static file |
 | `GET` | `/.well-known/oauth-protected-resource/mcp` | RFC 9728 metadata for the MCP endpoint: its resource identifier and authorisation server |
 | `GET` | `/.well-known/oauth-authorization-server/api/auth` | RFC 8414 metadata for that authorisation server (also at `/.well-known/oauth-authorization-server`, for clients that only look there) |

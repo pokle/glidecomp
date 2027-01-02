@@ -555,6 +555,10 @@ WCAG 2.4.3, 2.4.7, 2.4.11.
 - **Focus order follows reading order.** A dialog takes focus when it opens
   and returns it to its trigger when it closes. A page gives focus to its
   `<h1>` ([2.7](#27-scroll-and-focus-follow-the-navigation)).
+- **A control that goes away does not take focus with it.** When a press
+  removes the control that was pressed and the page stays, such as Hide on a
+  card, focus goes to the page's `<h1>` (`useFocusRescue` in
+  `lib/route-focus.ts`).
 
 ### 3.7 Landmarks, headings and titles
 
@@ -685,8 +689,10 @@ WCAG 4.1.2, 4.1.3.
   route (owner's decision, December 2026: route lines that cross are
   confusing). The names of the tasks beside their colours are the picker.
 - **Where the map is a picture of what a link opens, all of it is the link.**
-  The home page's map has one link, under it, which covers the map as well
-  (`e2e/home-map.spec.ts`). The credit is a link of its own on top.
+  The home page's map has one link, in its caption, which covers the map as
+  well (`e2e/home-map.spec.ts`). The credit is a link of its own on top. The
+  card that stands on the map is over that link, so a tap on the card never
+  opens the task.
 - **Choosing what is drawn on a pre-rendered map does not move the map.** It
   shows the same ground for one task as for all of them, and the map and its
   picker stay where they are on the page (owner's decision, December 2026: a
@@ -908,12 +914,38 @@ the foot of the page is there too.
   - "Submit your track" stays the bar's button. A foot may have it too.
 - Rows are grouped by rules. Rare rows go behind one row.
 - **"Submit your track" is a labelled button of the bar, after ⋯**, on the
-  competition and task pages while the reader may submit (the bar's
+  competition and task pages, for a pilot or a visitor who may submit (the bar's
   `primary`; owner's decision, 28 November 2026). As the first row of ⋯ it
   went unfound: a pilot is at a competition a few times a year and does not
   know the app. The button says "Submit", and its name for a screen reader
   is the action in full. Under 360px it is its glyph alone. A bar has one
   such button, and never beside a form's commit.
+- **An organiser's button there is the next thing to set up**, and what it is
+  changes as the work is done (owner's decision, 2 January 2027). An organiser
+  who has just made a task comes to its page to set the route, and the button
+  was Submit. Theirs is at the foot and in ⋯.
+
+  | Page | The button is the first of these that applies |
+  |---|---|
+  | Task | **Set route** while there is none, practice days too; then **Settings** ("Task settings") |
+  | Competition | **Add waypoints**; **Add pilots**; **Set route** for the next task, today or later, that has none; **New task**, in place of the +; **Make public**; **Download** the results record, once closed; **Settings** |
+  | Pilots, while there are none | **Add pilots**, a menu of the ways to |
+  | Waypoints, while there are none | **Upload**, until there is something to Save |
+  | A pilot's score card, until the competition closes | **Manage** ("Manage pilot") |
+
+  - The competition's steps are the setup guide's and the wrap-up card's. An
+    organiser who puts a card away is not asked by the button either, except
+    for the route of a day still to be flown.
+  - A bar does not show one reader's button and then change it to another's.
+    It waits until the page knows who is reading.
+  - Beside a + on a phone the word stands alone, without its glyph, and a long
+    one is shortened ("Waypoints" for "Add waypoints"), so the title keeps some
+    room.
+- **"Download waypoints" is that button on the waypoints page, for a reader
+  who cannot edit them** (owner's decision, 1 January 2027). A pilot comes to
+  the page for the file, and as a row of ⋯ it was hidden. The button says
+  "Download" and opens a menu of the formats, so it is not a row of ⋯ as
+  well. An organiser's bar has Save there, and their Download is in ⋯.
 - Where the task page says that a pilot's track is missing, the sentence
   carries a link to the same form.
 - Pass the bar only the actions this reader may use.
@@ -957,6 +989,8 @@ from Lucide, and one icon means one thing everywhere.
 | `UsersIcon`, `CalendarDaysIcon`, `TrophyIcon`, `MapPinIcon` | A competition's pilots, tasks, scores and waypoints: the rows of its page |
 | `ShareIcon`, `QrCodeIcon` | Sharing |
 | `CloudUploadIcon` | Submit your track: the bar's button, or a ⋯ row where the bar has no such button |
+| `EyeIcon` | Make a hidden competition public |
+| `UserCogIcon` | What an organiser does to one pilot on one task |
 | `ArrowRightIcon` | The next one of these: a pilot, a section, a chart |
 | `ReceiptTextIcon` | A pilot's score card |
 | `RouteIcon` | The task's route, and the page that shows it |
@@ -1202,7 +1236,12 @@ editable grid.
 - **A row is one thing, and no two rows of a list open the same page.** The
   competition's task list has one row for each task, with the task's classes
   on its second line (`comp/task-list.ts`): two rows that opened one task
-  read as two tasks. (Owner's decision, 5 December 2026.)
+  read as two tasks. (Owner's decision, 5 December 2026.) A task for every
+  class says "All pilot classes" instead of naming them
+  (`comp/task-row-facts.ts`; owner's decision, 2 January 2027). The line
+  ends with who has not been heard from, then who flew: "2 of 12 tracks
+  missing · 5 flew, 3 DNF, 2 Absent". It is one phrase when every pilot did the
+  same ("All pilots flew", "No tracks submitted yet").
 - **There is no editable grid.** An editable collection is a list of rows
   that each open a page: pilots, waypoints, a task's pilots. Work shaped
   like a spreadsheet goes to a real spreadsheet through CSV export and
@@ -1276,6 +1315,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | Links in the markup ([2.6](#26-links-are-links)) | `rac/page-bar.tsx` | `e2e/page-bar.spec.ts`, `bun run test:e2e:ssr` |
 | Scroll on Back ([2.7](#27-scroll-and-focus-follow-the-navigation)) | `lib/scroll-restoration.ts` | `lib/scroll-restoration.test.ts`, `e2e/task-thermal-map.spec.ts`. `e2e/forms.spec.ts` for a press straight after Back |
 | Focus on arrival ([2.7](#27-scroll-and-focus-follow-the-navigation)) | `lib/route-focus.ts` | `e2e/page-bar.spec.ts` |
+| Focus when the pressed control goes away ([3.6](#36-focus)) | `useFocusRescue` in `lib/route-focus.ts`, called by each page or card | `e2e/organiser-action.spec.ts`. No test finds a control that forgets |
 | Nothing fixed to an edge ([2.8](#28-the-keyboard-and-the-screens-edges)) | `rac/page-bar.tsx` | `e2e/page-bar.spec.ts` |
 | A map floats on a phone ([2.8](#28-the-keyboard-and-the-screens-edges)) | `components/FloatingWindow.tsx` (`useFloatingDetail`, `FloatingContent`, `FloatSlot`), with its rules in `components/floating-window.ts`; for a map inside it, `comp/float-map.ts` | `components/floating-window.test.ts`, `e2e/report-card.spec.ts`, `e2e/comp-waypoints.spec.ts`, `e2e/task-settings-pages.spec.ts`, `e2e/kit-touch-targets.spec.ts` on a phone |
 | Colour as text ([3.2](#32-colour-and-contrast)) | The tokens in `react/globals.css` | `src/react/accent-text.test.ts` |
@@ -1294,6 +1334,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | One bar, three slots ([5.3](#53-one-bar-no-tab-bar)) | `rac/page-bar.tsx`, `SiteHeader.astro` | `e2e/page-bar.spec.ts` |
 | The trail ([5.3](#53-one-bar-no-tab-bar)) | `lib/crumbs.ts` | `src/react/interaction-guide.test.ts`: no page starts a trail by hand |
 | Actions in ⋯ ([5.4](#54-actions-go-in-)) | `rac/page-bar.tsx` | `src/react/interaction-guide.test.ts`, for the files in `pages/`: it records every button a page draws for itself. A component under `comp/` is found only in review |
+| An organiser's main button ([5.4](#54-actions-go-in-)) | `comp/organiser-action.ts` for the competition and task pages | `comp/organiser-action.test.ts`, `e2e/organiser-action.spec.ts` on a phone and a desktop |
 | Places to look are rows on the page ([5.4](#54-actions-go-in-)) | `PlaceList` in `rac/nav-list.tsx` | `e2e/report-card.spec.ts`, `e2e/comp-detail.spec.ts`, `e2e/ssr.spec.ts` |
 | Buttons at the foot of a page ([5.4](#54-actions-go-in-)) | `foot` on `Page`, drawn by `rac/page-foot.tsx`, and as rows of ⋯ by `rac/page-bar.tsx`; `static/src/components/PageFoot.astro` on the content pages | `rac/page-foot.test.ts`, `e2e/page-foot.spec.ts` on a phone and a desktop. `src/react/interaction-guide.test.ts`: every page has a foot, or a recorded reason for none |
 | One icon, one meaning ([5.5](#55-every--row-has-an-icon)) | The table of icons, labels and meanings in `src/react/interaction-guide.test.ts` | `src/react/interaction-guide.test.ts` |

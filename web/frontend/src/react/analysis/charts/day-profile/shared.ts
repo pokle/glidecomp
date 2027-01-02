@@ -6,4 +6,4 @@
  * the one `ChartFrame` its panel measures (frame.ts), which is what keeps a
  * vertical line through one chart on the same instant in the others.
  */
-export { degToCompass, windArrowPath, windArrowTransform, windLabel } from "./met-shared";
+export { windArrowPath, windArrowTransform, windLabel } from "./met-shared";

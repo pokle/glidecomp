@@ -4,16 +4,17 @@
  * - the MCP Server Card mcp-api serves at /mcp/server-card — SEP-2127, the
  *   `io.modelcontextprotocol/server-card` extension, validated against its own
  *   JSON Schema;
- * - /.well-known/ard.json — Agentic Resource Discovery v0.91, validated against
+ * - /.well-known/ard.json — Agentic Resource Discovery v1.0, validated against
  *   ARD's schema;
  * - /.well-known/ai-catalog.json — the AI Catalog spec (Agent-Card/ai-catalog),
- *   which publishes no JSON Schema, so its rules are checked as written;
+ *   which publishes no JSON Schema, so its rules are checked as written, and
+ *   ARD's schema, because ARD clients read this file too;
  * - /llms.txt — the llmstxt.org format.
  *
  * The two schemas are vendored in ./fixtures so the check runs offline:
  *   server-card.schema.json  github.com/modelcontextprotocol/ext-server-card  schema.json
  *   ard-entry.schema.json    github.com/ards-project/ard-spec  spec/schemas/ard-entry.schema.json
- * (both fetched 2026-11-30). Refresh them when either spec moves; the
+ * (fetched 2026-11-30 and 2026-12-31). Refresh them when either spec moves; the
  * card's `$schema` URL is an identifier the schema pattern-matches, not a
  * document — static.modelcontextprotocol.io serves nothing there.
  */
@@ -55,11 +56,13 @@ describe("the MCP Server Card", () => {
   });
 });
 
-describe("/.well-known/ard.json (ARD v0.91)", () => {
-  test("validates against ARD's manifest schema", async () => {
-    const v = await validatorFor("ard-entry.schema.json", "ArdManifest");
-    const r = v.validate(await json(".well-known/ard.json"));
-    expect(r.errors).toEqual([]);
+describe("/.well-known/ard.json (ARD v1.0)", () => {
+  // The schema leaves specVersion optional; the spec says SHOULD (§5.1). It is
+  // the AI Catalog's version, not ARD's, so the two files must agree (#1075).
+  test("carries the same specVersion as ai-catalog.json", async () => {
+    const { specVersion } = await json(".well-known/ard.json");
+    expect(specVersion).toBe("1.0");
+    expect(specVersion).toBe((await json(".well-known/ai-catalog.json")).specVersion);
   });
 
   test("lists the card, with the 2–5 representative queries ARD asks for", async () => {
@@ -94,6 +97,27 @@ describe("/.well-known/ai-catalog.json (AI Catalog v0.9 RC)", () => {
     const ard = await json(".well-known/ard.json");
     const pick = ({ identifier, type, url }: Record<string, string>) => ({ identifier, type, url });
     expect(catalog.entries.map(pick)).toEqual(ard.entries.map(pick));
+  });
+});
+
+describe("both /.well-known files", () => {
+  // ARD clients read both paths, and read either one's entries as ARD entries.
+  test.each(["ard.json", "ai-catalog.json"])("%s validates against ARD's manifest schema", async (name) => {
+    const v = await validatorFor("ard-entry.schema.json", "ArdManifest");
+    const r = v.validate(await json(`.well-known/${name}`));
+    expect(r.errors).toEqual([]);
+  });
+
+  // Each is an AI Catalog document, and ARD §5.1 says to serve it as one.
+  test.each(["ard.json", "ai-catalog.json"])("_headers gives %s the AI Catalog type, open to any origin", async (name) => {
+    const lines = (await read("_headers")).split("\n");
+    const start = lines.indexOf(`/.well-known/${name}`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const rest = lines.slice(start + 1);
+    const end = rest.findIndex((l) => !/^\s+\S/.test(l));
+    const block = (end === -1 ? rest : rest.slice(0, end)).map((l) => l.trim());
+    expect(block).toContain("Content-Type: application/ai-catalog+json");
+    expect(block).toContain("Access-Control-Allow-Origin: *");
   });
 });
 

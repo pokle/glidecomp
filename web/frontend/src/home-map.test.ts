@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HOME_MAP_END, HOME_MAP_START } from "./home-comps";
+import { HOME_MAP_END, HOME_MAP_GROUND, HOME_MAP_START } from "./home-comps";
 import { homeTracksResponse, homeTracksSvg, loadHomeMap, TRACK_COLOURS } from "./home-map";
 
 const PICTURE = "00000000000000aa";
@@ -75,12 +75,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the band", () => {
+describe("the map and its caption", () => {
   it("is one task: the winner's time, which line is whose, and a link to it", async () => {
     const page = dom(await loadHomeMap(api()));
     // The first that was flown.
     expect(page.querySelector(".home-map-words")!.textContent).toBe(
-      "Task 1 of Corryong Cup 2026, on 5 January. The winner took 1:37:55."
+      "Task 1 of Corryong Cup 2026, on 5\u00a0January. The winner took 1:37:55."
     );
     expect([...page.querySelectorAll(".home-map-key li")].map((li) => li.textContent)).toEqual([
       "Winner",
@@ -98,14 +98,16 @@ describe("the band", () => {
   it("gives no time when nobody made goal", async () => {
     const pilots = [pilot("aa", 1, { made_goal: false, speed_section_time: null })];
     const page = dom(await loadHomeMap(api(COMP, { pilots })));
-    expect(page.querySelector(".home-map-words")!.textContent).toMatch(/, on 5 January\.$/);
+    expect(page.querySelector(".home-map-words")!.textContent).toMatch(/, on 5\u00a0January\.$/);
     expect(page.querySelectorAll(".home-map-key li")).toHaveLength(2);
   });
 
-  it("leaves every image until the reader comes near it", async () => {
-    const images = [...dom(await loadHomeMap(api())).querySelectorAll("img")];
-    expect(images).toHaveLength(3);
-    for (const img of images) expect(img.getAttribute("loading")).toBe("lazy");
+  it("asks for the picture at once, and for the tracks of the theme that is shown", async () => {
+    const page = dom(await loadHomeMap(api()));
+    expect(page.querySelector(".map-picture")!.getAttribute("loading")).toBeNull();
+    // Not lazy, the theme that is not shown would be fetched too.
+    const tracks = [...page.querySelectorAll(".home-map-tracks")];
+    expect(tracks.map((img) => img.getAttribute("loading"))).toEqual(["lazy", "lazy"]);
   });
 
   it("escapes what people typed", async () => {
@@ -179,9 +181,19 @@ describe("the tracks", () => {
   });
 });
 
-it("the page has one place for the band, between the list and the report card", () => {
+it("the page has one place for the map, after the headline and before the competitions", () => {
   const page = readFileSync(join(__dirname, "../static/src/pages/index.astro"), "utf8");
-  expect(page.split(HOME_MAP_START)).toHaveLength(2);
-  const at = [`id="competitions"`, HOME_MAP_START, HOME_MAP_END, "Every score explained"].map((s) => page.indexOf(s));
+  for (const comment of [HOME_MAP_GROUND, HOME_MAP_START]) expect(page.split(comment)).toHaveLength(2);
+  const at = [
+    HOME_MAP_GROUND,
+    "<h1",
+    "hero-note",
+    HOME_MAP_START,
+    HOME_MAP_END,
+    `id="competitions"`,
+    "<h2>What is GlideComp?</h2>",
+    "<h3>See why you got every point</h3>",
+  ].map((s) => page.indexOf(s));
+  expect(at).not.toContain(-1);
   expect(at).toEqual([...at].sort((a, b) => a - b));
 });

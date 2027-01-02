@@ -30,17 +30,15 @@ import { formatMetricValue } from "../../types";
 import { unitDisplay } from "../../units";
 import { METRIC_DETAILS_LABEL } from "../../sections";
 import { quantileSorted } from "../chart-utils";
-import type { TimeAxis } from "./time-axis";
+import { HOUR_MS, type TimeAxis } from "./time-axis";
 import type { ChartFrame } from "./frame";
-import { TimeGridColumns, TimeTickLabels } from "./TimeAxisParts";
+import { TimeGridColumns, TimeTickLabels, ValueAxis } from "./TimeAxisParts";
 import { ChartHeader } from "./MetSourceTag";
 import type { LegendEntry } from "./MetLegend";
 import { HourColumns, columnAt, hourRange, useHourPointer, type HourColumn } from "./HourColumns";
-import { approxTextWidth } from "./met-shared";
+import { approxTextWidth, seriesPath } from "./met-shared";
 import { linearScale, niceTicks } from "@/react/charts/scale";
 import { countOf } from "../../../lib/format";
-
-const HOUR_MS = 3_600_000;
 
 const MEDIAN_STROKE = { stroke: "var(--chart-1)", strokeWidth: 2 };
 
@@ -156,9 +154,7 @@ export function ClimbHourlyChart({
     hours.map((h, i) => `${i === 0 ? "M" : "L"}${h.cx.toFixed(1)},${y(upper(h)).toFixed(1)}`).join("") +
     [...hours].reverse().map((h) => `L${h.cx.toFixed(1)},${y(lower(h)).toFixed(1)}`).join("") +
     "Z";
-  const medianPath = hours
-    .map((h, i) => `${i === 0 ? "M" : "L"}${h.cx.toFixed(1)},${y(h.median).toFixed(1)}`)
-    .join("");
+  const medianPath = seriesPath(hours, (h) => h.median, y);
 
   const bestHour = timing?.bestHour
     ? { fromMs: new Date(timing.bestHour.from).getTime(), toMs: new Date(timing.bestHour.to).getTime() }
@@ -252,33 +248,15 @@ export function ClimbHourlyChart({
         ) : null}
 
         <TimeGridColumns axis={axis} top={plot.top} bottom={plot.bottom} />
-        {yTicks.map((t) => (
-          <line
-            key={`gy${t}`}
-            x1={frame.plotLeft}
-            x2={frame.plotRight}
-            y1={y(t)}
-            y2={y(t)}
-            className={t === 0 ? "stroke-muted-foreground/50" : "stroke-border"}
-            strokeWidth={1}
-          />
-        ))}
-        <g aria-hidden fontSize={em} className="text-muted-foreground">
-          {yTicks.map((t) => (
-            <text
-              key={`ty${t}`}
-              x={frame.plotLeft - em * 0.6}
-              y={y(t) + em * 0.35}
-              textAnchor="end"
-              className="fill-current"
-            >
-              {fmtClimb(t).replace(/\.0+$/, "")}
-            </text>
-          ))}
-          <text x={0} y={plot.top - em * 0.3} className="fill-current">
-            {climb.unit}
-          </text>
-        </g>
+        <ValueAxis
+          ticks={yTicks}
+          y={y}
+          format={fmtClimb}
+          unit={climb.unit}
+          top={plot.top}
+          frame={frame}
+          markZero
+        />
 
         {/* The quantile fan. A single bucket degenerates to a candle. */}
         {hours.length >= 2 ? (

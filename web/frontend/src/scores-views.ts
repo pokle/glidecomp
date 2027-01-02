@@ -217,8 +217,18 @@ export interface CompTeamScore {
  * Sum every team's pilot scores per task and overall, ranked by total.
  * Pilots with no team are left out; an empty result means the comp has no
  * teams. A pilot entered in several classes contributes each entry.
+ *
+ * `bestCount` (comp.team_best_count) counts only a team's best N scores on
+ * each task, and the total is the sum of those task scores, as FAI S7A
+ * §5.2.4.2 and §5.2.5.2 rank nations. FTV then plays no part: S7A drops
+ * tasks for a pilot, never for a nation. Null counts every pilot's
+ * competition total.
  */
-export function aggregateTeams(classScores: CompClassScore[]): CompTeamScore[] {
+export function aggregateTeams(
+  classScores: CompClassScore[],
+  bestCount: number | null = null
+): CompTeamScore[] {
+  if (bestCount !== null) return bestOfTeams(classScores, bestCount);
   const teams = new Map<string, CompTeamScore>();
   // team → pilot name → that pilot's summed contribution, for member ordering
   const contributions = new Map<string, Map<string, number>>();
@@ -252,4 +262,65 @@ export function aggregateTeams(classScores: CompClassScore[]): CompTeamScore[] {
       .sort((a, b) => b[1] - a[1])
       .map(([name]) => name),
   }));
+}
+
+/** `aggregateTeams` with a best-N rule: see its comment. */
+function bestOfTeams(classScores: CompClassScore[], bestCount: number): CompTeamScore[] {
+  // team → task → every score its pilots have on that task
+  const scoresByTeam = new Map<string, Map<string, { pilot: string; score: number }[]>>();
+  // team → pilot name → the points of theirs that counted, for member ordering
+  const counted = new Map<string, Map<string, number>>();
+
+  for (const cls of classScores) {
+    for (const pilot of cls.pilots) {
+      const teamName = pilot.team_name?.trim();
+      if (!teamName) continue;
+      const byTask = scoresByTeam.get(teamName) ?? new Map<string, { pilot: string; score: number }[]>();
+      scoresByTeam.set(teamName, byTask);
+      const members = counted.get(teamName) ?? new Map<string, number>();
+      counted.set(teamName, members);
+      if (!members.has(pilot.pilot_name)) members.set(pilot.pilot_name, 0);
+      for (const entry of pilot.tasks) {
+        const scores = byTask.get(entry.task_id) ?? [];
+        byTask.set(entry.task_id, scores);
+        scores.push({ pilot: pilot.pilot_name, score: entry.score });
+      }
+    }
+  }
+
+  const teams = [...scoresByTeam].map(([teamName, byTask]): CompTeamScore => {
+    const members = counted.get(teamName)!;
+    const taskScores: Record<string, number> = {};
+    let total = 0;
+    for (const [taskId, scores] of byTask) {
+      const best = [...scores].sort((a, b) => b.score - a.score).slice(0, bestCount);
+      let sum = 0;
+      for (const { pilot, score } of best) {
+        sum += score;
+        members.set(pilot, members.get(pilot)! + score);
+      }
+      taskScores[taskId] = sum;
+      total += sum;
+    }
+    return {
+      team_name: teamName,
+      rank: 0,
+      pilots: [...members].sort((a, b) => b[1] - a[1]).map(([name]) => name),
+      task_scores: taskScores,
+      total_score: total,
+    };
+  });
+
+  return assignSharedRanks(teams.sort((a, b) => b.total_score - a.total_score));
+}
+
+/**
+ * How the team table was added up, for the pages that show it. Null when
+ * every pilot counts: the table then says all there is to say.
+ */
+export function teamRuleText(bestCount: number | null): string | null {
+  if (bestCount === null) return null;
+  return bestCount === 1
+    ? "On each task a team scores its best pilot. The total is the sum of the tasks."
+    : `On each task a team scores its best ${bestCount} pilots. The total is the sum of the tasks.`;
 }

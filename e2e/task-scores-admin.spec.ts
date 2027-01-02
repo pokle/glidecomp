@@ -23,10 +23,19 @@
  * by checking the server holds nothing new.
  */
 import { test, expect, type APIRequestContext, type Page } from "./fixtures/test";
+import { readFile } from "fs/promises";
 import { expectNoSidewaysScroll } from "./fixtures/layout";
 import { FRONTEND_URL, SUPER_ADMIN } from "./fixtures/stack";
 import { coordsFields, fillCoords } from "./fixtures/coords";
-import { createScoredComp, type ScoredComp } from "./fixtures/scored-comp";
+import {
+  createScoredComp,
+  FLYING_PILOTS,
+  readFreshScore,
+  sampleIgc,
+  type ScoredComp,
+} from "./fixtures/scored-comp";
+import { readZip } from "../web/frontend/src/results-record/read-pdf";
+import { barAction, barActionLabels } from "./fixtures/waypoints";
 
 const BASE_URL = FRONTEND_URL;
 
@@ -262,4 +271,48 @@ test("manual flight: a missing or refused landing point is said under the field"
   );
   const { manual_flights } = (await flights.json()) as { manual_flights: unknown[] };
   expect(manual_flights).toHaveLength(0);
+});
+
+test("Tracks (ZIP) saves every scored track, or says which one it could not get", async ({
+  page,
+  browser,
+}) => {
+  await readFreshScore(admin, fixture);
+  await managedRow(page);
+
+  const saved = page.waitForEvent("download");
+  await barAction(page, "Tracks (ZIP)");
+  const download = await saved;
+  expect(download.suggestedFilename()).toMatch(/-task-4-2020-12-12-tracks\.zip$/);
+  // One folder, each pilot's file under their name, byte for byte.
+  const files = readZip(new Uint8Array(await readFile(await download.path())));
+  const folder = download.suggestedFilename().replace(/\.zip$/, "");
+  expect([...files.keys()].sort()).toEqual(FLYING_PILOTS.map((p) => `${folder}/${p.name}.igc`));
+  for (const p of FLYING_PILOTS) {
+    expect(files.get(`${folder}/${p.name}.igc`), p.name).toBe(sampleIgc(p.igc));
+  }
+  // The page has a notice of its own on a 2020 task, so look for the refusal.
+  const refusal = page.getByRole("alert").filter({ hasText: "track" }).filter({ hasText: "saved" });
+  await expect(refusal).toHaveCount(0);
+
+  // One track that will not come: no file, and the pilot's name.
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  const [missing] = FLYING_PILOTS;
+  await page.route(`**/igc/${fixture.pilotIds.get(missing.name)}/download`, (route) =>
+    route.fulfill({ status: 404, json: { error: "File not found in storage" } })
+  );
+  await barAction(page, "Tracks (ZIP)");
+  await expect(refusal).toHaveText(
+    `${missing.name}'s track could not be downloaded, so no file was saved. Try again.`
+  );
+  await expect(refusal).toBeFocused();
+  expect(downloads).toBe(0);
+
+  // The organisers' tool: a visitor's menu does not have it.
+  const visitor = await browser.newPage();
+  await visitor.goto(`${BASE_URL}/comp/${fixture.compId}/task/${fixture.taskId}`);
+  await expect(visitor.getByRole("heading", { level: 1, name: "Task 4" })).toBeVisible();
+  expect(await barActionLabels(visitor)).not.toContain("Tracks (ZIP)");
+  await visitor.close();
 });

@@ -81,8 +81,39 @@ export async function readTaskScoreRow(
   return taskScoreRowStatement(db, taskId).first<TaskScoreRow>();
 }
 
-/** All rows for a comp's scoreable (route-bearing) tasks, as a statement
- * to batch with other reads; {@link taskScoreRowsByTask} reads its result. */
+/** A task that counts towards its competition, as {@link countedTasksStatement} reads it. */
+export interface CountedTask {
+  task_id: number;
+  name: string;
+  task_date: string;
+}
+
+/**
+ * The tasks that count towards a competition, in date order: those with a
+ * route, less the practice days. The ONE place that decides it. Everything
+ * added up across tasks starts from this list (the overall and team scores,
+ * the number of tasks the FTV discard comes from, the comp analysis), so a
+ * practice day cannot be left out of one total and counted in another.
+ *
+ * A practice day is still scored, rescored and analysed on its own page:
+ * {@link taskIdsForComp} includes it.
+ */
+export function countedTasksStatement(
+  db: D1Database,
+  compId: number
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `SELECT task_id, name, task_date FROM task
+       WHERE comp_id = ? AND xctsk IS NOT NULL AND practice = 0
+       ORDER BY task_date, task_id`
+    )
+    .bind(compId);
+}
+
+/** The score rows of the tasks that count ({@link countedTasksStatement}), as
+ * a statement to batch with other reads; {@link taskScoreRowsByTask} reads
+ * its result. */
 export function taskScoreRowsForCompStatement(
   db: D1Database,
   compId: number
@@ -91,7 +122,7 @@ export function taskScoreRowsForCompStatement(
     .prepare(
       `SELECT ts.* FROM task_scores ts
        JOIN task t ON t.task_id = ts.task_id
-       WHERE t.comp_id = ? AND t.xctsk IS NOT NULL`
+       WHERE t.comp_id = ? AND t.xctsk IS NOT NULL AND t.practice = 0`
     )
     .bind(compId);
 }
@@ -195,8 +226,8 @@ export async function taskIdsForPilots(
   return [...ids];
 }
 
-/** All scoreable task IDs of a comp — for comp-wide scoring-input changes
- * (scoring_format, gap_params). */
+/** All scoreable task IDs of a comp, practice days included — for comp-wide
+ * scoring-input changes (scoring_format, gap_params). */
 export async function taskIdsForComp(
   db: D1Database,
   compId: number

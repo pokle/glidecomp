@@ -23,7 +23,8 @@
  */
 
 import type { AuthUser } from "./env";
-import { isCompAdmin, isSuperAdmin } from "./super-admin";
+import { isCompAdmin } from "./super-admin";
+import { adminsStatement } from "./comp-admins";
 import { hiddenFromCaller } from "./comp-visibility";
 import { encodeId } from "./sqids";
 import type { TrackSubmissionRejection } from "./track-upload";
@@ -189,18 +190,7 @@ export async function organisersOf(
   db: D1Database,
   compId: number
 ): Promise<Organiser[]> {
-  const rows = await db
-    .prepare(
-      `SELECT u.email, u.name FROM comp_admin ca
-       JOIN "user" u ON ca.user_id = u.id
-       WHERE ca.comp_id = ?`
-    )
-    .bind(compId)
-    .all<{ email: string; name: string }>();
-  // Site super admins may hold a row so they can operate the tools, but they
-  // are not the competition's organisers — keep them out of pilot-facing
-  // "contact the organiser" copy.
-  return rows.results.filter((r) => !isSuperAdmin({ email: r.email }));
+  return (await adminsStatement(db, compId).all<Organiser>()).results;
 }
 
 /**
@@ -596,6 +586,8 @@ export interface SubmissionTask {
   name: string;
   task_date: string;
   submissions_closed: number;
+  /** 0 when the task has no route, so nothing on it is scored. */
+  has_xctsk: number;
 }
 
 /**
@@ -664,7 +656,8 @@ export async function submissionTask(
 ): Promise<{ task: SubmissionTask } | { refusal: GateRefusal }> {
   const task = await db
     .prepare(
-      "SELECT task_id, name, task_date, submissions_closed FROM task WHERE task_id = ? AND comp_id = ?"
+      `SELECT task_id, name, task_date, submissions_closed, (xctsk IS NOT NULL) AS has_xctsk
+       FROM task WHERE task_id = ? AND comp_id = ?`
     )
     .bind(taskId, comp.comp_id)
     .first<SubmissionTask>();

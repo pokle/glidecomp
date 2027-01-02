@@ -230,7 +230,8 @@ test.describe("a track that gets no answer is kept and sent later", () => {
       timeout: 20_000,
     });
     await expect(outbox(page)).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "View provisional score card" })).toBeVisible();
+    // The task has no route, so the way on is the flight, not a score card.
+    await expect(page.getByRole("link", { name: "Climbs and glides" })).toBeVisible();
   });
 
   test("a kept track is sent from whichever page is open, and says so", async ({ page }, testInfo) => {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { BAIDU_LANGUAGES } from "../src/crawler";
 import { MAX_LINES_PER_REQUEST, handle, readCapped, type Env } from "../src/handler";
 import { MAX_BODY_BYTES, MAX_REPORTS, logTitle, readBody, readReport } from "../src/report";
 import { MAX_BROWSER_REPORTS } from "../src/browser-reports";
@@ -155,6 +156,56 @@ describe("who may send", () => {
     const res = await handle(post({ reports: [report] }, headers), env());
     expect(res.status).toBe(403);
     expect(errors).toHaveLength(0);
+  });
+});
+
+describe("a file that did not load", () => {
+  const notLoaded = {
+    ...report,
+    kind: "resource",
+    name: "ResourceError",
+    message: "Failed to load link /assets/app-jM3k4Yn3.css",
+  };
+  /** The request as Cloudflare hands it over, with what it knows of the sender. */
+  function withCf(request: Request, cf: Record<string, unknown>): Request {
+    Object.defineProperty(request, "cf", { value: cf });
+    return request;
+  }
+
+  test("is logged from a person's browser", async () => {
+    for (const language of ["en-AU,en;q=0.9", "zh-CN,zh;q=0.9,en;q=0.8"]) {
+      const request = post({ reports: [notLoaded] }, { "Accept-Language": language });
+      expect((await handle(withCf(request, { verifiedBotCategory: "" }), env())).status).toBe(204);
+    }
+    expect(errors).toHaveLength(2);
+  });
+
+  test("is not logged from a crawler Cloudflare has verified", async () => {
+    const request = post({ reports: [notLoaded] });
+    const res = await handle(withCf(request, { verifiedBotCategory: "Search Engine Crawler" }), env());
+    expect(res.status).toBe(204);
+    expect(errors).toHaveLength(0);
+  });
+
+  test("is not logged from Baidu's renderer when it calls itself Chrome 99", async () => {
+    const request = post(
+      { reports: [notLoaded] },
+      {
+        "Accept-Language": BAIDU_LANGUAGES,
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/99.0.4844.51 Safari/537.36",
+      }
+    );
+    const res = await handle(withCf(request, { verifiedBotCategory: "" }), env());
+    expect(res.status).toBe(204);
+    expect(errors).toHaveLength(0);
+  });
+
+  test("does not take a crawler's other errors with it, or their place in the batch", async () => {
+    const batch = [notLoaded, notLoaded, notLoaded, report];
+    await handle(post({ reports: batch }, { "Accept-Language": BAIDU_LANGUAGES }), env());
+    expect(errors).toHaveLength(1);
+    expect((errors[0] as string[])[0]).toStartWith("[browser-error] error TypeError");
   });
 });
 

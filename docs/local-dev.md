@@ -500,6 +500,15 @@ restarts.
   and it drops the `[wrangler:info]` request lines the session log is built
   from.
 
+**`/api/*` answers 500 through the Pages runtime, and the Worker logs
+nothing?** `wrangler pages dev` finds the Workers through wrangler's dev
+registry, a folder of files. A wrangler killed with SIGKILL leaves its entries
+there, and the next session does not replace them until they are 90 s old, so
+Pages calls a dead port ("Network connection lost"). Both Playwright configs
+therefore stop wrangler with SIGTERM (`WRANGLER_SHUTDOWN`,
+`e2e/fixtures/stack.ts`), and the SSR run does not start until `/api/auth/me`
+answers through Pages. After a hard kill, that wait can take the 90 s.
+
 **Every failing spec passing in isolation** is the tell for shared-state
 trouble. The e2e suite writes to the *persistent* local D1
 (`web/.wrangler/state`), so anything a spec creates and does not delete is

@@ -25,7 +25,7 @@
  */
 import { test, expect, PHONE_ONLY, type Page } from "./fixtures/test";
 import { expectNoSidewaysScroll } from "./fixtures/layout";
-import { e2eCompName } from "./fixtures/stack";
+import { e2eCompName, SUPER_ADMIN } from "./fixtures/stack";
 
 const ADMIN_USER = {
   name: "Comp Settings Fixture",
@@ -219,6 +219,34 @@ test("General edits the organiser's notes, and the comp page shows them with saf
   await expect(links).toHaveAttribute("target", "_blank");
   await expect(links).toHaveAttribute("rel", "noopener noreferrer nofollow ugc");
   await expect(shown).toContainText("Not a link: javascript:alert(1)");
+});
+
+test("Scoring sets how many of a team's pilots count, and blank counts them all", async ({
+  page,
+}) => {
+  await devLogin(page, ADMIN_USER);
+  await page.goto(`/comp/${compId}/settings/scoring`);
+  const count = page.getByRole("textbox", { name: "Pilots counted for each team on a task" });
+  await expect(count).toHaveValue("");
+  await count.fill("2");
+  await count.blur();
+  await expectNoSidewaysScroll(page);
+  const [patch] = await Promise.all([
+    page.waitForRequest((r) => r.method() === "PATCH" && r.url().includes("/api/comp/")),
+    page.getByRole("button", { name: "Save" }).first().click(),
+  ]);
+  expect((patch.postDataJSON() as Record<string, unknown>).team_best_count).toBe(2);
+  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+
+  await page.goto(`/comp/${compId}/settings/scoring`);
+  await expect(count).toHaveValue("2");
+  await count.fill("");
+  await count.blur();
+  const [cleared] = await Promise.all([
+    page.waitForRequest((r) => r.method() === "PATCH" && r.url().includes("/api/comp/")),
+    page.getByRole("button", { name: "Save" }).first().click(),
+  ]);
+  expect((cleared.postDataJSON() as Record<string, unknown>).team_best_count).toBeNull();
 });
 
 /**
@@ -427,6 +455,59 @@ test("a refused save lands under the field it is about, focused, and never as a 
   await expect(admins).not.toHaveAttribute("aria-invalid", "true");
 });
 
+test("Access: an address with no account is named, and the admins are credited in the order typed", async ({
+  page,
+}) => {
+  // The super admin runs this one, so it also pins that they are credited.
+  await devLogin(page, SUPER_ADMIN);
+  // The "&" would cut the email's subject short if it were not encoded.
+  const name = e2eCompName("Admin order & credit");
+  const created = await page.request.post("/api/comp", {
+    data: { name, category: "hg", pilot_classes: ["open"], test: false },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const { comp_id: id } = (await created.json()) as { comp_id: string };
+
+  const credit = page.locator("#admins");
+  await page.goto(`/comp/${id}`);
+  await expect(credit).toHaveText(`Organised by ${SUPER_ADMIN.name}`);
+  await expect(credit.getByRole("link")).toHaveAttribute(
+    "href",
+    `mailto:${SUPER_ADMIN.email}?subject=${encodeURIComponent(name)}`
+  );
+
+  const admins = page.getByRole("textbox", { name: "Admin emails" });
+  const save = page.getByRole("button", { name: "Save" }).first();
+  await page.goto(`/comp/${id}/settings/access`);
+  await admins.fill(`${SUPER_ADMIN.email}, nobody@test.local`);
+  await save.click();
+  await expect(admins).toHaveAccessibleDescription(/No GlideComp account uses nobody@test\.local\./);
+  await expect(admins).toBeFocused();
+
+  // Both ways round: one of them is always the order of the accounts' ids.
+  for (const [first, second] of [
+    [SUPER_ADMIN, ADMIN_USER],
+    [ADMIN_USER, SUPER_ADMIN],
+  ]) {
+    const typed = `${first.email}, ${second.email}`;
+    await page.goto(`/comp/${id}/settings/access`);
+    await admins.fill(typed);
+    const [res] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.request().method() === "PATCH" && r.url().includes("/api/comp/")
+      ),
+      save.click(),
+    ]);
+    expect(res.status()).toBe(200);
+    await page.goto(`/comp/${id}`);
+    await expect(credit).toHaveText(`Organised by ${first.name} and ${second.name}`);
+    await page.goto(`/comp/${id}/settings/access`);
+    await expect(admins).toHaveValue(typed);
+  }
+
+  await page.request.delete(`/api/comp/${id}`);
+});
+
 test("Scoring: a refused GAP parameter unfolds Advanced and lands under its own field", async ({
   page,
 }) => {
@@ -554,11 +635,11 @@ test("removing a pilot class asks first, takes it off the tasks, and warns where
     const shared = await newTask("Shared Day", "2020-12-01", ["open", "floater"]);
     const floaterOnly = await newTask("Floater Day", "2020-12-02", ["floater"]);
 
-    // One row for the task both classes fly, with both on its second line.
+    // One row for the task both classes fly, and its second line says it is for all.
     await page.goto(`/comp/${ownComp}`);
     const sharedRow = page.locator(`#tasks a[href$="-${shared}"]`);
     await expect(sharedRow).toHaveCount(1);
-    await expect(sharedRow).toContainText("open, floater");
+    await expect(sharedRow).toContainText("All pilot classes");
 
     await page.goto(`/comp/${ownComp}/settings/classes`);
     const classes = page.getByLabel("Pilot classes", { exact: true });

@@ -334,7 +334,7 @@ describe("2.5 — published ranks share ties", () => {
 });
 
 describe("saved track analyses", () => {
-  test("one too big for a row is left out, and the others are saved", async () => {
+  test("one over the size limit is left out, and the others are saved", async () => {
     const t = await seedTask();
     for (const name of ["A", "B"]) await addTrackBytes(t, await addPilot(t, name), new Uint8Array([1]));
     const { results } = await env.DB.prepare(
@@ -352,8 +352,8 @@ describe("saved track analyses", () => {
       payload_json,
     });
     await saveTrackAnalyses(env.DB, [
-      write(small, "{}"),
-      write(big, JSON.stringify("x".repeat(2_000_001))),
+      write(small, JSON.stringify("x".repeat(100_000))),
+      write(big, JSON.stringify("x".repeat(128 * 1024))),
     ]);
     const saved = await loadTrackAnalyses(env.DB, t.taskIdNum, "gap", "g");
     expect([...saved.keys()]).toEqual([small]);

@@ -252,11 +252,47 @@ describe('weatherQueryForTask', () => {
     expect(new Date(q.toMs).toISOString()).toBe('2026-01-10T09:00:00.000Z');
   });
 
-  it('falls back to the whole UTC day when the task defines no times', () => {
-    const bare = { ...racetask(), sss: undefined, goal: undefined, takeoff: undefined } as XCTask;
-    const q = weatherQueryForTask(bare, '2026-01-10')!;
-    expect(new Date(q.fromMs).toISOString()).toBe('2026-01-10T00:00:00.000Z');
-    expect(new Date(q.toMs).toISOString()).toBe('2026-01-11T00:00:00.000Z');
+  const bare = { ...racetask(), sss: undefined, goal: undefined, takeoff: undefined } as XCTask;
+  const at = (lat: number, lon: number): XCTask => ({
+    ...bare,
+    turnpoints: bare.turnpoints.map((tp) => ({ ...tp, waypoint: { ...tp.waypoint, lat, lon } })),
+  });
+  const span = (q: WeatherQuery) => [q.fromMs, q.toMs].map((ms) => new Date(ms).toISOString().slice(0, 16));
+
+  it('runs from 10:00 to sunset when the task defines no times', () => {
+    // 10:00 to 21:00 AEDT on the 10th: no dawn, no night, and none of the 11th.
+    const timeZone = 'Australia/Melbourne';
+    expect(span(weatherQueryForTask(bare, '2026-01-10', { timeZone })!)).toEqual(['2026-01-09T23:00', '2026-01-10T10:00']);
+    // The day the clocks go forward, when midnight is still AEST.
+    expect(span(weatherQueryForTask(bare, '2026-10-04', { timeZone })!)[0]).toBe('2026-10-03T23:00');
+  });
+
+  it('starts in the hour that holds 10:00 where the zone is on a half hour', () => {
+    // Bir, India: 10:00 IST is 04:30Z.
+    expect(span(weatherQueryForTask(at(32, 76.7), '2026-10-20', { timeZone: 'Asia/Kolkata' })!)[0]).toBe('2026-10-20T04:00');
+  });
+
+  it('starts at sunrise where that is after 10:00', () => {
+    // Reykjavik in December: the sun is up from about 11:20 to 15:30.
+    const q = weatherQueryForTask(at(64.1, -21.9), '2026-12-21', { timeZone: 'Atlantic/Reykjavik' })!;
+    expect(span(q)).toEqual(['2026-12-21T11:00', '2026-12-21T16:00']);
+  });
+
+  it('starts at sunrise when the zone is missing or unknown', () => {
+    expect(weatherQueryForTask(bare, '2026-01-10', { timeZone: 'Nowhere/Special' })).toEqual(weatherQueryForTask(bare, '2026-01-10'));
+    // 06:00 to 21:00 AEDT on the 10th.
+    expect(span(weatherQueryForTask(bare, '2026-01-10')!)).toEqual(['2026-01-09T19:00', '2026-01-10T10:00']);
+  });
+
+  it("means the task's own date either side of the date line", () => {
+    // Nelson, NZ (UTC+12), 07:00 to 18:00 on 10 July.
+    expect(span(weatherQueryForTask(at(-41.3, 173.3), '2026-07-10')!)).toEqual(['2026-07-09T19:00', '2026-07-10T06:00']);
+    // Hawaii (UTC-10), 05:00 to 20:00 on 10 July.
+    expect(span(weatherQueryForTask(at(20.8, -156.3), '2026-07-10')!)).toEqual(['2026-07-10T15:00', '2026-07-11T06:00']);
+  });
+
+  it('keeps the UTC day where the sun does not set', () => {
+    expect(span(weatherQueryForTask(at(80, 0), '2026-06-21')!)).toEqual(['2026-06-21T00:00', '2026-06-22T00:00']);
   });
 
   it('returns null for a task with no turnpoints or a bad date', () => {

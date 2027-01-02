@@ -170,9 +170,8 @@ async function createFixture(admin: APIRequestContext): Promise<Fixture> {
   expect(compRes.ok()).toBeTruthy();
   const { comp_id: compId } = (await compRes.json()) as { comp_id: string };
 
-  // Creating as the super admin would leave them as the sole `comp_admin`,
-  // which then vanishes from "Organised by" / submission-error contact copy
-  // once the allowlist is excluded. Name a real organiser instead.
+  // Creating as the super admin leaves them as the sole organiser. Name one
+  // who is not a super admin instead.
   const adminsRes = await admin.patch(`/api/comp/${compId}`, {
     data: { admin_emails: [E2E_ORGANISER.email] },
   });
@@ -302,8 +301,14 @@ test.describe("submitting a track without an account", () => {
     expect(box!.y).toBeGreaterThanOrEqual(0);
     expect(box!.y + box!.height).toBeLessThanOrEqual(664);
     expect(box!.height).toBeGreaterThanOrEqual(44);
-    // The hero has no button for the competitions, because they start right
-    // under it. So their heading is on screen too.
+    // The way to every competition is beside it, on the same row.
+    const all = page.locator(".hero-cta").getByRole("link", { name: "All competitions" });
+    await expect(all).toHaveAttribute("href", "/comp");
+    const allBox = await all.boundingBox();
+    expect(allBox!.y).toBe(box!.y);
+    expect(allBox!.height).toBeGreaterThanOrEqual(44);
+    // The latest competitions start right under the hero, and their heading
+    // is on screen too.
     const comps = page.getByRole("heading", { name: "Competitions", exact: true });
     const compsBox = await comps.boundingBox();
     expect(compsBox!.y + compsBox!.height).toBeLessThanOrEqual(664);
@@ -487,13 +492,13 @@ test.describe("submitting a track without an account", () => {
     await expect(page.getByText(/Track (submitted|replaced) for Jane E2E/)).toBeInViewport();
     await expect(page.getByRole("button", { name: SUBMIT })).toHaveCount(0);
     await expect(page.getByText("2026-01-01")).toBeVisible(); // the file's own date
-    await expect(
-      page.getByRole("link", { name: "View provisional score card" })
-    ).toBeVisible();
+    // This task has no route, so the way on is the flight itself and not a
+    // score card (practice-day.spec.ts has one of each).
+    await expect(page.getByRole("link", { name: "Climbs and glides" })).toBeVisible();
     // It is the main button of the page's foot, and first.
     await expect(
       page.getByRole("navigation", { name: "Next steps" }).getByRole("listitem").first()
-    ).toHaveText("View provisional score card");
+    ).toHaveText("Climbs and glides");
     // One destination, not two that look alike. The task page is a click on
     // from the report card for anyone who wants it.
     await expect(page.getByRole("link", { name: "Go to the task" })).toHaveCount(0);
@@ -870,8 +875,8 @@ test.describe("submitting a track without an account", () => {
     // kind, and had drifted: an invented 5 MB check on the UNCOMPRESSED file,
     // against a server that caps 2 MB decompressed.
 
-    // The grid refuses to manage a task that cannot be scored, so it needs a
-    // ROUTED task — the flow's own fixture task deliberately has none. Dated
+    // A ROUTED task, the usual one to manage (practice-day.spec.ts manages one
+    // with no route) — the flow's own fixture task deliberately has none. Dated
     // yesterday so it never displaces "Today's Task" as the comp's suggestion,
     // which the picker tests above rely on.
     let gridTaskId: string;
@@ -973,7 +978,8 @@ test.describe("submitting a track without an account", () => {
       await page.goto(`${BASE_URL}/comp/${fixture.compId}/task/${fixture.taskId}`);
 
       // Task settings are a routed page since #637, and "Task settings" is a
-      // row of the task page's ⋯ menu (issue #863). The organiser's rows
+      // row of the task page's ⋯ menu (issue #863) while the task has no
+      // route, as this one has none. The organiser's rows
       // arrive once the session has resolved, so wait for the row's link in
       // the markup before opening the menu.
       await expect(
@@ -1045,7 +1051,11 @@ test.describe("submitting a track without an account", () => {
 
       // The organiser still can — the stop is aimed at pilots, not at them.
       await expect(page.getByText("You can still upload as an organiser.")).toBeVisible();
-      await expect(page.locator("header").getByRole("link", { name: "Submit your track" })).toBeVisible();
+      await expect(
+        page
+          .getByRole("navigation", { name: "Next steps" })
+          .getByRole("link", { name: "Submit your track" })
+      ).toBeVisible();
 
       // Put it back so the rest of the file's expectations still hold — and
       // CHECK that it went back. This task is shared with the test below,

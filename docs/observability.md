@@ -86,7 +86,16 @@ warning, and a fetch the page aborted on purpose. It also skips everything
 once the page has started reloading for a new deploy
 (`react/lib/stale-deploy.ts`): that is a tab that outlived a deploy on its way
 out, and the reload is the fix. If the chunk is still missing after the
-reload, that failure is reported.
+reload, that failure is reported. An import that fails while the page is
+leaving for another is skipped too, and starts no reload: Safari drops the
+imports still loading, and nothing is missing.
+
+The worker does not log a `resource` report from a crawler. A search engine
+draws our pages in a real browser, and may give up on a file that was there to
+load (#1040). A crawler is one that Cloudflare has verified, or Baidu's
+renderer, which sometimes calls itself Chrome 99 and is known by its
+`Accept-Language` (`web/workers/browser-errors/src/crawler.ts`). A crawler's
+other errors are logged like anyone's.
 
 ### Where to read them
 

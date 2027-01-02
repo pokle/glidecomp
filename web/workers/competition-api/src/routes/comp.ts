@@ -4,6 +4,13 @@ import { encodeId } from "../sqids";
 import { sqidsMiddleware } from "../middleware/sqids";
 import { requireAuth, optionalAuth, requireCompAdmin } from "../middleware/auth";
 import { isSuperAdmin } from "../super-admin";
+import {
+  adminsStatement,
+  replaceAdmins,
+  resolveAdmins,
+  unknownAdminsError,
+  type CompAdmin,
+} from "../comp-admins";
 import { allRows, firstRow, readVisibleComp } from "../comp-visibility";
 import { ensureShareKey, newShareKey } from "../share-key";
 import { createCompSchema, updateCompSchema, validated } from "../validators";
@@ -19,6 +26,7 @@ import { audit, auditAll, describeChange, excerpt } from "../audit";
 import { bumpAndRevalidateScores, taskIdsForComp } from "../score-store";
 import { taskListRouteFacts } from "../xctsk-summary";
 import { compMapStatement, paintCompMaps, reachOf, readCompMap } from "../comp-map";
+import { turnoutByTask, turnoutStatement, type TaskTurnout } from "../task-turnout";
 import { afterResponse } from "../lib/after-response";
 import {
   defaultsFor,
@@ -27,7 +35,7 @@ import {
   storedHgClass2Classes,
   type GAPParameters,
 } from "@glidecomp/engine";
-import { timezoneForXctsk } from "@glidecomp/engine/timezone";
+import { deriveTimezone, type DerivedTimezone } from "../comp-timezone";
 import { deleteWithTrackFiles, trackFilesOf } from "../track-files";
 import { deleteCompStatements } from "../comp-deletion";
 import { classRefusal } from "../pilot-classes";
@@ -297,6 +305,7 @@ function serializeComp(alphabet: string, row: Record<string, unknown>) {
     scoring_format: (row.scoring_format as string) ?? "gap",
     series_scoring: (row.series_scoring as string) ?? "total",
     ftv_factor: (row.ftv_factor as number | null) ?? null,
+    team_best_count: (row.team_best_count as number | null) ?? null,
     open_igc_upload: !!(row.open_igc_upload as number),
     open_registration: !!(row.open_registration as number),
     organiser_notes: (row.organiser_notes as string | null) ?? "",
@@ -321,12 +330,14 @@ function serializeComp(alphabet: string, row: Record<string, unknown>) {
 function compFieldTable(
   body: z.infer<typeof updateCompSchema>,
   resolvedTimezone: string | null | undefined,
+  derivedTimezone: DerivedTimezone | null,
   currentCategory: CompCategory
 ): PatchFieldTable<z.infer<typeof updateCompSchema>> {
   const fmtLabel = (f: string) => (f === "open_distance" ? "Open distance" : "GAP");
   const seriesLabel = (s: string) => (s === "ftv" ? "FTV" : "Sum of task scores");
   const ftvLabel = (f: number | null) =>
     f === null ? "automatic" : `${Math.round(f * 100)}%`;
+  const teamCountLabel = (n: number | null) => (n === null ? "all" : `best ${n}`);
 
   return {
     name: {
@@ -404,24 +415,36 @@ function compFieldTable(
           ftvLabel(now as number | null)
         ),
     },
+    // Like the FTV factor: GET /scores folds it into its ETag, and no task's
+    // score reads it, so nothing is bumped.
+    team_best_count: {
+      column: "team_best_count",
+      fromDb: (v) => (v as number | null) ?? null,
+      describe: (was, now) =>
+        describeChange(
+          "pilots counted for each team on a task",
+          teamCountLabel(was as number | null),
+          teamCountLabel(now as number | null)
+        ),
+    },
     // The timezone stopped being presentational with track-quality.ts: the
     // "wrong day" check builds the task's LOCAL calendar day in this zone to
     // decide whether a tracklog belongs to the task at all (FAI S7A §4.4.2),
     // so changing it can change which pilots are scored.
     //
     // The body's `null` means "back to automatic", so the value written is the
-    // one already derived from the task location — see the caller.
+    // one already derived from where the comp flies — see the caller.
     timezone: {
       column: "timezone",
       toDb: () => resolvedTimezone,
       changed: (was) => was !== resolvedTimezone,
       describe: (was) =>
         body.timezone === null
-          ? resolvedTimezone
+          ? derivedTimezone
             ? was
-              ? `Reset timezone to automatic — derived "${resolvedTimezone}" from the task location`
-              : `Set timezone to "${resolvedTimezone}" (derived from the task location)`
-            : "Cleared timezone (no task location to derive it from)"
+              ? `Reset timezone to automatic — derived "${derivedTimezone.zone}" from the ${derivedTimezone.from}`
+              : `Set timezone to "${derivedTimezone.zone}" (derived from the ${derivedTimezone.from})`
+            : "Cleared timezone (no route or waypoints to derive it from)"
           : describeChange("timezone", was, resolvedTimezone),
       bumpsScores: true,
     },
@@ -519,6 +542,7 @@ export const compRoutes = new Hono<AuthedEnv>()
         body.series_scoring ??
         (body.category === "pg" && scoringFormat === "gap" ? "ftv" : "total");
       const ftvFactor = body.ftv_factor ?? null;
+      const teamBestCount = body.team_best_count ?? null;
 
       // A new comp starts HIDDEN unless the caller says otherwise. Public by
       // default meant every comp someone made to try GlideComp out sat in the
@@ -528,8 +552,8 @@ export const compRoutes = new Hono<AuthedEnv>()
       const shareKey = newShareKey();
 
       const compResult = await c.env.DB.prepare(
-        `INSERT INTO comp (name, creation_date, close_date, category, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, timezone)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO comp (name, creation_date, close_date, category, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, team_best_count, timezone)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
         .bind(
           body.name,
@@ -544,6 +568,7 @@ export const compRoutes = new Hono<AuthedEnv>()
           scoringFormat,
           seriesScoring,
           ftvFactor,
+          teamBestCount,
           body.timezone ?? null
         )
         .run();
@@ -582,6 +607,7 @@ export const compRoutes = new Hono<AuthedEnv>()
           scoring_format: scoringFormat,
           series_scoring: seriesScoring,
           ftv_factor: ftvFactor,
+          team_best_count: teamBestCount,
           timezone: body.timezone ?? null,
           open_igc_upload: true,
           open_registration: true,
@@ -730,22 +756,18 @@ export const compRoutes = new Hono<AuthedEnv>()
       const read = await readVisibleComp<Record<string, unknown>>(
         c,
         compId,
-        `comp_id, name, category, creation_date, close_date, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, timezone, open_igc_upload, open_registration, organiser_notes, settings_reviewed`,
+        `comp_id, name, category, creation_date, close_date, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, team_best_count, timezone, open_igc_upload, open_registration, organiser_notes, settings_reviewed`,
         // Real organisers only (`comp_admin` rows). A site super admin can
         // administer without a row — that is `is_admin` below, not this list.
         // The public "Organised by" credit and the Access settings editor both
         // read `admins`, so injecting the super admin here used to name them
         // as an organiser of competitions they do not run.
-        db.prepare(
-          `SELECT u.email, u.name FROM comp_admin ca
-           JOIN "user" u ON ca.user_id = u.id
-           WHERE ca.comp_id = ?`
-        ).bind(compId),
+        adminsStatement(db, compId),
         // Tasks summary (xctsk is fetched only to derive the route facts
         // below; it is not echoed back in the response)
         db.prepare(
           `SELECT t.task_id, t.name, t.task_date, t.creation_date,
-                  (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk,
+                  (t.xctsk IS NOT NULL) as has_xctsk, t.xctsk, t.practice,
                   EXISTS (SELECT 1 FROM task_track tt WHERE tt.task_id = t.task_id) AS has_tracks,
                   r.south, r.west, r.north, r.east
            FROM task t LEFT JOIN task_reach r ON r.task_id = t.task_id WHERE t.comp_id = ?
@@ -769,7 +791,8 @@ export const compRoutes = new Hono<AuthedEnv>()
         db.prepare(
           "SELECT json_array_length(features, '$.features') AS n FROM comp_area_features WHERE comp_id = ?"
         ).bind(compId),
-        compMapStatement(db, compId)
+        compMapStatement(db, compId),
+        turnoutStatement(db, compId)
       );
 
       // A hidden comp opens for its admins and for whoever holds its link.
@@ -777,7 +800,7 @@ export const compRoutes = new Hono<AuthedEnv>()
         return c.json({ error: "Competition not found" }, 404);
       }
       const { is_admin: isAdmin, ...comp } = read.comp;
-      const [adminRows, taskRows, classRows, pilotRows, waypointRows, areaFeatureRows, mapRows] =
+      const [adminRows, taskRows, classRows, pilotRows, waypointRows, areaFeatureRows, mapRows, turnoutRows] =
         read.rows;
       // A picture still to be painted is painted now that somebody wants it,
       // after this response, for the next reader.
@@ -800,14 +823,18 @@ export const compRoutes = new Hono<AuthedEnv>()
         taskClasses[row.task_id].push(row.pilot_class);
       }
 
+      const turnouts = turnoutByTask(allRows<TaskTurnout & { task_id: number }>(turnoutRows));
       const pilotCount = firstRow<{ cnt: number }>(pilotRows);
       const waypointCount = firstRow<{ n: number }>(waypointRows);
       const areaFeatureCount = firstRow<{ n: number }>(areaFeatureRows);
 
-      // Compute class coverage warnings
+      // Compute class coverage warnings. A practice day scores nobody towards
+      // the competition, so a class it leaves out misses nothing.
       const pilotClasses = JSON.parse(comp.pilot_classes as string) as string[];
       const classCoverageWarnings = computeClassCoverageWarnings(
-        tasks.results as Array<{ task_id: number; task_date: string }>,
+        (
+          tasks.results as Array<{ task_id: number; task_date: string; practice: number }>
+        ).filter((t) => !t.practice),
         taskClasses,
         pilotClasses
       );
@@ -830,6 +857,8 @@ export const compRoutes = new Hono<AuthedEnv>()
             task_date: t.task_date,
             creation_date: t.creation_date,
             has_xctsk: !!(t.has_xctsk as number),
+            // A practice day: scored, and never counted towards the comp.
+            practice: !!(t.practice as number),
             pilot_classes: taskClasses[t.task_id as number] ?? [],
             missing_sss: route.missing_sss,
             missing_ess: route.missing_ess,
@@ -841,6 +870,9 @@ export const compRoutes = new Hono<AuthedEnv>()
             // and how far the flights went once somebody has drawn them.
             has_tracks: !!(t.has_tracks as number),
             reach: reachOf(t as Parameters<typeof reachOf>[0]),
+            // How many of its pilots flew, did not fly or were absent. Null
+            // when no pilot is registered in its classes.
+            turnout: turnouts.get(t.task_id as number) ?? null,
           };
         }),
         pilot_count: pilotCount?.cnt ?? 0,
@@ -870,7 +902,7 @@ export const compRoutes = new Hono<AuthedEnv>()
       // The pre-update row: what the audit diffs compare against, and what
       // the consistency check below reads for the fields the body omits.
       const current = await c.env.DB.prepare(
-        `SELECT name, category, close_date, test, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, timezone, open_igc_upload, open_registration, organiser_notes
+        `SELECT name, category, close_date, test, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, team_best_count, timezone, open_igc_upload, open_registration, organiser_notes
          FROM comp WHERE comp_id = ?`
       )
         .bind(compId)
@@ -878,23 +910,13 @@ export const compRoutes = new Hono<AuthedEnv>()
       if (!current) return c.json({ error: "Competition not found" }, 404);
 
       // Resolve the new timezone up front: an explicit name is stored as-is,
-      // while null means "back to automatic" — re-derive it from the task
-      // location right away so the change is visible immediately (and stays
-      // null only when the comp has no located task yet).
-      let resolvedTimezone: string | null | undefined;
-      if (body.timezone !== undefined) {
-        resolvedTimezone = body.timezone;
-        if (resolvedTimezone === null) {
-          const firstTask = await c.env.DB.prepare(
-            `SELECT xctsk FROM task
-             WHERE comp_id = ? AND xctsk IS NOT NULL
-             ORDER BY task_date ASC, creation_date ASC LIMIT 1`
-          )
-            .bind(compId)
-            .first<{ xctsk: string }>();
-          resolvedTimezone = timezoneForXctsk(firstTask?.xctsk) ?? null;
-        }
-      }
+      // while null means "back to automatic" — re-derive it right away, from
+      // the first route or the waypoints, so the change is visible immediately
+      // (and stays null only when nothing yet says where the comp flies).
+      const derivedTimezone =
+        body.timezone === null ? await deriveTimezone(c.env.DB, compId) : null;
+      const resolvedTimezone =
+        body.timezone === null ? (derivedTimezone?.zone ?? null) : body.timezone;
 
       // Keep the formula's copy of the Wing in step with the Wing itself.
       //
@@ -940,23 +962,15 @@ export const compRoutes = new Hono<AuthedEnv>()
       );
       if (classProblem) return c.json(classProblem, 400);
 
-      // The admin list, resolved to accounts BEFORE anything is written. A
-      // list naming nobody with an account would leave the comp with no admin
-      // at all, and finding that out after the UPDATE below meant a 500 with
-      // the rest of the form already saved — half a save, and no word on
-      // which field was wrong.
-      const adminIds = body.admin_emails
-        ? await resolveAdminIds(c.env.DB, body.admin_emails)
+      // The admin list, resolved to accounts BEFORE anything is written. An
+      // address that is nobody's account refuses the save: finding that out
+      // after the UPDATE below would leave half the form saved.
+      const admins = body.admin_emails
+        ? await resolveAdmins(c.env.DB, body.admin_emails)
         : null;
-      if (adminIds && adminIds.length === 0) {
+      if (admins && admins.unknown.length > 0) {
         return c.json(
-          {
-            error:
-              body.admin_emails?.length === 1
-                ? "No GlideComp account uses that address. At least one admin must have a GlideComp account."
-                : "No GlideComp account uses any of these addresses. At least one admin must have a GlideComp account.",
-            field: "admin_emails",
-          },
+          { error: unknownAdminsError(admins.unknown), field: "admin_emails" },
           400
         );
       }
@@ -964,7 +978,7 @@ export const compRoutes = new Hono<AuthedEnv>()
       const plan = planPatch(
         patch,
         current,
-        compFieldTable(patch, resolvedTimezone, currentCategory)
+        compFieldTable(patch, resolvedTimezone, derivedTimezone, currentCategory)
       );
 
       // Any successful settings save counts as "settings reviewed" for the
@@ -1012,19 +1026,19 @@ export const compRoutes = new Hono<AuthedEnv>()
       ]);
 
       // The admin list, already resolved and checked above.
-      if (adminIds) {
-        await replaceAdmins(c.env.DB, compId, adminIds);
+      if (admins) {
+        await replaceAdmins(c.env.DB, compId, admins.ids);
         await audit(c.env.DB, c.var.user, compId, {
           subject_type: "comp",
           subject_id: compId,
           subject_name: compName,
-          description: `Updated admin list (${adminIds.length} admin${adminIds.length === 1 ? "" : "s"})`,
+          description: `Updated admin list (${admins.ids.length} admin${admins.ids.length === 1 ? "" : "s"})`,
         });
       }
 
       // Return updated comp
       const updated = await c.env.DB.prepare(
-        `SELECT comp_id, name, category, creation_date, close_date, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, timezone, open_igc_upload, open_registration, organiser_notes
+        `SELECT comp_id, name, category, creation_date, close_date, test, share_key, pilot_classes, default_pilot_class, gap_params, scoring_format, series_scoring, ftv_factor, team_best_count, timezone, open_igc_upload, open_registration, organiser_notes
          FROM comp WHERE comp_id = ?`
       )
         .bind(compId)
@@ -1038,19 +1052,13 @@ export const compRoutes = new Hono<AuthedEnv>()
         updated.share_key = await ensureShareKey(c.env.DB, compId, null);
       }
 
-      const admins = await c.env.DB.prepare(
-        `SELECT u.email, u.name FROM comp_admin ca
-         JOIN "user" u ON ca.user_id = u.id
-         WHERE ca.comp_id = ?`
-      )
-        .bind(compId)
-        .all<{ email: string; name: string }>();
+      const savedAdmins = await adminsStatement(c.env.DB, compId).all<CompAdmin>();
 
       return c.json({
         ...serializeComp(alphabet, updated),
         // requireCompAdmin: the caller administers this comp.
         share_key: shareKeyFor(updated, true),
-        admins: admins.results,
+        admins: savedAdmins.results,
       });
     }
   )
@@ -1123,48 +1131,6 @@ export const compRoutes = new Hono<AuthedEnv>()
       return c.json({ success: true });
     }
   );
-
-// ── Admin management helpers ──
-
-/**
- * The accounts an admin list names, by email. An address no account uses is
- * left out; the caller refuses a list that resolves to nobody, before it
- * writes anything.
- */
-async function resolveAdminIds(
-  db: D1Database,
-  emails: string[]
-): Promise<string[]> {
-  const placeholders = emails.map(() => "?").join(",");
-  const users = await db
-    // Whatever their capitals: an account's address is stored lower-case, and
-    // "Jo@Club.org" typed here named an account that was then left out of the
-    // list without a word.
-    .prepare(`SELECT id FROM "user" WHERE email COLLATE NOCASE IN (${placeholders})`)
-    .bind(...emails)
-    .all<{ id: string }>();
-  return users.results.map((u) => u.id);
-}
-
-/**
- * Replace a comp's admins with these accounts, in ONE batch. D1 runs a batch
- * as a transaction, so the comp is never left between the DELETE and the
- * INSERTs — with no admins at all — if one of them fails.
- */
-async function replaceAdmins(
-  db: D1Database,
-  compId: number,
-  userIds: string[]
-): Promise<void> {
-  await db.batch([
-    db.prepare("DELETE FROM comp_admin WHERE comp_id = ?").bind(compId),
-    ...userIds.map((userId) =>
-      db
-        .prepare("INSERT INTO comp_admin (comp_id, user_id) VALUES (?, ?)")
-        .bind(compId, userId)
-    ),
-  ]);
-}
 
 // ── Class coverage warnings ──
 

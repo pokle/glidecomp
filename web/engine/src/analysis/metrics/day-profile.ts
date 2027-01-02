@@ -29,6 +29,7 @@ import type {
   WindHourlySeries,
   WindLegsSeries,
 } from '../types';
+import { compassPoint } from '../../compass';
 import type { XCTask } from '../../xctsk-parser';
 import {
   resolveLaunchWindowOpen,
@@ -181,11 +182,11 @@ export function wholeTaskWind(field: FieldContext): MeanWind | null {
   return combineWindEstimates(collectCircleWinds(field).map((w) => w.sample));
 }
 
-/** Speed (km/h, 1 dp) / Dir (° FROM) / n cells for a combined wind. */
+/** Speed (km/h, 1 dp) / compass point it blows FROM / n cells for a combined wind. */
 function windCells(w: MeanWind | null): [string, string, string] {
   return [
     w ? (w.speed * 3.6).toFixed(1) : '—',
-    w ? String(Math.round(w.direction) % 360) : '—',
+    w ? compassPoint(w.direction) : '—',
     String(w?.n ?? 0),
   ];
 }
@@ -199,7 +200,7 @@ const WIND_METHOD_FOOTNOTE =
   'Each circle gives one wind estimate, from the drift of its centre. We do not use the ' +
   'change of ground speed around a circle: checked against 20,000 climbs, it read about 1.5 ' +
   'times too high. The direction is that of the estimates averaged as arrows, speed and ' +
-  'direction together (their vector mean), in degrees the wind blows FROM (0° = north). The ' +
+  'direction together (their vector mean), and is the compass point the wind blows FROM. The ' +
   'speed is the median of the estimates’ speeds. It is not the length of that averaged arrow, ' +
   'which falls toward zero when the directions scatter.';
 
@@ -250,7 +251,7 @@ const dayWind: MetricComputer = {
       columns: [
         { header: 'Period', align: 'left' },
         { header: 'Speed (km/h)', align: 'right' },
-        { header: 'Dir (°)', align: 'right' },
+        { header: 'Wind from', align: 'right' },
         { header: 'Estimates', align: 'right' },
       ],
       rows: hourRows,
@@ -338,7 +339,7 @@ const dayWind: MetricComputer = {
           { header: 'Pilots', align: 'right' },
           { header: 'Circling', align: 'left' },
           { header: 'Speed (km/h)', align: 'right' },
-          { header: 'Dir (°)', align: 'right' },
+          { header: 'Wind from', align: 'right' },
           { header: 'Estimates', align: 'right' },
           { header: 'From pilots', align: 'right' },
         ],

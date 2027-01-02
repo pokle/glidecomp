@@ -223,6 +223,49 @@ describe("aggregateTeams", () => {
     expect(teams[0].total_score).toBe(140);
   });
 
+  test("best N: each task counts the team's best N, and the total is their sum", () => {
+    const classScores: CompClassScore[] = [
+      {
+        pilot_class: "open",
+        pilots: [
+          pilot("A", { t1: 900, t2: 100 }, "France"),
+          pilot("B", { t1: 800, t2: 500 }, "France"),
+          pilot("C", { t1: 200, t2: 700 }, "France"),
+          pilot("D", { t1: 1000, t2: 1000 }, "Japan"),
+        ],
+      },
+    ];
+    const teams = aggregateTeams(classScores, 2);
+    // t1: 900 + 800 (C dropped). t2: 700 + 500 (A dropped).
+    expect(teams.map((t) => [t.team_name, t.rank, t.total_score])).toEqual([
+      ["France", 1, 2900],
+      ["Japan", 2, 2000],
+    ]);
+    expect(teams[0].task_scores).toEqual({ t1: 1700, t2: 1200 });
+    // By the points that counted: B 1300, A 900, C 700.
+    expect(teams[0].pilots).toEqual(["B", "A", "C"]);
+  });
+
+  test("best N: a pilot who never counted is still listed, and FTV totals play no part", () => {
+    // The pilots' own totals (as FTV would leave them) are not what is added.
+    const a = { ...pilot("A", { t1: 500, t2: 400 }, "France"), total_score: 500 };
+    const b = { ...pilot("B", { t1: 10 }, "France"), total_score: 10 };
+    const classScores: CompClassScore[] = [{ pilot_class: "open", pilots: [a, b] }];
+    const [team] = aggregateTeams(classScores, 1);
+    expect(team.total_score).toBe(900);
+    expect(team.pilots).toEqual(["A", "B"]);
+    // Unset, the team adds the pilots' totals, as it always has.
+    expect(aggregateTeams(classScores)[0].total_score).toBe(510);
+    expect(aggregateTeams(classScores, null)).toEqual(aggregateTeams(classScores));
+  });
+
+  test("best N: teams with equal totals share a rank", () => {
+    const classScores: CompClassScore[] = [
+      { pilot_class: "open", pilots: [pilot("A", { t1: 100 }, "France"), pilot("B", { t1: 100 }, "Japan")] },
+    ];
+    expect(aggregateTeams(classScores, 2).map((t) => t.rank)).toEqual([1, 1]);
+  });
+
   test("returns empty when no pilot has a team", () => {
     const classScores: CompClassScore[] = [
       { pilot_class: "open", pilots: [pilot("A", { t1: 10 }), pilot("B", { t1: 20 }, "  ")] },

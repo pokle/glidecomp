@@ -121,6 +121,10 @@ These two are part of "done" for every mutating route handler.
 - **A team is one name.** Every write of `team_name` goes through
   `TeamSpellings` (`competition-api/src/team-name.ts`). A near miss is
   offered ("Did you mean…?"), never applied.
+- **Which tasks count has one owner.** A practice day is scored and never
+  counts: anything added up across tasks starts from `countedTasksStatement()`
+  (`competition-api/src/score-store.ts`), and a page that shows its points says
+  so (`comp/PracticeDay.tsx`).
 - **A failure to ask is not an answer.** A dropped request or 5xx is never
   recorded as "signed out" or "not found": retry, then decide. Use
   `getCurrentUser()`, `fetchWithRetry()` (for every comp/task page load, not a

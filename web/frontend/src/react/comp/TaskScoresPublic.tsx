@@ -31,6 +31,7 @@ import { useCompName } from "./comp-name-context";
 import { HistoricalRulesNotice, RulesEditionBadge } from "./RulesEdition";
 import { SectionHeader } from "../components/SectionHeader";
 import { ScoreFreshness } from "./ScoreFreshness";
+import { TaskFlights } from "./TaskFlights";
 import type { PublishedScore } from "./use-task-score";
 import { Card } from "@/react/rac/card";
 import type { ClassScore, TaskScoreData } from "./types";
@@ -76,8 +77,11 @@ type MySubmission =
 
 export function TaskScoresPublic({
   compId,
+  compUrlId,
   taskId,
   taskName = null,
+  hasRoute,
+  pilotClasses,
   timezone,
   isOpenDistance,
   isAuthenticated,
@@ -87,9 +91,15 @@ export function TaskScoresPublic({
   taskDate = null,
 }: {
   compId: string;
+  /** As it goes in URLs: a hidden comp's share key rides along. */
+  compUrlId: string;
   taskId: string;
   /** Task name, for canonical pilot links. */
   taskName?: string | null;
+  /** Without one there is nothing to score against: the flights are listed. */
+  hasRoute: boolean;
+  /** The task's classes. */
+  pilotClasses: string[];
   timezone: string | null;
   isOpenDistance: boolean;
   isAuthenticated: boolean;
@@ -155,7 +165,7 @@ export function TaskScoresPublic({
       {/* No Submit button here: "Submit your track" is the bar's button. The
           sentence below that says a track is missing carries the link to the
           same form, because that is where a pilot reads that it is. */}
-      <SectionHeader title="Scores" />
+      <SectionHeader title={hasRoute ? "Scores" : "Flights"} />
 
       {mounted && mySubmission?.registered ? (
         <p className="mt-2 text-sm text-muted-foreground" role="status">
@@ -185,13 +195,22 @@ export function TaskScoresPublic({
         </p>
       ) : null}
 
-      {scoreState === "loading" ? (
+      {!hasRoute ? (
+        <>
+          <p className="mt-2 text-muted-foreground">
+            This task has no route, so its flights are not scored.
+          </p>
+          <TaskFlights
+            compId={compId}
+            compUrlId={compUrlId}
+            taskId={taskId}
+            refresh={refresh}
+            showClasses={pilotClasses.length > 1}
+          />
+        </>
+      ) : scoreState === "loading" ? (
         <Loading className="mt-2">Loading scores…</Loading>
-      ) : scoreState === "no-route" ? (
-        <p className="mt-2 text-muted-foreground">
-          No scores yet — no route set.
-        </p>
-      ) : scoreState === "unavailable" || !score ? (
+      ) : scoreState !== "ok" || !score ? (
         <p className="mt-2 text-muted-foreground">Scores not available</p>
       ) : (
         <>

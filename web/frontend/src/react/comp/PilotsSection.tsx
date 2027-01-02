@@ -35,7 +35,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Badge } from "@/react/rac/badge";
 import { SearchField } from "@/react/rac/field";
-import { Page, PageBar, type BarAction } from "@/react/rac/page-bar";
+import { Page, PageBar, type BarAction, type BarPrimary } from "@/react/rac/page-bar";
 import { Loading, Spinner } from "@/react/rac/progress";
 import { SimpleSelect } from "@/react/rac/select";
 import { compPages, underComp } from "../lib/crumbs";
@@ -64,6 +64,7 @@ import {
   IdCardIcon,
   ImportIcon,
   PlusIcon,
+  UsersIcon,
 } from "lucide-react";
 
 type SortBy = "name" | "wprs_points" | "team";
@@ -255,28 +256,55 @@ export function PilotsSection({
 
   // The trailing "…" marks an action that asks something before it acts
   // (see ScoresDownload's "Open in Google Sheets…").
+  const importRow: BarAction = {
+    id: "import",
+    icon: ImportIcon,
+    label: "Import CSV…",
+    onAction: importCsv,
+  };
+  const copyRow: BarAction = {
+    id: "copy",
+    icon: CopyIcon,
+    label: "Copy from another competition…",
+    to: compPilotsCopyPath(compId, compName),
+  };
+
+  // An empty roster is filled from a file or another competition far more
+  // often than one pilot at a time, and + was the only way on show. So while
+  // it is empty the bar's main button lists the ways to add, and they are
+  // not in ⋯ or a + as well (owner's decision, 2 January 2027).
+  const empty = pilots?.length === 0;
+  const addPilots: BarPrimary | undefined =
+    empty && add
+      ? {
+          label: "Add pilots",
+          word: "Add pilots",
+          icon: UsersIcon,
+          menu: [
+            importRow,
+            copyRow,
+            { id: "add", label: add.label, icon: PlusIcon, to: add.to, group: true },
+          ],
+        }
+      : undefined;
+
   const actions: BarAction[] = pilots
     ? [
-        {
-          id: "copy",
-          icon: CopyIcon,
-          label: "Copy from another competition…",
-          to: compPilotsCopyPath(compId, compName),
-        },
+        ...(empty ? [] : [copyRow]),
         {
           id: "civl-fill",
           icon: IdCardIcon,
           label: "Fill from CIVL…",
           to: compPilotsCivlFillPath(compId, compName),
         },
+        ...(empty ? [] : [{ ...importRow, group: true }]),
         {
-          id: "import",
-          icon: ImportIcon,
-          label: "Import CSV…",
-          group: true,
-          onAction: importCsv,
+          id: "export",
+          icon: FileSpreadsheetIcon,
+          label: "Export CSV",
+          group: empty,
+          onAction: exportCsv,
         },
-        { id: "export", icon: FileSpreadsheetIcon, label: "Export CSV", onAction: exportCsv },
         {
           id: "test-pilots",
           icon: FlaskConicalIcon,
@@ -295,8 +323,9 @@ export function PilotsSection({
           title="Pilots"
           trail={underComp(compId, compName)}
           related={compPages(compId, comp, true, "Pilots")}
-          add={add}
+          add={empty ? undefined : add}
           actions={actions}
+          primary={addPilots}
           status={addTestAction.pending ? <Spinner label="Adding test pilots" /> : undefined}
           below={
             // Search and sort stick with the bar. A bar at the bottom had to

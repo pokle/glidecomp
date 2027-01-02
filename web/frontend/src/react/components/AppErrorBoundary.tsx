@@ -9,6 +9,8 @@
  *   apologising: it is a stale tab, and the new deploy is one reload away.
  *   The screen appears only if that reload was already tried. Any error once
  *   the reload has started shows "Loading…" too: the page is on its way out.
+ *   So does a chunk dropped because the page is leaving for another, unless
+ *   the page is still here LEAVING_MS later.
  * - Anything else gets an apology and two ways out: reload, or the home page.
  * - It resets when the location changes, so Back (or any navigation that
  *   survives) leaves the error behind rather than keeping it on every route.
@@ -24,38 +26,55 @@ import { ChevronLeftIcon } from "lucide-react";
 
 import { Button, LinkButton } from "@/react/rac/button";
 import { Loading } from "@/react/rac/progress";
-import { isChunkLoadError, isReloadingForNewDeploy, reloadForNewDeploy } from "@/react/lib/stale-deploy";
+import {
+  isChunkLoadError,
+  isLeavingPage,
+  isReloadingForNewDeploy,
+  LEAVING_MS,
+  reloadForNewDeploy,
+} from "@/react/lib/stale-deploy";
 import { useDocumentTitle } from "../lib/use-document-title";
 
 interface State {
   error: unknown;
-  /** A chunk-load failure whose reload is under way. */
-  reloading: boolean;
+  /** The page is on its way out: reloading for a new deploy, or leaving. */
+  goingAway: boolean;
 }
 
 class Boundary extends Component<{ resetKey: string; children: ReactNode }, State> {
-  state: State = { error: null, reloading: false };
+  state: State = { error: null, goingAway: false };
+  private stillHere: ReturnType<typeof setTimeout> | undefined;
 
   static getDerivedStateFromError(error: unknown): Partial<State> {
-    return { error, reloading: isChunkLoadError(error) || isReloadingForNewDeploy() };
+    return { error, goingAway: isChunkLoadError(error) || isReloadingForNewDeploy() };
   }
 
   // React has already logged the error and its component stack.
   componentDidCatch(): void {
-    if (this.state.reloading && !reloadForNewDeploy()) {
-      this.setState({ reloading: false });
+    if (!this.state.goingAway) return;
+    if (!reloadForNewDeploy()) {
+      this.setState({ goingAway: false });
+    } else if (isLeavingPage()) {
+      // The next page may never come (a download, a navigation the reader
+      // stopped), and "Loading…" has no way out of it.
+      this.stillHere = setTimeout(() => this.setState({ goingAway: false }), LEAVING_MS);
     }
   }
 
   componentDidUpdate(prev: { resetKey: string }): void {
     if (this.state.error !== null && prev.resetKey !== this.props.resetKey) {
-      this.setState({ error: null, reloading: false });
+      clearTimeout(this.stillHere);
+      this.setState({ error: null, goingAway: false });
     }
+  }
+
+  componentWillUnmount(): void {
+    clearTimeout(this.stillHere);
   }
 
   render(): ReactNode {
     if (this.state.error === null) return this.props.children;
-    if (this.state.reloading) return <Loading>Loading…</Loading>;
+    if (this.state.goingAway) return <Loading>Loading…</Loading>;
     return <ErrorScreen />;
   }
 }

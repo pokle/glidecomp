@@ -94,7 +94,7 @@ names wrap. So the PDF also carries the exact data as **attached files**:
 | File | Holds |
 |---|---|
 | `scores.csv` | The scores page's CSV (`src/scores-csv.ts`), unchanged |
-| `task-results.csv` | Every pilot on every task with every score component, at 3 decimal places |
+| `task-results.csv` | Every pilot on every task with every score component, at 3 decimal places. `practice` is `yes` for a practice day, whose points are in no total |
 | `task-validity.csv` | One row per task and class: validity, its inputs, the available points, the engine generation |
 | `audit-log.csv` | The public change log (up to 10,000 entries) |
 | `competition.json` | Data that is not a table: competition settings, and the resolved GAP parameters, leading clock and stopped-task outcome for each task and class |
@@ -110,6 +110,21 @@ also served on their own as a ZIP, `/comp/:id/scores.zip` ("Results data
 (ZIP)" in the Download menu), in one folder named like the PDF. The cover
 says both of these things, because "open your viewer's attachments panel"
 sent a Preview user looking for a panel that does not exist.
+
+**A practice day is in the record and in no total.** It has its own pages,
+marked "Practice day" and "These points do not count towards the
+competition.", because the record says what happened. The cover gives the
+number of them. The overall and team tables leave them out, as the scores page
+does ([track-submission.md](track-submission.md#a-practice-day)).
+
+**The tracks are not in it.** CIVL asks for each task's IGC files, in a ZIP,
+with its results (FAI Sporting Code Common Section 7 §7.3.9). An organiser
+saves them one task at a time: "Tracks (ZIP)" in the task page's ⋯ menu
+(`comp/tracks-zip.ts`, `comp/use-tracks-zip.ts`). The browser makes that file,
+because a full field's tracks are more than a Worker can hold. It has the
+tracks the scores came from, each named for its pilot: a track set aside by a
+status or a manual flight, or withheld for its data quality, is left out. If
+one track cannot be downloaded, no file is saved.
 
 **There is no fixed format** (owner decision, 2026-10-31). Field names follow
 the API on the day the file was made, and they can change between exports. The
@@ -222,13 +237,10 @@ The `maps/` rule was added with the store (2026-12-06). Until it is set, kept
 maps are not deleted; they still work.
 
 Then run the **Base map** workflow once. (Done 2026-12-06; the binding is on
-in `wrangler.toml`.) The workflow writes with the deploy token
-(`CLOUDFLARE_API_TOKEN`) when that token has the "Workers R2 Storage Write"
-permission: Cloudflare derives S3 keys from any API token (its id, and the
-SHA-256 of its value). If it does not, create an R2 API token with Object
-Read & Write on this bucket alone and add its keys to the Actions secrets as
-`R2_BASEMAP_ACCESS_KEY_ID` and `R2_BASEMAP_SECRET_ACCESS_KEY`; they are used
-in preference. The workflow's first step checks which it has and says so.
+in `wrangler.toml`.) The workflow writes with the S3 keys of an R2 API token
+that has Object Read & Write on this bucket alone, kept in the Actions secrets
+as `R2_BASEMAP_ACCESS_KEY_ID` and `R2_BASEMAP_SECRET_ACCESS_KEY`. Without them,
+or when they do not reach the bucket, its first step fails and says so.
 
 In development, the Vite mirror reads the OSM layers straight from a PMTiles
 URL and the terrain uncached:

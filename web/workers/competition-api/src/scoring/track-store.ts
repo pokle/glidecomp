@@ -62,8 +62,11 @@ export async function loadTrackAnalyses(
   );
 }
 
-/** The most one analysis may take: D1 holds a row of at most 2,000,000 bytes. */
-const MAX_ANALYSIS_BYTES = 1_900_000;
+/**
+ * The most one stored analysis may take. Of the 5,220 tracks in the bundled
+ * and archive competitions, half need under 8 KB, and all but one under 72 KB.
+ */
+const MAX_ANALYSIS_BYTES = 128 * 1024;
 
 /**
  * Persist freshly computed per-track analyses in one transactional batch.
@@ -72,8 +75,8 @@ const MAX_ANALYSIS_BYTES = 1_900_000;
  * analysis with an older one for the same geometry. Best-effort: a failure
  * (e.g. a track deleted mid-compute) only costs a recompute next time.
  *
- * An analysis too big for a D1 row is left out, so the rest of the batch is
- * still saved; that one track is analysed again each time.
+ * An analysis over MAX_ANALYSIS_BYTES is left out, and the rest of the batch is
+ * still saved; that one track is analysed again each time it is asked for.
  */
 export async function saveTrackAnalyses(
   db: D1Database,
