@@ -200,6 +200,7 @@ export const E2E_SHARDS = {
   "organiser-pilots": [
     "comp-pilots.spec.ts", // 62.1s (chromium + mobile)
     "roster-pages.spec.ts", // 19.7s (chromium + mobile)
+    "pilot-merge.spec.ts", // new — measure (chromium + mobile)
     "civl-rankings.spec.ts", // 7.4s (seeding 14,535 ranked pilots is in its beforeAll, not counted)
     "forms.spec.ts", // 20.3s (chromium + mobile)
     "page-bar.spec.ts", // 27.7s (chromium + mobile)

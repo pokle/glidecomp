@@ -39,6 +39,12 @@ The writing rules (Australian English, never respelling code) are in
     A save from the roster routes changes the link only when what the
     organiser entered does, through `linkStatements()` (`routes/pilot.ts`): the
     link may have changed since the page was loaded.
+  - **Two entries become one only when an organiser merges them**
+    ([docs/track-submission.md](track-submission.md#one-pilot-two-entries)).
+    `competition-api/src/pilot-merge.ts` says what becomes of every table that
+    refers to an entry, and `test/pilot-merge.test.ts` fails on a new one. A
+    page may point at two entries that look alike; it never joins them or
+    chooses between their results.
   - **What a pilot may change is `entry-rights.ts`**
     (`authorizeStatusMutation()`, `enteredByOthers()`). Another pilot may file
     a track for them and nothing else, because a track is the one thing they

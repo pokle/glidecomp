@@ -28,6 +28,7 @@ import { trackRestoreRoutes } from "./routes/track-restore";
 import { loggerRoutes } from "./routes/logger";
 import { scanLoggerIds } from "./track-logger";
 import { pilotRoutes } from "./routes/pilot";
+import { pilotMergeRoutes } from "./routes/pilot-merge";
 import { pilotProfileRoutes } from "./routes/pilot-profile";
 import { pilotStatusRoutes } from "./routes/pilot-status";
 import { manualFlightRoutes } from "./routes/manual-flight";
@@ -169,6 +170,7 @@ const routes = app
   // leaves must win over the roster's /pilot/:comp_pilot_id.
   .route("/", compCopyRoutes)
   .route("/", pilotRoutes)
+  .route("/", pilotMergeRoutes)
   .route("/", pilotStatusRoutes)
   .route("/", manualFlightRoutes)
   // Ahead of compRoutes: /api/comp/lookup, /api/comp/search,

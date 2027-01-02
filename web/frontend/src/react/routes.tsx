@@ -90,6 +90,7 @@ const NewCompPage = lazyNamed(() => import("./pages/NewCompPage"), "NewCompPage"
 const CompPilotsPage = lazyNamed(() => import("./pages/CompPilotsPage"), "CompPilotsPage");
 const CompSettingsPage = lazyNamed(() => import("./pages/CompSettingsPage"), "CompSettingsPage");
 const CompPilotPage = lazyNamed(() => import("./pages/CompPilotPage"), "CompPilotPage");
+const CompPilotMergePage = lazyNamed(() => import("./pages/CompPilotMergePage"), "CompPilotMergePage");
 // Starting the next competition from this one, copying another roster in,
 // and choosing a route to copy: admin-only pages, noindex shells.
 const CompCopyPage = lazyNamed(() => import("./pages/CompCopyPage"), "CompCopyPage");
@@ -267,6 +268,8 @@ export function AppRoutes() {
             <Route path="/comp/:compId/pilots/civl-fill" element={<CompCivlFillPage />} />
             <Route path="/comp/:compId/pilots/copy" element={<CompPilotsCopyPage />} />
             <Route path="/comp/:compId/pilots/:pilotId" element={<CompPilotPage />} />
+            {/* Two entries for one pilot, made into one (#1048). */}
+            <Route path="/comp/:compId/pilots/:pilotId/merge" element={<CompPilotMergePage />} />
             {/* Admin-only settings pages (index + one sub-page per group) —
                 noindex shell in the SSR Function, like /pilots. */}
             <Route path="/comp/:compId/settings" element={<CompSettingsPage />} />

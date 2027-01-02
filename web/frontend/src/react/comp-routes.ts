@@ -81,6 +81,11 @@ export const COMP_SHELL_ROUTES: readonly CompShellRoute[] = [
       "and copying another competition's pilots in (`/copy`).",
   },
   {
+    path: "/comp/:compId/pilots/:pilotId/merge",
+    admin: true,
+    why: "Merging two entries for one pilot: the choice of the other entry, and `?with=` the review (#1048).",
+  },
+  {
     path: "/comp/:compId/waypoints/:page(/:rowId)?",
     admin: true,
     why:

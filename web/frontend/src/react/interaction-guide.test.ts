@@ -49,12 +49,13 @@ const COMMIT_WORDS = ["Save", "Create", "Add", "Done"];
 
 /**
  * A commit that sends, imports or fetches is named for that act (the guide's
- * 5.6, owner's decision 2026-11-24). These are the four, and where each is.
- * A fifth is a new word for the owner to rule on, in the guide's 5.6.
+ * 5.6, owner's decision 2026-11-24). These are the five, and where each is.
+ * A sixth is a new word for the owner to rule on, in the guide's 5.6.
  */
 const OTHER_COMMIT_WORDS: Record<string, string> = {
   Submit: "Submit track: the track goes to the organiser; nothing of the reader's is saved",
   Import: "Roster import: brings in the rows read from a CSV. The dev-only competition import: brings in what Load fetched. The hazards import: brings in the chosen layers of the map Load fetched",
+  Merge: "Merge pilots: joins two entries for one pilot and removes one of them, which Save would hide",
   Fill: "Roster: fills pilots' details from the CIVL rankings, as the row that opens it says",
   Load: "Fetches a route from XContest into the draft, and can fail; its page saves it later. The dev-only competition import: fetches a competition from another instance to review before Import. The hazards import: fetches a Google My Maps map, and can fail; Import on the next step brings its layers in",
 };
@@ -308,6 +309,7 @@ Object.assign(ICON_MEANINGS, {
     means: "Load from another site",
     labels: ["Load from XContest", "Import from another instance…"],
   },
+  MergeIcon: { means: "Make two entries for one pilot into one", labels: ["Merge with another pilot…"] },
   IdCardIcon: { means: "Fill pilots' details from the CIVL rankings", labels: ["Fill from CIVL…"] },
   ListFilterIcon: { means: "Show all rows, or only the ones that need a look", labels: ["showAll"] },
   EyeOffIcon: {
@@ -466,6 +468,7 @@ const NO_FOOT: Record<string, string> = {
   "pages/CompHazardPage.tsx": FORM,
   "pages/CompHazardsImportPage.tsx": FORM,
   "pages/CompNewTaskPage.tsx": FORM,
+  "pages/CompPilotMergePage.tsx": "The choice of the other entry, and then a form",
   "pages/CompPilotPage.tsx": FORM,
   "pages/CompPilotsCopyPage.tsx": FORM,
   "pages/CompRosterImportPage.tsx": FORM,

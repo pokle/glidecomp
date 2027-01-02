@@ -103,6 +103,50 @@ export function keepCurrentTrack(
 }
 
 /**
+ * The statements that put one pilot's track, with the earlier tracks it
+ * replaced, under another track of the same task, and take its row away
+ * (pilot-merge.ts: two entries for one pilot, each with a track on the task).
+ * The track becomes an earlier track of the other one, kept for 30 days from
+ * now. They go in a batch that has made sure both rows are as they were read.
+ *
+ * Its penalty goes with the row: a penalty was given to the result it was part
+ * of, and an earlier track has none. The caller says so in the log.
+ */
+export function keepTrackUnder(
+  db: D1Database,
+  fromTrackId: number,
+  underTrackId: number,
+  replacedAt: string
+): D1PreparedStatement[] {
+  const columns = TRACK_FILE_COLUMNS.join(", ");
+  return [
+    db
+      .prepare(
+        `UPDATE task_track_version SET task_track_id = ?, restore_key_hash = NULL
+         WHERE task_track_id = ?`
+      )
+      .bind(underTrackId, fromTrackId),
+    db
+      .prepare(
+        `INSERT INTO task_track_version (task_track_id, ${columns}, replaced_at)
+         SELECT ?, ${columns}, ? FROM task_track WHERE task_track_id = ?`
+      )
+      .bind(underTrackId, replacedAt, fromTrackId),
+    // A pilot who asked that only somebody signed in may replace their track
+    // asked it of the task, whichever entry it was under.
+    db
+      .prepare(
+        `UPDATE task_track SET replace_needs_sign_in = 1
+         WHERE task_track_id = ?
+           AND EXISTS (SELECT 1 FROM task_track other
+                       WHERE other.task_track_id = ? AND other.replace_needs_sign_in = 1)`
+      )
+      .bind(underTrackId, fromTrackId),
+    db.prepare("DELETE FROM task_track WHERE task_track_id = ?").bind(fromTrackId),
+  ];
+}
+
+/**
  * What the API calls one file (`version_id`). It names the file and not the
  * row, because restoring one makes the rows change places: asked twice for
  * the same track, the second time finds it on file already.

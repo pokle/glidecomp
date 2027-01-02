@@ -323,6 +323,21 @@ export function compPilotPath(
 }
 
 /**
+ * Merging a pilot's entry with another one for the same pilot (#1048). With
+ * `withPilotId`, the two side by side; without, the choice of which.
+ */
+export function compPilotMergePath(
+  id: string,
+  name: string | null | undefined,
+  pilotId: string,
+  pilotName?: string | null,
+  withPilotId?: string | null
+): string {
+  const path = `${compPilotPath(id, name, pilotId, pilotName)}/merge`;
+  return withPilotId ? `${path}?with=${encodeURIComponent(withPilotId)}` : path;
+}
+
+/**
  * The roster's two bulk actions, each a page under the list (#810): choosing
  * and reviewing a CSV import, and the CIVL rankings fill. Static segments, so
  * the router ranks them above a pilot's `:pilotId`, as it does `new`.
