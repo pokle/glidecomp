@@ -403,6 +403,21 @@ export const linkedAccountSchema = z.object({
   linked_account: z.string({ error: "Reload the page, then try again." }).min(1).max(64),
 });
 
+/** What merging with this entry would do (routes/pilot-merge.ts). */
+export const mergePlanSchema = z.object({ with: z.string().min(1).max(64) });
+
+/**
+ * Merging two entries for one pilot (pilot-merge.ts). The path names the entry
+ * to keep. `state` is what the page was shown, so that a merge never acts on
+ * rows the organiser has not seen. `results` says, for each task where both
+ * entries have something, whose counts.
+ */
+export const mergePilotSchema = z.object({
+  remove: z.string().min(1).max(64),
+  state: z.string({ error: "Reload the page, then try again." }).min(1).max(128),
+  results: z.record(z.string().max(64), z.string().max(64)).default({}),
+});
+
 /**
  * Restoring a track (routes/igc.ts). With `version_id`, the earlier track to
  * put back in place of the one on file; without, the track that is on file

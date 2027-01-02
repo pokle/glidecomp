@@ -122,6 +122,9 @@ export const MOBILE_SPEC_FILES = [
   // screen in thumb reach. The fourteen-column grid it replaced showed about
   // one and a half columns at this width.
   "comp-pilots.spec.ts",
+  // Merging two entries for one pilot (#1048): two entries side by side, and a
+  // choice for each task, at the width where side by side is hardest.
+  "pilot-merge.spec.ts",
   // The roster's CSV import and CIVL fill (#810), pages under the pilots list
   // where they were full-screen sheets over it — the shape that stopped
   // answering taps on an iPhone. Back and a reload are the browser's now.

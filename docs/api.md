@@ -353,6 +353,8 @@ Returns one entry per submitted track (`comp_pilot_id`, `pilot_name`,
 | `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/confirm-link` | Confirm that the GlideComp account linked to a roster entry is this pilot's (`{ linked_account }`, as the roster gives it) — **admin** |
 | `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/unlink` | Unlink the GlideComp account from a roster entry (`{ linked_account }`), keeping the entry, its tracks and scores. It cannot link itself again — **admin** |
 | `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/link` | Link the account that has the email address on the entry, after an unlink — **admin**. `409` when the entry is linked, no account has the address, or the account has another entry here |
+| `GET` | `/api/comp/:comp_id/pilot/:comp_pilot_id/merge` | What merging this roster entry with another (`?with=` its id) would do: both entries, and what each has on each task. Writes nothing — **admin** |
+| `POST` | `/api/comp/:comp_id/pilot/:comp_pilot_id/merge` | Merge another entry for the same pilot into this one, and remove it — **admin**. See [Merging two entries](#merging-two-entries) |
 | `DELETE` | `/api/comp/:comp_id/pilot/:comp_pilot_id` | Remove a pilot — **admin** |
 | `POST` | `/api/comp/:comp_id/registration/resolve` | Say which unclaimed roster entry you are, before uploading |
 | `POST` | `/api/comp/:comp_id/logger/resolve` | Which pilot of this comp each logger last flew for (`logger_ids`, at most 25). Public and read-only: an answer is a proposal for a person to confirm — see [track-submission.md](track-submission.md#which-logger-is-this) |
@@ -378,6 +380,30 @@ by an ID, or chosen by whoever uploaded), `unlinked` (no link, and an admin
 unlinked the account that has the address on the entry), or otherwise `null`.
 `linked_email` is the account's address only where an admin entered the same
 address on the entry.
+
+### Merging two entries
+
+For a pilot who is on the roster twice. `GET …/merge?with=` answers the plan:
+`entries` (the two, in the order asked for), `tasks` (what each has, in the
+same order, as `records`), `refusal` (why they cannot be merged, or `null`) and
+`state`.
+
+`POST …/merge` goes to the entry to **keep**:
+
+```json
+{
+  "remove": "wxyz",
+  "state": "<state from the plan>",
+  "results": { "<task_id>": "<comp_pilot_id whose result counts>" }
+}
+```
+
+`results` needs an answer for each task with `"clash": true`; without one the
+reply is `400 choose_result`. It is `409 entries_changed` when either entry has
+changed since the plan, and nothing is merged. The other refusals are
+`different_accounts`, `account_unlinked` and `both_in_official_results`. What
+moves, and what becomes of a result that is not chosen, is in
+[track-submission.md](track-submission.md#one-pilot-two-entries).
 
 ### Editing the roster
 

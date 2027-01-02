@@ -28,6 +28,7 @@ import { compPilotPath, compPilotsPath, compScoresPath, idFromSegment } from "..
 import { useCanonicalPath } from "../lib/use-canonical-path";
 import { fetchWithRetry } from "../comp/types";
 import type { CompPilot } from "../comp/csv";
+import { lookAlikes } from "../comp/pilot-merge";
 import { rosterTeams } from "../comp/team-names";
 import { PilotForm } from "../comp/PilotForm";
 import { useCompPage } from "../lib/use-comp-page";
@@ -86,6 +87,10 @@ export function CompPilotPage() {
     [pilotId, roster]
   );
   const teams = useMemo(() => rosterTeams(roster ?? []), [roster]);
+  const alike = useMemo(
+    () => (pilot && roster ? lookAlikes(pilot, roster).map((a) => a.pilot) : []),
+    [pilot, roster]
+  );
 
   useCanonicalPath(
     comp && current && (pilot || !pilotId)
@@ -135,6 +140,7 @@ export function CompPilotPage() {
       pilot={pilot}
       initialName={pilotId ? undefined : (searchParams.get("name") ?? undefined)}
       teams={teams}
+      alike={alike}
       onDone={backToList}
     />
   );

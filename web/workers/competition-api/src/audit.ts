@@ -64,6 +64,37 @@ export interface AuditEntry {
 }
 
 /**
+ * The statement that writes one entry, for a write whose line in the log must
+ * land with it or not at all: it goes in that write's own batch
+ * (pilot-merge.ts). Everything else uses {@link audit}.
+ */
+export function auditStatement(
+  db: D1Database,
+  user: AuthUser | null | undefined,
+  compId: number,
+  entry: AuditEntry,
+  timestamp: string = new Date().toISOString()
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO audit_log (
+        comp_id, timestamp, actor_user_id, actor_name,
+        subject_type, subject_id, subject_name, description
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      compId,
+      timestamp,
+      user?.id ?? null,
+      user?.name ?? "system",
+      entry.subject_type,
+      entry.subject_id ?? null,
+      entry.subject_name ?? null,
+      described(user, entry.description)
+    );
+}
+
+/**
  * Insert one audit log entry for the given competition.
  *
  * The caller passes the D1 database and the acting user (from
@@ -80,24 +111,7 @@ export async function audit(
   entry: AuditEntry
 ): Promise<void> {
   try {
-    await db
-      .prepare(
-        `INSERT INTO audit_log (
-          comp_id, timestamp, actor_user_id, actor_name,
-          subject_type, subject_id, subject_name, description
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .bind(
-        compId,
-        new Date().toISOString(),
-        user?.id ?? null,
-        user?.name ?? "system",
-        entry.subject_type,
-        entry.subject_id ?? null,
-        entry.subject_name ?? null,
-        described(user, entry.description)
-      )
-      .run();
+    await auditStatement(db, user, compId, entry).run();
   } catch (err) {
     console.error("audit write failed", err, { compId, entry });
   }
@@ -124,27 +138,7 @@ export async function auditAll(
   if (entries.length === 0) return;
   const timestamp = new Date().toISOString();
   try {
-    await db.batch(
-      entries.map((entry) =>
-        db
-          .prepare(
-            `INSERT INTO audit_log (
-              comp_id, timestamp, actor_user_id, actor_name,
-              subject_type, subject_id, subject_name, description
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-          )
-          .bind(
-            compId,
-            timestamp,
-            user?.id ?? null,
-            user?.name ?? "system",
-            entry.subject_type,
-            entry.subject_id ?? null,
-            entry.subject_name ?? null,
-            described(user, entry.description)
-          )
-      )
-    );
+    await db.batch(entries.map((entry) => auditStatement(db, user, compId, entry, timestamp)));
   } catch (err) {
     console.error("audit batch write failed", err, { compId, entries });
   }

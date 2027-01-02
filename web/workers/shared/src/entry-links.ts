@@ -92,6 +92,27 @@ export async function entriesByEmail(
 }
 
 /**
+ * The statement that links the entry to the account, for a write that links as
+ * one part of a batch (competition-api's pilot-merge.ts). It changes no row
+ * when the entry is no longer as it was looked up, or an organiser has unlinked
+ * this account from it. It fails when the account has another entry there.
+ */
+export function linkEntryStatement(
+  db: D1Database,
+  pilotId: number,
+  link: EntryLink
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE comp_pilot AS cp SET pilot_id = ?1, link_basis = ?2
+       WHERE cp.comp_pilot_id = ?3 AND cp.pilot_id IS ?4
+         AND (cp.pilot_id IS NULL OR cp.link_basis IS NULL)
+         AND ${notUnlinkedSql("?1")}`
+    )
+    .bind(pilotId, link.basis, link.comp_pilot_id, link.linked_to);
+}
+
+/**
  * Link the entry to the account. False when it is no longer as it was looked
  * up: another account has it now, an organiser unlinked this one, or the
  * account got another entry in that competition meanwhile.
@@ -102,15 +123,7 @@ export async function linkEntry(
   link: EntryLink
 ): Promise<boolean> {
   try {
-    const res = await db
-      .prepare(
-        `UPDATE comp_pilot AS cp SET pilot_id = ?1, link_basis = ?2
-         WHERE cp.comp_pilot_id = ?3 AND cp.pilot_id IS ?4
-           AND (cp.pilot_id IS NULL OR cp.link_basis IS NULL)
-           AND ${notUnlinkedSql("?1")}`
-      )
-      .bind(pilotId, link.basis, link.comp_pilot_id, link.linked_to)
-      .run();
+    const res = await linkEntryStatement(db, pilotId, link).run();
     return res.meta.changes > 0;
   } catch (err) {
     console.error("entry not linked", { err, comp_pilot_id: link.comp_pilot_id });
