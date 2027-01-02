@@ -18,8 +18,9 @@
  * card stays (checked) for the rest of the visit, so the link the admin just
  * pressed does not vanish from under their focus, and is gone on the next.
  *
- * Client-only: it renders only for an admin, which is false during SSR and
- * the first client paint, so it never appears in server markup.
+ * Client-only: the page renders it after mount. The server knows an admin
+ * from their cookies, but not what this browser remembers, so a card in the
+ * server's HTML would not hydrate for an admin who had put it away (#1069).
  */
 import { useId, useMemo, useState } from "react";
 import { Check, Circle } from "lucide-react";
@@ -95,7 +96,8 @@ export interface WrapUpMemory {
   onSaved: () => void;
 }
 
-/** Held by the page: the card and the bar's main button both read it. */
+/** Held by the page: the card and the bar's main button both read it, after
+ * mount only. */
 export function useWrapUpMemory(compId: string): WrapUpMemory {
   // By the bare id, kept with the competition it is about: the page stays
   // mounted when only the id in its URL changes.

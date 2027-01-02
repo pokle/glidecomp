@@ -484,6 +484,9 @@ The writing rules (Australian English, never respelling code) are in
     print different words for the same `en-GB` options, so `Intl` may supply
     numbers, never words or punctuation
     ([the rules](ssr.md#text-the-server-and-the-browser-must-agree-on)).
+  - Nothing read from `localStorage` or `sessionStorage` shows before
+    `useMounted()` is true. The server renders a signed-in organiser's view,
+    so "only an admin sees it" does not keep it out of the HTML (#1069).
   - Keep the `entry-server`/`entry-client` React trees identical (the toaster
     lives in its own root).
   - Heavy browser-only libraries (mapbox, three) stay behind `lazy()`, out of
