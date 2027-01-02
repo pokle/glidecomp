@@ -555,6 +555,10 @@ WCAG 2.4.3, 2.4.7, 2.4.11.
 - **Focus order follows reading order.** A dialog takes focus when it opens
   and returns it to its trigger when it closes. A page gives focus to its
   `<h1>` ([2.7](#27-scroll-and-focus-follow-the-navigation)).
+- **A control that goes away does not take focus with it.** When a press
+  removes the control that was pressed and the page stays, such as Hide on a
+  card, focus goes to the page's `<h1>` (`useFocusRescue` in
+  `lib/route-focus.ts`).
 
 ### 3.7 Landmarks, headings and titles
 
@@ -1308,6 +1312,7 @@ A pattern is safe when one place in the code owns it or a test holds it.
 | Links in the markup ([2.6](#26-links-are-links)) | `rac/page-bar.tsx` | `e2e/page-bar.spec.ts`, `bun run test:e2e:ssr` |
 | Scroll on Back ([2.7](#27-scroll-and-focus-follow-the-navigation)) | `lib/scroll-restoration.ts` | `lib/scroll-restoration.test.ts`, `e2e/task-thermal-map.spec.ts`. `e2e/forms.spec.ts` for a press straight after Back |
 | Focus on arrival ([2.7](#27-scroll-and-focus-follow-the-navigation)) | `lib/route-focus.ts` | `e2e/page-bar.spec.ts` |
+| Focus when the pressed control goes away ([3.6](#36-focus)) | `useFocusRescue` in `lib/route-focus.ts`, called by each page or card | `e2e/organiser-action.spec.ts`. No test finds a control that forgets |
 | Nothing fixed to an edge ([2.8](#28-the-keyboard-and-the-screens-edges)) | `rac/page-bar.tsx` | `e2e/page-bar.spec.ts` |
 | A map floats on a phone ([2.8](#28-the-keyboard-and-the-screens-edges)) | `components/FloatingWindow.tsx` (`useFloatingDetail`, `FloatingContent`, `FloatSlot`), with its rules in `components/floating-window.ts`; for a map inside it, `comp/float-map.ts` | `components/floating-window.test.ts`, `e2e/report-card.spec.ts`, `e2e/comp-waypoints.spec.ts`, `e2e/task-settings-pages.spec.ts`, `e2e/kit-touch-targets.spec.ts` on a phone |
 | Colour as text ([3.2](#32-colour-and-contrast)) | The tokens in `react/globals.css` | `src/react/accent-text.test.ts` |

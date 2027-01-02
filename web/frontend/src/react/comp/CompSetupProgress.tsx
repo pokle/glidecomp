@@ -13,6 +13,7 @@ import { Link } from "react-router-dom";
 import { Check, Circle } from "lucide-react";
 import { Button } from "@/react/rac/button";
 import { ProgressBar } from "@/react/rac/progress";
+import { useFocusRescue } from "../lib/route-focus";
 import type { CompDetailData } from "./types";
 import {
   bareCompId,
@@ -170,18 +171,13 @@ export function CompSetupProgress({
   // (e.g. "Review settings") still render but never keep the guide open.
   const requiredSteps = steps.filter((s) => !s.optional);
   const done = requiredSteps.filter((s) => s.complete).length;
-  if (hidden || done === requiredSteps.length) return null;
+  const shown = !hidden && done < requiredSteps.length;
+  // Hide takes its own button away with the card.
+  useFocusRescue(shown);
+  if (!shown) return null;
 
   const next =
     steps.find((s) => !s.complete && !s.optional) ?? steps.find((s) => !s.complete);
-
-  function hide() {
-    onHide();
-    // Keep keyboard focus somewhere sensible once the card unmounts.
-    document
-      .querySelector<HTMLElement>('nav[aria-label="Sections"] a')
-      ?.focus();
-  }
 
   /** The row's control: takes the admin to where the step is done. */
   function stepControl(step: SetupStep) {
@@ -239,7 +235,7 @@ export function CompSetupProgress({
           ))}
         </ol>
         <div className="mt-3 flex justify-end">
-          <Button variant="ghost" size="sm" onPress={hide}>
+          <Button variant="ghost" size="sm" onPress={onHide}>
             Hide guide
           </Button>
         </div>

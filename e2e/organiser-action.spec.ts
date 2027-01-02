@@ -122,6 +122,33 @@ test("the competition page's button is the next thing to set up", async ({ page 
   await expectMain(page, "Settings", /\/settings$/);
 });
 
+test("hiding a card from the keyboard moves focus to the page's heading", async ({ page }) => {
+  // Closed, with a route and the setup not finished: both cards are up.
+  await write("post", `/api/comp/${compId}/task`, {
+    name: "Day 1",
+    task_date: "2026-01-10",
+    pilot_classes: ["open"],
+    xctsk: ROUTE,
+  });
+  await write("patch", `/api/comp/${compId}`, { close_date: "2026-02-01" });
+  await page.goto(`/comp/${compId}`);
+  const heading = bar(page).getByRole("heading", { level: 1 });
+
+  const cards = [
+    { title: "Set up your competition", button: "Hide guide", key: "Enter" },
+    { title: "Keep a record of the results", button: "Hide", key: "Space" },
+  ];
+  for (const { title, button, key } of cards) {
+    const card = page.getByRole("region", { name: title });
+    const hide = card.getByRole("button", { name: button, exact: true });
+    await expect(hide).toBeVisible({ timeout: 20_000 });
+    await hide.focus();
+    await page.keyboard.press(key);
+    await expect(card).toHaveCount(0);
+    await expect(heading).toBeFocused();
+  }
+});
+
 test("the task page's button is the route, then the task's settings", async ({ page }) => {
   // A practice day, which need not have a route, asks for one all the same.
   const { task_id: taskId } = await write("post", `/api/comp/${compId}/task`, {
