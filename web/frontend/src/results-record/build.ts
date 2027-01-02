@@ -31,13 +31,12 @@
  * through the same fixed-locale helpers the site uses.
  */
 import {
-  encodeXctskQR,
+  encodeTaskQR,
   resolveStartGates,
   resolveTaskDeadline,
   resolveTimeOfDayNear,
   resolveTimeTrialGate,
   parseTimeOfDayUTC,
-  xctaskTurnpointsToRecords,
   XCTSK_QR_MAX_BYTES,
   type XCTask,
 } from "@glidecomp/engine";
@@ -742,9 +741,9 @@ async function drawRoute(
  *
  * The QR is there so a past task can be scanned straight back into a flight
  * app. It is the SAME payload the task page's "QR code" shows
- * (TaskExportButtons): the turnpoints and radii as an XCTrack `XCTSK:` task.
- * Gates and the SSS/ESS roles are not in it — they are in the attached
- * .xctsk — so the caption says what it loads.
+ * (TaskQrPage): the whole task, start and goal too, as an XCTrack `XCTSK:`
+ * code. Some apps load only the turnpoints and radii from it, so the caption
+ * says to check the rest, which is in the summary above it.
  */
 async function drawRaceBlock(
   w: PdfWriter,
@@ -778,7 +777,7 @@ async function drawRaceBlock(
     let captionTop = qrTop;
     const captionX = MARGIN_X + qr.size + 12;
     for (const line of w.wrap(
-      "Scan with XCTrack to load this route's turnpoints. The attached .xctsk has the whole task, gates included.",
+      "Scan with XCTrack to load this task. Some apps load only the turnpoints and radii, so check the start and goal. The attached .xctsk has the whole task too.",
       8,
       leftWidth - qr.size - 12
     )) {
@@ -838,7 +837,7 @@ export function routeQr(
   xctsk: XCTask
 ): { payload: string; modules: boolean[][]; size: number } | null {
   if (xctsk.turnpoints.length === 0) return null;
-  const payload = encodeXctskQR(xctaskTurnpointsToRecords(xctsk.turnpoints));
+  const payload = encodeTaskQR(xctsk);
   if (new TextEncoder().encode(payload).length > XCTSK_QR_MAX_BYTES) return null;
   // Level L, as on the task page: the most data per module, and print is clean.
   const modules = encodeQr(payload, { ecc: "L", border: 0 }).data;
