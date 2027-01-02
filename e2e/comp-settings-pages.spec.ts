@@ -629,11 +629,11 @@ test("removing a pilot class asks first, takes it off the tasks, and warns where
     const shared = await newTask("Shared Day", "2020-12-01", ["open", "floater"]);
     const floaterOnly = await newTask("Floater Day", "2020-12-02", ["floater"]);
 
-    // One row for the task both classes fly, with both on its second line.
+    // One row for the task both classes fly, and its second line says it is for all.
     await page.goto(`/comp/${ownComp}`);
     const sharedRow = page.locator(`#tasks a[href$="-${shared}"]`);
     await expect(sharedRow).toHaveCount(1);
-    await expect(sharedRow).toContainText("open, floater");
+    await expect(sharedRow).toContainText("All pilot classes");
 
     await page.goto(`/comp/${ownComp}/settings/classes`);
     const classes = page.getByLabel("Pilot classes", { exact: true });

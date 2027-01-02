@@ -11,7 +11,31 @@ const task = {
 
 describe("taskRowSummary", () => {
   it("lists the classes in the comp's order", () => {
-    expect(taskRowSummary(task, ["open", "sport"])).toEqual({ text: "open, sport", badges: [] });
+    expect(taskRowSummary(task, ["open", "sport", "floater"])).toEqual({
+      text: "open, sport",
+      badges: [],
+    });
+  });
+
+  it("says a task is for all pilot classes instead of naming every one", () => {
+    expect(taskRowSummary(task, ["open", "sport"])).toEqual({
+      text: "All pilot classes",
+      badges: [],
+    });
+  });
+
+  it("names the class of a comp that has only one", () => {
+    expect(taskRowSummary({ ...task, pilot_classes: ["open"] }, ["open"])).toEqual({
+      text: "open",
+      badges: [],
+    });
+  });
+
+  it("names the classes when the task carries one the comp dropped", () => {
+    // Every comp class plus a dropped one, and the same count with one swapped.
+    const withDropped = { ...task, pilot_classes: ["floater", "sport", "open"] };
+    expect(taskRowSummary(withDropped, ["open", "sport"])?.text).toBe("open, sport, floater");
+    expect(taskRowSummary(task, ["open", "floater"])?.text).toBe("open, sport");
   });
 
   it("says a route is not set, and badges what scoring falls back on", () => {
@@ -25,7 +49,7 @@ describe("taskRowSummary", () => {
 
   it("badges a practice day, and does not say it lacks a route", () => {
     expect(taskRowSummary({ ...task, practice: true, has_xctsk: false }, ["open", "sport"])).toEqual({
-      text: "open, sport",
+      text: "All pilot classes",
       badges: ["practice"],
     });
   });
