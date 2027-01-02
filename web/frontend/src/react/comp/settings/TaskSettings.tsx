@@ -5,7 +5,7 @@
  * read positively (#649).
  *
  * FLAT, where the competition's settings are an index of grouped sub-pages
- * (comp/settings/CompSettingsIndex.tsx): a task has seven settings, which is a
+ * (comp/settings/CompSettingsIndex.tsx): a task has eight settings, which is a
  * form and not a hierarchy — an index of two rows would be a tap that buys
  * nothing. The `NavList` at the foot is therefore not a group index; it holds
  * the destructive action alone, at the foot of the column under the fields
@@ -39,6 +39,11 @@ import type { CompDetailData, TaskDetailData } from "../types";
 import { droppedClasses } from "../dropped-classes";
 import { CancelledSwitch } from "../CancelledTask";
 import { PracticeSwitch } from "../PracticeDay";
+import { unscoredReason } from "../cancelled-words";
+import { changedSinceOfficial } from "../scores-mark-words";
+import { useTaskScore } from "../use-task-score";
+import { ScoresMarkField } from "./ScoresMarkField";
+import { markDirty, markDraft, markPayload } from "./scores-mark-form";
 import { deleteTaskMessage } from "./delete-task-message";
 import { taskDateMessage } from "./task-date-message";
 
@@ -103,6 +108,18 @@ export function TaskSettings({
 
   const [cancelled, setCancelled] = useState(!!task.cancelled);
 
+  // A task that is not scored has no scores to mark. A mark made before it was
+  // cancelled is kept, and comes back with the scores.
+  const savedMark = markDraft(task.scores_mark, task.task_date, timezone);
+  const [mark, setMark] = useState(savedMark);
+  const canMark = unscoredReason(!!task.xctsk, cancelled) === null;
+  // Only the scores know whether they have moved since they were made official.
+  const { score } = useTaskScore({ compId, taskId, enabled: task.scores_mark?.status === "official" });
+  const changedSince = changedSinceOfficial(
+    score?.scores_mark?.changed_classes ?? [],
+    score?.class_scores.map((c) => c.pilot_class) ?? []
+  );
+
   const dirty =
     name !== task.name ||
     taskDate !== task.task_date ||
@@ -110,6 +127,7 @@ export function TaskSettings({
     submissionsOpen !== !task.submissions_closed ||
     practice !== !!task.practice ||
     cancelled !== !!task.cancelled ||
+    (canMark && markDirty(mark, savedMark)) ||
     selectedClasses.length !== savedClasses.length ||
     selectedClasses.some((cls) => !savedClasses.includes(cls));
 
@@ -153,6 +171,12 @@ export function TaskSettings({
         task_date: !taskDate && "Enter a task date",
         pilot_classes: selectedClasses.length === 0 && "Select at least one pilot class",
         stop_announcement_time: !!stopTime && !stopIso && "Enter a valid stop time",
+        complaints_close_date:
+          canMark &&
+          mark.status === "provisional" &&
+          !!mark.closeTime &&
+          !mark.closeDate &&
+          "Enter the day complaints close",
       })}
       onSubmit={() =>
         api.api.comp[":comp_id"].task[":task_id"].$patch({
@@ -165,6 +189,7 @@ export function TaskSettings({
             submissions_closed: !submissionsOpen,
             practice,
             cancelled,
+            ...(canMark ? markPayload(mark, savedMark, timezone) : {}),
           },
         })
       }
@@ -252,6 +277,10 @@ export function TaskSettings({
         />
         <CancelledSwitch checked={cancelled} onChange={setCancelled} />
       </SwitchList>
+
+      {canMark ? (
+        <ScoresMarkField draft={mark} onChange={setMark} timezone={timezone} changed={changedSince} />
+      ) : null}
 
       {/* No nav rows for the route or the weather notes, though both are
           routed editors of this task. Each is reached from the task page.

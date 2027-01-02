@@ -99,6 +99,7 @@ import { useLeave } from "../lib/leave";
 import { ScoringGlossary } from "../components/ScoringGlossary";
 import { MasterDetail } from "../components/MasterDetail";
 import { PracticeNote } from "../comp/PracticeDay";
+import { ScoresMarkNote } from "../comp/ScoresMark";
 import { TaskInCompScores } from "../comp/TaskInCompScores";
 import { HistoricalRulesNotice, RulesEditionBadge } from "../comp/RulesEdition";
 import type { MapFocus } from "../comp/ScoreDetailMap";
@@ -149,6 +150,8 @@ const ScoreDetailMap = lazy(() => {
  * score payload the page fetched anyway, so it costs no request.
  */
 type DetailData = ReportCard & {
+  /** The task's scores, which carry the organiser's mark. */
+  score: TaskScoreData;
   field: Array<{ id: string; name: string }>;
   /** What was earned and lost for each part of the score. */
   split: PointsSplit | null;
@@ -176,6 +179,7 @@ function buildDetailData(
   const rival = pickRival(cls?.pilots ?? [], pilotId);
   return {
     ...card,
+    score,
     field: (cls?.pilots ?? []).map((p) => ({ id: p.comp_pilot_id, name: p.pilot_name })),
     split: card.entry.track_excluded ? null : pointsSplit(card.entry, cls?.available_points),
     race,
@@ -1086,6 +1090,7 @@ export function PilotScoreDetail({ view = "card" }: { view?: "card" | "map" } = 
         <p className="text-lg font-semibold">{explanation.headline}</p>
         {/* Before the points are read: they are the day's, and only the day's. */}
         {data.task.practice ? <PracticeNote className="mt-1" /> : null}
+        <ScoresMarkNote score={data.score} timezone={data.comp.timezone ?? null} className="mt-1" />
         {/* The winner's bridging sentence — why the top score is still short
             of the points on offer. The one question the day's leader arrives
             with, answered before any scrolling. */}

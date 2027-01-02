@@ -124,6 +124,11 @@ does ([track-submission.md](track-submission.md#a-practice-day)).
 number of them, and `competition.json` has `cancelled` on each task
 ([track-submission.md](track-submission.md#a-cancelled-task)).
 
+**A provisional or official mark is above the task's results**, with the time
+of issue and the time complaints close. Where official scores have changed
+since, a notice says so. `competition.json` has the mark as `scores_mark`
+([scores-mark.md](scores-mark.md)).
+
 **The tracks are not in it.** CIVL asks for each task's IGC files, in a ZIP,
 with its results (FAI Sporting Code Common Section 7 §7.3.9). An organiser
 saves them one task at a time: "Tracks (ZIP)" in the task page's ⋯ menu

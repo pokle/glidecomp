@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
 import { encodeTaskQR, parseXCTask } from "@glidecomp/engine";
-import { buildResultsRecord, resultsRecordFilename, routeQr } from "./build";
+import { buildResultsRecord, resultsRecordFilename, routeQr, scoresMarkText } from "./build";
 import { drawTaskDiagram } from "./task-diagram-pdf";
 import { PdfWriter } from "./pdf-writer";
 import { readRecord } from "./read-pdf";
@@ -107,6 +107,40 @@ describe("buildResultsRecord", () => {
     expect(bookmarks.at(-1)).toBe("T2 · Task 2 — 13 Dec");
     const json = JSON.parse(attachments.get("competition.json")!.text);
     expect(json.tasks.map((t: { cancelled: boolean }) => t.cancelled)).toEqual([false, true]);
+  });
+
+  test("a provisional or official mark is on the task's page, and in the data file", async () => {
+    const data = fixture();
+    const score = data.tasks[0].score!;
+    expect(scoresMarkText(score, "Australia/Melbourne")).toBeNull();
+    const plain = await build(data);
+
+    score.scores_mark = {
+      status: "provisional",
+      marked_at: "2020-12-12T08:00:00.000Z",
+      complaints_close_at: "2020-12-12T09:30:00.000Z",
+      changed_classes: [],
+    };
+    expect(scoresMarkText(score, "Australia/Melbourne")).toEqual({
+      line:
+        "Provisional  ·  Issued 12 Dec 2020, 19:00 AEDT (GMT+11)  ·  " +
+        "Complaints close: 12 Dec 2020, 20:30 AEDT (GMT+11)",
+      changed: null,
+    });
+
+    score.scores_mark = {
+      status: "official",
+      marked_at: "2020-12-12T10:00:00.000Z",
+      complaints_close_at: null,
+      changed_classes: [score.class_scores[0].pilot_class],
+    };
+    const text = scoresMarkText(score, "Australia/Melbourne")!;
+    expect(text.line).toBe("Official  ·  Issued 12 Dec 2020, 21:00 AEDT (GMT+11)");
+    expect(text.changed).toContain("scores have changed since they were made official.");
+    const { attachments } = await build(data);
+    expect(plain.attachments.get("competition.json")!.text).toContain('"scores_mark": null');
+    const json = JSON.parse(attachments.get("competition.json")!.text);
+    expect(json.tasks[0].scored.scores_mark).toEqual(score.scores_mark);
   });
 
   test("a route attachment reads back as the same task", async () => {

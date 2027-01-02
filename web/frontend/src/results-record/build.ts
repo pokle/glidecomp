@@ -42,9 +42,15 @@ import {
 } from "@glidecomp/engine";
 import { AFRelationship } from "pdf-lib";
 import { encode as encodeQr } from "uqr";
-import type { PilotScoreEntry, TaskDetailData, ClassScore } from "../react/comp/types";
+import type { PilotScoreEntry, TaskDetailData, TaskScoreData, ClassScore } from "../react/comp/types";
 import { CANCELLED_LABEL, CANCELLED_NOT_COUNTED } from "../react/comp/cancelled-words";
 import { PRACTICE_LABEL, PRACTICE_NOT_COUNTED } from "../react/comp/practice-words";
+import {
+  changedSinceOfficial,
+  COMPLAINTS_CLOSE,
+  ISSUED,
+  MARK_LABEL,
+} from "../react/comp/scores-mark-words";
 import { buildTaskLegs } from "../react/comp/task-legs";
 import { penaltyFigures } from "../react/comp/ruling-strings";
 import {
@@ -253,6 +259,13 @@ export async function buildResultsRecord(
       continue;
     }
     if (task.practice) w.text(PRACTICE_NOT_COUNTED, { muted: true, after: 4 });
+    const marked = scoresMarkText(score, zone);
+    if (marked) {
+      // On the page the first class's table starts on, not at the foot of the
+      // route's.
+      w.heading(marked.line, 3, { keepWith: marked.changed ? 150 : 110 });
+      if (marked.changed) w.notice(marked.changed);
+    }
     if (score.stale) {
       w.notice(
         "These scores were being recomputed when this file was made. Download the record " +
@@ -292,6 +305,32 @@ export async function buildResultsRecord(
     headerRight: `Generated ${generated}`,
     footerLeft: compUrl,
   });
+}
+
+/** What a task's page says of a provisional or official mark, or null for
+ * scores with none. `changed` is set when they have moved since they were made
+ * official. */
+export function scoresMarkText(
+  score: TaskScoreData,
+  zone: string
+): { line: string; changed: string | null } | null {
+  const mark = score.scores_mark;
+  if (!mark) return null;
+  const at = (iso: string) => formatInstant(new Date(iso), zone);
+  const changed = changedSinceOfficial(
+    mark.changed_classes,
+    score.class_scores.map((c) => c.pilot_class)
+  );
+  return {
+    line: [
+      MARK_LABEL[mark.status],
+      `${ISSUED} ${at(mark.marked_at)}`,
+      mark.complaints_close_at ? `${COMPLAINTS_CLOSE} ${at(mark.complaints_close_at)}` : null,
+    ]
+      .filter(Boolean)
+      .join("  ·  "),
+    changed: changed && `${changed} These are the scores as they were when this file was made.`,
+  };
 }
 
 // ── Cover ───────────────────────────────────────────────────────────────────

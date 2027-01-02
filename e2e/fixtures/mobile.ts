@@ -66,6 +66,9 @@ export const MOBILE_SPEC_FILES = [
   "practice-day.spec.ts",
   // A cancelled task: the organiser cancels it on launch, on a phone.
   "cancelled-task.spec.ts",
+  // Provisional and official scores: an organiser marks them at the briefing,
+  // and a pilot reads when complaints close, both on a phone.
+  "scores-mark.spec.ts",
   // The buttons every page ends in: full width and stacked on a phone, a row
   // on a desktop. A phone's reader is the one furthest from the bar.
   "page-foot.spec.ts",

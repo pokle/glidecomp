@@ -233,7 +233,7 @@ Object.assign(ICON_MEANINGS, {
   },
   ReceiptTextIcon: {
     means: "A pilot's score card",
-    labels: ["Score card", "See the score card", "View provisional score card"],
+    labels: ["Score card", "See the score card", "View score card"],
   },
   CalendarPlusIcon: { means: "A new task", labels: ["New task"] },
   BookOpenIcon: {

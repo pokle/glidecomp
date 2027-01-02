@@ -240,6 +240,7 @@ These two are part of "done" for every mutating route handler.
 | RAC component kit conventions | [docs/2026-07-18-rac-adoption-guide.md](docs/2026-07-18-rac-adoption-guide.md) |
 | SSR'd public comp pages + `scores.csv` | [docs/ssr.md](docs/ssr.md) |
 | The results record (`scores.pdf`) | [docs/results-record.md](docs/results-record.md) |
+| Provisional and official scores | [docs/scores-mark.md](docs/scores-mark.md) |
 | The pre-rendered map (routes and tracks with no Mapbox) | [docs/comp-map.md](docs/comp-map.md) |
 | The waypoints map to print (`waypoints.pdf`) | [docs/waypoints-map.md](docs/waypoints-map.md) |
 | Track submission (incl. anonymous) | [docs/track-submission.md](docs/track-submission.md) |

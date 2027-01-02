@@ -28,6 +28,7 @@ import { useSetSearchParam } from "../lib/use-set-search-param";
 import { FloatDragFooter } from "./FloatingMapFrame";
 import { LandingMap, type LandedPilot } from "./LandingMap";
 import { ScoreFreshness } from "./ScoreFreshness";
+import { ScoresMarkNote } from "./ScoresMark";
 import { useLandings } from "./use-landings";
 import { useTaskScore } from "./use-task-score";
 import { pilotPath } from "../lib/slug";
@@ -67,6 +68,7 @@ export function ScoresSection({
   const list = cls ? { compId, task, cls, timezone, format: score.scoring_format ?? "gap" } : null;
   return (
     <section className="flex flex-col gap-3">
+      <ScoresMarkNote score={score} timezone={timezone} />
       {classes.length > 1 ? (
         <ClassPicker
           classes={classes.map((c) => c.pilot_class)}

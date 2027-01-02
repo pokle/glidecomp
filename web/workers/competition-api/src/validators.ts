@@ -663,6 +663,24 @@ export const createTaskSchema = z.object({
   practice: z.boolean().optional(),
 });
 
+/**
+ * The mark on a task's scores (scores-mark.ts); null takes it off. `again`
+ * makes official scores official as they are now, after they have moved.
+ */
+export const scoresMarkSchema = z
+  .discriminatedUnion("status", [
+    z.object({
+      status: z.literal("provisional"),
+      complaints_close_at: z
+        .string()
+        .refine((v) => !Number.isNaN(Date.parse(v)), "Must be an ISO 8601 datetime")
+        .nullable()
+        .optional(),
+    }),
+    z.object({ status: z.literal("official"), again: z.boolean().optional() }),
+  ])
+  .nullable();
+
 export const updateTaskSchema = z.object({
   name: requiredName().optional(),
   task_date: z
@@ -694,4 +712,7 @@ export const updateTaskSchema = z.object({
   // The day was called off (migration 0052): the task keeps its route and its
   // tracks, scores nobody and counts for nothing. A scoring input.
   cancelled: z.boolean().optional(),
+  // Provisional or official (migration 0053). Not a scoring input: it says
+  // something about the scores and moves none.
+  scores_mark: scoresMarkSchema.optional(),
 });

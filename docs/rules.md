@@ -154,6 +154,12 @@ The writing rules (Australian English, never respelling code) are in
   scored (`comp/CancelledTask.tsx`). Ask `isScoredTask()` or `unscoredReason()`
   (`comp/cancelled-words.ts`) whether a task is scored: having a route is no
   longer enough.
+- **A mark on the scores is not a freeze of them.** An organiser marks a task's
+  scores provisional or official (`task.scores_mark`,
+  [scores-mark.md](scores-mark.md)). The scores stay live, and a page that shows
+  official scores says when they have moved. `scores-mark.ts` in competition-api
+  decides that by comparing the scores themselves, so a new way to move a score
+  needs no call site. A change to the mark is audited and bumps nothing.
 - **A failure to ask is not an answer** (issue #481). Identity and page data are
   each fetched once per page load, and every downstream decision keys off the
   result — so a *transient* failure must never be recorded as a *fact*. A dropped

@@ -23,6 +23,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SAMPLE_COMP_NAME } from "../web/workers/competition-api/src/sample";
 import { e2eCompName, SUPER_ADMIN } from "./fixtures/stack";
+import { createScoredComp, FLYING_PILOTS, readFreshScore, type ScoredComp } from "./fixtures/scored-comp";
 import { execSync } from "node:child_process";
 
 /**
@@ -1321,6 +1322,75 @@ test.describe("SSR — the cards an organiser has put away", () => {
       expect(hydrationErrors, hydrationErrors.join("\n")).toHaveLength(0);
     });
   }
+});
+
+/**
+ * The organiser's mark on a task's scores (comp/ScoresMark.tsx, #1052): in the
+ * server's HTML on each page that shows them, hydrated with no mismatch over
+ * its times, and in the results record's data.
+ */
+test.describe("SSR — provisional and official scores", () => {
+  let admin: APIRequestContext;
+  let comp: ScoredComp;
+  const PILOT = FLYING_PILOTS[0].name;
+
+  test.beforeAll(async ({ playwright }) => {
+    test.setTimeout(120_000);
+    const baseURL = test.info().project.use.baseURL;
+    admin = await playwright.request.newContext({ baseURL });
+    const signIn = await admin.post("/api/auth/dev-login", { data: SUPER_ADMIN });
+    expect(signIn.ok(), `dev-login failed: ${signIn.status()}`).toBeTruthy();
+    comp = await createScoredComp(admin, "SSR scores mark");
+    await readFreshScore(admin, comp);
+  });
+
+  test.afterAll(async () => {
+    if (comp?.compId) await admin.delete(`/api/comp/${comp.compId}`);
+    await admin.dispose();
+  });
+
+  async function setMark(scores_mark: unknown) {
+    const res = await admin.patch(`/api/comp/${comp.compId}/task/${comp.taskId}`, { data: { scores_mark } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+
+  /** Each page that shows the task's scores, with the server's HTML as text. */
+  async function expectOnEveryPage(page: Page, said: RegExp[]) {
+    const task = `/comp/${comp.compId}/task/${comp.taskId}`;
+    for (const url of [
+      task,
+      `${task}/pilot/${comp.pilotIds.get(PILOT)}`,
+    ]) {
+      const html = (await (await page.request.get(url)).text()).split('id="__SSR_DATA__"')[0];
+      const text = html.replace(/<!--.*?-->/g, "").replace(/<[^>]+>/g, "");
+      for (const words of said) expect(text, url).toMatch(words);
+      const hydrationErrors = collectHydrationErrors(page);
+      await page.goto(url);
+      await page.waitForLoadState("networkidle");
+      expect(hydrationErrors, `${url}\n${hydrationErrors.join("\n")}`).toHaveLength(0);
+    }
+  }
+
+  test("are in the HTML, and the results record has them", async ({ page }) => {
+    test.setTimeout(120_000);
+    await setMark({ status: "provisional", complaints_close_at: "2020-12-12T09:30:00Z" });
+    await expectOnEveryPage(page, [/Provisional/, /Complaints close: 12 Dec 2020, 20:30/]);
+
+    await setMark({ status: "official" });
+    const penalty = await admin.patch(
+      `/api/comp/${comp.compId}/task/${comp.taskId}/igc/${comp.pilotIds.get(PILOT)}`,
+      { data: { penalty_points: 10, penalty_reason: "Airspace" } }
+    );
+    expect(penalty.ok(), await penalty.text()).toBeTruthy();
+    await readFreshScore(admin, comp);
+    await expectOnEveryPage(page, [/Official/, /The scores have changed since they were made official\./]);
+
+    const pdf = await admin.get(`/comp/${comp.compId}/scores.pdf`);
+    expect(pdf.status()).toBe(200);
+    const { attachments } = await readRecord(await pdf.body());
+    const json = JSON.parse(attachments.get("competition.json")!.text);
+    expect(json.tasks[0].scored.scores_mark).toMatchObject({ status: "official", changed_classes: ["open"] });
+  });
 });
 
 /**

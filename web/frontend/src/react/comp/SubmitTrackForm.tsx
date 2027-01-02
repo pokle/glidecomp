@@ -707,8 +707,7 @@ export function SubmitTrackForm({
   );
 
   // ── The result replaces the form, and stays until the pilot leaves. The
-  // foot's first button goes to what was made: the pilot's provisional score
-  // card.
+  // foot's first button goes to what was made: the pilot's score card.
   // Nothing is left to submit, so the bar has no commit button. A track that
   // got no answer is first: "Saved, not sent yet" must not be read as done.
   if (done) {
