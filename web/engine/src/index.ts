@@ -126,6 +126,7 @@ export {
   XCTSK_QR_MAX_BYTES,
   type WaypointExportFormat,
 } from './waypoint-export';
+export { encodeTaskQR } from './xctsk-qr';
 export { KML_MIME_TYPE, trackKmlFilename, trackToKML, type TrackKmlOptions } from './track-export';
 export {
   AREA_FEATURE_EXPORT_FORMATS,

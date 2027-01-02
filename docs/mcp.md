@@ -93,7 +93,7 @@ do not list it, and no tool here uses it.
 | `get_competition` | One competition: category, format, classes, timezone, organisers, and every task |
 | `get_task` | One task and its route: turnpoints, the route editor's one-line quick-task text, the start, the optimised distance |
 | `list_waypoints` | The competition's waypoints, filtered by code or name |
-| `get_task_qr` | The task's XCTrack `XCTSK:` QR code as a PNG, the one the task page shows. A route too long for one QR is refused |
+| `get_task_qr` | The task's XCTrack `XCTSK:` QR code as a PNG, the one the task page shows: turnpoints, start, gates, goal and deadline. A route too long for one QR is refused |
 | `get_task_file` | The task's `.xctsk` file, the one the task page downloads: as data, as an embedded file, and as a download link |
 | `get_task_tracks` | Every pilot's tracklog on the task, as the task page's diagram draws them: `[lat, lon]` points, thinned to a thousandth of how far the field went and never coarser than 250 m. Only the tracks the scorer reads |
 

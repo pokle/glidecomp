@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { encodeXctskQR, parseXCTask, xctaskTurnpointsToRecords } from "@glidecomp/engine";
+import { encodeTaskQR, parseXCTask } from "@glidecomp/engine";
 import { buildResultsRecord, resultsRecordFilename, routeQr } from "./build";
 import { drawTaskDiagram } from "./task-diagram-pdf";
 import { PdfWriter } from "./pdf-writer";
@@ -174,7 +174,7 @@ describe("routeQr", () => {
 
   test("carries exactly what the task page's QR code does", () => {
     const qr = routeQr(xctsk)!;
-    expect(qr.payload).toBe(encodeXctskQR(xctaskTurnpointsToRecords(xctsk.turnpoints)));
+    expect(qr.payload).toBe(encodeTaskQR(xctsk));
     expect(qr.payload.startsWith("XCTSK:")).toBe(true);
     // A square module matrix, at least a version-1 QR, sized for paper.
     expect(qr.modules.length).toBeGreaterThanOrEqual(21);
