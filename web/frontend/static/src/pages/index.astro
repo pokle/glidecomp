@@ -74,16 +74,19 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
         pilots' tracks, and shows where each point came from.
       </p>
       <div class="hero-cta fade-in" style="--delay:.1s">
-        {/* The hero speaks to pilots, so its one action is a pilot's: Submit,
+        {/* The hero speaks to pilots, so its main action is a pilot's: Submit,
             for the competitor told to "submit at glidecomp.com" who
             arrives on a phone. Since the bar (#863) the nav's "Submit track"
             is inside the ☰ menu, a step a competitor shouldn't need to find.
-            There is no "Browse competitions": they start right below. The
-            button and the Competitions heading must both sit above the fold
-            on an iPhone (390x664 with Safari's toolbars), which e2e asserts.
+            Beside it is the way to every competition (owner's decision,
+            2 January 2027): the band below lists six, and its own link is
+            after them. The two share a row on a phone, because the buttons
+            and the Competitions heading must all sit above the fold on an
+            iPhone (390x664 with Safari's toolbars), which e2e asserts.
             "Start a competition" is for organisers, and stays in the CTA
             band at the foot of the page and the + on /comp. */}
         <a class="button button-primary" href="/submit">Submit your track</a>
+        <a class="button button-secondary" href="/comp">All competitions</a>
       </div>
       <p class="hero-note fade-in" style="--delay:.15s">
         Free · Submit a track and read the scores without an account
@@ -923,6 +926,7 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     }
     .hero-cta {
       margin-top: 14px;
+      gap: 8px;
       justify-content: flex-start;
     }
     .hero-note {
@@ -943,6 +947,10 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
       }
       .hero-cta {
         margin-top: 20px;
+      }
+      /* Both fit on one row of the 440px card. */
+      .hero-cta .button {
+        padding-inline: 20px;
       }
       .hero-note {
         margin-top: 14px;
@@ -1699,8 +1707,16 @@ const CHART_SIZES = "(max-width: 1120px) 92vw, 1024px";
     .hero {
       padding-top: 56px;
     }
+    /* Side by side, sharing the width, down to 320px. The padding is a
+       minimum, small enough that they also fit in the fallback font: a row
+       that broke only until the web font came would move the map under it. */
+    .hero-cta {
+      gap: 8px;
+    }
     .hero-cta .button {
-      width: 100%;
+      flex: 1 1 auto;
+      padding-inline: 6px;
+      font-size: 15px;
     }
   }
 </style>

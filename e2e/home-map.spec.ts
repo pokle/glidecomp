@@ -183,13 +183,14 @@ test("the task is clear of the card, the caption and the credit at every width",
   }
 });
 
-test("with the map, Submit your track and the Competitions heading are on screen on an iPhone", async ({ page }) => {
+test("with the map, both buttons and the Competitions heading are on screen on an iPhone", async ({ page }) => {
   // The same rule as without it: e2e/track-submission.spec.ts.
   await page.setViewportSize({ width: 390, height: 664 });
   await openHome(page);
   await expect(band(page)).toBeVisible();
   for (const it of [
     page.locator(".hero-cta").getByRole("link", { name: "Submit your track" }),
+    page.locator(".hero-cta").getByRole("link", { name: "All competitions" }),
     page.getByRole("heading", { name: "Competitions", exact: true }),
   ]) {
     const box = (await it.boundingBox())!;
@@ -202,7 +203,7 @@ test("a tap on the map opens the task, and a tap on the card does not", async ({
   for (const text of [".hero-title", ".hero-description", ".hero-note"]) await page.locator(text).click();
   // The card's own edge, beside the button.
   const card = (await page.locator(".hero-card").boundingBox())!;
-  const button = (await page.locator(".hero-cta a").boundingBox())!;
+  const button = (await page.locator(".hero-cta a").first().boundingBox())!;
   await page.mouse.click(card.x + 6, button.y + button.height / 2);
   await expect(page).toHaveURL(`${FRONTEND_URL}/`);
 
