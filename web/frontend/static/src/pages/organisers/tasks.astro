@@ -103,13 +103,16 @@ const contents = [
     <AppPlace to="task" />
     <ul>
       <li>
-        <strong>Share task</strong> has the XCTrack file. It carries the start, the gates and the
-        goal.
+        <strong>QR code</strong> carries the whole task: the turnpoints, the start, the gates, the
+        goal and the deadline. Pilots scan it with their flight app.
       </li>
-      {/* Workaround, #1051: the QR page does not say what the code leaves out. */}
       <li>
-        <strong>QR code</strong> carries the turnpoints, radii and altitudes only. Each pilot sets the
-        start, the gates and the goal by hand, so read them out at the briefing.
+        <strong>Share task</strong> has the same task as an XCTrack file, for an instrument with no
+        camera.
+      </li>
+      <li>
+        Some apps load only the turnpoints and radii from the code. Ask pilots to check the start and
+        the goal on their instrument. Both are written under the code.
       </li>
     </ul>
   </section>
