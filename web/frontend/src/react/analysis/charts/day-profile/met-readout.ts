@@ -10,10 +10,10 @@
  * Values arrive in the provider's units (km/h, metres) and are converted
  * here, at the display boundary, with the viewer's `UnitDisplay`.
  */
+import { compassPoint } from "@glidecomp/engine";
 import type { WeatherHour } from "../../../weather/types";
 import { flyingHeightLevel } from "../../../weather/types";
 import type { UnitDisplay } from "../../../lib/units";
-import { degToCompass } from "./met-shared";
 
 /**
  * "~1457 m": the mean height of the pressure level the wind chart calls
@@ -32,8 +32,8 @@ export function flyingHeightLabel(
   return `~${Math.round(mean * alt.factor)} ${alt.unit}`;
 }
 
-/** "23 km/h from 290° (WNW) at ~1457 m, surface 12 km/h from 270° (W),
- * gusting 25 km/h". Null when the hour carries no wind at all. */
+/** "23 km/h from WNW at ~1457 m, surface 12 km/h from W, gusting
+ * 25 km/h". Null when the hour carries no wind at all. */
 export function windReading(
   hour: WeatherHour,
   terrainM: number | null,
@@ -45,15 +45,14 @@ export function windReading(
   if (level?.windSpeedKmh != null && level.windDirectionDeg != null) {
     parts.push(
       `${(level.windSpeedKmh * wind.factor).toFixed(0)} ${wind.unit} from ` +
-        `${Math.round(level.windDirectionDeg)}° (${degToCompass(level.windDirectionDeg)}) ` +
-        `at ${heightLabel ?? "flying height"}`
+        `${compassPoint(level.windDirectionDeg)} at ${heightLabel ?? "flying height"}`
     );
   }
   const { windSpeedKmh, windDirectionDeg, windGustKmh } = hour.surface;
   if (windSpeedKmh != null && windDirectionDeg != null) {
     parts.push(
       `surface ${(windSpeedKmh * wind.factor).toFixed(0)} ${wind.unit} from ` +
-        `${Math.round(windDirectionDeg)}° (${degToCompass(windDirectionDeg)})`
+        compassPoint(windDirectionDeg)
     );
   }
   if (windGustKmh != null) {

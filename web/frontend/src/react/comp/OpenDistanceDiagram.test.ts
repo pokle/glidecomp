@@ -41,7 +41,7 @@ describe("OpenDistanceDiagram on the server", () => {
       createElement(OpenDistanceDiagram, { task, waypoints, wind: { fromDeg: 225, speedKmh: 24 }, flights })
     );
     expect(html).toContain('data-view="downwind"');
-    expect(html).toContain("Wind 24 km/h from 225°.");
+    expect(html).toContain("Wind 24 km/h from SW.");
     expect(html).toContain("2 flights drawn; the furthest is Ada Farflight, 89.2 km.");
     // The landmark upwind of the launch is out of the frame.
     expect(html).not.toContain("Donald");

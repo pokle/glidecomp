@@ -103,8 +103,8 @@ export function TaskWeatherPanel({
         Select an hour on a chart to see its exact figures.
       </p>
       <p className="text-xs text-muted-foreground">
-        All charts share that one time axis. Arrows fly WITH the wind —
-        direction figures are degrees the wind blows from.
+        All charts share that one time axis. Arrows fly WITH the wind.
+        The compass point is where the wind blows FROM.
       </p>
       <MetAttribution weather={weather} />
     </figure>

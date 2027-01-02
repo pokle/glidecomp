@@ -14,7 +14,7 @@
  * exactly the day worth reading. Pass the SAME stroke object to the `<path>`
  * and to the legend, so the two can never drift apart.
  */
-import { windArrowPath } from "./met-shared";
+import { windArrowPath, windArrowTransform } from "./met-shared";
 
 /** Stroke appearance shared by a series' line and its legend swatch. */
 export interface SeriesStroke {
@@ -40,6 +40,9 @@ export interface LegendEntry extends Partial<SeriesStroke> {
    * "box" is a filled swatch (`fillClass`); "dot" a point mark; "note" is
    * text alone. */
   kind?: "line" | "arrow" | "box" | "dot" | "note";
+  /** The selected hour's direction, in degrees the wind blows FROM. An "arrow"
+   * turns to fly with it; until an hour is chosen it is only a sample. */
+  directionFromDeg?: number;
   /** Tailwind background class for a "box" or "dot" swatch; a "box" with an
    * `opacity` is drawn at it. */
   fillClass?: string;
@@ -93,11 +96,11 @@ export function MetLegend({
           ) : e.kind === "dot" ? (
             <span className={`inline-block size-1.5 shrink-0 rounded-full ${e.fillClass ?? ""}`} />
           ) : (
-            <svg viewBox="0 0 18 12" className="h-3 w-[18px] shrink-0">
+            <svg viewBox="0 0 18 12" className="h-3 w-[18px] shrink-0 overflow-visible">
               {e.kind === "arrow" ? (
                 <path
                   d={windArrowPath(13)}
-                  transform="translate(9 6) rotate(90)"
+                  transform={windArrowTransform(9, 6, e.directionFromDeg ?? 270)}
                   fill="none"
                   style={{ stroke: e.stroke }}
                   strokeWidth={e.strokeWidth}

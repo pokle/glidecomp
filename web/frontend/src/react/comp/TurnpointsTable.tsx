@@ -20,6 +20,7 @@
  */
 import { useMemo, type FocusEvent } from "react";
 import {
+  compassPoint,
   computeTurnpointDirections,
   getOptimizedSegmentDistances,
   type XCTask,
@@ -302,7 +303,7 @@ export function TurnpointsTable({
           )}
           :{" "}
           {Math.round(wind.speedKmh * windSpeed.factor)} {windSpeed.unit} from{" "}
-          {Math.round(wind.fromDeg)}°,{" "}
+          {compassPoint(wind.fromDeg)},{" "}
           {wind.heightM !== null
             ? `at about ${formatAltitude(wind.heightM, { prefs: units }).withUnit}`
             : "at the surface"}

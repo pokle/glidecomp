@@ -28,7 +28,7 @@
  * same path strings.
  */
 import { useMemo, useRef, useState } from "react";
-import type { XCTask } from "@glidecomp/engine";
+import { compassPoint, type XCTask } from "@glidecomp/engine";
 import { cn } from "@/react/lib/utils";
 import { useUnits } from "../lib/units";
 import { unitDisplay } from "../analysis/units";
@@ -359,7 +359,7 @@ export function TaskDiagram({
  * The wind, drawn where it can be compared with the legs.
  *
  * The arrow points the way the wind BLOWS (downwind), which is how a flow
- * arrow is read — but "from 230°" is written beside it, because the arrow
+ * arrow is read — but "from SW" is written beside it, because the arrow
  * convention is exactly the thing people get backwards and a met direction is
  * always a from-direction. Belt and braces on purpose: a pilot misreading the
  * wind by 180° is not a cosmetic error.
@@ -425,14 +425,16 @@ export function WindRose({
 }
 
 /**
- * The rose's words. One function, so a diagram that keeps room clear for them
- * (OpenDistanceDiagram) measures the text that is painted.
+ * The rose's words, with the direction as a compass point ("NW"): a pilot says
+ * it that way, and the arrow carries the finer angle. One function, so a diagram
+ * that keeps room clear for them (OpenDistanceDiagram) measures the text that is
+ * painted.
  */
 export function windRoseText(
   wind: { fromDeg: number; speedKmh: number },
   speed: { unit: string; factor: number }
 ): string {
-  return `${Math.round(wind.speedKmh * speed.factor)} ${speed.unit} from ${Math.round(wind.fromDeg)}°`;
+  return `${Math.round(wind.speedKmh * speed.factor)} ${speed.unit} from ${compassPoint(wind.fromDeg)}`;
 }
 
 /**

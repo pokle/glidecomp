@@ -4,6 +4,7 @@
  * replay, and its exact numbers.
  */
 import {
+  compassPoint,
   formatThermalPlace,
   type FieldThermalShape,
   type TaskWeather,
@@ -13,7 +14,6 @@ import {
 import { ReportTableView } from "../ReportTableView";
 import { formatTimeOfDay } from "../../lib/time";
 import { formatMetricValue } from "../types";
-import { degToCompass } from "../charts/day-profile/shared";
 import { useChartLabelSize } from "@/react/charts/use-chart-label-size";
 import { approxTextWidth } from "@/react/charts/text-width";
 import { RoseFigure } from "./RoseFigure";
@@ -162,15 +162,15 @@ export function ThermalDetail({
         <ul className="space-y-2">
           {selected.wind ? (
             <li>
-              Wind {windText(selected.wind.speed)} from {Math.round(selected.wind.direction)}°{" "}
-              ({degToCompass(selected.wind.direction)}), measured from {selected.wind.samples} circle
+              Wind {windText(selected.wind.speed)} from{" "}
+              {compassPoint(selected.wind.direction)}, measured from {selected.wind.samples} circle
               estimates in the pilots' own tracks.
             </li>
           ) : null}
           {model && weather ? (
             <li>
-              Model wind {windText(model.mean.speedMs)} from {Math.round(model.mean.directionDeg)}°{" "}
-              ({degToCompass(model.mean.directionDeg)}) — a model run, not an observation
+              Model wind {windText(model.mean.speedMs)} from{" "}
+              {compassPoint(model.mean.directionDeg)} — a model run, not an observation
               {selected.wind
                 ? `; ${Math.round(angDiff(model.mean.directionDeg, selected.wind.direction))}° from the track-measured wind`
                 : ""}
@@ -182,14 +182,14 @@ export function ThermalDetail({
           {selected.lean ? (
             <li>
               Leans {Math.round(selected.lean.tiltDeg)}° from vertical toward{" "}
-              {Math.round(selected.lean.bearing)}° ({degToCompass(selected.lean.bearing)})
+              {compassPoint(selected.lean.bearing)}
               {selected.wind
                 ? (() => {
                     const downwind = (selected.wind.direction + 180) % 360;
                     const d = Math.round(angDiff(selected.lean.bearing, downwind));
                     return d <= 45
                       ? `, within ${d}° of downwind`
-                      : `, ${d}° off downwind (${Math.round(downwind)}°)`;
+                      : `, ${d}° off downwind (${compassPoint(downwind)})`;
                   })()
                 : ""}
               .
@@ -203,10 +203,10 @@ export function ThermalDetail({
           ) : null}
           {selected.strongestSide ? (
             <li>
-              Strongest on the {degToCompass(selected.strongestSide.bearing)} side of the core at
+              Strongest on the {compassPoint(selected.strongestSide.bearing)} side of the core at{" "}
               {signedClimb(selected.strongestSide.meanVario, climbText)}
               {selected.strongestSide.oppositeMeanVario !== null
-                ? ` against ${signedClimb(selected.strongestSide.oppositeMeanVario, climbText)} on the ${degToCompass((selected.strongestSide.bearing + 180) % 360)} side`
+                ? ` against ${signedClimb(selected.strongestSide.oppositeMeanVario, climbText)} on the ${compassPoint((selected.strongestSide.bearing + 180) % 360)} side`
                 : ""}
               .
             </li>
@@ -313,7 +313,7 @@ export function ThermalDetail({
               String(b.pilotCount),
               String(Math.max(b.subCores.length, 1)),
               ...(model
-                ? [mw ? `${windText(mw.speedMs)} @ ${Math.round(mw.directionDeg)}°` : "—"]
+                ? [mw ? `${windText(mw.speedMs)} ${compassPoint(mw.directionDeg)}` : "—"]
                 : []),
             ];
           }),

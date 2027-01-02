@@ -7,7 +7,7 @@
  * cannot drift apart.
  */
 
-import { ellipsoidDistance } from "@glidecomp/engine";
+import { compassPoint, ellipsoidDistance } from "@glidecomp/engine";
 import type { TaskWeather, WeatherHour } from "../../../weather/types";
 
 const HOUR_MS = 3_600_000;
@@ -145,16 +145,6 @@ export function sampleProvenance(weather: TaskWeather): string {
 
 // ── Wind glyphs ─────────────────────────────────────────────────────────
 
-const COMPASS_16 = [
-  "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
-  "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
-];
-
-/** 16-point compass name for a bearing, e.g. 312° → "NW". */
-export function degToCompass(deg: number): string {
-  return COMPASS_16[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
-}
-
 /**
  * An arrow of length `len` pointing UP (screen north), centred on the
  * origin: a shaft plus an open head. Rotate it by `directionDeg + 180` to
@@ -182,5 +172,5 @@ export function windArrowTransform(x: number, y: number, directionFromDeg: numbe
  * Speed arrives already converted to the display unit; the token is the
  * metric-unit vocabulary ('km/h', 'mph', 'kts'). */
 export function windLabel(speed: number, unit: string, directionFromDeg: number): string {
-  return `${speed.toFixed(0)} ${unit} ${degToCompass(directionFromDeg)}`;
+  return `${speed.toFixed(0)} ${unit} ${compassPoint(directionFromDeg)}`;
 }

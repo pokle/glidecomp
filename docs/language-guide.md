@@ -47,6 +47,11 @@ scores depend on it. Be factual and to the point.
 - **Jobs to be done.** Check the words address every job the screen is for.
   A screen whose words answer a question nobody asked there, and miss the
   one they did, has failed.
+- **A direction is a compass point, never degrees.** "11 kts from NW", not
+  "from 319°": the rough direction is what a pilot uses. Write it with the
+  engine's `compassPoint()`. Where the exact angle matters, draw it: an arrow
+  turned to that angle. The size of an angle (a tilt, or how far a flight was
+  off downwind) is still a number of degrees.
 - **High-school statistics.** Assume the reader knows averages, percentages,
   medians and what a correlation is. Do not dumb things down. Do use simple
   words, and explain a concept the reader may not know (Spearman ρ, a
