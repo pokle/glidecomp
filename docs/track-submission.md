@@ -91,7 +91,7 @@ task without ever being shown which task it was is the commonest way this
 kind of flow fails.
 
 On success the form is replaced by what was received, and stays there until the
-pilot leaves. The first button at its foot, **View provisional score card**, goes
+pilot leaves. The first button at its foot, **View score card**, goes
 to what was made. When several tracks were sent, each receipt has its own. Back
 still returns to the page they came from.
 
@@ -1640,13 +1640,15 @@ from the parse day and the times are not evidence of a date.
 The routes parse the file **once** and hand the result to the quality
 assessment and the summary both (`src/track-upload.ts`).
 
-The success page ends in *View provisional score card* as its main button, then
-*Submit another track*, and *My Flights* for a signed-in pilot. There is deliberately no "Go to the task" beside
-it: the report card answers the question the pilot has, and the task page is
+The success page ends in *View score card* as its main button, then
+*Submit another track*, and *My Flights* for a signed-in pilot. It does not call
+the score provisional: whether a task's scores are is the organiser's to say
+([scores-mark.md](scores-mark.md)). There is deliberately no "Go to the task"
+beside it: the report card answers the question the pilot has, and the task page is
 one click on from there. Two such buttons only ask them to choose
 between things they cannot tell apart.
 
-### The provisional score card
+### The score card of a track just sent
 
 The success panel links straight to `/comp/:id/task/:id/pilot/:id`. Scores are
 stale-first (a read never computes), so straight after an upload the served

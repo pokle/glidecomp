@@ -53,6 +53,10 @@ competition.
 The person who runs the copy becomes an organiser of the local copy, whatever
 email their local account has.
 
+Scores marked official arrive marked, and the copy says that they have
+changed since. The mark knows the scores by their pilots' ids, and the copy's
+are new ([scores-mark.md](scores-mark.md)).
+
 **Not copied**, each for a reason:
 
 - **Scores, task analysis, per-track analysis and the search index.** All four

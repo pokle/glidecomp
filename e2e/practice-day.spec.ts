@@ -165,7 +165,7 @@ test("the receipt of a track leads to its flight, or to its score card where the
 
   await submitFor(page, scored, ROUTED_FLIGHT, "Nina NoTrack");
   await expect(page.getByText(/has no route/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "View provisional score card" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "View score card" }).first()).toBeVisible();
 });
 
 /** Click the setting's row, once the calendar above it has loaded: that pushes

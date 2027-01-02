@@ -14,7 +14,15 @@ import {
   type PatchFieldTable,
 } from "../lib/patch-fields";
 import type { z } from "zod";
-import { bumpAndRevalidateScores } from "../score-store";
+import {
+  bumpAndRevalidateScores,
+  isRowStale,
+  readTaskScoreRow,
+  rowHasResult,
+  scheduleTaskRevalidation,
+  type StoredTaskScore,
+} from "../score-store";
+import { planScoresMark, taskMarkWire } from "../scores-mark";
 import { summarizeXctskChange, describeTaskSummary } from "../xctsk-summary";
 import { ensureCompTimezone } from "../comp-timezone";
 import { deleteWithTrackFiles, trackFilesOf } from "../track-files";
@@ -61,7 +69,8 @@ function validateTaskGeometryForFormat(
  *
  * `pilot_classes` is absent from the table on purpose — it lives in
  * `task_class`, not on the task row, so its write and its diff are handled by
- * the caller.
+ * the caller. So is `scores_mark`: whether it may be set depends on the rest of
+ * the save and on the stored scores (`planScoresMark()`). It bumps nothing.
  */
 function taskFieldTable(
   normalisedStopTime: string | null | undefined
@@ -300,7 +309,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
         "name",
         db.prepare(
           `SELECT task_id, comp_id, name, task_date, creation_date, xctsk,
-                  stop_announcement_time, weather_notes, submissions_closed, practice, cancelled
+                  stop_announcement_time, weather_notes, submissions_closed, practice, cancelled, scores_mark
            FROM task WHERE task_id = ? AND comp_id = ?`
         ).bind(taskId, compId),
         db.prepare("SELECT pilot_class FROM task_class WHERE task_id = ?").bind(taskId),
@@ -336,6 +345,8 @@ export const taskRoutes = new Hono<AuthedEnv>()
         practice: !!task.practice,
         // Public: why a day with a route and tracks has no scores.
         cancelled: !!task.cancelled,
+        // Public: provisional, with when complaints close, or official.
+        scores_mark: taskMarkWire((task.scores_mark as string | null) ?? null),
         pilot_classes: tc.results.map((r) => r.pilot_class),
         track_count: trackCount?.cnt ?? 0,
       });
@@ -358,7 +369,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
       // Verify task exists and belongs to comp; capture current state for audit
       const task = await c.env.DB.prepare(
         `SELECT task_id, name, task_date, xctsk, stop_announcement_time,
-                weather_notes, submissions_closed, practice, cancelled
+                weather_notes, submissions_closed, practice, cancelled, scores_mark
          FROM task WHERE task_id = ? AND comp_id = ?`
       )
         .bind(taskId, compId)
@@ -372,6 +383,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
           submissions_closed: number;
           practice: number;
           cancelled: number;
+          scores_mark: string | null;
         }>();
 
       if (!task) {
@@ -439,6 +451,40 @@ export const taskRoutes = new Hono<AuthedEnv>()
         taskFieldTable(normalisedStopTime)
       );
 
+      // The scored classes live in their own table, so their diff sits outside
+      // the field table.
+      const newClasses = body.pilot_classes && [...body.pilot_classes].sort();
+      const classesMoved =
+        !!newClasses && JSON.stringify(newClasses) !== JSON.stringify(currentClasses);
+      const scoreInputsChanged = plan.bumpsScores || classesMoved;
+
+      // Decided before anything is written, so a refusal saves nothing.
+      if (body.scores_mark !== undefined) {
+        const comp = await c.env.DB.prepare("SELECT timezone FROM comp WHERE comp_id = ?")
+          .bind(compId)
+          .first<{ timezone: string | null }>();
+        const hasRoute = body.xctsk === undefined ? task.xctsk !== null : body.xctsk !== null;
+        const mark = await planScoresMark(body.scores_mark, task.scores_mark, {
+          timezone: comp?.timezone ?? null,
+          unscored: (body.cancelled ?? !!task.cancelled) ? "cancelled" : hasRoute ? null : "no-route",
+          movesScores: scoreInputsChanged,
+          scores: async () => {
+            const row = await readTaskScoreRow(c.env.DB, taskId);
+            if (!row || !rowHasResult(row) || isRowStale(row)) return null;
+            return (JSON.parse(row.response_json) as StoredTaskScore).classes;
+          },
+        });
+        if (mark.kind === "refused") {
+          if (mark.rescoring) scheduleTaskRevalidation(c, [taskId]);
+          return c.json({ error: mark.error, field: "scores_mark" }, mark.status);
+        }
+        if (mark.kind === "write") {
+          plan.assignments.push("scores_mark = ?");
+          plan.values.push(mark.stored);
+          plan.audits.push(mark.audit);
+        }
+      }
+
       if (plan.assignments.length > 0) {
         await c.env.DB.prepare(
           `UPDATE task SET ${plan.assignments.join(", ")} WHERE task_id = ?`
@@ -447,9 +493,6 @@ export const taskRoutes = new Hono<AuthedEnv>()
           .run();
       }
 
-      // The scored classes live in their own table, so their write and their
-      // diff sit outside the field table.
-      let scoreInputsChanged = plan.bumpsScores;
       const auditChanges = [...plan.audits];
       if (body.pilot_classes) {
         const statements: D1PreparedStatement[] = [
@@ -462,12 +505,10 @@ export const taskRoutes = new Hono<AuthedEnv>()
         ];
         await c.env.DB.batch(statements);
 
-        const newClasses = [...body.pilot_classes].sort();
-        if (JSON.stringify(newClasses) !== JSON.stringify(currentClasses)) {
+        if (classesMoved) {
           auditChanges.push(
-            `Changed pilot classes from [${currentClasses.join(", ")}] to [${newClasses.join(", ")}]`
+            `Changed pilot classes from [${currentClasses.join(", ")}] to [${newClasses!.join(", ")}]`
           );
-          scoreInputsChanged = true;
         }
       }
 
@@ -492,7 +533,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
       // Return updated task
       const updated = await c.env.DB.prepare(
         `SELECT task_id, comp_id, name, task_date, creation_date, xctsk,
-                stop_announcement_time, weather_notes, submissions_closed, practice, cancelled
+                stop_announcement_time, weather_notes, submissions_closed, practice, cancelled, scores_mark
          FROM task WHERE task_id = ?`
       )
         .bind(taskId)
@@ -519,6 +560,7 @@ export const taskRoutes = new Hono<AuthedEnv>()
         submissions_closed: !!updated.submissions_closed,
         practice: !!updated.practice,
         cancelled: !!updated.cancelled,
+        scores_mark: taskMarkWire((updated.scores_mark as string | null) ?? null),
         pilot_classes: tc.results.map((r) => r.pilot_class),
       });
     }
@@ -533,7 +575,8 @@ export const taskRoutes = new Hono<AuthedEnv>()
   // same number of days ("Day 1" on 20 Jan → "Day 2" on 21 Jan). What
   // belongs to the day that was flown stays behind: tracks, statuses,
   // penalties, the stop, a cancellation, the weather notes, the official
-  // results, and a closed submissions switch. See docs/comp-copy.md.
+  // results, the mark on the scores, and a closed submissions switch. See
+  // docs/comp-copy.md.
   .post(
     "/api/comp/:comp_id/task/:task_id/clone",
     requireAuth,

@@ -31,6 +31,7 @@ import { useCompName } from "./comp-name-context";
 import { HistoricalRulesNotice, RulesEditionBadge } from "./RulesEdition";
 import { SectionHeader } from "../components/SectionHeader";
 import { ScoreFreshness } from "./ScoreFreshness";
+import { ScoresMarkNote } from "./ScoresMark";
 import { TaskFlights } from "./TaskFlights";
 import type { Unscored } from "./cancelled-words";
 import type { PublishedScore } from "./use-task-score";
@@ -219,6 +220,7 @@ export function TaskScoresPublic({
         <p className="mt-2 text-muted-foreground">Scores not available</p>
       ) : (
         <>
+          <ScoresMarkNote score={score} timezone={timezone} className="mt-2" />
           <ScoreFreshness
             computedAt={score.computed_at}
             stale={score.stale}

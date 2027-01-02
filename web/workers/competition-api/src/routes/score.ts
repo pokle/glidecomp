@@ -20,6 +20,7 @@ import {
   type StoredOfficialResults,
   type TaskScoreResponse,
 } from "../scoring";
+import { scoresMarkWire, type ScoresMarkOnScoresWire } from "../scores-mark";
 import {
   bumpAndRevalidateScores,
   computeAndStoreTaskScore,
@@ -71,6 +72,7 @@ function toTaskScoreWire(
   body: StoredTaskScore | TaskScoreResponse,
   stale: boolean,
   engineVersion: number,
+  mark: ScoresMarkOnScoresWire | null,
   official?: OfficialResultsWire | null
 ): Record<string, unknown> {
   const { classes, ...rest } = body;
@@ -79,6 +81,7 @@ function toTaskScoreWire(
     class_scores: classes,
     stale,
     engine_generation: engineGeneration(engineVersion),
+    scores_mark: mark,
     ...(official ? { official_results: official } : {}),
   };
 }
@@ -193,7 +196,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         // Verify task exists, belongs to comp, and has an xctsk. Only the
         // route's existence matters here, not the route.
         c.env.DB.prepare(
-          `SELECT task_id, (xctsk IS NOT NULL) AS has_xctsk, cancelled, official_results
+          `SELECT task_id, (xctsk IS NOT NULL) AS has_xctsk, cancelled, official_results, scores_mark
            FROM task WHERE task_id = ? AND comp_id = ?`
         ).bind(taskId, compId),
         taskScoreRowStatement(c.env.DB, taskId)
@@ -206,6 +209,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         has_xctsk: number;
         cancelled: number;
         official_results: string | null;
+        scores_mark: string | null;
       }>(taskRows);
 
       if (!task) return c.json({ error: "Task not found" }, 404);
@@ -232,6 +236,10 @@ export const scoreRoutes = new Hono<AuthedEnv>()
       const officialTag = task.official_results
         ? `:official:${await shortHash(task.official_results)}`
         : "";
+      // So does the organiser's mark. What it says of these scores follows from
+      // the mark and the body, and the ETag names both.
+      const extraTag =
+        officialTag + (task.scores_mark ? `:mark:${await shortHash(task.scores_mark)}` : "");
 
       const row = firstRow<TaskScoreRow>(scoreRows);
 
@@ -247,7 +255,7 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         // 200 the moment the re-score lands — even a no-op re-score whose
         // recomputed state_key is identical.
         const identity = bodyIdentity(row.state_key, row.computed_at);
-        const etagKey = (stale ? `${identity}:stale` : identity) + officialTag;
+        const etagKey = (stale ? `${identity}:stale` : identity) + extraTag;
         const headers = {
           ETag: toEtag(etagKey),
           "X-Cache": stale ? "HIT-STALE" : "HIT",
@@ -257,7 +265,8 @@ export const scoreRoutes = new Hono<AuthedEnv>()
           return c.body(null, 304, headers);
         }
         const body = JSON.parse(row.response_json) as StoredTaskScore;
-        return c.json(toTaskScoreWire(body, stale, row.engine_version, official), 200, headers);
+        const mark = await scoresMarkWire(task.scores_mark, body.classes);
+        return c.json(toTaskScoreWire(body, stale, row.engine_version, mark, official), 200, headers);
       }
 
       // Cold — no servable blob. Compute synchronously, store, serve.
@@ -266,8 +275,9 @@ export const scoreRoutes = new Hono<AuthedEnv>()
         taskId,
         row?.inputs_rev ?? 0
       );
-      return c.json(toTaskScoreWire(response, false, SCORING_ENGINE_VERSION, official), 200, {
-        ETag: toEtag(bodyIdentity(stateKey, response.computed_at) + officialTag),
+      const mark = await scoresMarkWire(task.scores_mark, response.classes);
+      return c.json(toTaskScoreWire(response, false, SCORING_ENGINE_VERSION, mark, official), 200, {
+        ETag: toEtag(bodyIdentity(stateKey, response.computed_at) + extraTag),
         "X-Cache": "MISS",
         "Cache-Control": cacheControl(c),
       });
@@ -551,4 +561,6 @@ export type ServedTaskScore = TaskScoreResponse & {
   /** The officially published record beside the rescored one (issue #603) —
    * read live from the task row, absent when no official result is known. */
   official_results?: OfficialResultsWire;
+  /** The organiser's mark, and what has moved since; null with none. */
+  scores_mark: ScoresMarkOnScoresWire | null;
 };
