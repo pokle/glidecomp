@@ -156,13 +156,12 @@ const contents = [
     <h3 id="stopped">The task was stopped</h3>
     <p>See <a href="/organisers/scoring#stopped">a task stopped in the air</a>.</p>
 
-    {/* Workaround, #1046: a task cannot be cancelled and keep its tracks. */}
     <h3 id="cancelled">The day was cancelled</h3>
     <p>
-      GlideComp cannot mark a task as cancelled. If it has no tracks, delete the task. If it has
-      tracks, it is scored for as long as it is there, and deleting it deletes them: tell the pilots
-      to keep their files first. Do not use <strong>Task stop</strong> for this. A stopped task can
-      still be worth points.
+      Turn on <strong>Cancelled</strong> in the task's settings. Nobody is scored, and the task does
+      not count towards the competition. Its tracks are kept, and turning it off scores them again.
+      Do not delete the task: that deletes its tracks. Do not use <strong>Task stop</strong> either. A
+      stopped task can still be worth points.
     </p>
   </section>
 
