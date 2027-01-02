@@ -272,6 +272,8 @@ export const updateCompSchema = z.object({
   close_date: closeDate(),
   test: z.boolean().optional(),
   pilot_classes: pilotClassesArray.optional(),
+  // Classes of the competition to add to the tasks that exist (task-classes.ts).
+  add_classes_to_tasks: pilotClassesArray.optional(),
   default_pilot_class: pilotClassString.optional(),
   gap_params: gapParamsSchema.nullable().optional(),
   scoring_format: scoringFormatSchema.optional(),

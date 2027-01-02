@@ -38,8 +38,8 @@ import {
 import { deriveTimezone, type DerivedTimezone } from "../comp-timezone";
 import { deleteWithTrackFiles, trackFilesOf } from "../track-files";
 import { deleteCompStatements } from "../comp-deletion";
-import { classRefusal } from "../pilot-classes";
-import { removeDroppedTaskClasses } from "../task-classes";
+import { classRefusal, taskClassRefusal } from "../pilot-classes";
+import { bringTaskClassesInLine } from "../task-classes";
 
 export const MAX_COMPS_PER_ACCOUNT = 50;
 
@@ -968,9 +968,8 @@ export const compRoutes = new Hono<AuthedEnv>()
       // must be one of the classes (checked only when the save touches either
       // — the stored pair is the stored pair), and the Class 2 list may name
       // only THIS comp's classes. Nothing has been written yet.
-      const classesAfter =
-        body.pilot_classes ??
-        (JSON.parse(current.pilot_classes as string) as string[]);
+      const classesBefore = JSON.parse(current.pilot_classes as string) as string[];
+      const classesAfter = body.pilot_classes ?? classesBefore;
       const classProblem = classRefusal(
         classesAfter,
         body.pilot_classes || body.default_pilot_class
@@ -979,6 +978,11 @@ export const compRoutes = new Hono<AuthedEnv>()
         patch.gap_params ? storedHgClass2Classes(patch.gap_params) : []
       );
       if (classProblem) return c.json(classProblem, 400);
+
+      // A task may gain only a class the competition has.
+      const addToTasks = body.add_classes_to_tasks ?? null;
+      const addProblem = addToTasks && taskClassRefusal(classesAfter, addToTasks);
+      if (addProblem) return c.json(addProblem, 400);
 
       // The admin list, resolved to accounts BEFORE anything is written. An
       // address that is nobody's account refuses the save: finding that out
@@ -1011,15 +1015,22 @@ export const compRoutes = new Hono<AuthedEnv>()
 
       // A save that states the class list brings the tasks in line with it:
       // a class the comp no longer has comes off every task that carried it
-      // (task-classes.ts). After the UPDATE, so a failure here leaves the
-      // state the task list already warns about, never a task changed for a
-      // class the comp still lists.
-      const taskClassChanges = body.pilot_classes
-        ? await removeDroppedTaskClasses(c.env.DB, compId, body.pilot_classes)
-        : [];
+      // (task-classes.ts). A class the comp gained goes on them only when the
+      // save says so. After the UPDATE, so a failure here leaves the state the
+      // task list already warns about, never a task changed for a class the
+      // comp still lists, or scoring one it does not.
+      const taskClassChanges =
+        body.pilot_classes || addToTasks
+          ? await bringTaskClassesInLine(
+              c.env.DB,
+              compId,
+              classesAfter,
+              addToTasks && { classes: addToTasks, compClassesBefore: classesBefore }
+            )
+          : [];
 
       // Scoring behaviour knobs apply to every task in the comp; a task that
-      // lost a class is rescored whatever else the save changed.
+      // gained or lost a class is rescored whatever else the save changed.
       const bumpIds = new Set(taskClassChanges.map((t) => t.task_id));
       if (plan.bumpsScores) {
         for (const id of await taskIdsForComp(c.env.DB, compId)) bumpIds.add(id);

@@ -68,7 +68,8 @@ styled with the app's Tailwind tokens:
 - `dialog` — Modal/Dialog/DialogHeader/Title/Footer. Adds a ✕ and makes the
   dialog dismissable; `role="alertdialog"` opts out of both (gotcha #6).
 - `confirm` — `ConfirmProvider`, **the app's only confirm provider**, mounted
-  once in routes.tsx. It supplies `lib/confirm.tsx`'s `ConfirmContext`.
+  once in routes.tsx. It supplies `lib/confirm.tsx`'s `ConfirmContext`
+  (`useConfirm()`) and `ChoiceContext` (`useChoice()`, a second way to go on).
   `lib/confirm.tsx` is context and types with no UI import, so any page can
   call `useConfirm()` and get this alertdialog without importing a kit.
 - `field` — TextField/NumberField/SearchField/Label/Description/FieldError/

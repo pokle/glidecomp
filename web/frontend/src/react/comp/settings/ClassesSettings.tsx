@@ -8,13 +8,18 @@
  * (competition-api task-classes.ts): the scorer reads a task's own classes, so
  * leaving them would go on scoring and publishing a class the competition no
  * longer lists. That changes scores, so the save asks first.
+ *
+ * A class the competition gains is not on the tasks that exist, so its pilots
+ * have no scores there. The save asks whether to add it to them, and the
+ * organiser may add the class alone (../added-classes.ts).
  */
 import { useState } from "react";
 import { FormPage } from "@/react/rac/form-page";
 import { api } from "@/comp/api";
 import { underCompSettings } from "@/react/lib/crumbs";
 import { ChoiceList } from "@/react/rac/choice-list";
-import { useConfirm } from "@/react/lib/confirm";
+import { useChoice, useConfirm } from "@/react/lib/confirm";
+import { classAddition, saveAdditionQuestion } from "../added-classes";
 import { classRemoval, saveRemovalQuestion } from "../dropped-classes";
 import { PilotClassesField } from "../fields";
 import {
@@ -26,6 +31,7 @@ import { splitPilotClasses } from "../comp-fields";
 
 export function ClassesSettings({ compId, comp, onSaved }: SettingsGroupProps) {
   const confirm = useConfirm();
+  const choose = useChoice();
   const savedText = comp.pilot_classes.join(", ");
   const [pilotClassesText, setPilotClassesText] = useState(savedText);
   const [defaultClass, setDefaultClass] = useState(comp.default_pilot_class);
@@ -63,10 +69,16 @@ export function ClassesSettings({ compId, comp, onSaved }: SettingsGroupProps) {
           // No answer from the server means nothing was sent: see onSuccess.
           if (!confirmed) return undefined;
         }
+        const addition = classAddition(comp.tasks, comp.pilot_classes, classes);
+        const answer = addition ? await choose(saveAdditionQuestion(addition)) : "other";
+        if (answer === "cancel") return undefined;
         return api.api.comp[":comp_id"].$patch({
           param: { comp_id: compId },
           json: {
             pilot_classes: classes,
+            ...(addition && answer === "confirm"
+              ? { add_classes_to_tasks: addition.classes }
+              : {}),
             default_pilot_class: effectiveDefault,
           },
         });
